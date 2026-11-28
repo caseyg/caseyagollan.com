@@ -8,6 +8,7 @@
 	import ComposerBar from '$lib/components/composer/ComposerBar.svelte';
 	import DraftsMenu from '$lib/components/composer/DraftsMenu.svelte';
 	import HillMenu from '$lib/components/composer/HillMenu.svelte';
+	import ComposerMore from '$lib/components/composer/ComposerMore.svelte';
 	import { composerDraftKey } from '$lib/draft-hill';
 	import Button from '$lib/components/ui/Button.svelte';
 	import ComposerToolbar from '$lib/components/composer/ComposerToolbar.svelte';
@@ -78,6 +79,8 @@
 	const isPlace = $derived(kind === 'checkin' || kind === 'venue');
 	const limit = $derived(syndicateTo.some(uid => uid.endsWith('/bluesky')) ? 300 : syndicateTo.some(uid => uid.endsWith('/mastodon')) ? 500 : 0);
 	const published = $derived(page.url.searchParams.get('published'));
+	// What the delete question calls the open draft.
+	const draftTitle = $derived((data.signedIn && data.draft ? data.drafts.find(draft => draft.id === data.draft?.id)?.title : undefined) ?? 'Untitled');
 	const bookmarklet = $derived(`javascript:(()=>{location.href=${JSON.stringify(`${page.url.origin}/new/bookmark/?url=`)}+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title)+'&selection='+encodeURIComponent(String(getSelection()))})()`);
 
 	onMount(() => {
@@ -137,26 +140,28 @@
 		<PageHeader trail={[{ label: 'Casey Gollan', href: '/', icon: '👋' }]} tight><Heading level={1} size="display">New post</Heading></PageHeader>
 		<OwnerSignIn message="Sign in to post." />
 	{:else}
-		<ComposerBar>
-			<Button variant="icon" icon="close" label="Close" href="/account" />
+		<ComposerBar close={{ href: '/account', label: 'Close' }}>
 			<!-- Full page loads: switching type must start the form from the server data. -->
 			<SelectMenu variant="quiet" columns={2} reload label="Post type: {info.label}" current={info.label} options={kindOptions}>
 				{#snippet icon(option)}<Icon name={KIND_ICONS[option.value as ComposerKind]} size={18} />{/snippet}
 			</SelectMenu>
+			{#snippet tools()}
+				<HillMenu currentKey={data.draft ? composerDraftKey(data.draft.id) : undefined} fresh={page.url.searchParams.has('saved')} />
+				<DraftsMenu drafts={data.draftsEnabled ? data.drafts : undefined} error={data.draftsError} content={data.contentDrafts} currentId={data.draft?.id} csrf={data.csrf} />
+				{#if data.draft}<ComposerMore draft={{ title: draftTitle }} remove={{ action: '?/discard', fields: { csrf: data.csrf, id: data.draft.id } }} />{/if}
+			{/snippet}
 			{#snippet actions()}
-			<HillMenu currentKey={data.draft ? composerDraftKey(data.draft.id) : undefined} fresh={page.url.searchParams.has('saved')} />
-			<DraftsMenu drafts={data.draftsEnabled ? data.drafts : undefined} error={data.draftsError} content={data.contentDrafts} currentId={data.draft?.id} csrf={data.csrf} />
-			{#if data.draftsEnabled}
-				<Button variant="quiet" type="submit" form="composer" name="intent" value="save" formnovalidate disabled={submitting || uploading > 0}>Save draft</Button>
-			{/if}
-			<Button variant="primary" type="submit" form="composer" name="intent" value="publish" disabled={submitting || uploading > 0}>{submitting && intent === 'publish' ? 'Posting…' : 'Publish'}</Button>
+				{#if data.draftsEnabled}
+					<Button type="submit" form="composer" name="intent" value="save" formnovalidate disabled={submitting || uploading > 0}>Save draft</Button>
+				{/if}
+				<Button variant="primary" type="submit" form="composer" name="intent" value="publish" disabled={submitting || uploading > 0}>{submitting && intent === 'publish' ? 'Posting…' : 'Publish'}</Button>
 			{/snippet}
 		</ComposerBar>
 
 		{#if form?.message}<Notice tone="error">{form.message}</Notice>
-		{:else if published}<Notice>Posted. <a href={published}>It will appear here</a> after the site rebuilds, usually within a few minutes.{#if page.url.searchParams.has('draft-kept')} The draft could not be removed; discard it from Drafts.{/if}</Notice>
+		{:else if published}<Notice>Posted. <a href={published}>It will appear here</a> after the site rebuilds, usually within a few minutes.{#if page.url.searchParams.has('draft-kept')} The draft could not be removed; delete it from Drafts.{/if}</Notice>
 		{:else if page.url.searchParams.has('saved')}<Notice>Draft saved.</Notice>
-		{:else if page.url.searchParams.has('discarded')}<Notice>Draft discarded.</Notice>{/if}
+		{:else if page.url.searchParams.has('deleted')}<Notice>Draft deleted.</Notice>{/if}
 
 		<form id="composer" class="composer" method="POST" action="?/submit" onsubmit={event => { intent = (event.submitter as HTMLButtonElement | null)?.value ?? 'publish'; submitting = true; }}>
 			{#if intent}<input type="hidden" name="intent" value={intent} />{/if}
@@ -413,7 +418,7 @@
 			</ComposerToolbar>
 		</form>
 		<p class="hint footer" data-sveltekit-reload>
-			{#if data.draftsEnabled}Drafts stay in your private drafts repository and never reach the public site.{#if data.draft} Publishing removes this draft.{/if}{:else}Drafts are not configured, so posts can only be published.{/if}
+			{#if data.draftsEnabled}Drafts stay in your private drafts repository and never reach the public site.{#if data.draft}{' '}Publishing removes this draft.{/if}{:else}Drafts are not configured, so posts can only be published.{/if}
 			<a href={bookmarklet} title="Drag to your bookmarks bar to bookmark the page you are reading">Bookmarklet</a>
 		</p>
 	{/if}

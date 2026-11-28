@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { listContentDrafts, mergePullRequestBranch, pullRequestBranch } from '../src/lib/server/publishing/content-drafts';
+import { closePullRequestIfEmpty, listContentDrafts, mergePullRequestBranch, pullRequestBranch } from '../src/lib/server/publishing/content-drafts';
 
 const config = { owner: 'caseyg', repo: 'test-content', branch: 'main', token: 'git-secret' };
 const post = (extra: string, body = 'Body text') => `---\ndate: 2026-11-25T23:00:00-05:00\n${extra}\n---\n\n${body}\n`;
@@ -19,6 +19,7 @@ function github(options: { branches: Record<string, Record<string, string>>; pul
 		const files = url.match(/\/pulls\/(\d+)\/files/);
 		if (files) return Response.json(options.changed?.[Number(files[1])] ?? []);
 		const one = url.match(/\/pulls\/(\d+)$/);
+		if (one && init.method === 'PATCH') return Response.json({});
 		if (one) { const found = options.pulls?.find(item => item.number === Number(one[1])); return found ? Response.json(found) : new Response(null, { status: 404 }); }
 		if (url.includes('/pulls?')) return Response.json(options.pulls ?? []);
 		if (url === 'https://api.github.com/graphql') {
@@ -104,5 +105,17 @@ describe('pull request branches', () => {
 		// Already merged counts as done; a conflict says where to finish.
 		await mergePullRequestBranch(config, { number: 21, title: 'Changelog', ref: 'claude/changelog', url: '' }, github({ branches: {}, merge: 204 }).fetcher);
 		await expect(mergePullRequestBranch(config, { number: 21, title: 'Changelog', ref: 'claude/changelog', url: '' }, github({ branches: {}, merge: 409 }).fetcher)).rejects.toMatchObject({ status: 409 });
+	});
+
+	test('a pull request left with no changes is closed; one that still holds some is kept', async () => {
+		const branch = { number: 21, title: 'Changelog', ref: 'claude/changelog', url: '' };
+		const empty = github({ branches: {}, changed: { 21: [] } });
+		expect(await closePullRequestIfEmpty(config, branch, empty.fetcher)).toBe(true);
+		expect(empty.requests.at(-1)).toEqual({ url: 'https://api.github.com/repos/caseyg/test-content/pulls/21', method: 'PATCH', body: { state: 'closed' } });
+		const busy = github({ branches: {}, changed: { 21: [{ filename: 'notes/2026-11-25-other.md', status: 'added' }] } });
+		expect(await closePullRequestIfEmpty(config, branch, busy.fetcher)).toBe(false);
+		expect(busy.requests.some(request => request.method === 'PATCH')).toBe(false);
+		// Not knowing what it holds is not a reason to close it.
+		expect(await closePullRequestIfEmpty(config, branch, github({ branches: {}, fail: /files/ }).fetcher)).toBe(false);
 	});
 });

@@ -118,6 +118,7 @@
 	}
 
 	:global(.button--icon[aria-pressed='true']),
+	:global(.button--icon[aria-expanded='true']),
 	:global(.button--quiet[aria-pressed='true']) {
 		background: var(--surface-1);
 		color: var(--text-primary);

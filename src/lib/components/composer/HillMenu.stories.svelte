@@ -10,11 +10,10 @@
 
 <!-- The hill icon in the composer's and the post editor's bar opens the drafts hill chart: drag, open, right-click, reorder and hide, as on /posts. -->
 {#snippet bar(args: import('svelte').ComponentProps<typeof HillMenu>)}
-	<ComposerBar>
-		<Button variant="icon" icon="close" label="Close" />
+	<ComposerBar close={{ href: '#', label: 'Close' }}>
+		{#snippet tools()}<HillMenu {...args} />{/snippet}
 		{#snippet actions()}
-			<HillMenu {...args} />
-			<Button variant="quiet">Save draft</Button>
+			<Button>Save draft</Button>
 			<Button variant="primary">Publish</Button>
 		{/snippet}
 	</ComposerBar>

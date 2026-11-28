@@ -221,6 +221,15 @@ export function createGitHubStore(config: Config, fetcher: Fetcher = fetch) {
 				if (typeof blob.sha !== 'string' || !blob.sha || typeof commit.sha !== 'string' || !commit.sha) throw new Error('Invalid commit response');
 				return { sha: blob.sha, commit: commit.sha };
 			} catch { throw new GitHubStoreError('unknown', response.status); }
+		},
+		/** Takes a file out of the branch in one commit. Refused as a conflict when the file is no longer at `sha`. */
+		async remove(path: string, options: { sha: string; message: string }): Promise<void> {
+			validatePath(path);
+			if (!options.message.trim() || !options.sha.trim()) throw new Error('Commit message and revision must not be empty');
+			const response = await request(fileUrl(path), { method: 'DELETE', body: JSON.stringify({ message: options.message, branch: config.branch, sha: options.sha }) }, true);
+			// Already gone is the outcome asked for.
+			if (response.ok || response.status === 404) return;
+			throw new GitHubStoreError(response.status === 409 || response.status === 422 ? 'conflict' : response.status >= 500 ? 'unknown' : 'rejected', response.status);
 		}
 	};
 }

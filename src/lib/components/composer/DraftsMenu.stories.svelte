@@ -18,12 +18,11 @@
 </script>
 
 <!-- The menu opens from the composer's bar; press the drafts icon to see each state. -->
-{#snippet bar(args: Omit<import("svelte").ComponentProps<typeof DraftsMenu>, "csrf">)}
-	<ComposerBar>
-		<Button variant="icon" icon="close" label="Close" />
+{#snippet bar(args: Omit<import("svelte").ComponentProps<typeof DraftsMenu>, "csrf" | "ondelete">)}
+	<ComposerBar close={{ href: '#', label: 'Close' }}>
+		{#snippet tools()}<DraftsMenu csrf="story" ondelete={() => {}} {...args} />{/snippet}
 		{#snippet actions()}
-			<DraftsMenu csrf="story" {...args} />
-			<Button variant="quiet">Save draft</Button>
+			<Button>Save draft</Button>
 			<Button variant="primary">Publish</Button>
 		{/snippet}
 	</ComposerBar>

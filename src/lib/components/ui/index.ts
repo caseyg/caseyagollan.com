@@ -25,6 +25,7 @@ export { default as HillSpark } from './HillSpark.svelte';
 export { default as InlineForm } from './InlineForm.svelte';
 export { default as Icon } from './Icon.svelte';
 export { default as MenuChevron } from './MenuChevron.svelte';
+export { default as MoreMenu } from './MoreMenu.svelte';
 export { default as MicButton } from './MicButton.svelte';
 export { default as Notice } from './Notice.svelte';
 export { default as MasonryGrid } from './MasonryGrid.svelte';
