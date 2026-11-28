@@ -16,7 +16,7 @@
 
 <!-- The drafts hill chart, behind an icon in the composer's bar: the same chart and controls as the posts page. -->
 <Popover panelClass="hill-panel" align="end" label="Hill chart">
-	{#snippet trigger()}<Icon name="hill" size={18} />{/snippet}
+	{#snippet trigger()}<Icon name="hill" size={20} />{/snippet}
 	<DraftHillLive audience="owner" compact listOpen {currentKey} {fresh} {demo} />
 </Popover>
 

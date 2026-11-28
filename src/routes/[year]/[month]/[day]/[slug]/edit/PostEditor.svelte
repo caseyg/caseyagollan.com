@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import Icon, { type IconName } from '$lib/components/ui/Icon.svelte';
+	import type { IconName } from '$lib/components/ui/Icon.svelte';
 	import { COMPOSER_KINDS } from '$lib/composer-kinds';
 	import { POST_TYPE_PLURALS } from '$lib/posts-types';
 	import ComposerBar from '$lib/components/composer/ComposerBar.svelte';
 	import HillMenu from '$lib/components/composer/HillMenu.svelte';
+	import ComposerMore, { type ComposerLink } from '$lib/components/composer/ComposerMore.svelte';
 	import { contentDraftKey } from '$lib/draft-hill';
 	import Button from '$lib/components/ui/Button.svelte';
 	import ComposerToolbar from '$lib/components/composer/ComposerToolbar.svelte';
@@ -57,6 +58,16 @@
 	let lossy = $state(false);
 	const rich = $derived(!!Editor && format === 'markdown' && !source);
 	let saving = $state(false);
+	// Behind the bar's ⋯: the file on GitHub and the syndicate page.
+	const links = $derived<ComposerLink[]>([
+		...(editor.github ? [{ label: 'Open on GitHub', icon: 'github' as const, href: editor.github, external: true }] : []),
+		...(!reaction && !editor.pull ? [{ label: 'Syndicate', icon: 'share' as const, href: `${base}syndicate/` }] : [])
+	]);
+	// What the delete question calls the draft: its title, else how it begins.
+	const draftTitle = $derived.by(() => {
+		const words = (name || content).replace(/\s+/g, ' ').trim();
+		return words.length > 80 ? `${words.slice(0, 79)}…` : words || 'Untitled';
+	});
 	// Disabling the buttons on submit drops the clicked button's name and value, so carry it in a hidden field.
 	let intent = $state('');
 	onMount(() => {
@@ -70,15 +81,14 @@
 
 <svelte:head><title>Edit {kindLabel} — Casey Gollan</title></svelte:head>
 
-<ComposerBar>
-	<Button variant="icon" icon="close" label={editor.pull ? 'Back to the composer' : 'Back to the post'} href={editor.pull ? '/new/' : base} />
-	<span class="kind"><Icon name={kindIcon} size={18} /> Edit {kindLabel}</span>
-	{#snippet actions()}
+<ComposerBar close={{ href: editor.pull ? '/new/' : base, label: editor.pull ? 'Back to the composer' : 'Back to the post' }} title="Edit {kindLabel}" icon={kindIcon}>
+	{#snippet tools()}
 		{#if unpublished}<HillMenu currentKey={contentDraftKey(base)} fresh={!!form?.saved} />{/if}
-		{#if editor.github}<Button variant="icon" icon="github" label="Open on GitHub" href={editor.github} target="_blank" rel="noopener noreferrer" />{/if}
-		{#if !reaction && !editor.pull}<Button variant="icon" icon="share" label="Syndicate" href="{base}syndicate/" />{/if}
+		<ComposerMore {links} draft={unpublished ? { title: draftTitle } : undefined} remove={{ fields: { csrf, revision: editor.revision, intent: 'delete' } }} />
+	{/snippet}
+	{#snippet actions()}
 		{#if unpublished}
-			<Button variant="quiet" type="submit" form="editor" name="intent" value="save" disabled={saving}>{saving && intent !== 'publish' ? 'Saving…' : 'Save draft'}</Button>
+			<Button type="submit" form="editor" name="intent" value="save" disabled={saving}>{saving && intent !== 'publish' ? 'Saving…' : 'Save draft'}</Button>
 			<Button variant="primary" type="submit" form="editor" name="intent" value="publish" disabled={saving}>{saving && intent === 'publish' ? 'Publishing…' : 'Publish'}</Button>
 		{:else}
 			<Button variant="primary" type="submit" form="editor" disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
@@ -125,7 +135,6 @@
 	:global(.compose-page) { max-width: 40rem; }
 	[hidden] { display: none !important; }
 	a { color: inherit; text-decoration-thickness: from-font; text-underline-offset: var(--underline-offset); }
-	.kind { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); color: var(--text-primary); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
 	.composer { display: flex; flex-direction: column; gap: var(--space-2); }
 	input, select, textarea { font: inherit; color: var(--text-primary); }
 	input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 1; }

@@ -7,6 +7,8 @@ import { COMPOSER_HEADERS, composerContext } from '$lib/server/publishing/compos
 import { listContentDrafts } from '$lib/server/publishing/content-drafts';
 import { syndicationTargets } from '$lib/server/publishing/delivery';
 import { validateEditorSubmission } from '$lib/server/publishing/syndication-editor';
+import { composerDraftKey } from '$lib/draft-hill';
+import { dropHillDraft } from '$lib/server/draft-hill';
 
 export const prerender = false;
 
@@ -70,8 +72,8 @@ export const actions: Actions = {
 			const location = await publishEntry(context.config, entryFromFields(kind, fields, context.config.timeZone));
 			let warning = '';
 			if (existing && context.drafts) {
-				try { await context.drafts.remove(existing.draft.id, existing.sha, existing.draft.title); }
-				catch { warning = ' The draft could not be removed from the drafts repository; discard it from the drafts list.'; }
+				try { await context.drafts.remove(existing.draft.id, existing.sha, existing.draft.title); await dropHillDraft(platform?.env?.PUBLISHING_STATE, composerDraftKey(existing.draft.id)); }
+				catch { warning = ' The draft could not be removed from the drafts repository; delete it from the drafts list.'; }
 			}
 			redirect(303, `/new/${kind}/?published=${encodeURIComponent(location)}${warning ? '&draft-kept=1' : ''}`);
 		} catch (cause) {
@@ -89,10 +91,11 @@ export const actions: Actions = {
 			if (!context.drafts) throw new ProtocolError(503, 'temporarily_unavailable', 'Drafts are not configured.');
 			const found = await context.drafts.read(values.get('id') ?? '');
 			if (found) await context.drafts.remove(found.draft.id, found.sha, found.draft.title);
+			await dropHillDraft(platform?.env?.PUBLISHING_STATE, composerDraftKey(values.get('id') ?? ''));
 		} catch (cause) {
 			if (cause instanceof ProtocolError) return fail(cause.status, { message: cause.message });
 			throw cause;
 		}
-		redirect(303, `/new/${kind}/?discarded=1`);
+		redirect(303, `/new/${kind}/?deleted=1`);
 	}
 };

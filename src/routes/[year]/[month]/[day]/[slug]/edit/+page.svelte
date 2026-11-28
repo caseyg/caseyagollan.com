@@ -30,9 +30,7 @@
 		<OwnerSignIn message="Sign in to edit this post." />
 	{:else}
 		{#await data.editor}
-			<ComposerBar>
-				<Button variant="icon" icon="close" label="Back to the post" href={base} />
-				<span class="kind">Edit post</span>
+			<ComposerBar close={{ href: base, label: 'Back to the post' }} title="Edit post">
 				{#snippet actions()}<Button variant="primary" disabled>Save</Button>{/snippet}
 			</ComposerBar>
 			<div class="skeleton" role="status" aria-live="polite">
@@ -47,10 +45,7 @@
 			</div>
 		{:then editor}
 			{#if !('revision' in editor)}
-				<ComposerBar>
-					<Button variant="icon" icon="close" label="Back to the post" href={base} />
-					<span class="kind">Edit post</span>
-				</ComposerBar>
+				<ComposerBar close={{ href: base, label: 'Back to the post' }} title="Edit post" />
 				<Notice tone="error">{editor.error}</Notice>
 			{:else}
 				<PostEditor {editor} csrf={data.csrf} form={form as never} {base} moved={data.moved} merged={data.merged} />
@@ -61,7 +56,6 @@
 
 <style>
 	:global(.compose-page) { max-width: 40rem; }
-	.kind { padding: var(--space-1) var(--space-2); color: var(--text-primary); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
 	.skeleton { position: relative; display: flex; flex-direction: column; gap: var(--space-3); }
 	.bar { position: absolute; top: calc(-1 * var(--space-3)); left: 0; height: 2px; width: 30%; border-radius: var(--radius-full); background: var(--text-primary); animation: progress 1.4s var(--ease) infinite; }
 	.line { height: 0.9rem; width: 100%; border-radius: var(--radius-sm); background: var(--surface-2); animation: pulse 1.4s ease-in-out infinite; }

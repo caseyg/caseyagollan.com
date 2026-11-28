@@ -5,8 +5,10 @@ import { validPostParams } from '$lib/server/github-posts';
 import { publishingConfig } from '$lib/server/publishing/config';
 import { ProtocolError } from '$lib/server/publishing/auth';
 import { editorSession, validateEditorSubmission } from '$lib/server/publishing/syndication-editor';
-import { loadEditorSource, saveEditorPost, type ContentFormat, type EditorFields } from '$lib/server/publishing/post-editor';
-import { mergePullRequestBranch, pullRequestBranch } from '$lib/server/publishing/content-drafts';
+import { deleteEditorDraft, loadEditorSource, saveEditorPost, type ContentFormat, type EditorFields } from '$lib/server/publishing/post-editor';
+import { closePullRequestIfEmpty, mergePullRequestBranch, pullRequestBranch } from '$lib/server/publishing/content-drafts';
+import { contentDraftKey } from '$lib/draft-hill';
+import { dropHillDraft } from '$lib/server/draft-hill';
 import type { PublishingConfig } from '$lib/server/publishing/micropub';
 
 export const prerender = false;
@@ -111,6 +113,13 @@ export const actions: Actions = {
 			const config = publishingConfig(platform?.env);
 			if (!config) error(503, 'Publishing is unavailable.');
 			const { target, pull } = await editingTarget(config, url);
+			if (values.get('intent') === 'delete') {
+				// The bar's Delete draft: only ever a draft, or a post still on a pull request.
+				await deleteEditorDraft(target, postUrl(params, config.me), values.get('revision') ?? '', { unmerged: !!pull });
+				await dropHillDraft(platform?.env?.PUBLISHING_STATE, contentDraftKey(new URL(postUrl(params, config.me)).pathname));
+				if (pull) await closePullRequestIfEmpty(config, pull).catch(() => false);
+				redirect(303, '/new/note/?deleted=1');
+			}
 			const saved = await saveEditorPost(target, postUrl(params, config.me), values.get('revision') ?? '', fields);
 			const address = typeof saved === 'string' ? new URL(saved).pathname : new URL(postUrl(params, config.me)).pathname;
 			if (pull && fields.status === 'published') {
@@ -125,9 +134,11 @@ export const actions: Actions = {
 			return { saved, message: saved ? `${publishing ? 'Published' : 'Saved'}. The public page updates after the site rebuilds, usually within a few minutes.` : 'No changes to save.' };
 		} catch (cause) {
 			if (isRedirect(cause)) throw cause;
-			if (cause instanceof ProtocolError) return fail(cause.status, { message: cause.message, fields });
+			// The delete form carries no post, so a failed delete leaves what is on the page from the stored post.
+			const kept = values.get('intent') === 'delete' ? {} : { fields };
+			if (cause instanceof ProtocolError) return fail(cause.status, { message: cause.message, ...kept });
 			console.warn(JSON.stringify({ event: 'post_editor_failed' }));
-			return fail(503, { message: 'The post could not be saved. Reload before trying again.', fields });
+			return fail(503, { message: values.get('intent') === 'delete' ? 'The draft could not be deleted. Reload before trying again.' : 'The post could not be saved. Reload before trying again.', ...kept });
 		}
 	}
 };

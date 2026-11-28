@@ -38,9 +38,11 @@
 		/** Names what was right-clicked, as the menu's heading. */
 		title?: string;
 		onAction: (value: string) => unknown;
+		/** Which way the menu grows from where it opens: `end` keeps it to the left of that point, for a button near the page's right edge. */
+		align?: 'start' | 'end';
 	}
 
-	let { items, title, onAction }: Props = $props();
+	let { items, title, onAction, align = 'start' }: Props = $props();
 
 	const menu = createMenuController();
 	const safe = $derived(items.filter((item) => !item.destructive));
@@ -125,7 +127,7 @@
 {/snippet}
 
 <Menu controller={menu} onAction={(value) => onAction(value)}>
-	<MenuContent class="context-menu" side="bottom" align="start" sideOffset={2} collisionPadding={8} finalFocus="none">
+	<MenuContent class="context-menu" side="bottom" {align} sideOffset={2} collisionPadding={8} finalFocus="none">
 		{#each groups as group, index (group.name)}
 			{#if index}<MenuSeparator class="context-menu-separator" />{/if}
 			<MenuGroup>

@@ -33,6 +33,21 @@ export async function writeHill(bucket: R2Bucket, file: HillFile): Promise<void>
 	await bucket.put(KEY, JSON.stringify(file), { httpMetadata: { contentType: 'application/json' } });
 }
 
+/**
+ * Takes a draft off the hill at once, as when it is deleted or published, without waiting for
+ * the next listing from GitHub. Never throws: the listing catches up on what this misses.
+ */
+export async function dropHillDraft(bucket: R2Bucket | undefined, key: string): Promise<void> {
+	if (!bucket) return;
+	try {
+		const file = await readHill(bucket);
+		const items = file.items.filter((item) => item.key !== key);
+		if (items.length !== file.items.length) await writeHill(bucket, { ...file, items });
+	} catch (cause) {
+		console.error('Draft hill drop error:', cause);
+	}
+}
+
 export const composerHillDraft = (draft: DraftSummary): HillDraft => ({ key: composerDraftKey(draft.id), title: draft.title, href: `/new/${draft.kind}/?draft=${encodeURIComponent(draft.id)}` });
 export const contentHillDraft = (draft: ContentDraft): HillDraft => ({ key: contentDraftKey(draft.path), title: draft.title, href: `${draft.path}edit/${draft.pull ? `?pr=${draft.pull.number}` : ''}` });
 

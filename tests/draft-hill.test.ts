@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { applyHillAction, clampX, hillHeight, mergeDrafts, parseHillAction, parseItems, publicDots, stackLevels, stepOrder, type HillItem } from '../src/lib/draft-hill';
-import { composerHillDraft, contentHillDraft, refreshHill } from '../src/lib/server/draft-hill';
+import { composerHillDraft, contentHillDraft, dropHillDraft, readHill, refreshHill } from '../src/lib/server/draft-hill';
 import { GET, POST } from '../src/routes/api/drafts/hill/+server';
 
 const item = (key: string, x = 0, hidden = false): HillItem => ({ key, title: `Title ${key}`, href: `/new/note/?draft=${key.slice(2)}`, x, hidden });
@@ -71,6 +71,16 @@ describe('draft hill', () => {
 	test('draft addresses', () => {
 		expect(composerHillDraft({ id: '20261128-ab', kind: 'article', title: 'T', updated: '' })).toEqual({ key: 'c:20261128-ab', title: 'T', href: '/new/article/?draft=20261128-ab' });
 		expect(contentHillDraft({ path: '/2026/11/25/changelog/', folder: 'articles', title: 'C', date: '', pull: { number: 21, title: 'x' } })).toEqual({ key: 'p:/2026/11/25/changelog/', title: 'C', href: '/2026/11/25/changelog/edit/?pr=21' });
+	});
+
+	test('a deleted draft leaves the hill at once, and the rest keep their places', async () => {
+		const state = bucket({ items: [item('c:a', 40), item('p:/2026/1/2/s/', 70)], listed: 5 });
+		await dropHillDraft(state, 'c:a');
+		expect(await readHill(state)).toEqual({ items: [item('p:/2026/1/2/s/', 70)], listed: 5 });
+		// One that isn't there, or no bucket at all, changes nothing and never throws.
+		await dropHillDraft(state, 'c:missing');
+		await dropHillDraft(undefined, 'c:a');
+		expect((await readHill(state)).items).toHaveLength(1);
 	});
 
 	test('a failed source keeps what was known and is listed again next time', async () => {

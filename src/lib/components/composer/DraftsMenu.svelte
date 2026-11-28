@@ -2,6 +2,7 @@
 	import Icon, { type IconName } from '../ui/Icon.svelte';
 	import Button from '../ui/Button.svelte';
 	import Popover from '../ui/Popover.svelte';
+	import ConfirmDialog from '../ui/ConfirmDialog.svelte';
 	import { COMPOSER_KINDS, type ComposerKind } from '$lib/composer-kinds';
 	import { POST_TYPE_PLURALS } from '$lib/posts-types';
 	import { formatAbsoluteDate } from '$lib/utils/formatDate';
@@ -20,10 +21,12 @@
 		content?: ContentDrafts | Promise<ContentDrafts>;
 		/** The composer draft open in the form. */
 		currentId?: string;
-		/** Sent with the discard form. */
+		/** Sent with the delete form. */
 		csrf: string;
+		/** Called in place of posting the delete, for Storybook. */
+		ondelete?: (id: string) => unknown;
 	}
-	let { drafts, error = '', content, currentId, csrf }: Props = $props();
+	let { drafts, error = '', content, currentId, csrf, ondelete }: Props = $props();
 
 	const KIND_ICONS = Object.fromEntries(Object.entries(COMPOSER_KINDS).map(([kind, details]) => [kind, details.icon])) as Record<ComposerKind, IconName>;
 	const FOLDER_ICONS: Record<string, IconName> = Object.fromEntries(Object.entries(COMPOSER_KINDS).map(([kind, details]) => [POST_TYPE_PLURALS[kind], details.icon]));
@@ -38,35 +41,45 @@
 		return () => { current = false; };
 	});
 	const count = $derived((drafts?.length ?? 0) + (loaded?.drafts.length ?? 0));
+
+	// Deleting asks first. The question and its form sit outside the panel, which closes as the question opens.
+	let asking = $state<ComposerDraft>();
+	let askingTitle = $state('');
+	let form = $state<HTMLFormElement>();
+	function ask(draft: ComposerDraft) { asking = draft; askingTitle = draft.title; }
+	function agree() {
+		if (!asking) return;
+		if (ondelete) { const id = asking.id; asking = undefined; return ondelete(id); }
+		// The page that answers replaces this one, so the question stays as it is until then.
+		form?.requestSubmit();
+		return new Promise(() => {});
+	}
 </script>
 
 <Popover panelClass="drafts-panel" align="end" label="Drafts ({count})">
-	{#snippet trigger()}<Icon name="drafts" size={18} /><span class="count-badge">{count}</span>{/snippet}
+	{#snippet trigger()}<Icon name="drafts" size={20} /><span class="count-badge">{count}</span>{/snippet}
 	<!-- Full page loads: opening a draft must start the form from the draft, not the current state. -->
 	<div class="draft-list" data-sveltekit-reload>
 		{#if drafts}
-			{#if content}<h3>Saved from the composer</h3>{/if}
-			{#if error}<p class="hint">{error}</p>
-			{:else if !drafts.length}<p class="hint">No drafts yet. “Save draft” keeps a post in your private drafts repository.</p>
-			{:else}
+			{#if error}
+				{#if content}<h3>Saved from the composer</h3>{/if}
+				<p class="hint">{error}</p>
+			{:else if drafts.length}
+				{#if content}<h3>Saved from the composer</h3>{/if}
 				<ul>
 					{#each drafts as draft (draft.id)}
 						<li class:current={draft.id === currentId}>
 							<a href="/new/{draft.kind}/?draft={draft.id}"><Icon name={KIND_ICONS[draft.kind]} size={16} /><span><strong>{draft.title}</strong><small>Saved {formatAbsoluteDate(draft.updated)}</small></span></a>
-							<form method="POST" action="?/discard">
-								<input type="hidden" name="csrf" value={csrf} />
-								<input type="hidden" name="id" value={draft.id} />
-								<Button variant="icon" size="sm" icon="close" type="submit" label="Discard {draft.title}" />
-							</form>
+							<Button variant="icon" size="sm" icon="close" label="Delete {draft.title}" onclick={() => ask(draft)} />
 						</li>
 					{/each}
 				</ul>
 			{/if}
 		{/if}
 		{#if content}
-			<h3>In the content repository</h3>
-			{#if !loaded}<p class="hint" role="status">Looking on GitHub…</p>
-			{:else}
+			{#if !loaded}<h3>In the content repository</h3><p class="hint" role="status">Looking on GitHub…</p>
+			{:else if loaded.error || loaded.drafts.length}
+				<h3>In the content repository</h3>
 				{#if loaded.error}<p class="hint">{loaded.error}</p>{/if}
 				{#if loaded.drafts.length}
 					<ul>
@@ -79,11 +92,17 @@
 							</li>
 						{/each}
 					</ul>
-				{:else if !loaded.error}<p class="hint">No posts are marked draft there.</p>{/if}
+				{/if}
 			{/if}
 		{/if}
+		{#if !count && !error && (!content || (loaded && !loaded.error))}<p class="hint">No drafts</p>{/if}
 	</div>
 </Popover>
+<ConfirmDialog bind:open={() => !!asking, (open) => { if (!open) asking = undefined; }} title="Delete this draft?" confirm="Delete" onconfirm={agree}>“{askingTitle}” will be deleted.</ConfirmDialog>
+<form bind:this={form} method="POST" action="?/discard" hidden>
+	<input type="hidden" name="csrf" value={csrf} />
+	<input type="hidden" name="id" value={asking?.id ?? ''} />
+</form>
 
 <style>
 	.count-badge { min-width: 1em; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }

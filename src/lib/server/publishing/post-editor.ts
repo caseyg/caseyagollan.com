@@ -1,5 +1,6 @@
 import { ProtocolError, type Fetcher } from './auth';
 import type { Json, Properties } from './document';
+import { createGitHubStore, GitHubStoreError } from './github';
 import { createMicropubHandler, type PublishingConfig } from './micropub';
 import { htmlToMarkdown } from '../../utils/htmlToMarkdown';
 import { sameRendering } from '../../utils/sameRendering';
@@ -157,4 +158,31 @@ export async function saveEditorPost(config: PublishingConfig, url: string, revi
 	if (!Object.keys(operations).length && !moving) return false;
 	const response = await micropub('', { method: 'POST', headers: { 'Content-Type': 'application/json', 'If-Match': revision }, body: JSON.stringify({ action: 'update', url, ...operations, ...(moving ? { 'mp-slug': [slug] } : {}) }) });
 	return moving ? response.headers.get('Location') ?? true : true;
+}
+
+/**
+ * Deletes a draft from the content repository. A draft that never left the site has its file
+ * taken out of the branch (`removed`; the repository's history still holds it). One that was
+ * syndicated while it was published goes through Micropub's delete instead (`marked`), so the
+ * post is kept, marked deleted, and its copies elsewhere are dealt with as for any deleted post.
+ * A published post is refused unless `unmerged`: on a pull request's branch nothing is public yet.
+ */
+export async function deleteEditorDraft(config: PublishingConfig, url: string, revision: string, options: { unmerged?: boolean } = {}, dependencies: Dependencies = {}): Promise<'removed' | 'marked'> {
+	const current = await source(ownerMicropub(config, dependencies), url);
+	if (!revision || revision !== current.revision) throw new ProtocolError(412, 'invalid_request', 'The post changed since you opened it. Reload to see the latest version.');
+	if (!options.unmerged && editorFields(current.properties).status !== 'draft') throw new ProtocolError(409, 'invalid_request', 'Only a draft can be deleted here.');
+	const sha = /^"([^"]+)"$/.exec(revision)?.[1];
+	if (current.properties.syndication?.length || !current.path || !sha) {
+		await ownerMicropub(config, dependencies, 'delete')('', { method: 'POST', headers: { 'Content-Type': 'application/json', 'If-Match': revision }, body: JSON.stringify({ action: 'delete', url }) });
+		return 'marked';
+	}
+	try {
+		await createGitHubStore(config, dependencies.fetcher).remove(current.path, { sha, message: `Delete draft ${decodeURIComponent(new URL(url).pathname.split('/')[4] ?? '')}` });
+	} catch (cause) {
+		if (!(cause instanceof GitHubStoreError)) throw cause;
+		throw cause.outcome === 'conflict'
+			? new ProtocolError(412, 'invalid_request', 'The post changed since you opened it. Reload to see the latest version.')
+			: new ProtocolError(503, 'temporarily_unavailable', 'The draft could not be deleted. Reload before trying again.');
+	}
+	return 'removed';
 }

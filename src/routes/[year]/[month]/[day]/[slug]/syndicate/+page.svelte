@@ -2,7 +2,6 @@
 	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { rememberOwner } from '$lib/owner';
-	import Icon from '$lib/components/ui/Icon.svelte';
 	import ComposerBar from '$lib/components/composer/ComposerBar.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import ComposerToolbar from '$lib/components/composer/ComposerToolbar.svelte';
@@ -124,12 +123,10 @@
 		<PageHeader trail={[{ label: 'Posts', href: '/posts/', icon: '📡' }, { label: 'Original post', href: postHref }]} tight><Heading level={1} size="display">Syndicate post</Heading></PageHeader>
 		<OwnerSignIn message="Sign in to syndicate this post." />
 	{:else}
-		<ComposerBar>
-			<Button variant="icon" icon="close" label="Back to the post" href={postHref} />
-			<span class="kind"><Icon name="share" size={18} /> Syndicate {kind}</span>
+		<ComposerBar close={{ href: postHref, label: 'Back to the post' }} title="Syndicate {kind}" icon="share">
+			{#snippet tools()}<Button variant="icon" icon="article" label="Edit {kind}" href="{postHref}edit/" />{/snippet}
 			{#snippet actions()}
-				<Button variant="icon" icon="article" label="Edit {kind}" href="{postHref}edit/" />
-				{#if ready.length && canSave}<Button variant="quiet" type="submit" form="syndicate" name="intent" value="save" disabled={sending || over}>Save thread</Button>{/if}
+				{#if ready.length && canSave}<Button type="submit" form="syndicate" name="intent" value="save" disabled={sending || over}>Save thread</Button>{/if}
 				{#if ready.length}
 					<Button variant="primary" type="submit" form="syndicate" name="intent" value="send" disabled={sending || !chosen.length || over || altOver}>{sending ? 'Posting…' : 'Post'}</Button>
 				{/if}
@@ -210,7 +207,6 @@
 
 <style>
 	:global(.compose-page) { max-width: 40rem; }
-	.kind { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); color: var(--text-primary); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
 	.composer { display: flex; flex-direction: column; gap: var(--space-3); }
 	.title { color: var(--text-primary); font-size: var(--fs-2xl); font-weight: var(--fw-semibold); line-height: var(--lh-tight); letter-spacing: var(--tracking-tight); text-decoration: none; overflow-wrap: anywhere; }
 	@media (hover: hover) { .title:hover { text-decoration: underline; text-decoration-thickness: from-font; text-underline-offset: var(--underline-offset); } }

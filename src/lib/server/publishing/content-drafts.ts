@@ -90,6 +90,19 @@ export async function mergePullRequestBranch(config: Config, pull: PullRequestBr
 		: `The post is saved as published on pull request #${pull.number}, but merging it failed. Publish again, or merge the pull request on GitHub.`);
 }
 
+/**
+ * Closes a pull request that no longer changes anything, as after its only draft was deleted.
+ * True when it was closed. A pull request that still holds changes is left as it is.
+ */
+export async function closePullRequestIfEmpty(config: Config, pull: PullRequestBranch, fetcher: Fetcher = fetch): Promise<boolean> {
+	const files = await call(config, fetcher, `${repoUrl(config)}/pulls/${pull.number}/files?per_page=1`);
+	if (!files.ok) return false;
+	const changed = await files.json().catch(() => null) as unknown;
+	if (!Array.isArray(changed) || changed.length) return false;
+	const response = await call(config, fetcher, `${repoUrl(config)}/pulls/${pull.number}`, { method: 'PATCH', body: JSON.stringify({ state: 'closed' }) });
+	return response.ok;
+}
+
 async function publishedBranchDrafts(config: Config, fetcher: Fetcher): Promise<ContentDraft[]> {
 	// Code search narrows a thousand posts to the few that say draft; each hit is then read fresh.
 	const searches = await Promise.all(['"draft: true"', '"post-status: draft"'].map(async phrase => {
