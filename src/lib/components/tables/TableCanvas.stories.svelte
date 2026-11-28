@@ -7,7 +7,7 @@
 	import { layoutOp } from '$lib/table-menus';
 	import type { TableApi, TableState, TableTool } from './canvas/TableEditor';
 	import { VoiceNotes } from '$lib/voice-session.svelte';
-	import { COMMANDS, DRAWER, MINDMAP, RAMBLE, SHAPES, scriptedRefine, scriptedSource } from '$lib/storybook/voice';
+	import { COMMANDS, CONVERT, DRAWER, MINDMAP, RAMBLE, RAMBLE_MAP, SHAPES, scriptedRefine, scriptedSource } from '$lib/storybook/voice';
 	import BlockPicker from './BlockPicker.svelte';
 	import type { Block } from '$lib/tables';
 	import type { LikeThing } from '$lib/table-feed';
@@ -35,9 +35,15 @@
 	const rambling = new VoiceNotes({ canvas: () => api?.voice, sources: () => [scriptedSource(RAMBLE)], refine: scriptedRefine, log: (entry) => console.debug('voice log', JSON.stringify(entry)) });
 	const mapping = new VoiceNotes({ canvas: () => api?.voice, sources: () => [scriptedSource(MINDMAP)], refine: scriptedRefine, log: (entry) => console.debug('voice log', JSON.stringify(entry)) });
 	mapping.arrange = true;
+	// A ramble with the layout on: short branches under their topics.
+	const rambleMap = new VoiceNotes({ canvas: () => api?.voice, sources: () => [scriptedSource(RAMBLE_MAP)], refine: scriptedRefine, log: (entry) => console.debug('voice log', JSON.stringify(entry)) });
+	rambleMap.arrange = true;
 	// What new notes are, changed aloud as the map grows.
 	const shaping = new VoiceNotes({ canvas: () => api?.voice, sources: () => [scriptedSource(SHAPES)], refine: scriptedRefine, log: (entry) => console.debug('voice log', JSON.stringify(entry)) });
 	shaping.arrange = true;
+	// Shapes changed and steps taken back, aloud.
+	const converting = new VoiceNotes({ canvas: () => api?.voice, sources: () => [scriptedSource(CONVERT)], refine: scriptedRefine, log: (entry) => console.debug('voice log', JSON.stringify(entry)) });
+	converting.arrange = true;
 	function onvoiceready(ready: TableApi) {
 		api = ready;
 		ready.subscribe((state) => (view = state));
@@ -313,6 +319,24 @@ Each morning starts with a short demo, then people work on their own sites.
 </Story>
 
 <!--
+	Rambling with "Lay out and connect" on: each passage comes back as short branches of a mind map (a
+	topic, and the points made about it side by side), not as sentences one after another.
+-->
+<Story asChild name="Voice ramble map">
+	<div class="frame tall">
+		<TableCanvas document={null} editable onready={onvoiceready} />
+		<div class="dock">
+			<TableToolbar
+				editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} status="Saved"
+				ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()}
+				voice={{ status: rambleMap.status, level: rambleMap.level, notice: rambleMap.notice, correct: rambleMap.correct, arrange: rambleMap.arrange, commands: rambleMap.commands, did: rambleMap.did, thinking: rambleMap.thinking > 0, usage: rambleMap.usageView, words: rambleMap.words, shape: rambleMap.shape }}
+				onvoice={rambleMap.toggle} onvoicecorrect={(on) => (rambleMap.correct = on)} onvoicearrange={(on) => (rambleMap.arrange = on)} onvoicecommands={(on) => (rambleMap.commands = on)} onvoicemeter={(on) => (rambleMap.meter = on)} onvoicewords={(words) => (rambleMap.words = words)} onvoiceshape={(shape) => (rambleMap.shape = shape)}
+			/>
+		</div>
+	</div>
+</Story>
+
+<!--
 	What new notes are: "use stickies" makes each note a sticky, "switch to text" a text block, and "match
 	what I'm adding from" makes a note said about a sticky a sticky and one said about text text. The same
 	choice is in the microphone's menu, and it is remembered.
@@ -326,6 +350,25 @@ Each morning starts with a short demo, then people work on their own sites.
 				ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()}
 				voice={{ status: shaping.status, level: shaping.level, notice: shaping.notice, correct: shaping.correct, arrange: shaping.arrange, commands: shaping.commands, did: shaping.did, thinking: shaping.thinking > 0, usage: shaping.usageView, words: shaping.words, shape: shaping.shape }}
 				onvoice={shaping.toggle} onvoicecorrect={(on) => (shaping.correct = on)} onvoicearrange={(on) => (shaping.arrange = on)} onvoicecommands={(on) => (shaping.commands = on)} onvoicemeter={(on) => (shaping.meter = on)} onvoicewords={(words) => (shaping.words = words)} onvoiceshape={(shape) => (shaping.shape = shape)}
+			/>
+		</div>
+	</div>
+</Story>
+
+<!--
+	Shapes changed and steps taken back aloud: "make everything stickies" and "turn all of the sticky
+	notes into text boxes" change every one on the table, arrows kept; "make that a sticky" changes what
+	is selected, or the note just spoken; "undo" and "redo" step through the table's history.
+-->
+<Story asChild name="Voice convert and undo">
+	<div class="frame tall">
+		<TableCanvas document={null} editable onready={onvoiceready} />
+		<div class="dock">
+			<TableToolbar
+				editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} status="Saved"
+				ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()}
+				voice={{ status: converting.status, level: converting.level, notice: converting.notice, correct: converting.correct, arrange: converting.arrange, commands: converting.commands, did: converting.did, thinking: converting.thinking > 0, usage: converting.usageView, words: converting.words, shape: converting.shape }}
+				onvoice={converting.toggle} onvoicecorrect={(on) => (converting.correct = on)} onvoicearrange={(on) => (converting.arrange = on)} onvoicecommands={(on) => (converting.commands = on)} onvoicemeter={(on) => (converting.meter = on)} onvoicewords={(words) => (converting.words = words)} onvoiceshape={(shape) => (converting.shape = shape)}
 			/>
 		</div>
 	</div>

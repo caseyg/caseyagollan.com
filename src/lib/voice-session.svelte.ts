@@ -9,7 +9,7 @@
  * (`voice-source.ts`), the canvas (`VoiceCanvas`) and the model are handed in, so Storybook and
  * the tests run the same session with scripted ones.
  */
-import { shapeCommand, VOICE_SHAPES, VOICE_SHAPE_SAID, type VoiceShape, drawerCommand, listPick, pickListed, emptyHeading, RECENT_MAX, cleanWords, learnedWords, recentLine, endsSession, addText, spendLines, usageUsd, blockText, describeOps, hear, quickCommand, type QuickCommand, noUsage, readUsage, type VoiceUsage, type VoiceLogEntry, type SpokenBlock, type VoiceEvent, type VoiceRefineAnswer, type VoiceRefineRequest } from './voice-notes';
+import { convertCommand, historyCommand, type ConvertCommand, type HistoryCommand, shapeCommand, VOICE_SHAPES, VOICE_SHAPE_SAID, type VoiceShape, drawerCommand, listPick, pickListed, emptyHeading, RECENT_MAX, cleanWords, learnedWords, recentLine, endsSession, addText, spendLines, usageUsd, blockText, describeOps, hear, quickCommand, type QuickCommand, noUsage, readUsage, type VoiceUsage, type VoiceLogEntry, type SpokenBlock, type VoiceEvent, type VoiceRefineAnswer, type VoiceRefineRequest } from './voice-notes';
 import { VoiceListening, keepChoices, keptChoices } from './voice-listening.svelte';
 import type { VoiceSource, VoiceWordsStore } from './voice-source';
 import type { VoiceCanvas } from './components/tables/canvas/textBlocks';
@@ -105,6 +105,10 @@ export class VoiceNotes extends VoiceListening {
 	#became = new Map<string, string>();
 	/** Blocks that were wholly a command, and so taken away. */
 	#gone = new Set<string>();
+	/** Blocks of this voice note that an undo took away, which a redo may bring back. */
+	#undone = new Set<string>();
+	/** Each conversion made aloud, as what a thing was and became: an undo or redo may put either back. */
+	#swaps: [was: string, now: string][] = [];
 
 	#options: VoiceOptions;
 	#block: SpokenBlock = { settled: '', partial: '' };
@@ -161,10 +165,69 @@ export class VoiceNotes extends VoiceListening {
 		const made = as === 'note' ? canvas.recast(id, as) : undefined;
 		if (!made) return id;
 		this.#became.set(id, made);
-		this.#session = this.#session.map((one) => (one === id ? made : one));
-		if (this.#last?.id === id) this.#last = { ...this.#last, id: made };
+		this.#rename(id, made);
 		this.#made.push(made);
 		return made;
+	}
+
+	/** A block of this voice note is another thing on the table now: everything that named it names that. */
+	#rename(was: string, now: string) {
+		this.#session = this.#session.map((one) => (one === was ? now : one));
+		this.#made = this.#made.map((one) => (one === was ? now : one));
+		if (this.#last?.id === was) this.#last = { ...this.#last, id: now };
+		if (this.#focus === was) this.#focus = now;
+	}
+
+	/**
+	 * "Turn all the stickies into text", "make this a sticky": text blocks and stickies made the
+	 * other, where they stand. "This" is what is selected, else the note just spoken. Answers what was done.
+	 */
+	async #convert(canvas: VoiceCanvas, command: ConvertCommand): Promise<string> {
+		let ids: string[] | undefined;
+		if (command.scope === 'these') {
+			// What the voice note selected itself, to show where it is working, is not the speaker pointing.
+			const chosen = canvas.selected().filter((id) => canvas.kind(id) && id !== this.#focus);
+			ids = chosen.length ? chosen : this.#last && !this.#gone.has(this.#last.id) ? [this.#last.id] : [];
+			if (!ids.length) return 'Select what to convert';
+		}
+		const made = canvas.convert(command.to, ids);
+		for (const [was, now] of made) {
+			for (const [first, then] of this.#became) if (then === was) this.#became.set(first, now);
+			this.#became.set(was, now);
+			this.#rename(was, now);
+			this.#swaps.push([was, now]);
+		}
+		// Stickies are larger than their words and text smaller: the map is set out again around them.
+		const among = [...this.#session.filter((id) => !this.#gone.has(id)), ...this.#made];
+		if (made.length && this.#arrange && among.length) await canvas.map(among.at(-1)!, among);
+		const kind = command.to === 'note' ? (made.length === 1 ? 'sticky' : 'stickies') : made.length === 1 ? 'text block' : 'text blocks';
+		return made.length ? `Made ${made.length} ${kind}` : command.to === 'note' ? 'No text to make stickies' : 'No stickies to make text';
+	}
+
+	/** "Undo", "redo twice": steps through the table's history, after which the voice note looks again at which of its blocks are there. */
+	#history(canvas: VoiceCanvas, command: HistoryCommand): string {
+		const taken = canvas.history(command.kind, command.times);
+		const left = new Map(canvas.texts(500).map((item) => [item.id, item.text]));
+		// A block made a sticky is what it was before again, or after a redo the sticky once more.
+		for (const [was, now] of command.kind === 'undo' ? [...this.#swaps].reverse() : this.#swaps) {
+			if (left.has(was) && !left.has(now)) { this.#became.delete(was); this.#rename(now, was); }
+			else if (left.has(now) && !left.has(was)) { this.#became.set(was, now); this.#rename(was, now); }
+		}
+		for (const id of this.#undone) {
+			if (!left.has(id)) continue;
+			this.#undone.delete(id);
+			this.#gone.delete(id);
+			this.#session.push(id);
+		}
+		for (const id of this.#session) if (!left.has(id)) { this.#undone.add(id); this.#gone.add(id); }
+		this.#session = this.#session.filter((id) => !this.#gone.has(id));
+		if (!this.#last || this.#gone.has(this.#last.id) || command.kind === 'redo') {
+			const id = this.#session.at(-1);
+			this.#last = id ? { id, text: left.get(id) ?? '' } : undefined;
+		}
+		if (this.#focus && !left.has(this.#focus)) this.#focus = undefined;
+		const did = command.kind === 'undo' ? 'Undid' : 'Redid';
+		return taken ? (taken === 1 ? `${did} 1 step` : `${did} ${taken} steps`) : `Nothing to ${command.kind}`;
 	}
 
 	/** What a block is called now, if it has been made a sticky since it was named. */
@@ -239,6 +302,8 @@ export class VoiceNotes extends VoiceListening {
 		this.#writing = this.#last = undefined;
 		this.#session = [];
 		this.#gone.clear();
+		this.#undone.clear();
+		this.#swaps = [];
 		this.#became.clear();
 		this.did = undefined;
 		this.#early = undefined;
@@ -351,7 +416,9 @@ export class VoiceNotes extends VoiceListening {
 		const { block, done } = hear(this.#block, event);
 		this.#block = block;
 		const text = blockText(block);
-		if (text && event.type !== 'break') {
+		// "Undo" and "redo" are never written down, even as a draft: a draft is an edit, and an edit ends what redo could bring back.
+		const again = this.#commands && text ? historyCommand(text) : null;
+		if (text && event.type !== 'break' && !(again && !this.#writing)) {
 			const fresh = !this.#writing;
 			this.#writing = canvas.write(this.#writing, text, this.#last?.id);
 			// Words still arriving are drawn faint: they are a draft until the pause settles them.
@@ -367,9 +434,23 @@ export class VoiceNotes extends VoiceListening {
 			this.#early = { id, text, took, answer: this.#ask(canvas, { id, text }, this.#last, how, took) };
 		}
 		if (!done) return;
+		const paused = Date.now();
+		if (again) {
+			if (this.#writing) canvas.remove(this.#writing);
+			else this.#passages++;
+			this.#writing = undefined;
+			this.#block = { settled: '', partial: '' };
+			const n = this.#passages;
+			// In turn: what was said before it has settled by the time it is taken back.
+			this.#settling = this.#settling.then(() => {
+				this.did = { text: this.#history(canvas, again) };
+				this.#tally.commands++;
+				this.#log('passage', { n, heard: text, spoke_ms: 0, was: `${again.kind}, without a model`, did: this.did.text });
+			});
+			return;
+		}
 		const id = this.#writing ?? canvas.write(undefined, text, this.#last?.id);
 		// For the log: which passage this is, how long it was spoken for, and how long before the pause the model was asked.
-		const paused = Date.now();
 		const passage: VoiceLogEntry = { n: this.#passages, heard: text, spoke_ms: this.#spoke ? paused - this.#spoke : 0, ...(this.#likely ? { head_start_ms: paused - this.#likely } : {}), ...(event.type === 'break' && !this.listening ? { cut_off: true } : {}) };
 		// "That's all": the voice note is over, and those words aren't part of it.
 		if (this.#commands && endsSession(text)) {
@@ -391,6 +472,20 @@ export class VoiceNotes extends VoiceListening {
 				this.did = { text: VOICE_SHAPE_SAID[shape] };
 				this.#tally.commands++;
 				this.#log('passage', { ...passage, was: 'shape, without a model', did: this.did.text });
+			});
+			return;
+		}
+		// "Turn all the stickies into text", "make this a sticky": done in turn, with no model.
+		const convert = this.#commands ? convertCommand(text) : null;
+		if (convert) {
+			canvas.remove(id);
+			this.#writing = undefined;
+			this.#block = { settled: '', partial: '' };
+			this.#settling = this.#settling.then(async () => {
+				this.did = { text: await this.#convert(canvas, convert) };
+				this.#tally.commands++;
+				this.#recent.push(recentLine(text, []));
+				this.#log('passage', { ...passage, was: 'convert, without a model', did: this.did.text });
 			});
 			return;
 		}
@@ -468,7 +563,7 @@ export class VoiceNotes extends VoiceListening {
 			if (pointed && !pointed.text && (pointed.type === 'note' || pointed.type === 'geo')) took.blank = pointed.id;
 			else if (pointed && !working && pointed.type !== 'arrow' && pointed.type !== 'frame') took.anchor = pointed.id;
 			if (table && working) table.selected = table.selected.filter((id) => id !== working);
-			const answer = await this.#options.refine({ text: block.text, correct: how.correct, ...(how.correct ? { split: true } : {}), connect: others.length > 0, ...(before ? { before: before.text } : {}), ...(others.length ? { items: others } : {}), ...(table ? { commands: true, id: block.id, table } : {}), trace: `${this.#trace}.${this.#passages}`, ...(this.#recent.length ? { recent: this.#recent.slice(-RECENT_MAX) } : {}), ...(working ? { focus: working } : {}), ...(this.#words.length ? { words: this.#words } : {}) });
+			const answer = await this.#options.refine({ text: block.text, correct: how.correct, ...(how.correct ? { split: true } : {}), ...(how.correct && how.arrange ? { map: true } : {}), connect: others.length > 0, ...(before ? { before: before.text } : {}), ...(others.length ? { items: others } : {}), ...(table ? { commands: true, id: block.id, table } : {}), trace: `${this.#trace}.${this.#passages}`, ...(this.#recent.length ? { recent: this.#recent.slice(-RECENT_MAX) } : {}), ...(working ? { focus: working } : {}), ...(this.#words.length ? { words: this.#words } : {}) });
 			took.ms = Date.now() - began;
 			if (!answer) took.failed = 'no model';
 			if (answer?.usage) { const used = answer.usage; this.#spend((usage) => addText(usage, used)); }
@@ -534,14 +629,18 @@ export class VoiceNotes extends VoiceListening {
 				// The topic stays where the voice note is working; a note that began a new subject is the topic now.
 				await this.#work(canvas, how.arrange && follows ? follows : block.id);
 			}
-			// A ramble that held several things: a block for each, one under the other.
+			// A ramble that held several things: a block for each, one under the other, or (a mind map) each hung where it belongs.
 			let above = block.id;
-			for (const words of rewritten ? answer?.more ?? [] : []) {
+			const branches = [block.id];
+			for (const [at, words] of (rewritten ? answer?.more ?? [] : []).entries()) {
+				const hung = answer?.hangs?.[at];
+				const under = hung === undefined ? above : typeof hung === 'number' ? branches[hung] : hung === null ? null : this.#now(hung);
 				const written = canvas.write(undefined, words, above);
 				this.#session.splice(this.#session.indexOf(above) + 1, 0, written);
-				const id = this.#cast(canvas, written, above);
+				const id = this.#cast(canvas, written, under ?? above);
 				if (this.#last?.id === above) this.#last = { id, text: words };
-				await canvas.settle(id, { follows: above, arrange: how.arrange, session: this.#session.filter((one) => !this.#gone.has(one)) });
+				await canvas.settle(id, { follows: under, arrange: how.arrange, session: [...this.#session.filter((one) => !this.#gone.has(one)), ...this.#made] });
+				branches.push(id);
 				above = id;
 			}
 		}

@@ -11,7 +11,7 @@
  * - `addMarkdownTree` sets pasted or dropped Markdown down as an outline: a block per heading and
  *   list item, an arrow from each to what it sits under, set out as a compact outline.
  */
-import { createShapeId, getArrowBindings, renderPlaintextFromRichText, startEditingShapeWithRichText, toRichText, type Editor, type TLArrowBinding, type TLArrowShape, type TLEventInfo, type TLNoteShape, type TLShape, type TLShapeId, type TLTextShape } from 'tldraw';
+import { createBindingId, createShapeId, getArrowBindings, renderPlaintextFromRichText, startEditingShapeWithRichText, toRichText, type Editor, type TLArrowBinding, type TLArrowShape, type TLEventInfo, type TLNoteShape, type TLShape, type TLShapeId, type TLTextShape } from 'tldraw';
 import { BLOCK_SHAPE } from '$lib/tables';
 import type { TableOp } from '$lib/table-agent';
 import { autoLayoutOf, layoutOp } from '$lib/table-menus';
@@ -31,6 +31,15 @@ export interface VoiceCanvas {
 	kind(id: string): 'text' | 'note' | undefined;
 	/** A block of this voice note made a sticky, or a text block again, in the same place. Answers the id of what it is now; nothing when it isn't one, or is that already. */
 	recast(id: string, as: 'text' | 'note'): string | undefined;
+	/** What is selected. */
+	selected(): string[];
+	/**
+	 * Text blocks made stickies, or stickies text blocks, where they stand and with their arrows, as
+	 * one change to undo: those named, or without names every one on the table. Answers what each became.
+	 */
+	convert(as: 'text' | 'note', ids?: string[]): [was: string, now: string][];
+	/** Steps back through the table's history, or forward again, a change that shows at a time. Answers how many were taken. */
+	history(kind: 'undo' | 'redo', times: number): number;
 	/** What is on the table that a new block could follow: ids and first words, in the order they were made. */
 	texts(limit?: number): { id: string; text: string }[];
 	/**
@@ -58,7 +67,8 @@ export interface TextBlockDeps {
 	openSpot(editor: Editor, size: { w: number; h: number }): { x: number; y: number };
 	/** Moves down whatever the shape lies on. */
 	pushAside(editor: Editor, id: TLShapeId): void;
-	perform(op: VoiceOp | Extract<TableOp, { op: 'read' }>): Promise<unknown>;
+	/** `quiet`: no step to undo of its own, so a note and the arrow and layout it brings undo as one. */
+	perform(op: VoiceOp | Extract<TableOp, { op: 'read' }>, quiet?: boolean): Promise<unknown>;
 }
 
 /** How wide a block of Markdown is: a few words size themselves, a line wraps, long text gets room to read. */
@@ -185,8 +195,30 @@ export function voiceCanvas(editor: Editor, deps: TextBlockDeps): VoiceCanvas {
 		const meta = editor.getDocumentSettings().meta;
 		// Mind map mode keeps the table itself, and holds auto layout off while it is on.
 		const kept = mindMapOf(meta) ? undefined : layoutOp(autoLayoutOf(meta) ?? '', 'table', []);
-		return deps.perform(kept ?? { op: 'arrange', layout: 'mindmap', ids: tied.map(short) });
+		return deps.perform(kept ?? { op: 'arrange', layout: 'mindmap', ids: tied.map(short) }, true);
 	};
+	/**
+	 * A text block or sticky made the other, in the same place, keeping its arrows. It is another
+	 * shape under another id: one id can't change what kind of thing it is.
+	 */
+	const swap = (shape: TLTextShape | TLNoteShape, as: 'text' | 'note', meta: TLShape['meta'] = shape.meta): TLShapeId => {
+		const made = createShapeId();
+		const richText = shape.props.richText;
+		const place = { id: made, x: shape.x, y: shape.y, rotation: shape.rotation, parentId: shape.parentId, meta: { ...meta } };
+		editor.run(() => {
+			if (as === 'note') editor.createShape<TLNoteShape>({ ...place, type: 'note', props: { richText } });
+			else editor.createShape<TLTextShape>({ ...place, type: 'text', props: { richText, ...(plain(editor, shape).length <= 48 ? { autoSize: true } : { autoSize: false, w: VOICE_BLOCK_WIDTH }) } });
+			// Its arrows are tied to what it is now before it goes, so none is left with an end on nothing.
+			for (const binding of editor.getBindingsToShape<TLArrowBinding>(shape.id, 'arrow')) {
+				editor.deleteBinding(binding);
+				editor.createBinding<TLArrowBinding>({ id: createBindingId(), type: 'arrow', fromId: binding.fromId, toId: made, props: binding.props, meta: binding.meta });
+			}
+			editor.deleteShapes([shape.id]);
+		});
+		return made;
+	};
+	// What shows of the table: a step of history that changes none of it is passed over.
+	const stamp = () => JSON.stringify([editor.getCurrentPageShapes().map((shape) => [shape.id, shape.type, shape.parentId, Math.round(shape.x), Math.round(shape.y), shape.rotation, shape.props]), editor.getCurrentPageShapes().flatMap((shape) => (shape.type === 'arrow' ? [editor.getBindingsFromShape(shape.id, 'arrow').map((binding) => binding.toId)] : []))]);
 	// A block of a voice note: a text block, or the sticky one was made into.
 	const own = (id: string) => { const shape = editor.getShape(long(id)); return isText(shape) || (shape?.type === 'note' && shape.meta.voice) ? (shape as TLTextShape | TLNoteShape) : undefined; };
 	return {
@@ -197,16 +229,39 @@ export function voiceCanvas(editor: Editor, deps: TextBlockDeps): VoiceCanvas {
 		recast(id, as) {
 			const shape = own(id);
 			if (!shape || shape.type === as) return undefined;
-			const bounds = editor.getShapePageBounds(shape)!;
-			const richText = shape.props.richText;
-			// Another shape under another id: one id can't change what kind of thing it is.
-			const made = createShapeId();
-			editor.run(() => {
-				editor.deleteShapes([shape.id]);
-				if (as === 'note') editor.createShape<TLNoteShape>({ id: made, type: 'note', x: bounds.x, y: bounds.y, props: { richText }, meta: { voice: true } });
-				else editor.createShape<TLTextShape>({ id: made, type: 'text', x: bounds.x, y: bounds.y, props: { richText, autoSize: false, w: VOICE_BLOCK_WIDTH }, meta: { voice: true } });
-			});
-			return short(made);
+			return short(swap(shape, as, { voice: true }));
+		},
+		selected() {
+			return editor.getSelectedShapeIds().map(short);
+		},
+		convert(as, ids) {
+			const shapes = (ids ? ids.map((id) => editor.getShape(long(id))) : editor.getCurrentPageShapesSorted()).filter((shape): shape is TLTextShape | TLNoteShape => !!shape && (shape.type === 'text' || shape.type === 'note') && shape.type !== as);
+			if (!shapes.length) return [];
+			editor.markHistoryStoppingPoint('convert');
+			const made: [string, string][] = [];
+			const chosen = new Set<string>(editor.getSelectedShapeIds());
+			editor.run(() => { for (const shape of shapes) made.push([short(shape.id), short(swap(shape, as))]); });
+			const now = made.map(([, id]) => long(id));
+			// What was selected stays selected, as what it is now.
+			const became = new Map(made.map(([was, id]) => [long(was) as string, long(id)]));
+			if (!editor.getEditingShapeId() && shapes.some((shape) => chosen.has(shape.id))) editor.select(...[...chosen].map((id) => became.get(id) ?? (id as TLShapeId)));
+			// A sticky is larger than the words it held, and text smaller: whatever one now lies on makes room.
+			for (const id of now) deps.pushAside(editor, id);
+			return made;
+		},
+		history(kind, times) {
+			let taken = 0;
+			for (let step = 0; step < times; step++) {
+				const before = stamp();
+				let changed = false;
+				for (let tries = 0; tries < 12 && !changed && (kind === 'undo' ? editor.getCanUndo() : editor.getCanRedo()); tries++) {
+					if (kind === 'undo') editor.undo(); else editor.redo();
+					changed = stamp() !== before;
+				}
+				if (!changed) break;
+				taken++;
+			}
+			return taken;
 		},
 		write(id, words, after) {
 			const current = id ? text(id) : undefined;
@@ -246,12 +301,14 @@ export function voiceCanvas(editor: Editor, deps: TextBlockDeps): VoiceCanvas {
 		async settle(id, { follows, arrange, session }) {
 			const shape = own(id);
 			if (!shape) return;
+			// A mind map's label is as wide as its few words, so arrows meet it where it is.
+			if (arrange && isText(shape) && !shape.props.autoSize && plain(editor, shape).length <= 48) editor.updateShape<TLTextShape>({ id: shape.id, type: 'text', props: { autoSize: true } });
 			const parent = arrange && follows && follows !== id ? editor.getShape(long(follows)) : undefined;
 			if (!arrange) {
 				snug(editor, shape, editor.getShape(long(session[session.indexOf(id) - 1] ?? '')));
 				return deps.pushAside(editor, shape.id);
 			}
-			if (parent) await deps.perform({ op: 'connect', links: [{ from: short(parent.id), to: id }] });
+			if (parent) await deps.perform({ op: 'connect', links: [{ from: short(parent.id), to: id }] }, true);
 			// What the block hangs from is part of its map, whether or not this voice note made it.
 			const tied = tiedTo(editor, shape.id, new Set([...session, ...(parent ? [short(parent.id)] : [])].map(long)));
 			if (tied.length > 1) {

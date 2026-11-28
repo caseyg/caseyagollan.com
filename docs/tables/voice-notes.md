@@ -213,6 +213,23 @@ A text block can be a heading. Anything the chat or a voice note writes onto a t
 
 Spoken: "add a heading called Roadmap" makes a text block holding `# Roadmap`; "a subheading" is `##`; "make that a heading" puts `# ` before a block's words. "Create a markdown heading" with no words makes `# Heading`, a stand-in that the next thing said replaces at the same level (`emptyHeading`), the way an empty sticky is filled.
 
+## A ramble as a mind map
+
+With "Tidy into notes" and "Lay out and connect" both on, a passage is not written down as sentences. The model is asked for a `map` (`VoiceRefineRequest.map`): the passage as branches, each a short label in the speaker's own key words and what it hangs from, which is something already on the table, an earlier branch of the same passage, or nothing (a new subject). "A couple things I want to do are revise the homepage and publish some posts" becomes the topic "Things I want to do" with two points under it, and "I also want to keep my journals updated", said next, is a third point under that topic.
+
+Why it changed: asked only which one note a whole sentence "follows", the model nearly always chose the note said just before, so a ramble came out as a chain of sentences (Casey's session of 2026-11-28, table `1j022n1651`). Nothing in that answer could make a topic of its own, and nothing made the words short.
+
+What helps the model place a point:
+
+- The table is given as an outline (`mapOutline`): each item indented under what an arrow hangs it from, with where the voice note is working and what was said just before marked.
+- A topic it writes out again is taken to be the listed item of the same words, so the point hangs there and the topic is not doubled (`mapBranches`).
+- A passage that carries on ("I also want to…", "and another thing") with no place given hangs where the voice note was working.
+- Labels must still be made of what was said (`labelsOf`); otherwise the passage is kept as heard.
+
+The answer reaches the session as `text`, `follows`, `more` and `hangs` (where each of `more` hangs). Short labels are sized to their words, so arrows meet them. With the layout off, notes are whole thoughts as before.
+
+It is not exact: replayed against the model, the same ramble gives a slightly different tree each time, and a point now and then starts a subject of its own when it belonged under one. Try the story `tables-tablecanvas--voice-ramble-map`.
+
 ## What new notes are
 
 A note is written as a text block while it is being said. Once it has settled it is made the shape it should be (`VoiceNotes.shape`, kept in this browser under `tables-voice-shape`):
@@ -225,6 +242,17 @@ The choice is in the microphone's menu ("New notes are"), and can be changed alo
 A sticky is another thing on the table than the text block the words arrived in (`VoiceCanvas.recast` answers its new id), so the session keeps track of what each block became.
 
 Try it in the story `tables-tablecanvas--voice-shapes`.
+
+## Converting shapes, undo and redo
+
+With "Follow spoken commands" on, three more things are done with no model, each in its turn after what was said before it:
+
+- **Convert.** "Turn all of the sticky notes into text boxes", "convert the stickies to text" and "make everything stickies" change every one on the table. "Make this a sticky", "make these text" and "make that a sticky" change what is selected, or the note just spoken when nothing is. `convertCommand` reads the words; `VoiceCanvas.convert` makes each the other shape where it stands, ties its arrows to what it is now, and is one step to undo. "Make that Friday" still changes words, and "switch to text" still says what new notes are.
+- **Undo** and **redo.** "Undo", "undo that", "undo twice", "undo the last three", "redo" (`historyCommand`, `VoiceCanvas.history`). Each step is one that shows: steps of history that change nothing on the table are passed over. The words are never written down, even as a draft, because a draft is an edit and an edit ends what redo could bring back. For the same reason "redo" must be said on its own: after "okay, redo" there is nothing left to redo.
+
+So that one "undo" takes back one thing said, a note's arrow and layout no longer make steps of their own (`TextBlockDeps.perform`'s `quiet`): they belong to the step that wrote the note. The session then looks again at which of its blocks are on the table (`#history`).
+
+Try it in the story `tables-tablecanvas--voice-convert-and-undo`.
 
 ## The Add drawer by voice
 

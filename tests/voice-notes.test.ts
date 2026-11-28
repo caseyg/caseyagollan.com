@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { shapeCommand, drawerCommand, listPick, pickListed, markdownRich, richMarkdown, emptyHeading, cleanWords, learnedWords, recentLine, shortIds, readable, cleanVoiceLog, refineLog, endsSession, resolveRefs, addText, formatUsd, noUsage, quickCommand, readUsage, spendLines, usageUsd, blockText, cleanRefine, cleanVoiceOps, describeOps, hear, joinSpoken, mergeRich, parseRefine, refinePrompt, richPlain, sameSpeech, sttEvents, trimRich, type RichDoc, type SpokenBlock, type VoiceEvent } from '../src/lib/voice-notes';
+import { convertCommand, historyCommand, mapOutline, shapeCommand, drawerCommand, listPick, pickListed, markdownRich, richMarkdown, emptyHeading, cleanWords, learnedWords, recentLine, shortIds, readable, cleanVoiceLog, refineLog, endsSession, resolveRefs, addText, formatUsd, noUsage, quickCommand, readUsage, spendLines, usageUsd, blockText, cleanRefine, cleanVoiceOps, describeOps, hear, joinSpoken, mergeRich, parseRefine, refinePrompt, richPlain, sameSpeech, sttEvents, trimRich, type RichDoc, type SpokenBlock, type VoiceEvent } from '../src/lib/voice-notes';
 import { listenOptions, voiceListen } from '../src/lib/server/voice';
 
 const doc = (...paragraphs: string[]): RichDoc => ({ type: 'doc', content: paragraphs.map((text) => (text ? { type: 'paragraph', content: [{ type: 'text', text }] } : { type: 'paragraph' })) });
@@ -583,5 +583,71 @@ describe('what new notes are, said aloud', () => {
 
 	test('leaves thoughts and other commands alone', () => {
 		for (const said of ['add a sticky', 'the text is too small', 'use the venue checklist', 'make that a sticky', 'stickies are useful']) expect(shapeCommand(said)).toBeNull();
+	});
+});
+
+describe('converting shapes, undo and redo, said aloud', () => {
+	test('hears every one of a kind, or what is pointed at', () => {
+		for (const said of ['turn all of the sticky notes into text boxes', 'Turn all the sticky notes into text boxes.', 'convert the stickies to text', 'okay change all the post-its to text blocks']) expect(convertCommand(said)).toEqual({ to: 'text', scope: 'all' });
+		for (const said of ['make everything stickies', 'change all the text blocks to sticky notes', 'turn the text into stickies']) expect(convertCommand(said)).toEqual({ to: 'note', scope: 'all' });
+		for (const said of ['turn this into a sticky', 'make that a sticky', 'make it a sticky note', 'make that last one a sticky']) expect(convertCommand(said)).toEqual({ to: 'note', scope: 'these' });
+		for (const said of ['make these text', 'convert the selected ones to text', 'turn this sticky into text']) expect(convertCommand(said)).toEqual({ to: 'text', scope: 'these' });
+	});
+
+	test('leaves other words alone', () => {
+		for (const said of ['make that friday', 'turn this into a workshop', 'make the text bigger', 'convert the budget note to text', 'switch to text', 'make new ones stickies', 'make the note text', 'turn the stickies into stickies']) expect(convertCommand(said)).toBeNull();
+	});
+
+	test('hears undo and redo, and how many times', () => {
+		for (const said of ['undo', 'Undo.', 'undo that', 'okay undo', 'undo the last change', 'un-do it']) expect(historyCommand(said)).toEqual({ kind: 'undo', times: 1 });
+		expect(historyCommand('undo twice')).toEqual({ kind: 'undo', times: 2 });
+		expect(historyCommand('undo the last three')).toEqual({ kind: 'undo', times: 3 });
+		expect(historyCommand('undo 4 times')).toEqual({ kind: 'undo', times: 4 });
+		expect(historyCommand('undo 99 times')).toEqual({ kind: 'undo', times: 10 });
+		for (const said of ['redo', 'Re-do that.', 'redo it please']) expect(historyCommand(said)).toEqual({ kind: 'redo', times: 1 });
+		for (const said of ['undo is useful', 'we should redo the homepage', 'redo the budget']) expect(historyCommand(said)).toBeNull();
+	});
+});
+
+describe('a ramble as a mind map', () => {
+	const T = (id: string, text: string) => ({ id, type: 'text', text, x: 0, y: 0, w: 300, h: 40 });
+	const arrow = (id: string, from: string, to: string) => ({ id, type: 'arrow', from, to, x: 0, y: 0, w: 1, h: 1 });
+	const request = (text: string, extra: Record<string, unknown> = {}) => cleanRefine({ text, correct: true, split: true, map: true, connect: true, items: [{ id: 'want', text: 'Things I want to do' }, { id: 'home', text: 'Revise the homepage' }], commands: true, id: 'own', table: { items: [T('want', 'Things I want to do'), T('home', 'Revise the homepage'), arrow('a1', 'want', 'home'), T('own', text)], selected: [], spoken: ['want', 'home', 'own'] }, ...extra })!;
+
+	test('asks for branches, and shows the map so far as an outline', () => {
+		const asked = request('i also want to publish some posts', { focus: 'want' });
+		expect(asked.map).toBe(true);
+		const { system, user } = refinePrompt(asked);
+		expect(system).toContain('"map"');
+		expect(system).not.toContain('"follows"');
+		expect(mapOutline(asked)).toBe('- want: Things I want to do (adding here)\n  - home: Revise the homepage (said just before)');
+		expect(user).toContain('The mind map so far');
+	});
+
+	test('a topic and its points come back hung from the topic', () => {
+		const answer = parseRefine('{"map":[{"text":"Things for work","under":null},{"text":"Propel launch","under":0},{"text":"Pricing","under":1}],"ops":[]}', request('for work the things are the propel launch and for the launch pricing'));
+		expect(answer).toEqual({ text: 'Things for work', follows: null, more: ['Propel launch', 'Pricing'], hangs: [0, 1] });
+	});
+
+	test('a point hangs from the listed topic, which is not written again', () => {
+		const asked = request('for the homepage i want it centered on art');
+		expect(parseRefine('{"map":[{"text":"Revise the homepage","under":null},{"text":"Centered on art","under":0}],"ops":[]}', asked)).toEqual({ text: 'Centered on art', follows: 'home' });
+		expect(parseRefine('{"map":[{"text":"Centered on art","under":"home"}],"ops":[]}', asked)).toEqual({ text: 'Centered on art', follows: 'home' });
+	});
+
+	test('a passage that carries on hangs where the speaker was working', () => {
+		const answer = parseRefine('{"map":[{"text":"Publish some posts","under":null}],"ops":[]}', request('i also want to publish some posts', { focus: 'want' }));
+		expect(answer).toEqual({ text: 'Publish some posts', follows: 'want' });
+	});
+
+	test('labels that are not the speaker’s are not trusted', () => {
+		const answer = parseRefine('{"map":[{"text":"Quarterly revenue forecast spreadsheet","under":null}],"ops":[]}', request('i should call my mother'));
+		expect(answer.text).toBe('i should call my mother');
+	});
+
+	test('without the layout, notes are still whole thoughts', () => {
+		const plain = cleanRefine({ text: 'book the room and email the speakers', correct: true, split: true, connect: false })!;
+		expect(plain.map).toBeUndefined();
+		expect(refinePrompt(plain).system).toContain('"notes"');
 	});
 });

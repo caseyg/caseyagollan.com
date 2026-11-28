@@ -253,7 +253,7 @@ function apiFor(editor: Editor): TableApi {
 		perform(op) {
 			return performOp(editor, op, this);
 		},
-		voice: voiceCanvas(editor, { openSpot, pushAside, perform: (op) => api.perform(op) }),
+		voice: voiceCanvas(editor, { openSpot, pushAside, perform: (op, quiet) => (quiet ? quietly(() => api.perform(op)) : api.perform(op)) }),
 		setTool(tool, geo) {
 			if (tool === 'geo' && geo) editor.setStyleForNextShapes(GeoShapeGeoStyle, geo as TLGeoShapeGeoStyle);
 			editor.setCurrentTool(tool);
@@ -679,6 +679,16 @@ const heldBy = (editor: Editor, frame: TLShape) => editor.getSortedChildIdsForPa
  * the new layout lands on is pushed down, frames are refitted around what they hold, and named
  * clusters get frames of their own.
  */
+/**
+ * While this counts, connecting and arranging make no step to undo of their own: a voice note's
+ * arrow and layout belong to the step that wrote the note.
+ */
+let quiet = 0;
+async function quietly<T>(work: () => Promise<T>): Promise<T> {
+	quiet++;
+	try { return await work(); } finally { quiet--; }
+}
+
 async function arrangeOp(editor: Editor, op: Extract<TableOp, { op: 'arrange' }>) {
 	const named = op.ids?.length ? shapesFor(editor, op.ids) : [];
 	// A frame is named by its id, or by the name written on it.
@@ -686,7 +696,7 @@ async function arrangeOp(editor: Editor, op: Extract<TableOp, { op: 'arrange' }>
 	const holder = op.inside ? shapeOf(editor, op.inside) ?? called(op.inside) : named.length === 1 ? named[0] : undefined;
 	const holding = holder?.type === 'frame' ? holder : undefined;
 	if (op.inside && !holding) return { arranged: 0, note: '`inside` takes the id or the name of a frame on the table.' };
-	editor.markHistoryStoppingPoint('arrange');
+	if (!quiet) editor.markHistoryStoppingPoint('arrange');
 	const page = editor.getCurrentPageId();
 	const done: Record<string, unknown> = {};
 	let result: ArrangeResult;
@@ -1207,7 +1217,7 @@ async function performOp(editor: Editor, op: Parameters<TableApi['perform']>[0],
 			return changed(editor, { moved, arrows_routed: reroute(editor, cards) });
 		}
 		case 'connect':
-			editor.markHistoryStoppingPoint('connect');
+			if (!quiet) editor.markHistoryStoppingPoint('connect');
 			return changed(editor, connect(editor, op.links));
 		case 'draw':
 			editor.markHistoryStoppingPoint('draw');

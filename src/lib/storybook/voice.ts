@@ -28,6 +28,14 @@ export const MINDMAP = [
 	'and print name tags'
 ];
 
+/** A ramble with "Lay out and connect" on: each passage becomes short branches hung from their topic, not sentences in a row. */
+export const RAMBLE_MAP = [
+	'i have a bunch of things i\'m working on but i\'m mostly procrastinating',
+	'i feel like i\'m doing classic yak shaving like doing everything besides the work',
+	'a couple things i want to do are revise the homepage on my website and publish some posts',
+	'i also want to keep my journals updated'
+];
+
 /** What new notes are, chosen aloud: stickies, then text, then whichever each is added from. */
 export const SHAPES = [
 	'workshop ideas',
@@ -39,6 +47,18 @@ export const SHAPES = [
 	'match what i\'m adding from',
 	'select invite the speakers',
 	'ask them for slides'
+];
+
+/** Shapes changed and steps taken back aloud: three notes on a topic made stickies, undone, redone, made text again, and one made a sticky. */
+export const CONVERT = [
+	'workshop to do',
+	'book the room',
+	'email the speakers',
+	'make everything stickies',
+	'undo',
+	'redo',
+	'turn all of the sticky notes into text boxes',
+	'make that a sticky'
 ];
 
 /** The Add drawer by voice: a thought, what is like it, some of those added by place and by name, then a block's page in pieces. */
@@ -129,6 +149,18 @@ export async function scriptedRefine(request: VoiceRefineRequest): Promise<Voice
 	const usage = { provider: 'story', model: 'stand-in', input: 600 + request.text.length, output: 40, usd: 0.00008 };
 	const command = scriptedCommand(request);
 	if (command) return { ...command, usage };
+	// A mind map is asked for: the stories' ramble as short branches, each hung from its topic.
+	if (request.map) {
+		const heard = request.text.toLowerCase();
+		const named = (words: string) => request.table?.items.find((item) => item.text?.toLowerCase().includes(words))?.id ?? request.items?.find((item) => item.text.toLowerCase().includes(words))?.id ?? null;
+		if (heard.includes('bunch of things')) return { text: 'Things I’m working on', follows: null, more: ['Mostly procrastinating'], hangs: [0], usage };
+		if (heard.includes('yak shaving')) return { text: 'Classic yak shaving', follows: named('working on'), more: ['Everything besides the work'], hangs: [0], usage };
+		if (heard.includes('couple things')) return { text: 'Things I want to do', follows: null, more: ['Revise the homepage', 'Publish some posts'], hangs: [0, 0], usage };
+		if (heard.includes('journals')) return { text: 'Keep my journals updated', follows: named('things i want to do'), usage };
+	}
+	// The convert story's notes each hang from its topic.
+	const topic = request.connect ? request.items?.find((item) => item.text.toLowerCase().includes('workshop to do'))?.id : undefined;
+	if (topic && CONVERT.includes(request.text)) return { text: `${request.text.charAt(0).toUpperCase()}${request.text.slice(1)}`, follows: topic, usage };
 	if (request.correct && request.text.includes('book the room')) return { text: 'Book the room.', more: ['Email the speakers.', 'Print the name tags.'], usage };
 	const tidy = request.text.replace(/\b(um|uh)\s+/g, '').replace(/^(and|so)\s+/, '');
 	const text = request.correct ? `${tidy.charAt(0).toUpperCase()}${tidy.slice(1)}.`.replace('canvases where', 'canvases, where') : request.text;
