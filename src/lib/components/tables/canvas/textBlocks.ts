@@ -11,7 +11,7 @@
  * - `addMarkdownTree` sets pasted or dropped Markdown down as an outline: a block per heading and
  *   list item, an arrow from each to what it sits under, set out as a compact outline.
  */
-import { createShapeId, getArrowBindings, renderPlaintextFromRichText, startEditingShapeWithRichText, toRichText, type Editor, type TLArrowShape, type TLEventInfo, type TLNoteShape, type TLShape, type TLShapeId, type TLTextShape } from 'tldraw';
+import { createShapeId, getArrowBindings, renderPlaintextFromRichText, startEditingShapeWithRichText, toRichText, type Editor, type TLArrowBinding, type TLArrowShape, type TLEventInfo, type TLNoteShape, type TLShape, type TLShapeId, type TLTextShape } from 'tldraw';
 import { BLOCK_SHAPE } from '$lib/tables';
 import type { TableOp } from '$lib/table-agent';
 import { autoLayoutOf, layoutOp } from '$lib/table-menus';
@@ -316,7 +316,8 @@ export function voiceCanvas(editor: Editor, deps: TextBlockDeps): VoiceCanvas {
 
 /**
  * One text block made part of another: its words follow the other's, arrows tied to it are tied
- * to the other instead (one that ran between the two goes), and it is removed. One undo divides them again.
+ * to the other instead (one that ran between the two goes, as does one that would double an arrow
+ * the other already has with the same thing), and it is removed. One undo divides them again.
  */
 export function mergeTextBlocks(editor: Editor, fromId: TLShapeId, intoId: TLShapeId): boolean {
 	const from = editor.getShape(fromId), into = editor.getShape(intoId);
@@ -324,11 +325,21 @@ export function mergeTextBlocks(editor: Editor, fromId: TLShapeId, intoId: TLSha
 	editor.markHistoryStoppingPoint('combine text');
 	editor.run(() => {
 		editor.updateShape<TLTextShape>({ id: into.id, type: 'text', props: { richText: mergeRich(docOf(into), docOf(from)) as unknown as TLTextShape['props']['richText'] }, meta: { ...into.meta, ...(from.meta.voice ? { voice: true } : {}) } });
-		for (const binding of editor.getBindingsToShape(from.id, 'arrow')) {
+		// An arrow as the block sees it: which of its ends is here, and what its other end is tied to.
+		const tie = (binding: TLArrowBinding) => {
 			const arrow = editor.getShape(binding.fromId);
 			const ends = arrow?.type === 'arrow' ? getArrowBindings(editor, arrow as TLArrowShape) : undefined;
 			const other = ends?.start?.id === binding.id ? ends.end : ends?.start;
-			if (!arrow || other?.toId === into.id) { if (arrow) editor.deleteShapes([arrow.id]); continue; }
+			return { arrow, other: other?.toId, key: other ? `${binding.props.terminal}:${other.toId}` : undefined };
+		};
+		const bindingsTo = (id: TLShapeId) => editor.getBindingsToShape(id, 'arrow') as TLArrowBinding[];
+		const held = new Set(bindingsTo(into.id).flatMap((binding) => tie(binding).key ?? []));
+		for (const binding of bindingsTo(from.id)) {
+			const { arrow, other, key } = tie(binding);
+			// One that ran between the two goes, and so does one the other block already has: the same
+			// thing pointing at both (or pointed at by both) is left with a single arrow.
+			if (!arrow || other === into.id || (key && held.has(key))) { if (arrow) editor.deleteShapes([arrow.id]); continue; }
+			if (key) held.add(key);
 			const { id: _id, ...rest } = binding;
 			editor.deleteBinding(binding);
 			editor.createBinding({ ...rest, toId: into.id });

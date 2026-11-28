@@ -185,3 +185,13 @@ export function freeSpot(taken: Box[], size: { w: number; h: number }, start: { 
 	}
 	return start;
 }
+
+/**
+ * Where something let go on top of `target` is set down instead: the nearest place to where it
+ * lies that covers nothing, and leaves `room` between it and the target for the arrow that joins
+ * them to be seen.
+ */
+export function besideSpot(taken: Box[], lying: { x: number; y: number; w: number; h: number }, target: { x: number; y: number; w: number; h: number }, room = GRID * 3): { x: number; y: number } {
+	const kept: Box = { id: '', x: target.x - room, y: target.y - room, w: target.w + room * 2, h: target.h + room * 2 };
+	return freeSpot([...taken, kept], lying, { x: onGrid(lying.x), y: onGrid(lying.y) });
+}
