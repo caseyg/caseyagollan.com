@@ -9,7 +9,7 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 import { readableMarkdown } from '../chat/fetch-page';
-import { alike, embedPending, readPending, similar, READ_BATCH, READ_USAGE, type AlikeOptions, type EmbedEnv, type ReadUsage, type SimilarOptions } from './embed';
+import { alike, embedPending, readPending, similar, READ_BATCH, READ_BATCH_MOST, READ_USAGE, type AlikeOptions, type EmbedEnv, type ReadUsage, type SimilarOptions } from './embed';
 import { SourceIndex, type SearchOptions, type SearchResult, type SourceHit, type StoredDocument } from './index';
 import { readPageText } from './page';
 import { SOURCE_PLUGINS } from './registry';
@@ -32,7 +32,7 @@ const FORCED = 'sync:forced';
 /** How many more pictures the owner asked to have read for their words; none are read in bulk without it. */
 const READ_BUDGET = 'read:budget';
 /** As long as one round spends reading pictures. */
-const READ_MS = 15_000;
+const READ_MS = 45_000;
 /** Why the last pass over the pictures stopped by itself, for the owner's settings. */
 const READ_ERROR = 'read:error';
 /** Seconds between rounds of a pass that has more to fetch and isn't being asked to wait. */
@@ -132,25 +132,38 @@ export class SourceStore extends DurableObject<SourceStoreEnv> {
 		return reports;
 	}
 
+	/** How many pictures are read at once just now; found again from the start when the object wakes anew. */
+	private atOnce = READ_BATCH;
+
 	/** Reads pictures for as long as a round allows, out of what the owner asked for. Answers whether there is more to do. */
 	private async readRound(): Promise<boolean> {
 		let budget = this.index.state<number>(READ_BUDGET) ?? 0;
 		if (budget <= 0) return false;
 		this.index.setState(DOING, 'pictures');
 		const began = Date.now();
-		let read = 0, failed = 0, answered = false;
+		let read = 0, failed = 0, gone = 0, busy = 0, answered = false, error: string | undefined;
 		while (budget > 0 && Date.now() - began < READ_MS) {
 			// One picture first: if the model isn't answering, that is found out on one and not on ten at once.
-			const batch = Math.min(budget, answered ? READ_BATCH : 1);
-			const result: Awaited<ReturnType<typeof readPending>> = await readPending(this.index, this.env, batch).catch((error) => ({ read: 0, failed: 1, gone: 0, left: false, error: String((error as Error)?.message ?? error).slice(0, 240) }));
+			const batch = Math.min(budget, answered ? this.atOnce : 1);
+			const result: Awaited<ReturnType<typeof readPending>> = await readPending(this.index, this.env, batch).catch((error) => ({ read: 0, failed: 1, gone: 0, busy: 0, left: false, error: String((error as Error)?.message ?? error).slice(0, 240) }));
 			read += result.read;
 			answered ||= result.read > 0;
 			failed += result.failed;
-			budget = result.left ? budget - batch : 0;
+			gone += result.gone;
+			busy += result.busy;
+			error ??= result.error;
+			// As many at once as the model takes without saying it has too much to do: a few more after each batch
+			// that went through, half as many after one that didn't.
+			if (result.busy) this.atOnce = Math.max(2, Math.floor(this.atOnce / 2));
+			else if (answered && batch === this.atOnce && result.read) this.atOnce = Math.min(READ_BATCH_MOST, this.atOnce + 4);
+			// Those left for later are still to be read.
+			budget = result.left ? budget - batch + result.busy : 0;
 			// A stop asked for meanwhile wins over the count kept here.
 			if ((this.index.state<number>(READ_BUDGET) ?? 0) <= 0) budget = 0;
 			this.index.setState(READ_BUDGET, budget);
 			// Nothing came back at all, and not because the pictures were gone: the model isn't answering, so stop rather than mark every picture.
+			// Only told to wait: the round ends here and the next one tries again.
+			if (!result.read && !result.failed && result.busy) break;
 			if (!result.read && result.failed > result.gone) {
 				this.index.forgetFailedPictures();
 				this.index.setState(READ_BUDGET, 0);
@@ -159,7 +172,8 @@ export class SourceStore extends DurableObject<SourceStoreEnv> {
 				budget = 0;
 			}
 		}
-		if (read || failed) console.log(JSON.stringify({ event: 'source_pictures_read', read, failed, left: budget }));
+		// Counts, and the first trouble as the model or the fetch said it: never an address or a picture's words.
+		if (read || failed || busy) console.log(JSON.stringify({ event: 'source_pictures_read', read, failed, gone, busy, left: budget, atOnce: this.atOnce, ms: Date.now() - began, ...(error ? { error: error.slice(0, 160) } : {}) }));
 		return budget > 0;
 	}
 

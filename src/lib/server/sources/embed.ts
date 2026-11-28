@@ -220,22 +220,26 @@ export async function imageWords(index: SourceIndex, env: EmbedEnv, url: string,
 	}
 	// The model fetches a public picture itself, which costs no shrinking; one it can't reach is fetched and shrunk here.
 	const direct = !data && !env.see && /^https:\/\//.test(url);
-	const { words, about } = direct ? await read(env, url, index).catch(async () => read(env, await picture(env, url), index)) : await read(env, data ?? (await picture(env, url)), index);
+	const { words, about } = direct ? await read(env, url, index).catch(async (reason) => { if (BUSY.test(String((reason as Error)?.message ?? reason))) throw reason; return read(env, await picture(env, url), index); }) : await read(env, data ?? (await picture(env, url)), index);
 	index.setImageText(url, words, (env.SOURCES_READ_MODEL || READ_MODEL) + READ_MARK, undefined, about);
 	return index.imageText(url);
 }
 
-/** Pictures read at once in a pass over them all: the model fetches each itself, so little of it passes through here. */
+/** Pictures read at once when a pass over them all begins: the model fetches each itself, so little of it passes through here. */
 export const READ_BATCH = 10;
+/** The most read at once, however well it is going. */
+export const READ_BATCH_MOST = 48;
+/** The model saying it has too much to do just now, not that a picture is beyond it. */
+const BUSY = /\b(429|rate.?limit|too many|capacity|overloaded|temporarily|timed? ?out|try again|3040|503|504)\b/i;
 
 /**
  * Reads the words in up to `count` pictures no one has tried yet, several at once. One that can't
  * be read is marked, so the pass doesn't come back to it. `left` says there are more.
  */
-export async function readPending(index: SourceIndex, env: EmbedEnv, count: number): Promise<{ read: number; failed: number; gone: number; left: boolean; error?: string }> {
-	if (!env.AI || count < 1) return { read: 0, failed: 0, gone: 0, left: false };
-	const pictures = index.unreadPictures(Math.min(count, READ_BATCH));
-	let error: string | undefined, gone = 0;
+export async function readPending(index: SourceIndex, env: EmbedEnv, count: number): Promise<{ read: number; failed: number; gone: number; busy: number; left: boolean; error?: string }> {
+	if (!env.AI || count < 1) return { read: 0, failed: 0, gone: 0, busy: 0, left: false };
+	const pictures = index.unreadPictures(Math.min(count, READ_BATCH_MOST));
+	let error: string | undefined, gone = 0, busy = 0;
 	// One address of each picture first; its other addresses then take that reading without a call.
 	const bases = new Set<string>(), first: string[] = [], twins: string[] = [];
 	for (const url of pictures) { const base = pictureKey(url) ?? url; (bases.has(base) ? twins : first).push(url); bases.add(base); }
@@ -243,13 +247,18 @@ export async function readPending(index: SourceIndex, env: EmbedEnv, count: numb
 		// What went wrong, as the model or the fetch said it: never a picture's address or words.
 		// A picture that can't be fetched is marked and passed over; only the model failing is worth stopping for.
 		if (reason instanceof PictureGone) gone++;
-		else error ??= `${(reason as Error)?.name ?? 'Error'}: ${String((reason as Error)?.message ?? reason).replace(/https?:\/\/\S+/g, '(address)').slice(0, 240)}`;
+		else {
+			const said = `${(reason as Error)?.name ?? 'Error'}: ${String((reason as Error)?.message ?? reason).replace(/https?:\/\/\S+/g, '(address)').slice(0, 240)}`;
+			error ??= said;
+			// Asked too much at once: the picture is left unread for a later round, not marked.
+			if (BUSY.test(said)) { busy++; return null; }
+		}
 		index.failImageText(url);
 		return false;
 	});
 	const done = [...(await Promise.all(first.map(reading))), ...(await Promise.all(twins.map(reading)))];
-	const read = done.filter(Boolean).length;
-	return { read, failed: done.length - read, gone, left: pictures.length > 0 && index.unreadPictures(1).length > 0, ...(error ? { error } : {}) };
+	const read = done.filter((one) => one === true).length;
+	return { read, failed: done.length - read - busy, gone, busy, left: pictures.length > 0 && index.unreadPictures(1).length > 0, ...(error ? { error } : {}) };
 }
 
 /** Embeds a batch of what has no vector yet. `left` says there is more to do. */
