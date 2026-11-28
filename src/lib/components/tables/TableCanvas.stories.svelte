@@ -7,7 +7,7 @@
 	import { layoutOp } from '$lib/table-menus';
 	import type { TableApi, TableState, TableTool } from './canvas/TableEditor';
 	import { VoiceNotes } from '$lib/voice-session.svelte';
-	import { COMMANDS, DRAWER, MINDMAP, RAMBLE, SHAPES, scriptedRefine, scriptedSource } from '$lib/storybook/voice';
+	import { COMMANDS, DRAWER, MINDMAP, RAMBLE, RAMBLE_MAP, SHAPES, scriptedRefine, scriptedSource } from '$lib/storybook/voice';
 	import BlockPicker from './BlockPicker.svelte';
 	import type { Block } from '$lib/tables';
 	import type { LikeThing } from '$lib/table-feed';
@@ -35,6 +35,9 @@
 	const rambling = new VoiceNotes({ canvas: () => api?.voice, sources: () => [scriptedSource(RAMBLE)], refine: scriptedRefine, log: (entry) => console.debug('voice log', JSON.stringify(entry)) });
 	const mapping = new VoiceNotes({ canvas: () => api?.voice, sources: () => [scriptedSource(MINDMAP)], refine: scriptedRefine, log: (entry) => console.debug('voice log', JSON.stringify(entry)) });
 	mapping.arrange = true;
+	// A ramble with the layout on: short branches under their topics.
+	const rambleMap = new VoiceNotes({ canvas: () => api?.voice, sources: () => [scriptedSource(RAMBLE_MAP)], refine: scriptedRefine, log: (entry) => console.debug('voice log', JSON.stringify(entry)) });
+	rambleMap.arrange = true;
 	// What new notes are, changed aloud as the map grows.
 	const shaping = new VoiceNotes({ canvas: () => api?.voice, sources: () => [scriptedSource(SHAPES)], refine: scriptedRefine, log: (entry) => console.debug('voice log', JSON.stringify(entry)) });
 	shaping.arrange = true;
@@ -307,6 +310,24 @@ Each morning starts with a short demo, then people work on their own sites.
 				ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()}
 				voice={{ status: mapping.status, level: mapping.level, notice: mapping.notice, correct: mapping.correct, arrange: mapping.arrange, commands: mapping.commands, did: mapping.did, thinking: mapping.thinking > 0, usage: mapping.usageView, words: mapping.words }}
 				onvoice={mapping.toggle} onvoicecorrect={(on) => (mapping.correct = on)} onvoicearrange={(on) => (mapping.arrange = on)} onvoicecommands={(on) => (mapping.commands = on)} onvoicemeter={(on) => (mapping.meter = on)} onvoicewords={(words) => (mapping.words = words)}
+			/>
+		</div>
+	</div>
+</Story>
+
+<!--
+	Rambling with "Lay out and connect" on: each passage comes back as short branches of a mind map (a
+	topic, and the points made about it side by side), not as sentences one after another.
+-->
+<Story asChild name="Voice ramble map">
+	<div class="frame tall">
+		<TableCanvas document={null} editable onready={onvoiceready} />
+		<div class="dock">
+			<TableToolbar
+				editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} status="Saved"
+				ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()}
+				voice={{ status: rambleMap.status, level: rambleMap.level, notice: rambleMap.notice, correct: rambleMap.correct, arrange: rambleMap.arrange, commands: rambleMap.commands, did: rambleMap.did, thinking: rambleMap.thinking > 0, usage: rambleMap.usageView, words: rambleMap.words, shape: rambleMap.shape }}
+				onvoice={rambleMap.toggle} onvoicecorrect={(on) => (rambleMap.correct = on)} onvoicearrange={(on) => (rambleMap.arrange = on)} onvoicecommands={(on) => (rambleMap.commands = on)} onvoicemeter={(on) => (rambleMap.meter = on)} onvoicewords={(words) => (rambleMap.words = words)} onvoiceshape={(shape) => (rambleMap.shape = shape)}
 			/>
 		</div>
 	</div>

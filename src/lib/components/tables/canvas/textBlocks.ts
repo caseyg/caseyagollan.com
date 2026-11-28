@@ -246,6 +246,8 @@ export function voiceCanvas(editor: Editor, deps: TextBlockDeps): VoiceCanvas {
 		async settle(id, { follows, arrange, session }) {
 			const shape = own(id);
 			if (!shape) return;
+			// A mind map's label is as wide as its few words, so arrows meet it where it is.
+			if (arrange && isText(shape) && !shape.props.autoSize && plain(editor, shape).length <= 48) editor.updateShape<TLTextShape>({ id: shape.id, type: 'text', props: { autoSize: true } });
 			const parent = arrange && follows && follows !== id ? editor.getShape(long(follows)) : undefined;
 			if (!arrange) {
 				snug(editor, shape, editor.getShape(long(session[session.indexOf(id) - 1] ?? '')));

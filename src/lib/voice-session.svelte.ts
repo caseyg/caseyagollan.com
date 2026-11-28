@@ -468,7 +468,7 @@ export class VoiceNotes extends VoiceListening {
 			if (pointed && !pointed.text && (pointed.type === 'note' || pointed.type === 'geo')) took.blank = pointed.id;
 			else if (pointed && !working && pointed.type !== 'arrow' && pointed.type !== 'frame') took.anchor = pointed.id;
 			if (table && working) table.selected = table.selected.filter((id) => id !== working);
-			const answer = await this.#options.refine({ text: block.text, correct: how.correct, ...(how.correct ? { split: true } : {}), connect: others.length > 0, ...(before ? { before: before.text } : {}), ...(others.length ? { items: others } : {}), ...(table ? { commands: true, id: block.id, table } : {}), trace: `${this.#trace}.${this.#passages}`, ...(this.#recent.length ? { recent: this.#recent.slice(-RECENT_MAX) } : {}), ...(working ? { focus: working } : {}), ...(this.#words.length ? { words: this.#words } : {}) });
+			const answer = await this.#options.refine({ text: block.text, correct: how.correct, ...(how.correct ? { split: true } : {}), ...(how.correct && how.arrange ? { map: true } : {}), connect: others.length > 0, ...(before ? { before: before.text } : {}), ...(others.length ? { items: others } : {}), ...(table ? { commands: true, id: block.id, table } : {}), trace: `${this.#trace}.${this.#passages}`, ...(this.#recent.length ? { recent: this.#recent.slice(-RECENT_MAX) } : {}), ...(working ? { focus: working } : {}), ...(this.#words.length ? { words: this.#words } : {}) });
 			took.ms = Date.now() - began;
 			if (!answer) took.failed = 'no model';
 			if (answer?.usage) { const used = answer.usage; this.#spend((usage) => addText(usage, used)); }
@@ -534,14 +534,18 @@ export class VoiceNotes extends VoiceListening {
 				// The topic stays where the voice note is working; a note that began a new subject is the topic now.
 				await this.#work(canvas, how.arrange && follows ? follows : block.id);
 			}
-			// A ramble that held several things: a block for each, one under the other.
+			// A ramble that held several things: a block for each, one under the other, or (a mind map) each hung where it belongs.
 			let above = block.id;
-			for (const words of rewritten ? answer?.more ?? [] : []) {
+			const branches = [block.id];
+			for (const [at, words] of (rewritten ? answer?.more ?? [] : []).entries()) {
+				const hung = answer?.hangs?.[at];
+				const under = hung === undefined ? above : typeof hung === 'number' ? branches[hung] : hung === null ? null : this.#now(hung);
 				const written = canvas.write(undefined, words, above);
 				this.#session.splice(this.#session.indexOf(above) + 1, 0, written);
-				const id = this.#cast(canvas, written, above);
+				const id = this.#cast(canvas, written, under ?? above);
 				if (this.#last?.id === above) this.#last = { id, text: words };
-				await canvas.settle(id, { follows: above, arrange: how.arrange, session: this.#session.filter((one) => !this.#gone.has(one)) });
+				await canvas.settle(id, { follows: under, arrange: how.arrange, session: [...this.#session.filter((one) => !this.#gone.has(one)), ...this.#made] });
+				branches.push(id);
 				above = id;
 			}
 		}
