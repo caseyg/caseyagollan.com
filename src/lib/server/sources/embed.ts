@@ -13,7 +13,7 @@
  */
 import { viewImage } from '../chat/view-image';
 import { LIKE_SEEDS_MAX, type LikeSeed } from '../../table-feed';
-import { pictureBase, type SourceHit, type SourceIndex } from './index';
+import { READ_MARK, pictureKey, type SourceHit, type SourceIndex } from './index';
 
 export const EMBED_MODEL = '@cf/google/embeddinggemma-2';
 /** Shorter vectors than the model's 768: a third of the storage for a small cost in quality. */
@@ -36,7 +36,7 @@ export interface EmbedEnv {
 
 /** Reads the words in a picture: small, made for it, and keeps nothing it is sent. */
 export const READ_MODEL = '@cf/moondream/moondream3.1-9B-A2B';
-const READ_PROMPT = 'First transcribe all the text that can be read in this image, exactly as written, in reading order; if it has no readable text, write the single word NONE. Then, on a new line that starts with "DESCRIPTION:", say what the picture shows in one or two plain sentences.';
+const READ_PROMPT = 'Transcribe all the text that can be read in this image, exactly as written, in reading order. Reply with the text alone. If the image has no readable text, reply with the single word NONE.';
 /** Pictures read for the first time in one question: each is a call to the model. */
 const READ_AT_ONCE = 4;
 /** Fewer words than this in a picture say too little to find anything by. */
@@ -72,12 +72,25 @@ export function readWords(said: string): string {
 	return /^(none|(there is )?no (readable |visible )?text( (is|was|can be) (found|visible|present|read))?( in (this|the) (image|picture))?)[.!]?$/i.test(words) ? '' : words;
 }
 
-/** A reading's two parts: the words in the picture, and what it shows. An answer with no description line is all words. */
-export function readParts(said: string): { words: string; about: string } {
-	const marks = [...said.matchAll(/(^|\n)[ \t>*_#-]*description[*_]*[ \t]*:[*_]*/gi)], mark = marks.at(-1);
-	if (!mark) return { words: readWords(said), about: '' };
-	const before = said.slice(0, mark.index).replace(/^[ \t>*_#-]*(text|transcription|transcript)[*_]*[ \t]*:[*_]*/i, '');
-	return { words: readWords(before), about: said.slice(mark.index + mark[0].length).trim().replace(/\s+/g, ' ') };
+/**
+ * A model stuck saying one thing over and over ("pink, gray, pink, gray, …"): cut where the same
+ * few words come a fourth time running, keeping them once.
+ */
+export function unlooped(text: string): string {
+	const looked = text.slice(0, 6000);
+	const loop = /((?:[\p{L}\p{N}'’&-]+[\s,;:.!?·|/—–-]+){1,6}?)\1{3,}/u.exec(looked);
+	if (!loop) return text;
+	return looked.slice(0, loop.index + loop[1].length).replace(/[\s,;:·|/—–-]+$/, '');
+}
+
+/** What the model said a picture shows, as a sentence or three: no label, no loop, nothing cut off mid-sentence. */
+export function readAbout(said: string): string {
+	let about = unlooped(said.replace(/[>*_#]*\b(description|caption)[*_]*\s*:[*_]*\s*/gi, '').replace(/\s+/g, ' ').trim());
+	const sentences = about.match(/[^.!?]+[.!?]+(?=\s|$)/g);
+	// The same sentence said again is said once.
+	if (sentences) about = sentences.map((sentence) => sentence.trim()).filter((sentence, at, all) => all.indexOf(sentence) === at).slice(0, 3).join(' ');
+	if (about.length > 500) about = about.slice(0, 500).replace(/\s+\S*$/, '') + '…';
+	return about.split(/\s+/).length < 3 ? '' : about;
 }
 
 /** What reading has cost so far, as the model counts it; kept in the index's state under `READ_USAGE`. */
@@ -115,7 +128,7 @@ export function shapeOf(answer: unknown, depth = 0): string {
 }
 
 /** Where a streamed piece's words may be, in the order streams name them. */
-const PIECE_IN = ['response', 'answer', 'chunk', 'delta', 'text', 'content', 'token', 'choices'];
+const PIECE_IN = ['response', 'answer', 'caption', 'chunk', 'delta', 'text', 'content', 'token', 'choices'];
 const pieceIn = (piece: unknown, depth = 0): string | undefined => {
 	if (typeof piece === 'string') return piece;
 	if (!piece || typeof piece !== 'object' || depth > 4) return undefined;
@@ -142,26 +155,43 @@ export async function gathered(stream: ReadableStream<Uint8Array>): Promise<unkn
 			usage = fields.usage ?? usage;
 			metrics = fields.metrics ?? metrics;
 			// A last event that repeats the whole answer wins over the pieces before it.
-			if (typeof fields.answer === 'string' && 'finish_reason' in fields && answer) { whole = fields.answer; continue; }
+			const full = fields.answer ?? fields.caption;
+			if (typeof full === 'string' && 'finish_reason' in fields && answer) { whole = full; continue; }
 		}
 		answer += pieceIn(piece) ?? '';
 	}
 	return { answer: typeof whole === 'string' ? whole : answer, usage, metrics };
 }
 
-async function read(env: EmbedEnv, data: string, index?: SourceIndex): Promise<{ words: string; about: string }> {
-	const sent = await env.AI!.run(env.SOURCES_READ_MODEL || READ_MODEL, { task: 'query', image: data, question: READ_PROMPT, reasoning: false, stream: false, temperature: 0, max_tokens: 1500 } as never);
+/** One call to the vision model about one picture; answers what it said and the tokens it counted. */
+async function ask(env: EmbedEnv, input: Record<string, unknown>): Promise<{ said: string; input: number; output: number }> {
+	const sent = await env.AI!.run(env.SOURCES_READ_MODEL || READ_MODEL, { ...input, stream: false } as never);
 	// This model answers as a stream even when not asked to.
 	const answer = (sent instanceof ReadableStream ? await gathered(sent) : sent) as { metrics?: unknown; usage?: unknown; result?: { metrics?: unknown; usage?: unknown } } | string;
 	const said = saidIn(answer);
 	// Not the answer itself, which may be a private picture's words: only how it was laid out, to mend the reading by.
 	if (said === undefined) throw new Error(`The vision model sent no answer. It sent ${shapeOf(answer)}`);
-	if (index && answer && typeof answer === 'object') {
-		// However the model names its counts; none at all still counts the picture.
-		const counts = answer.usage ?? answer.metrics ?? answer.result?.usage ?? answer.result?.metrics, had = index.state<ReadUsage>(READ_USAGE) ?? { pictures: 0, input: 0, output: 0 };
-		index.setState(READ_USAGE, { pictures: had.pictures + 1, input: had.input + tokens(counts, 'input_tokens', 'prompt_tokens'), output: had.output + tokens(counts, 'output_tokens', 'completion_tokens') });
+	// However the model names its counts.
+	const counts = typeof answer === 'object' && answer ? answer.usage ?? answer.metrics ?? answer.result?.usage ?? answer.result?.metrics : undefined;
+	return { said, input: tokens(counts, 'input_tokens', 'prompt_tokens'), output: tokens(counts, 'output_tokens', 'completion_tokens') };
+}
+
+/**
+ * Reads one picture: its words and what it shows, asked apart and at once. Asked for both in one
+ * answer, the model skipped the words or ran the two together.
+ */
+async function read(env: EmbedEnv, data: string, index?: SourceIndex): Promise<{ words: string; about: string }> {
+	const [words, about] = await Promise.all([
+		ask(env, { task: 'query', image: data, question: READ_PROMPT, reasoning: false, temperature: 0, max_tokens: 1200 }),
+		// The model's own captioning, kept short: a little chance in the sampling keeps it out of loops.
+		ask(env, { task: 'caption', image: data, caption_length: 'normal', temperature: 0.2, max_tokens: 160 })
+	]);
+	if (index) {
+		// None counted at all still counts the picture.
+		const had = index.state<ReadUsage>(READ_USAGE) ?? { pictures: 0, input: 0, output: 0 };
+		index.setState(READ_USAGE, { pictures: had.pictures + 1, input: had.input + words.input + about.input, output: had.output + words.output + about.output });
 	}
-	return readParts(said);
+	return { words: unlooped(readWords(words.said)), about: readAbout(about.said) };
 }
 
 /**
@@ -181,7 +211,7 @@ export async function imageWords(index: SourceIndex, env: EmbedEnv, url: string,
 	// The model fetches a public picture itself, which costs no shrinking; one it can't reach is fetched and shrunk here.
 	const direct = !data && !env.see && /^https:\/\//.test(url);
 	const { words, about } = direct ? await read(env, url, index).catch(async () => read(env, await picture(env, url), index)) : await read(env, data ?? (await picture(env, url)), index);
-	index.setImageText(url, words, env.SOURCES_READ_MODEL || READ_MODEL, undefined, about);
+	index.setImageText(url, words, (env.SOURCES_READ_MODEL || READ_MODEL) + READ_MARK, undefined, about);
 	return index.imageText(url);
 }
 
@@ -198,7 +228,7 @@ export async function readPending(index: SourceIndex, env: EmbedEnv, count: numb
 	let error: string | undefined, gone = 0;
 	// One address of each picture first; its other addresses then take that reading without a call.
 	const bases = new Set<string>(), first: string[] = [], twins: string[] = [];
-	for (const url of pictures) { const base = pictureBase(url) ?? url; (bases.has(base) ? twins : first).push(url); bases.add(base); }
+	for (const url of pictures) { const base = pictureKey(url) ?? url; (bases.has(base) ? twins : first).push(url); bases.add(base); }
 	const reading = (url: string) => imageWords(index, env, url).then(() => true, (reason) => {
 		// What went wrong, as the model or the fetch said it: never a picture's address or words.
 		// A picture that can't be fetched is marked and passed over; only the model failing is worth stopping for.
