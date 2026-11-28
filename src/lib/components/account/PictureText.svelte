@@ -122,7 +122,7 @@
 								{#if !picture.failed}
 									<span class="said">
 										<span class="label">Words in it</span>
-										{#if picture.text}<span class="words">{picture.text}</span>{:else}<span>None</span>{/if}
+										{#if picture.text}<span class="words">{picture.text}</span>{:else}<span>No words found</span>{/if}
 										<span class="label">What it shows</span>
 										<span>{picture.about || 'No description'}</span>
 										{#if (picture.copies ?? 1) > 1}<span class="hint">Saved at {picture.copies} addresses, read once.</span>{/if}

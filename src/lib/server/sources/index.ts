@@ -19,7 +19,7 @@ export const TEXT_LIMIT = 900_000;
 /** The most words kept from one picture. */
 export const IMAGE_TEXT_LIMIT = 8000;
 /** Ends the model's name on a reading made the current way (words and description asked for apart); any other is read again. */
-export const READ_MARK = '#2';
+export const READ_MARK = '#3';
 /** As much of a picture's description as is kept. */
 const IMAGE_ABOUT_LIMIT = 600;
 
