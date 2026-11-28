@@ -36,7 +36,7 @@ export interface EmbedEnv {
 
 /** Reads the words in a picture: small, made for it, and keeps nothing it is sent. */
 export const READ_MODEL = '@cf/moondream/moondream3.1-9B-A2B';
-const READ_PROMPT = 'Transcribe all the text that can be read in this image, exactly as written, in reading order. Reply with the text alone. If the image has no readable text, reply with the single word NONE.';
+const READ_PROMPT = 'Transcribe the text that can be clearly read in this image, exactly as written, in reading order. Leave out any text that is too small or too blurred to read for certain, and never guess at words. Reply with the text alone. If the image has no readable text, reply with the single word NONE.';
 /** Pictures read for the first time in one question: each is a call to the model. */
 const READ_AT_ONCE = 4;
 /** Fewer words than this in a picture say too little to find anything by. */
