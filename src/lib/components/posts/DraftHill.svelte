@@ -135,7 +135,7 @@
 				<ol class="rows" bind:this={list}>
 					{#each rows as item (item.key)}
 						<li class:hidden={item.hidden} class:moving={moving?.key === item.key} class:current={item.key === currentKey} oncontextmenu={(event) => { event.preventDefault(); openMenu(item.key, { x: event.clientX, y: event.clientY }); }}>
-							<Button variant="icon" size="sm" icon="grip" class="draft-hill-grip" label="Reorder {item.title}: drag, or press Up or Down" onpointerdown={(event: PointerEvent) => grab(event, item.key)} onkeydown={(event: KeyboardEvent) => nudge(event, item.key)} />
+							<Button variant="icon" size="sm" icon="grip" class="draft-hill-grip" data-no-pull label="Reorder {item.title}: drag, or press Up or Down" onpointerdown={(event: PointerEvent) => grab(event, item.key)} onkeydown={(event: KeyboardEvent) => nudge(event, item.key)} />
 							<a href={item.href}>{item.title}</a>
 							<Button variant="icon" size="sm" icon={item.hidden ? 'eye-off' : 'eye'} label={item.hidden ? `Show ${item.title} on the hill chart` : `Hide ${item.title} from the hill chart`} onclick={() => onaction?.({ action: item.hidden ? 'show' : 'hide', key: item.key })} />
 						</li>

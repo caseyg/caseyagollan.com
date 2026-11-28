@@ -122,6 +122,7 @@
 							class="dot"
 							href={dot.href ?? '#'}
 							draggable="false"
+							data-no-pull
 							aria-label={name(dot)}
 							aria-describedby="{uid}-keys"
 							aria-current={dot.current ? 'true' : undefined}
@@ -134,7 +135,7 @@
 					{/if}
 					{#if editable}
 						<!-- The same link as the dot, for a pointer: the dot is the one a keyboard and a screen reader meet. -->
-						<a class="label" href={dot.href ?? '#'} draggable="false" tabindex="-1" aria-hidden="true" onpointerdown={(event) => press(event, dot.key)} oncontextmenu={(event) => menu(event, dot.key)}>{dot.label}</a>
+						<a class="label" href={dot.href ?? '#'} draggable="false" data-no-pull tabindex="-1" aria-hidden="true" onpointerdown={(event) => press(event, dot.key)} oncontextmenu={(event) => menu(event, dot.key)}>{dot.label}</a>
 					{:else}
 						<span class="label" aria-hidden="true">{dot.label}</span>
 					{/if}

@@ -24,6 +24,9 @@
 	// except in the band at the top of the screen, where a pull always means this.
 	const OWN_GESTURES = 'canvas, svg, input, textarea, select, [contenteditable], [data-no-pull], dialog, [role="dialog"]';
 	const TOP_BAND = 120;
+	// Things that are themselves dragged (a dot on the hill chart, a reorder handle, anything on a
+	// table) keep their drag wherever they are, the top band included.
+	const DRAGGED = '[data-no-pull], [draggable="true"], .tl-container';
 
 	onMount(() => {
 		let start: { x: number; y: number } | null = null;
@@ -43,6 +46,7 @@
 			if (disabled || event.touches.length !== 1 || !scrolledToTop()) return;
 			const touch = event.touches[0];
 			const target = event.target instanceof Element ? event.target : null;
+			if (target?.closest(DRAGGED)) return;
 			if (touch.clientY > TOP_BAND && (target?.closest(OWN_GESTURES) || scrolledInside(target))) return;
 			start = { x: touch.clientX, y: touch.clientY };
 		}
