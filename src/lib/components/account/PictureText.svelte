@@ -116,8 +116,18 @@
 				{#snippet summary()}The latest {info?.recent.length} read{/snippet}
 				<RowList label="Pictures read lately">
 					{#each info.recent as picture (picture.url)}
-						<Row title={picture.failed ? 'Couldn’t be read' : picture.text || 'No words'} detail={picture.about}>
-							<a class="picture" href={picture.url} target="_blank" rel="noreferrer"><img src={picture.url} alt="" loading="lazy" decoding="async" /></a>
+						<Row title={picture.failed ? 'Couldn’t be read' : ''}>
+							<span class="reading">
+								<a class="picture" href={picture.url} target="_blank" rel="noreferrer"><img src={picture.url} alt="" loading="lazy" decoding="async" /></a>
+								{#if !picture.failed}
+									<span class="said">
+										<span class="label">Words in it</span>
+										{#if picture.text}<span class="words">{picture.text}</span>{:else}<span>None</span>{/if}
+										<span class="label">What it shows</span>
+										<span>{picture.about || 'No description'}</span>
+									</span>
+								{/if}
+							</span>
 						</Row>
 					{/each}
 				</RowList>
@@ -152,15 +162,52 @@
 		font-size: var(--fs-sm);
 	}
 
+	/* The picture, and beside it (beneath it on a phone) what was read, each part under its own label. */
+	.reading {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-start;
+		gap: var(--space-3);
+		margin: var(--space-1) 0;
+	}
+
 	.picture {
 		display: block;
-		margin-top: var(--space-1);
+		flex: none;
 	}
 
 	.picture img {
 		display: block;
-		max-inline-size: 12rem;
+		max-inline-size: 9rem;
 		max-block-size: 9rem;
 		border-radius: var(--radius-sm);
+	}
+
+	.said {
+		display: grid;
+		flex: 1 1 16rem;
+		gap: var(--space-1);
+		min-inline-size: 0;
+	}
+
+	.label {
+		color: var(--text-muted);
+		font-size: var(--fs-xs);
+		font-weight: 600;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+	}
+
+	.label:not(:first-child) {
+		margin-top: var(--space-2);
+	}
+
+	/* The words as they stand in the picture: its own line breaks, the page's full ink, set off by a rule. */
+	.words {
+		padding-inline-start: var(--space-2);
+		border-inline-start: 2px solid var(--border-subtle);
+		color: var(--text-primary);
+		white-space: pre-line;
+		overflow-wrap: anywhere;
 	}
 </style>

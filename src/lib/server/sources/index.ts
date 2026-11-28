@@ -18,6 +18,8 @@ export interface Sql {
 export const TEXT_LIMIT = 900_000;
 /** The most words kept from one picture. */
 export const IMAGE_TEXT_LIMIT = 8000;
+/** Ends the model's name on a reading made the current way (words and description asked for apart); any other is read again. */
+export const READ_MARK = '#2';
 /** As much of a picture's description as is kept. */
 const IMAGE_ABOUT_LIMIT = 600;
 
@@ -308,7 +310,7 @@ export class SourceIndex {
 
 	/** Whether a picture has been read since descriptions were asked for too. */
 	imageDescribed(url: string): boolean {
-		return this.sql.all("SELECT 1 AS one FROM image_text WHERE url = ? AND model IS NOT 'failed' AND about IS NOT NULL", url).length > 0;
+		return this.sql.all("SELECT 1 AS one FROM image_text WHERE url = ? AND model LIKE '%' || ?", url, READ_MARK).length > 0;
 	}
 
 	/**
@@ -319,7 +321,7 @@ export class SourceIndex {
 		const base = pictureBase(url);
 		if (!base) return undefined;
 		return this.sql.all<{ text: string; about: string; model: string | null }>(
-			"SELECT text, about, model FROM image_text WHERE url != ?1 AND (url = ?2 OR substr(url, 1, ?3) = ?2 || '?') AND model IS NOT 'failed' AND about IS NOT NULL LIMIT 1", url, base, base.length + 1
+			"SELECT text, about, model FROM image_text WHERE url != ?1 AND (url = ?2 OR substr(url, 1, ?3) = ?2 || '?') AND model LIKE '%' || ?4 LIMIT 1", url, base, base.length + 1, READ_MARK
 		)[0];
 	}
 
@@ -337,7 +339,7 @@ export class SourceIndex {
 	unreadPictures(limit: number): string[] {
 		return this.sql.all<{ image: string }>(
 			`SELECT d.image, MAX(d.created) AS newest FROM docs d LEFT JOIN image_text t ON t.url = d.image
-			 WHERE d.image IS NOT NULL AND d.image != '' AND (t.url IS NULL OR (t.about IS NULL AND t.model IS NOT 'failed')) GROUP BY d.image ORDER BY newest DESC LIMIT ?`, limit
+			 WHERE d.image IS NOT NULL AND d.image != '' AND (t.url IS NULL OR (t.model IS NOT 'failed' AND (t.model IS NULL OR t.model NOT LIKE '%' || ?))) GROUP BY d.image ORDER BY newest DESC LIMIT ?`, READ_MARK, limit
 		).map((row) => row.image);
 	}
 
@@ -345,8 +347,8 @@ export class SourceIndex {
 	pictureCounts(): { total: number; read: number; withWords: number; described: number; failed: number } {
 		const [{ total }] = this.sql.all<{ total: number }>("SELECT COUNT(DISTINCT image) AS total FROM docs WHERE image IS NOT NULL AND image != ''");
 		const [row] = this.sql.all<{ read: number | null; words: number | null; described: number | null; failed: number | null }>(
-			`SELECT SUM(t.model IS NOT 'failed' AND t.about IS NOT NULL) AS read, SUM(t.model IS NOT 'failed' AND t.about IS NOT NULL AND t.text != '') AS words, SUM(t.model IS NOT 'failed' AND t.about != '') AS described, SUM(t.model IS 'failed') AS failed
-			 FROM image_text t WHERE t.url IN (SELECT image FROM docs)`
+			`SELECT SUM(t.model LIKE '%' || ?1) AS read, SUM(t.model LIKE '%' || ?1 AND t.text != '') AS words, SUM(t.model LIKE '%' || ?1 AND t.about != '') AS described, SUM(t.model IS 'failed') AS failed
+			 FROM image_text t WHERE t.url IN (SELECT image FROM docs)`, READ_MARK
 		);
 		return { total, read: row?.read ?? 0, withWords: row?.words ?? 0, described: row?.described ?? 0, failed: row?.failed ?? 0 };
 	}
