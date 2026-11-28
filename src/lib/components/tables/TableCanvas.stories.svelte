@@ -153,6 +153,20 @@ Each morning starts with a short demo, then people work on their own sites.
 		await ready.perform({ op: 'frame', name: 'Reading', ids: ids.slice(0, 4) });
 		ready.zoomToFit();
 	}
+
+	// Two stickies and a picture to drop on one another; two text blocks with an arrow each from the same sticky, to combine.
+	async function ondrops(ready: TableApi) {
+		api = ready;
+		ready.subscribe((state) => (view = state));
+		const made = async (text: string, x: number, y: number, style: 'note' | 'text' = 'note') => ((await ready.perform({ op: 'add_note', text, style, at: { x, y } })) as { added: { id: string }[] }).added[0].id;
+		const theme = await made('Listening', 0, 0);
+		await made('Drop me on Listening', 0, 320);
+		ready.addBlocks([blocks.book], { x: 320, y: 320 }, { page: true, select: false, plain: true });
+		const first = await made('Deep listening', 520, 0, 'text'), second = await made('Sonic meditations', 520, 120, 'text');
+		await ready.perform({ op: 'connect', links: [{ from: theme, to: first }, { from: theme, to: second }] });
+		ready.deselect();
+		ready.zoomToFit();
+	}
 </script>
 
 <!-- The owner's table: drag blocks around, draw, write notes; double-click a block to open it. -->
@@ -201,6 +215,17 @@ Each morning starts with a short demo, then people work on their own sites.
 		<div class="dock">
 			<TableToolbar editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} status="Saved" geo={view.geo} ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} selection={view.selection} onlayout={(value, scope) => { const op = layoutOp(value, scope, view.selection.map((item) => item.id)); if (op) void api?.perform(op); }} autoLayout={view.autoLayout} onautolayout={(value) => api?.setAutoLayout(value)} mindMap={view.mindMap} onmindmap={(on) => api?.setMindMap(on)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()} />
 		</div>
+	</div>
+</Story>
+
+<!--
+	Joining by drop: drag a sticky or a picture onto a sticky and let go, and an arrow joins them, the
+	dropped thing set down beside the sticky. Combining the two text blocks leaves one arrow from
+	"Listening", and deleting a sticky takes the arrows tied to it along.
+-->
+<Story asChild name="Joining by drop">
+	<div class="frame">
+		<TableCanvas document={null} editable onready={ondrops} />
 	</div>
 </Story>
 

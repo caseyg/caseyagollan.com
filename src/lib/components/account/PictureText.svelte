@@ -79,11 +79,11 @@
 		const each = (usage.input * price.input + usage.output * price.output) / 1_000_000 / usage.pictures;
 		return { spent: each * usage.pictures, rest: each * left, tokens: Math.round((usage.input + usage.output) / usage.pictures) };
 	});
-	const counts = $derived(info ? `${info.read.toLocaleString()} of ${info.total.toLocaleString()} pictures read, ${info.withWords.toLocaleString()} with words in them${info.failed ? `, ${info.failed.toLocaleString()} that couldn’t be read` : ''}.` : '');
+	const counts = $derived(info ? `${info.read.toLocaleString()} of ${info.total.toLocaleString()} pictures read, ${info.withWords.toLocaleString()} with words in them${info.described ? `, ${info.described.toLocaleString()} described` : ''}${info.failed ? `, ${info.failed.toLocaleString()} that couldn’t be read` : ''}.` : '');
 </script>
 
 <Section title="Words in pictures">
-	<p>A vision model reads the text in your saved pictures, so a poster or a screenshot is found by what it says. The words are kept with the picture and read only once. New saves are read as they arrive; older ones only when asked here.</p>
+	<p>A vision model reads the text in your saved pictures and says what each shows, so a poster or a screenshot is found by what it says and a photograph by what is in it. Both are kept with the picture and read only once; the same picture at two addresses is read once. New saves are read as they arrive; older ones only when asked here.</p>
 	{#if failed}<Notice tone="error">{failed}</Notice>{/if}
 	{#if !checked}
 		<p class="hint">Checking…</p>
@@ -116,7 +116,7 @@
 				{#snippet summary()}The latest {info?.recent.length} read{/snippet}
 				<RowList label="Pictures read lately">
 					{#each info.recent as picture (picture.url)}
-						<Row title={picture.failed ? 'Couldn’t be read' : picture.text || 'No words'}>
+						<Row title={picture.failed ? 'Couldn’t be read' : picture.text || 'No words'} detail={picture.about}>
 							<a class="picture" href={picture.url} target="_blank" rel="noreferrer"><img src={picture.url} alt="" loading="lazy" decoding="async" /></a>
 						</Row>
 					{/each}

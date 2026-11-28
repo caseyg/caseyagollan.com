@@ -7,14 +7,14 @@
 	const cover = (isbn: string) => `/library/img/${isbn}.jpg`;
 	const none: PictureReading = { total: 6912, read: 0, withWords: 0, failed: 0, asked: 0, usage: { pictures: 0, input: 0, output: 0 }, recent: [] };
 	const tried: PictureReading = {
-		total: 6912, read: 19, withWords: 11, failed: 1, asked: 0, usage: { pictures: 19, input: 24_700, output: 2_300 },
+		total: 6912, read: 19, withWords: 11, described: 19, failed: 1, asked: 0, usage: { pictures: 19, input: 24_700, output: 2_300 },
 		recent: [
-			{ url: cover('0822359383'), text: 'TWO CHEERS FOR ANARCHISM\nSix Easy Pieces on Autonomy, Dignity, and Meaningful Work and Play\nJames C. Scott', at: '2026-11-28T18:30:00Z', failed: false },
-			{ url: cover('0262033658'), text: '', at: '2026-11-28T18:30:00Z', failed: false },
+			{ url: cover('0822359383'), text: 'TWO CHEERS FOR ANARCHISM\nSix Easy Pieces on Autonomy, Dignity, and Meaningful Work and Play\nJames C. Scott', about: 'A book cover with red hand-lettered type on white and a circled A.', at: '2026-11-28T18:30:00Z', failed: false },
+			{ url: cover('0262033658'), text: '', about: 'A photograph of people around a table playing a board game.', at: '2026-11-28T18:30:00Z', failed: false },
 			{ url: cover('0000000000'), text: '', at: '2026-11-28T18:30:00Z', failed: true }
 		]
 	};
-	const done: PictureReading = { ...tried, read: 6890, withWords: 3120, failed: 22, usage: { pictures: 6890, input: 8_950_000, output: 830_000 } };
+	const done: PictureReading = { ...tried, read: 6890, withWords: 3120, described: 6890, failed: 22, usage: { pictures: 6890, input: 8_950_000, output: 830_000 } };
 
 	/** A pass that gets ten pictures further each time it is asked, as the real one does. */
 	const live = () => {

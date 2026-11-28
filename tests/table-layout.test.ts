@@ -85,3 +85,24 @@ describe('open space beside a block', () => {
 		expect(Math.abs(spot.x - 340) + Math.abs(spot.y)).toBeLessThanOrEqual(400);
 	});
 });
+
+describe('besideSpot', () => {
+	test('something let go on a note is set down clear of it, near where it lay, with room for the arrow', async () => {
+		const { besideSpot, GRID } = await import('../src/lib/table-layout');
+		const note = { x: 0, y: 0, w: 200, h: 200 };
+		const spot = besideSpot([], { x: 120, y: 40, w: 200, h: 200 }, note);
+		const apart = Math.max(spot.x - (note.x + note.w), note.x - (spot.x + 200), spot.y - (note.y + note.h), note.y - (spot.y + 200));
+		expect(apart).toBeGreaterThanOrEqual(GRID * 3);
+		expect(Math.hypot(spot.x - 120, spot.y - 40)).toBeLessThan(260);
+	});
+	test('and clear of whatever else stands there', async () => {
+		const { besideSpot } = await import('../src/lib/table-layout');
+		const other = { id: 'b', x: 280, y: 0, w: 200, h: 200 };
+		const spot = besideSpot([other], { x: 140, y: 0, w: 200, h: 200 }, { x: 0, y: 0, w: 200, h: 200 });
+		expect(spot.x + 200 <= other.x || spot.x >= other.x + other.w || spot.y + 200 <= other.y || spot.y >= other.y + other.h).toBe(true);
+	});
+	test('something that already stands clear stays', async () => {
+		const { besideSpot } = await import('../src/lib/table-layout');
+		expect(besideSpot([], { x: 400, y: 0, w: 200, h: 200 }, { x: 0, y: 0, w: 200, h: 200 })).toEqual({ x: 400, y: 0 });
+	});
+});

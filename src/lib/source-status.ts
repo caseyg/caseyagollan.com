@@ -31,6 +31,8 @@ export interface PictureReading {
 	total: number;
 	read: number;
 	withWords: number;
+	/** Pictures with a description of what they show. */
+	described?: number;
 	/** Pictures that couldn't be fetched or read. */
 	failed: number;
 	/** How many more the owner asked to have read; above 0 while a pass is under way. */
@@ -40,7 +42,7 @@ export interface PictureReading {
 	/** Why the last pass stopped by itself, in the model's own words: it wasn't answering. */
 	error?: string;
 	/** The latest read, newest first, to judge the reading by. */
-	recent: { url: string; text: string; at: string; failed: boolean }[];
+	recent: { url: string; text: string; about?: string; at: string; failed: boolean }[];
 }
 
 export interface SourcesState { available: boolean; sources: SourceStatus[]; error?: string }

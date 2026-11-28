@@ -38,7 +38,8 @@ import { GRID, onGrid, arrowCrossings, columnLayout, columnsLayout, gridLayout, 
 import { tagRef } from '$lib/tag-edits';
 import { SiteBlockShapeUtil, blockOf, blockProps, fitsToPost, openBlock, type SiteBlockShape } from './SiteBlockShapeUtil';
 import { addMarkdownTree, installTextBlocks, reveal, voiceCanvas, type VoiceCanvas } from './textBlocks';
-import { installMindMap } from './mindMap';
+import { installMindMap, setOutTreeOf } from './mindMap';
+import { installDropLinks, joinToNote, noteAt, type DropLinkDeps } from './dropLinks';
 import { TableSelectionOverlayUtil, TableTextShapeUtil } from './TableTextShapeUtil';
 import { isMarkdownFile, looksLikeMarkdown } from '$lib/markdown-tree';
 import { markdownRich, richMarkdown, type RichDoc } from '$lib/voice-notes';
@@ -201,6 +202,14 @@ function pushAside(editor: Editor, id: TLShapeId) {
 	if (moves.length) place(editor, moves);
 }
 
+/** How things dropped on a sticky note are joined to it (`./dropLinks`). */
+const dropLinks: DropLinkDeps = {
+	connect: (editor, from, to) => void connect(editor, [{ from: short(from), to: short(to) }]),
+	glide: (editor, from) => { landing?.(); landing = glide(editor, from); },
+	// Mind map mode sets the tree the note is in out again, with what was dropped in it.
+	layOut: (editor, target) => mindMapOf(editor.getDocumentSettings().meta) && setOutTreeOf(editor, target, layOutTree)
+};
+
 function apiFor(editor: Editor): TableApi {
 	const api: TableApi = {
 		addBlocks(blocks, at, { columns = blocks.length, select = true, near, page = false, sizes, plain = false, linkFrom } = {}) {
@@ -210,6 +219,8 @@ function apiFor(editor: Editor): TableApi {
 			editor.markHistoryStoppingPoint('add blocks');
 			// What the new blocks are linked from is settled first (several things get their area), so they are set down clear of it.
 			const anchor = linkFrom?.length ? linkAnchor(editor, linkFrom) : undefined;
+			// Blocks let go over a sticky note are joined to it, as things dragged onto one are.
+			const onto = dropped && !anchor && !editor.getIsReadonly() ? noteAt(editor, dropped)?.id : undefined;
 			const origin = dropped ? { x: onGrid(dropped.x), y: onGrid(dropped.y) } : openSpot(editor, sized(blocks[0], 0), anchor ?? near);
 			const ids: TLShapeId[] = [];
 			let x = origin.x;
@@ -231,6 +242,7 @@ function apiFor(editor: Editor): TableApi {
 				});
 				if (anchor) connect(editor, ids.map((id) => ({ from: short(anchor), to: short(id) })));
 			});
+			if (onto) joinToNote(editor, ids, onto, dropLinks);
 			if (select) editor.select(...ids);
 			editor.setCurrentTool('select');
 			// A block set down out of sight is brought into view.
@@ -819,6 +831,34 @@ function joinNotesFromEdges(editor: Editor) {
 	return () => { off(); editor.off('event', onEvent); };
 }
 
+/**
+ * An arrow goes with what it was tied to: when something is removed, an arrow that was tied to it
+ * and is left with an end on nothing is removed too, in the same step to undo. An arrow tied
+ * elsewhere first (two blocks made one, a mind map node's children re-hung) has both ends and stays.
+ */
+function removeStrayArrows(editor: Editor) {
+	// tldraw unties a shape's arrows just before it removes the shape; which arrows those were is kept until it has.
+	const untied = new Map<TLShapeId, Set<TLShapeId>>();
+	const offBinding = editor.sideEffects.registerBeforeDeleteHandler('binding', (binding) => {
+		if (binding.type !== 'arrow') return;
+		if (!untied.size) queueMicrotask(() => untied.clear());
+		untied.set(binding.toId, (untied.get(binding.toId) ?? new Set()).add(binding.fromId));
+	});
+	const offShape = editor.sideEffects.registerAfterDeleteHandler('shape', (shape, source) => {
+		const arrows = untied.get(shape.id);
+		untied.delete(shape.id);
+		if (source !== 'user' || !arrows) return;
+		const stray = [...arrows].filter((id) => {
+			const arrow = editor.getShape(id);
+			if (arrow?.type !== 'arrow') return false;
+			const ends = getArrowBindings(editor, arrow as TLArrowShape);
+			return !ends.start || !ends.end;
+		});
+		if (stray.length) editor.deleteShapes(stray);
+	});
+	return () => { offBinding(); offShape(); };
+}
+
 /** Draws the table to a picture the assistant can look at, each item numbered, overlaps outlined in red. */
 async function look(editor: Editor, ids?: string[]): Promise<TableLook | { empty: true }> {
 	const shapes = ids?.length ? shapesFor(editor, ids) : editor.getCurrentPageShapesSorted();
@@ -1323,7 +1363,13 @@ export function TableEditor({ document, editable, embedded = false, licenseKey, 
 					const bounds = made.length ? editor.getShapesPageBounds(made.map((id) => `shape:${id}` as TLShapeId)) : undefined;
 					if (bounds) at = { x: bounds.maxX + GRID * 4, y: bounds.y };
 				}
-				if (rest.length) await theirs?.({ ...content, files: rest });
+				if (!rest.length) return;
+				// Pictures let go over a sticky note are joined to it once they are on the table.
+				const onto = editable && content.point ? noteAt(editor, content.point)?.id : undefined;
+				const before = new Set(editor.getCurrentPageShapeIds());
+				await theirs?.({ ...content, files: rest });
+				const made = onto ? [...editor.getCurrentPageShapeIds()].filter((id) => !before.has(id) && editor.getShape(id)?.type === 'image') : [];
+				if (onto && made.length) joinToNote(editor, made, onto, dropLinks);
 			});
 			const stopLayout = editable ? keepLaidOut(editor, api) : () => {};
 			onReady?.(api);
@@ -1342,6 +1388,8 @@ export function TableEditor({ document, editable, embedded = false, licenseKey, 
 					})
 				: undefined;
 			const offNotes = editable ? joinNotesFromEdges(editor) : undefined;
+			const offStray = editable ? removeStrayArrows(editor) : undefined;
+			const offDrops = editable ? installDropLinks(editor, dropLinks) : undefined;
 			if (embedded) {
 				editor.setCameraOptions({ wheelBehavior: 'none' });
 				editor.setCurrentTool('hand');
@@ -1351,6 +1399,8 @@ export function TableEditor({ document, editable, embedded = false, licenseKey, 
 				offText?.();
 				offMind?.();
 				offNotes?.();
+				offDrops?.();
+				offStray?.();
 				stopLayout();
 				editor.off('event', offEvent);
 			};

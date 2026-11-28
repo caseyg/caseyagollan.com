@@ -13,7 +13,7 @@
  */
 import { viewImage } from '../chat/view-image';
 import { LIKE_SEEDS_MAX, type LikeSeed } from '../../table-feed';
-import type { SourceHit, SourceIndex } from './index';
+import { pictureBase, type SourceHit, type SourceIndex } from './index';
 
 export const EMBED_MODEL = '@cf/google/embeddinggemma-2';
 /** Shorter vectors than the model's 768: a third of the storage for a small cost in quality. */
@@ -36,7 +36,7 @@ export interface EmbedEnv {
 
 /** Reads the words in a picture: small, made for it, and keeps nothing it is sent. */
 export const READ_MODEL = '@cf/moondream/moondream3.1-9B-A2B';
-const READ_PROMPT = 'Transcribe all the text that can be read in this image, exactly as written, in reading order. Reply with the text alone. If the image has no readable text, reply with the single word NONE.';
+const READ_PROMPT = 'First transcribe all the text that can be read in this image, exactly as written, in reading order; if it has no readable text, write the single word NONE. Then, on a new line that starts with "DESCRIPTION:", say what the picture shows in one or two plain sentences.';
 /** Pictures read for the first time in one question: each is a call to the model. */
 const READ_AT_ONCE = 4;
 /** Fewer words than this in a picture say too little to find anything by. */
@@ -54,15 +54,30 @@ export const asDocument = (title: string, text: string) => `title: ${title.repla
 export const asQuery = (words: string) => `task: search result | query: ${words}`;
 
 async function picture(env: EmbedEnv, url: string): Promise<string> {
-	if (env.see) return env.see(url);
-	const image = await viewImage(url, { origin: 'https://caseyagollan.com/', images: env.IMAGES });
-	return `data:${image.mimeType};base64,${image.data}`;
+	try {
+		if (env.see) return await env.see(url);
+		const image = await viewImage(url, { origin: 'https://caseyagollan.com/', images: env.IMAGES });
+		return `data:${image.mimeType};base64,${image.data}`;
+	} catch (error) {
+		throw new PictureGone(String((error as Error)?.message ?? error));
+	}
 }
+
+/** A picture that couldn't be fetched: its own trouble (gone, private network, not a picture), not the model's. */
+export class PictureGone extends Error { override name = 'PictureGone'; }
 
 /** What the model said, as the words alone: no fence or quotes around them, and nothing at all when it found none. */
 export function readWords(said: string): string {
 	const words = said.replace(/^```\w*\n?|```$/g, '').trim().replace(/^["“]([\s\S]*)["”]$/, '$1').trim();
 	return /^(none|(there is )?no (readable |visible )?text( (is|was|can be) (found|visible|present|read))?( in (this|the) (image|picture))?)[.!]?$/i.test(words) ? '' : words;
+}
+
+/** A reading's two parts: the words in the picture, and what it shows. An answer with no description line is all words. */
+export function readParts(said: string): { words: string; about: string } {
+	const marks = [...said.matchAll(/(^|\n)[ \t>*_#-]*description[*_]*[ \t]*:[*_]*/gi)], mark = marks.at(-1);
+	if (!mark) return { words: readWords(said), about: '' };
+	const before = said.slice(0, mark.index).replace(/^[ \t>*_#-]*(text|transcription|transcript)[*_]*[ \t]*:[*_]*/i, '');
+	return { words: readWords(before), about: said.slice(mark.index + mark[0].length).trim().replace(/\s+/g, ' ') };
 }
 
 /** What reading has cost so far, as the model counts it; kept in the index's state under `READ_USAGE`. */
@@ -134,7 +149,7 @@ export async function gathered(stream: ReadableStream<Uint8Array>): Promise<unkn
 	return { answer: typeof whole === 'string' ? whole : answer, usage, metrics };
 }
 
-async function read(env: EmbedEnv, data: string, index?: SourceIndex): Promise<string> {
+async function read(env: EmbedEnv, data: string, index?: SourceIndex): Promise<{ words: string; about: string }> {
 	const sent = await env.AI!.run(env.SOURCES_READ_MODEL || READ_MODEL, { task: 'query', image: data, question: READ_PROMPT, reasoning: false, stream: false, temperature: 0, max_tokens: 1500 } as never);
 	// This model answers as a stream even when not asked to.
 	const answer = (sent instanceof ReadableStream ? await gathered(sent) : sent) as { metrics?: unknown; usage?: unknown; result?: { metrics?: unknown; usage?: unknown } } | string;
@@ -146,22 +161,28 @@ async function read(env: EmbedEnv, data: string, index?: SourceIndex): Promise<s
 		const counts = answer.usage ?? answer.metrics ?? answer.result?.usage ?? answer.result?.metrics, had = index.state<ReadUsage>(READ_USAGE) ?? { pictures: 0, input: 0, output: 0 };
 		index.setState(READ_USAGE, { pictures: had.pictures + 1, input: had.input + tokens(counts, 'input_tokens', 'prompt_tokens'), output: had.output + tokens(counts, 'output_tokens', 'completion_tokens') });
 	}
-	return readWords(said);
+	return readParts(said);
 }
 
 /**
- * The words in a picture, read once and kept by its address (empty when it has none). A picture
+ * The words in a picture and then what it shows, read once and kept by its address (empty when the model found neither). A picture
  * that can't be fetched or read throws and nothing is kept, so it is tried again another time.
  * `fresh: false` answers only from what was kept.
  */
 export async function imageWords(index: SourceIndex, env: EmbedEnv, url: string, { fresh = true, data }: { fresh?: boolean; data?: string } = {}): Promise<string | undefined> {
 	const kept = index.imageText(url);
-	if (kept !== undefined || !fresh || !env.AI) return kept;
+	if ((kept !== undefined && index.imageDescribed(url)) || !fresh || !env.AI) return kept;
+	// The same picture at another address was read already: its reading is this one's too.
+	const twin = index.imageTwin(url);
+	if (twin) {
+		index.setImageText(url, twin.text, twin.model ?? undefined, undefined, twin.about);
+		return index.imageText(url);
+	}
 	// The model fetches a public picture itself, which costs no shrinking; one it can't reach is fetched and shrunk here.
 	const direct = !data && !env.see && /^https:\/\//.test(url);
-	const words = direct ? await read(env, url, index).catch(async () => read(env, await picture(env, url), index)) : await read(env, data ?? (await picture(env, url)), index);
-	index.setImageText(url, words, env.SOURCES_READ_MODEL || READ_MODEL);
-	return words;
+	const { words, about } = direct ? await read(env, url, index).catch(async () => read(env, await picture(env, url), index)) : await read(env, data ?? (await picture(env, url)), index);
+	index.setImageText(url, words, env.SOURCES_READ_MODEL || READ_MODEL, undefined, about);
+	return index.imageText(url);
 }
 
 /** Pictures read at once in a pass over them all: the model fetches each itself, so little of it passes through here. */
@@ -171,18 +192,24 @@ export const READ_BATCH = 10;
  * Reads the words in up to `count` pictures no one has tried yet, several at once. One that can't
  * be read is marked, so the pass doesn't come back to it. `left` says there are more.
  */
-export async function readPending(index: SourceIndex, env: EmbedEnv, count: number): Promise<{ read: number; failed: number; left: boolean; error?: string }> {
-	if (!env.AI || count < 1) return { read: 0, failed: 0, left: false };
+export async function readPending(index: SourceIndex, env: EmbedEnv, count: number): Promise<{ read: number; failed: number; gone: number; left: boolean; error?: string }> {
+	if (!env.AI || count < 1) return { read: 0, failed: 0, gone: 0, left: false };
 	const pictures = index.unreadPictures(Math.min(count, READ_BATCH));
-	let error: string | undefined;
-	const done = await Promise.all(pictures.map((url) => imageWords(index, env, url).then(() => true, (reason) => {
+	let error: string | undefined, gone = 0;
+	// One address of each picture first; its other addresses then take that reading without a call.
+	const bases = new Set<string>(), first: string[] = [], twins: string[] = [];
+	for (const url of pictures) { const base = pictureBase(url) ?? url; (bases.has(base) ? twins : first).push(url); bases.add(base); }
+	const reading = (url: string) => imageWords(index, env, url).then(() => true, (reason) => {
 		// What went wrong, as the model or the fetch said it: never a picture's address or words.
-		error ??= `${(reason as Error)?.name ?? 'Error'}: ${String((reason as Error)?.message ?? reason).replace(/https?:\/\/\S+/g, '(address)').slice(0, 240)}`;
+		// A picture that can't be fetched is marked and passed over; only the model failing is worth stopping for.
+		if (reason instanceof PictureGone) gone++;
+		else error ??= `${(reason as Error)?.name ?? 'Error'}: ${String((reason as Error)?.message ?? reason).replace(/https?:\/\/\S+/g, '(address)').slice(0, 240)}`;
 		index.failImageText(url);
 		return false;
-	})));
+	});
+	const done = [...(await Promise.all(first.map(reading))), ...(await Promise.all(twins.map(reading)))];
 	const read = done.filter(Boolean).length;
-	return { read, failed: done.length - read, left: pictures.length > 0 && index.unreadPictures(1).length > 0, ...(error ? { error } : {}) };
+	return { read, failed: done.length - read, gone, left: pictures.length > 0 && index.unreadPictures(1).length > 0, ...(error ? { error } : {}) };
 }
 
 /** Embeds a batch of what has no vector yet. `left` says there is more to do. */
@@ -280,7 +307,7 @@ export async function alike(index: SourceIndex, env: EmbedEnv, options: AlikeOpt
 			if (!looks.length) looks = await ask({ image: seed.picture, what: 'image' });
 			found.push(looks);
 			// Only so many pictures are read for the first time in one go; the rest answer from what was kept.
-			const fresh = index.imageText(seed.picture) === undefined && reads++ < READ_AT_ONCE;
+			const fresh = !index.imageDescribed(seed.picture) && reads++ < READ_AT_ONCE;
 			const seen = await imageWords(index, env, seed.picture, { fresh }).catch(() => undefined);
 			if (seen && seen.length >= READ_WORTH) found.push(await ask({ query: seen, what: 'text' }));
 			if (found.some((list) => list.length)) return found;
