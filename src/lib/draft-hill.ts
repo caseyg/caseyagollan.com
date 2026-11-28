@@ -70,12 +70,12 @@ export function parseItems(value: unknown): HillItem[] {
 }
 
 /**
- * Brings the kept places up to date with the drafts that exist now. A new draft starts at the
- * foot of the hill, first in the list. A draft that is gone (published or discarded) leaves,
+ * Brings the kept places up to date with the drafts that exist now. A new draft starts hidden,
+ * at the foot of the hill, first in the list: nothing reaches visitors until Casey shows it. A draft that is gone (published or discarded) leaves,
  * unless the listing was incomplete, when what could not be checked is kept.
  */
 export function mergeDrafts(items: HillItem[], drafts: HillDraft[], complete = true): HillItem[] {
-	const found = new Map(parseItems(drafts.map((draft) => ({ ...draft, x: 0, hidden: false }))).map((draft) => [draft.key, draft]));
+	const found = new Map(parseItems(drafts.map((draft) => ({ ...draft, x: 0, hidden: true }))).map((draft) => [draft.key, draft]));
 	const kept = items.flatMap((item) => {
 		const now = found.get(item.key);
 		found.delete(item.key);

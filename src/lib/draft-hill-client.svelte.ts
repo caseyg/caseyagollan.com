@@ -9,6 +9,8 @@ export type HillMode = 'visitor' | 'owner' | 'demo';
 
 const demoRequested = () => location.hostname !== 'caseyagollan.com' && new URLSearchParams(location.search).get('owner') === 'demo';
 /** Moves from the arrow keys arrive one a press; only the place a dot rests at is saved. */
+/** The visitor's view of the sample drafts, where there are no real ones to show (`?visitor=demo`). */
+const demoVisitor = () => location.hostname !== 'caseyagollan.com' && new URLSearchParams(location.search).get('visitor') === 'demo';
 const MOVE_SAVE_MS = 400;
 
 /** The hill chart's live state for one page: loaded once, changed at once, saved behind. */
@@ -32,7 +34,11 @@ export class DraftHillSession {
 		if (demo || demoRequested()) {
 			this.mode = 'demo';
 			this.items = demoHillItems();
-			this.notice = 'Sample drafts. Changes stay on this page.';
+			this.loaded = true;
+			return;
+		}
+		if (demoVisitor()) {
+			this.dots = publicDots(demoHillItems());
 			this.loaded = true;
 			return;
 		}

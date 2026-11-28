@@ -21,9 +21,9 @@ describe('draft hill', () => {
 		expect(clampX(Number.NaN)).toBe(0);
 	});
 
-	test('a new draft starts at the foot, first; known ones keep their place and take new titles', () => {
+	test('a new draft starts hidden at the foot, first; known ones keep their place and take new titles', () => {
 		const merged = mergeDrafts([item('c:a', 40), item('c:b', 80, true)], [{ key: 'c:b', title: 'Renamed', href: '/new/article/?draft=b' }, { key: 'p:/2026/11/28/x/', title: 'New', href: '/2026/11/28/x/edit/' }]);
-		expect(merged.map((one) => [one.key, one.x, one.hidden, one.title])).toEqual([['p:/2026/11/28/x/', 0, false, 'New'], ['c:b', 80, true, 'Renamed']]);
+		expect(merged.map((one) => [one.key, one.x, one.hidden, one.title])).toEqual([['p:/2026/11/28/x/', 0, true, 'New'], ['c:b', 80, true, 'Renamed']]);
 	});
 
 	test('an incomplete listing drops nothing', () => {

@@ -20,7 +20,7 @@
 		dots: HillChartDot[];
 		/** Names the chart for assistive technology. */
 		label: string;
-		/** Dots can be dragged along the hill (or moved with the arrow keys), and each is a link. */
+		/** Dots can be dragged along the hill (or moved with the arrow keys), and each dot and its label is a link. */
 		editable?: boolean;
 		/** `always` writes each dot's label beside it; `hover` shows it on hover, focus or a tap. Editable charts default to `always`. */
 		labels?: 'always' | 'hover';
@@ -132,7 +132,12 @@
 					{:else}
 						<button class="dot" type="button" aria-label={dot.label} onclick={() => (shown = shown === dot.key ? null : dot.key)} onblur={() => (shown = null)}></button>
 					{/if}
-					<span class="label" aria-hidden="true">{dot.label}</span>
+					{#if editable}
+						<!-- The same link as the dot, for a pointer: the dot is the one a keyboard and a screen reader meet. -->
+						<a class="label" href={dot.href ?? '#'} draggable="false" tabindex="-1" aria-hidden="true" onpointerdown={(event) => press(event, dot.key)} oncontextmenu={(event) => menu(event, dot.key)}>{dot.label}</a>
+					{:else}
+						<span class="label" aria-hidden="true">{dot.label}</span>
+					{/if}
 				</li>
 			{/each}
 		</ul>
@@ -242,6 +247,12 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 		pointer-events: none;
+		text-decoration: none;
+	}
+	a.label { pointer-events: auto; cursor: pointer; touch-action: none; user-select: none; -webkit-touch-callout: none; }
+	.dragging a.label { cursor: grabbing; }
+	@media (hover: hover) {
+		a.label:hover { color: var(--text-primary); text-decoration: underline; text-underline-offset: var(--underline-offset); }
 	}
 	/* Raised to sit on the ground line rather than across it, with a halo where the hill's line passes behind. */
 	[data-labels='always'] .label {

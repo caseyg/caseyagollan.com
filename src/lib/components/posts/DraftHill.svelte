@@ -6,6 +6,8 @@
 	import ContextMenu, { type ContextMenuItem } from '../ui/ContextMenu.svelte';
 	import Disclosure from '../ui/Disclosure.svelte';
 	import HillChart, { type HillChartDot } from '../ui/HillChart.svelte';
+	import HillSpark from '../ui/HillSpark.svelte';
+	import Switch from '../ui/Switch.svelte';
 
 	interface Props {
 		/** The owner's drafts, in the owner's order, hidden ones included. Leave out for visitors. */
@@ -14,10 +16,14 @@
 		dots?: HillDot[];
 		/** Shows the owner's controls: dragging, links, the menu and the list. */
 		owner?: boolean;
-		/** The draft open in the editor around this chart. */
+		/** The draft open in the editor around this chart: marked, and given a "Show on hill chart" switch. */
 		currentKey?: string;
 		/** Less height, for a panel in the composer. */
 		compact?: boolean;
+		/** Under a "Drafts" heading that folds the chart away, leaving a sparkline of it beside the heading. */
+		collapsible?: boolean;
+		/** With `collapsible`: whether the chart is showing. Supports bind:open. */
+		open?: boolean;
 		/** The list of drafts under the chart starts open. */
 		listOpen?: boolean;
 		/** A line under the chart, such as why a change was not saved. */
@@ -25,7 +31,7 @@
 		onaction?: (action: HillAction) => void;
 	}
 
-	let { items = [], dots = [], owner = false, currentKey, compact = false, listOpen = $bindable(false), notice = '', onaction }: Props = $props();
+	let { items = [], dots = [], owner = false, currentKey, compact = false, collapsible = false, open = $bindable(false), listOpen = $bindable(false), notice = '', onaction }: Props = $props();
 
 	const visible = $derived(items.filter((item) => !item.hidden));
 	const hiddenCount = $derived(items.length - visible.length);
@@ -33,6 +39,8 @@
 		? visible.map((item) => ({ key: item.key, label: item.title, x: item.x, href: item.href, current: item.key === currentKey }))
 		: dots.map((dot, index) => ({ key: `v:${index}`, label: dot.title, x: dot.x })));
 	const count = $derived(`${visible.length} ${visible.length === 1 ? 'draft' : 'drafts'}${hiddenCount ? `, ${hiddenCount} hidden` : ''}`);
+
+	const current = $derived(items.find((item) => item.key === currentKey));
 
 	let menu: ContextMenu | undefined = $state();
 	let menuKey = $state('');
@@ -45,8 +53,8 @@
 			{ value: 'up', label: 'Move up', icon: 'chevron-up', disabled: at === 0, keepOpen: true, group: 'order' },
 			{ value: 'down', label: 'Move down', icon: 'chevron', disabled: at === items.length - 1, keepOpen: true, group: 'order' },
 			menuItem.hidden
-				? { value: 'show', label: 'Show on the hill chart', hint: 'Visitors see its dot and title', icon: 'eye', group: 'hide' }
-				: { value: 'hide', label: 'Hide from the hill chart', hint: 'Visitors no longer see it', icon: 'eye-off', group: 'hide' }
+				? { value: 'show', label: 'Show on the hill chart', icon: 'eye', group: 'hide' }
+				: { value: 'hide', label: 'Hide from the hill chart', icon: 'eye-off', group: 'hide' }
 		];
 	});
 
@@ -107,7 +115,7 @@
 	how far along a draft is, presses it to open the draft, and right-clicks it to hide or reorder;
 	the list underneath does the same without a mouse.
 -->
-<section class="draft-hill" class:compact aria-label="Drafts in progress">
+{#snippet body()}
 	<HillChart
 		dots={chartDots}
 		label={owner ? 'Drafts on the hill chart' : 'Drafts in progress, by how far along they are'}
@@ -118,6 +126,9 @@
 	/>
 	{#if owner}
 		{#if notice}<p class="notice" role="status">{notice}</p>{/if}
+		{#if current}
+			<Switch bind:checked={() => !current.hidden, (shown) => onaction?.({ action: shown ? 'show' : 'hide', key: current.key })}>Show on hill chart</Switch>
+		{/if}
 		{#if items.length}
 			<Disclosure bind:open={listOpen} class="draft-hill-list">
 				{#snippet summary()}{count}{/snippet}
@@ -131,21 +142,37 @@
 					{/each}
 				</ol>
 			</Disclosure>
-		{:else}
-			<p class="notice">No drafts yet. A draft you save shows up here, at the foot of the hill.</p>
 		{/if}
 		<ContextMenu bind:this={menu} title={menuItem?.title} items={menuItems} onAction={choose} />
+	{/if}
+{/snippet}
+
+<section class="draft-hill" class:compact aria-label="Drafts in progress">
+	{#if collapsible}
+		<Disclosure bind:open class="draft-hill-fold">
+			{#snippet summary(isOpen)}
+				<span class="heading">Drafts</span>
+				{#if !isOpen}<HillSpark xs={chartDots.map((dot) => dot.x)} />{/if}
+				<span class="visually-hidden">, {chartDots.length} on the hill chart</span>
+			{/snippet}
+			<div class="body">{@render body()}</div>
+		</Disclosure>
+	{:else}
+		{@render body()}
 	{/if}
 </section>
 
 <style>
-	.draft-hill {
+	.draft-hill, .body {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
 		min-width: 0;
-		margin-bottom: var(--space-6);
 	}
+	.draft-hill { margin-bottom: var(--space-6); }
+	.draft-hill :global(.switch) { align-self: flex-start; color: var(--text-secondary); font-size: var(--fs-sm); }
+	.heading { color: var(--text-secondary); font-weight: var(--fw-medium); }
+	:global(.draft-hill-fold .disclosure-label) { display: inline-flex; align-items: center; gap: var(--space-2); }
 	.compact { margin-bottom: 0; }
 
 	.notice {

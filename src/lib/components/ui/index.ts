@@ -21,6 +21,7 @@ export type { FloatingCorner } from './FloatingButton.svelte';
 export { default as Heading } from './Heading.svelte';
 export { default as HillChart } from './HillChart.svelte';
 export type { HillChartDot } from './HillChart.svelte';
+export { default as HillSpark } from './HillSpark.svelte';
 export { default as InlineForm } from './InlineForm.svelte';
 export { default as Icon } from './Icon.svelte';
 export { default as MenuChevron } from './MenuChevron.svelte';

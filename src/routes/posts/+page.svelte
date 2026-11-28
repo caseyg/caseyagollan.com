@@ -32,7 +32,7 @@
 	>
 		{#snippet pinned()}<FeedMenu />{/snippet}
 	</PageHeader>
-	{#if !filtered && data.page === 1}<DraftHillLive />{/if}
+	{#if !filtered && data.page === 1}<DraftHillLive collapsible />{/if}
 	{#if data.totalPosts === 0}
 		<p class="empty">No posts match these filters.</p>
 	{/if}
