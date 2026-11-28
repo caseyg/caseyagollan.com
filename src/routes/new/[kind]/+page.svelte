@@ -7,6 +7,8 @@
 	import Icon, { type IconName } from '$lib/components/ui/Icon.svelte';
 	import ComposerBar from '$lib/components/composer/ComposerBar.svelte';
 	import DraftsMenu from '$lib/components/composer/DraftsMenu.svelte';
+	import HillMenu from '$lib/components/composer/HillMenu.svelte';
+	import { composerDraftKey } from '$lib/draft-hill';
 	import Button from '$lib/components/ui/Button.svelte';
 	import ComposerToolbar from '$lib/components/composer/ComposerToolbar.svelte';
 	import { Heading, Notice, Page, PageHeader, SelectMenu, CheckboxGroup, ToggleChip } from '$lib/components/ui';
@@ -142,6 +144,7 @@
 				{#snippet icon(option)}<Icon name={KIND_ICONS[option.value as ComposerKind]} size={18} />{/snippet}
 			</SelectMenu>
 			{#snippet actions()}
+			<HillMenu currentKey={data.draft ? composerDraftKey(data.draft.id) : undefined} fresh={page.url.searchParams.has('saved')} />
 			<DraftsMenu drafts={data.draftsEnabled ? data.drafts : undefined} error={data.draftsError} content={data.contentDrafts} currentId={data.draft?.id} csrf={data.csrf} />
 			{#if data.draftsEnabled}
 				<Button variant="quiet" type="submit" form="composer" name="intent" value="save" formnovalidate disabled={submitting || uploading > 0}>Save draft</Button>

@@ -1,0 +1,110 @@
+import { describe, expect, test } from 'bun:test';
+import { applyHillAction, clampX, hillHeight, mergeDrafts, parseHillAction, parseItems, publicDots, stackLevels, stepOrder, type HillItem } from '../src/lib/draft-hill';
+import { composerHillDraft, contentHillDraft, refreshHill } from '../src/lib/server/draft-hill';
+import { GET, POST } from '../src/routes/api/drafts/hill/+server';
+
+const item = (key: string, x = 0, hidden = false): HillItem => ({ key, title: `Title ${key}`, href: `/new/note/?draft=${key.slice(2)}`, x, hidden });
+
+function bucket(initial?: unknown) {
+	const files = new Map<string, string>(initial ? [['private/drafts/hill.json', JSON.stringify(initial)]] : []);
+	return { files, get: async (key: string) => (files.has(key) ? { json: async () => JSON.parse(files.get(key)!) } : null), put: async (key: string, body: string) => void files.set(key, body) } as unknown as R2Bucket & { files: Map<string, string> };
+}
+const event = (request: Request, env: Record<string, unknown>) => ({ request, url: new URL(request.url), platform: { env } }) as never;
+
+describe('draft hill', () => {
+	test('the hill meets the ground at both ends and peaks in the middle', () => {
+		expect(hillHeight(0)).toBeCloseTo(0);
+		expect(hillHeight(100)).toBeCloseTo(0);
+		expect(hillHeight(50)).toBeCloseTo(1);
+		expect(hillHeight(25)).toBeCloseTo(0.5);
+		expect(clampX(140)).toBe(100);
+		expect(clampX(Number.NaN)).toBe(0);
+	});
+
+	test('a new draft starts at the foot, first; known ones keep their place and take new titles', () => {
+		const merged = mergeDrafts([item('c:a', 40), item('c:b', 80, true)], [{ key: 'c:b', title: 'Renamed', href: '/new/article/?draft=b' }, { key: 'p:/2026/11/28/x/', title: 'New', href: '/2026/11/28/x/edit/' }]);
+		expect(merged.map((one) => [one.key, one.x, one.hidden, one.title])).toEqual([['p:/2026/11/28/x/', 0, false, 'New'], ['c:b', 80, true, 'Renamed']]);
+	});
+
+	test('an incomplete listing drops nothing', () => {
+		expect(mergeDrafts([item('c:a', 40)], [], false).map((one) => one.key)).toEqual(['c:a']);
+		expect(mergeDrafts([item('c:a', 40)], [], true)).toEqual([]);
+	});
+
+	test('move, hide, show and order', () => {
+		let items = [item('c:a'), item('c:b'), item('c:c')];
+		items = applyHillAction(items, { action: 'move', key: 'c:b', x: 63.26 });
+		items = applyHillAction(items, { action: 'hide', key: 'c:a' });
+		items = applyHillAction(items, { action: 'order', keys: ['c:c', 'c:gone', 'c:a'] });
+		expect(items.map((one) => [one.key, one.x, one.hidden])).toEqual([['c:c', 0, false], ['c:a', 0, true], ['c:b', 63.3, false]]);
+		expect(applyHillAction(items, { action: 'show', key: 'c:a' })[1].hidden).toBe(false);
+		expect(stepOrder(['a', 'b', 'c'], 'c', -1)).toEqual(['a', 'c', 'b']);
+		expect(stepOrder(['a', 'b', 'c'], 'c', 1)).toEqual(['a', 'b', 'c']);
+	});
+
+	test('submitted changes are checked', () => {
+		expect(parseHillAction({ action: 'move', key: 'c:a', x: 400 })).toEqual({ action: 'move', key: 'c:a', x: 100 });
+		expect(parseHillAction({ action: 'move', key: 'c:a', x: '4' })).toBeNull();
+		expect(parseHillAction({ action: 'hide', key: 'nope' })).toBeNull();
+		expect(parseHillAction({ action: 'order', keys: ['c:a', 7] })).toBeNull();
+		expect(parseHillAction({ action: 'delete', key: 'c:a' })).toBeNull();
+	});
+
+	test('stored items are cleaned: bad keys, repeats, and links off the site', () => {
+		const items = parseItems([{ key: 'c:a', title: ' A  title ', href: 'https://evil.example/', x: 20 }, { key: 'c:a', title: 'again', href: '/x', x: 1 }, { key: 'x', title: 'bad' }, { key: 'p:/2026/1/2/s/', title: 'T'.repeat(200), href: '//evil.example', x: -5, hidden: true }]);
+		expect(items).toHaveLength(2);
+		expect(items[0]).toEqual({ key: 'c:a', title: 'A title', href: '/new/', x: 20, hidden: false });
+		expect(items[1].href).toBe('/new/');
+		expect(items[1].title).toHaveLength(80);
+		expect(items[1].x).toBe(0);
+	});
+
+	test('dots at one place stack', () => {
+		expect(stackLevels([0, 0, 1, 50, 0])).toEqual([0, 1, 2, 0, 3]);
+	});
+
+	test('visitors get places and titles only, and nothing of hidden drafts', () => {
+		const dots = publicDots([item('c:secret', 10, true), item('c:a', 30)]);
+		expect(dots).toEqual([{ x: 30, title: 'Title c:a' }]);
+	});
+
+	test('draft addresses', () => {
+		expect(composerHillDraft({ id: '20261128-ab', kind: 'article', title: 'T', updated: '' })).toEqual({ key: 'c:20261128-ab', title: 'T', href: '/new/article/?draft=20261128-ab' });
+		expect(contentHillDraft({ path: '/2026/11/25/changelog/', folder: 'articles', title: 'C', date: '', pull: { number: 21, title: 'x' } })).toEqual({ key: 'p:/2026/11/25/changelog/', title: 'C', href: '/2026/11/25/changelog/edit/?pr=21' });
+	});
+
+	test('a failed source keeps what was known and is listed again next time', async () => {
+		const before = { items: [item('c:a', 40), item('p:/2026/1/2/s/', 70)], listed: 5 };
+		const failed = await refreshHill(before, { composer: async () => { throw new Error('down'); }, content: async () => ({ drafts: [] }) }, 99);
+		expect(failed.error).toBeTruthy();
+		expect(failed.file.items.map((one) => one.key)).toEqual(['c:a', 'p:/2026/1/2/s/']);
+		expect(failed.file.listed).toBe(5);
+		const ok = await refreshHill(before, { composer: async () => [], content: async () => ({ drafts: [] }) }, 99);
+		expect(ok.file).toEqual({ items: [], listed: 99 });
+	});
+});
+
+describe('/api/drafts/hill', () => {
+	const stored = { items: [item('c:secret', 10, true), item('c:a', 30)], listed: 1 };
+
+	test('a visitor is sent only dots, and the answer names no draft id or address', async () => {
+		const response = await GET(event(new Request('https://caseyagollan.com/api/drafts/hill'), { PUBLISHING_STATE: bucket(stored) }));
+		const text = await response.text();
+		expect(JSON.parse(text)).toEqual({ dots: [{ x: 30, title: 'Title c:a' }] });
+		expect(text).not.toContain('secret');
+		expect(text).not.toContain('/new/');
+		expect(response.headers.get('cache-control')).toContain('public');
+	});
+
+	test('asking as the owner without a session changes nothing about the answer', async () => {
+		const response = await GET(event(new Request('https://caseyagollan.com/api/drafts/hill?owner&fresh=1', { headers: { cookie: '__Host-indieauth-session=forged' } }), { PUBLISHING_STATE: bucket(stored) }));
+		expect(Object.keys(await response.json())).toEqual(['dots']);
+	});
+
+	test('a change without the owner session is refused and nothing is written', async () => {
+		const state = bucket(stored);
+		const response = await POST(event(new Request('https://caseyagollan.com/api/drafts/hill', { method: 'POST', headers: { origin: 'https://caseyagollan.com', 'content-type': 'application/json', 'x-csrf-token': 'x' }, body: JSON.stringify({ action: 'show', key: 'c:secret' }) }), { PUBLISHING_STATE: state }));
+		expect(response.status).toBe(401);
+		expect(JSON.parse(state.files.get('private/drafts/hill.json')!)).toEqual(stored);
+	});
+});

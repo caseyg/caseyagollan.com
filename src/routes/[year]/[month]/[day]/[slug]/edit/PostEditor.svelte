@@ -4,6 +4,8 @@
 	import { COMPOSER_KINDS } from '$lib/composer-kinds';
 	import { POST_TYPE_PLURALS } from '$lib/posts-types';
 	import ComposerBar from '$lib/components/composer/ComposerBar.svelte';
+	import HillMenu from '$lib/components/composer/HillMenu.svelte';
+	import { contentDraftKey } from '$lib/draft-hill';
 	import Button from '$lib/components/ui/Button.svelte';
 	import ComposerToolbar from '$lib/components/composer/ComposerToolbar.svelte';
 	import FrontmatterProperties from '$lib/components/editor/FrontmatterProperties.svelte';
@@ -72,6 +74,7 @@
 	<Button variant="icon" icon="close" label={editor.pull ? 'Back to the composer' : 'Back to the post'} href={editor.pull ? '/new/' : base} />
 	<span class="kind"><Icon name={kindIcon} size={18} /> Edit {kindLabel}</span>
 	{#snippet actions()}
+		{#if unpublished}<HillMenu currentKey={contentDraftKey(base)} fresh={!!form?.saved} />{/if}
 		{#if editor.github}<Button variant="icon" icon="github" label="Open on GitHub" href={editor.github} target="_blank" rel="noopener noreferrer" />{/if}
 		{#if !reaction && !editor.pull}<Button variant="icon" icon="share" label="Syndicate" href="{base}syndicate/" />{/if}
 		{#if unpublished}
