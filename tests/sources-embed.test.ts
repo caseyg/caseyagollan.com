@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { pictureKey } from '../src/lib/server/sources/index';
 import { EMBED_DIMENSIONS, EMBED_MODEL, READ_MODEL, READ_USAGE, alike, embedPending, gathered, imageWords, readAbout, readPending, readWords, saidIn, shapeOf, similar, unlooped } from '../src/lib/server/sources/embed';
 import { document, memoryIndex } from './helpers/sources';
 
@@ -143,6 +144,16 @@ describe('likeness between saved things', () => {
 		expect(index.imageText(flyer)).toBe('Moss garden open day, Saturday');
 	});
 
+	test('resized copies of a picture share a key', () => {
+		const key = pictureKey('https://elephantinthelab.org/wp-content/uploads/2019/11/clint-adair-BW0vK-FA3eg-unsplash.jpg');
+		expect(key).toBeDefined();
+		expect(pictureKey('https://elephantinthelab.org/wp-content/uploads/2019/11/clint-adair-BW0vK-FA3eg-unsplash-1080x675.jpg')).toBe(key);
+		expect(pictureKey('https://a.example/p/photo-scaled.JPEG?w=3#x')).toBe(pictureKey('https://a.example/p/photo.jpg'));
+		expect(pictureKey('https://a.example/p/photo@2x.png')).toBe('https://a.example/p/photo.png');
+		expect(pictureKey('https://a.example/p/other.jpg')).not.toBe(pictureKey('https://a.example/p/photo.jpg'));
+		expect(pictureKey('https://a.example/image.php?id=3')).toBeUndefined();
+	});
+
 	test('a description is tidied, and a model stuck in a loop is cut short', () => {
 		expect(readAbout('DESCRIPTION: A green poster\nwith a fern drawn on it.')).toBe('A green poster with a fern drawn on it.');
 		expect(readAbout('DESCRIPTION: DESCRIPTION: A tabby cat sleeps. DESCRIPTION: A tabby cat sleeps.')).toBe('A tabby cat sleeps.');
@@ -156,7 +167,7 @@ describe('likeness between saved things', () => {
 
 	test('descriptions are kept and searched, twins are read once, and a picture that is gone stops nothing', async () => {
 		const index = memoryIndex(), reads: string[] = [];
-		const cat = 'https://images.example/cat.jpg?v=1', twin = 'https://images.example/cat.jpg?v=2', gone = 'https://images.example/gone.jpg', old = 'https://images.example/old.jpg';
+		const cat = 'https://images.example/cat.jpg?v=1', twin = 'https://images.example/cat-1080x675.jpg', gone = 'https://images.example/gone.jpg', old = 'https://images.example/old.jpg';
 		index.upsert([cat, twin, gone, old].map((image, at) => document({ id: `d${at}`, source: 'arena', kind: 'image', title: `Picture ${at}`, image, created: `2026-11-2${at}T12:00:00.000Z` })), '2026-11-27T12:00:00.000Z');
 		// Read the old way, without the mark on its model: read again.
 		index.setImageText(old, 'Old words', READ_MODEL);
@@ -171,7 +182,9 @@ describe('likeness between saved things', () => {
 			} }
 		};
 		expect(await readPending(index, env, 10)).toEqual({ read: 3, failed: 1, gone: 1, left: false });
-		expect(reads.filter((url) => url.includes('cat.jpg'))).toHaveLength(1);
+		expect(reads.filter((url) => url.includes('/cat'))).toHaveLength(1);
+		expect(index.recentImageText(5).find((entry) => entry.url.includes('/cat'))?.copies).toBe(2);
+		expect(index.recentImageText(5)).toHaveLength(3);
 		expect(index.pictureCounts()).toEqual({ total: 4, read: 3, withWords: 1, described: 3, failed: 1 });
 		expect(index.search({ owner: true, query: 'tabby' }).hits.map((hit) => hit.key).sort()).toEqual(['arena:d0', 'arena:d1']);
 		expect(index.recentImageText(5).find((entry) => entry.url === old)?.about).toBe('A faded sign on a wall.');

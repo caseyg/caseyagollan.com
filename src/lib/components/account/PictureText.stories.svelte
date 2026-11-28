@@ -9,7 +9,7 @@
 	const tried: PictureReading = {
 		total: 6912, read: 19, withWords: 11, described: 19, failed: 1, asked: 0, usage: { pictures: 19, input: 24_700, output: 2_300 },
 		recent: [
-			{ url: cover('0822359383'), text: 'TWO CHEERS FOR ANARCHISM\nSix Easy Pieces on Autonomy, Dignity, and Meaningful Work and Play\nJames C. Scott', about: 'A book cover with red hand-lettered type on white and a circled A.', at: '2026-11-28T18:30:00Z', failed: false },
+			{ url: cover('0822359383'), text: 'TWO CHEERS FOR ANARCHISM\nSix Easy Pieces on Autonomy, Dignity, and Meaningful Work and Play\nJames C. Scott', about: 'A book cover with red hand-lettered type on white and a circled A.', copies: 2, at: '2026-11-28T18:30:00Z', failed: false },
 			{ url: cover('0262033658'), text: '', about: 'A photograph of people around a table playing a board game.', at: '2026-11-28T18:30:00Z', failed: false },
 			{ url: cover('0000000000'), text: '', at: '2026-11-28T18:30:00Z', failed: true }
 		]

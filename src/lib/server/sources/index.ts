@@ -23,10 +23,15 @@ export const READ_MARK = '#2';
 /** As much of a picture's description as is kept. */
 const IMAGE_ABOUT_LIMIT = 600;
 
-/** A picture's address without its query, when its path names a picture file; else nothing to match twins by. */
-export function pictureBase(url: string): string | undefined {
+/**
+ * What two addresses of one picture share: the address without its query, and without the size a
+ * site adds to a resized copy's name (WordPress's `-1080x675` and `-scaled`, `@2x`). Only where
+ * the path names a picture file; else there is nothing to match copies by.
+ */
+export function pictureKey(url: string): string | undefined {
 	const cut = url.search(/[?#]/), base = cut < 0 ? url : url.slice(0, cut);
-	return /\.(jpe?g|png|gif|webp|avif|bmp|tiff?)$/i.test(base) ? base : undefined;
+	const file = /^(.*?)((?:-\d{2,5}x\d{2,5}|-scaled|@[23]x)*)\.(jpe?g|png|gif|webp|avif|bmp|tiff?)$/i.exec(base);
+	return file ? `${file[1]}.${file[3].toLowerCase().replace('jpeg', 'jpg')}` : undefined;
 }
 /** Words of its own a link needs before its page is worth reading for more. */
 const THIN = 80;
@@ -139,6 +144,9 @@ export class SourceIndex {
 		this.sql.all('CREATE TABLE IF NOT EXISTS image_text (url TEXT PRIMARY KEY, text TEXT NOT NULL, model TEXT, at TEXT NOT NULL)');
 		// What a picture shows, in a sentence or two. NULL marks a picture read before descriptions were asked for, which is read again.
 		if (!this.sql.all<{ name: string }>('PRAGMA table_info(image_text)').some((column) => column.name === 'about')) this.sql.all('ALTER TABLE image_text ADD COLUMN about TEXT');
+		// What a picture's address shares with its resized copies (`pictureKey`), so one reading serves them all.
+		if (!this.sql.all<{ name: string }>('PRAGMA table_info(image_text)').some((column) => column.name === 'same')) this.sql.all('ALTER TABLE image_text ADD COLUMN same TEXT');
+		this.sql.all('CREATE INDEX IF NOT EXISTS image_text_same ON image_text (same)');
 	}
 
 	// ------------------------------------------------------------ writing
@@ -313,16 +321,11 @@ export class SourceIndex {
 		return this.sql.all("SELECT 1 AS one FROM image_text WHERE url = ? AND model LIKE '%' || ?", url, READ_MARK).length > 0;
 	}
 
-	/**
-	 * The same picture at another address, already read: the address without its query, where the
-	 * path names a picture file (a cache-buster or size after `?` is the usual difference).
-	 */
+	/** The same picture at another address (`pictureKey`), already read. */
 	imageTwin(url: string): { text: string; about: string; model: string | null } | undefined {
-		const base = pictureBase(url);
-		if (!base) return undefined;
-		return this.sql.all<{ text: string; about: string; model: string | null }>(
-			"SELECT text, about, model FROM image_text WHERE url != ?1 AND (url = ?2 OR substr(url, 1, ?3) = ?2 || '?') AND model LIKE '%' || ?4 LIMIT 1", url, base, base.length + 1, READ_MARK
-		)[0];
+		const key = pictureKey(url);
+		if (!key) return undefined;
+		return this.sql.all<{ text: string; about: string; model: string | null }>("SELECT text, about, model FROM image_text WHERE same = ? AND url != ? AND model LIKE '%' || ? LIMIT 1", key, url, READ_MARK)[0];
 	}
 
 	/** Marks a picture that couldn't be read, so a pass over them all doesn't try it again. Asking about it on a table still does. */
@@ -354,8 +357,9 @@ export class SourceIndex {
 	}
 
 	/** The pictures read most lately, with what was read in them, for the owner to judge the reading by. */
-	recentImageText(limit: number): { url: string; text: string; about: string; at: string; failed: boolean }[] {
-		return this.sql.all<{ url: string; text: string; about: string | null; at: string; model: string | null }>('SELECT url, substr(text, 1, 600) AS text, substr(about, 1, 400) AS about, at, model FROM image_text ORDER BY at DESC, rowid DESC LIMIT ?', limit)
+	recentImageText(limit: number): { url: string; text: string; about: string; at: string; failed: boolean; copies: number }[] {
+		// One line a picture: its resized copies share a reading and are only counted.
+		return this.sql.all<{ url: string; text: string; about: string | null; at: string; model: string | null; copies: number }>('SELECT url, substr(text, 1, 600) AS text, substr(about, 1, 400) AS about, MAX(at) AS at, model, COUNT(*) AS copies FROM image_text GROUP BY COALESCE(same, url) ORDER BY MAX(at) DESC, MAX(rowid) DESC LIMIT ?', limit)
 			.map(({ model, about, ...row }) => ({ ...row, about: about ?? '', failed: model === 'failed' }));
 	}
 
@@ -366,7 +370,7 @@ export class SourceIndex {
 	setImageText(url: string, text: string, model?: string, now = new Date().toISOString(), about = ''): void {
 		const read = text.trim().slice(0, IMAGE_TEXT_LIMIT), shows = about.trim().slice(0, IMAGE_ABOUT_LIMIT);
 		const before = this.imageText(url);
-		this.sql.all('INSERT OR REPLACE INTO image_text (url, text, about, model, at) VALUES (?, ?, ?, ?, ?)', url, read, shows, model === 'failed' ? null : model ?? null, now);
+		this.sql.all('INSERT OR REPLACE INTO image_text (url, text, about, model, at, same) VALUES (?, ?, ?, ?, ?, ?)', url, read, shows, model === 'failed' ? null : model ?? null, now, pictureKey(url) ?? null);
 		const words = [read, shows].filter(Boolean).join('\n');
 		if (!words || before === words) return;
 		for (const { rowid } of this.sql.all<{ rowid: number }>('SELECT rowid FROM docs WHERE image = ?', url)) {

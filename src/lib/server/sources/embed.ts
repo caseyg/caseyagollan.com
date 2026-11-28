@@ -13,7 +13,7 @@
  */
 import { viewImage } from '../chat/view-image';
 import { LIKE_SEEDS_MAX, type LikeSeed } from '../../table-feed';
-import { READ_MARK, pictureBase, type SourceHit, type SourceIndex } from './index';
+import { READ_MARK, pictureKey, type SourceHit, type SourceIndex } from './index';
 
 export const EMBED_MODEL = '@cf/google/embeddinggemma-2';
 /** Shorter vectors than the model's 768: a third of the storage for a small cost in quality. */
@@ -228,7 +228,7 @@ export async function readPending(index: SourceIndex, env: EmbedEnv, count: numb
 	let error: string | undefined, gone = 0;
 	// One address of each picture first; its other addresses then take that reading without a call.
 	const bases = new Set<string>(), first: string[] = [], twins: string[] = [];
-	for (const url of pictures) { const base = pictureBase(url) ?? url; (bases.has(base) ? twins : first).push(url); bases.add(base); }
+	for (const url of pictures) { const base = pictureKey(url) ?? url; (bases.has(base) ? twins : first).push(url); bases.add(base); }
 	const reading = (url: string) => imageWords(index, env, url).then(() => true, (reason) => {
 		// What went wrong, as the model or the fetch said it: never a picture's address or words.
 		// A picture that can't be fetched is marked and passed over; only the model failing is worth stopping for.

@@ -42,7 +42,7 @@ export interface PictureReading {
 	/** Why the last pass stopped by itself, in the model's own words: it wasn't answering. */
 	error?: string;
 	/** The latest read, newest first, to judge the reading by. */
-	recent: { url: string; text: string; about?: string; at: string; failed: boolean }[];
+	recent: { url: string; text: string; about?: string; at: string; failed: boolean; /** Addresses this picture was found at: resized copies share one reading. */ copies?: number }[];
 }
 
 export interface SourcesState { available: boolean; sources: SourceStatus[]; error?: string }
