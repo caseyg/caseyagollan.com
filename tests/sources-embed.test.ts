@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { EMBED_DIMENSIONS, EMBED_MODEL, READ_MODEL, READ_USAGE, alike, embedPending, gathered, imageWords, readPending, readWords, saidIn, shapeOf, similar } from '../src/lib/server/sources/embed';
+import { EMBED_DIMENSIONS, EMBED_MODEL, READ_MODEL, READ_USAGE, alike, embedPending, gathered, imageWords, readParts, readPending, readWords, saidIn, shapeOf, similar } from '../src/lib/server/sources/embed';
 import { document, memoryIndex } from './helpers/sources';
 
 /** A stand-in for the embedding model: one direction for tea, one for boats, so likeness can be told. */
@@ -141,6 +141,32 @@ describe('likeness between saved things', () => {
 		expect(index.imageText(flyer)).toBe('Moss garden open day, Saturday');
 	});
 
+	test('a reading holds the words and what the picture shows', () => {
+		expect(readParts('MOSS GARDEN\nOpen day\nDESCRIPTION: A green poster with a fern drawn on it.')).toEqual({ words: 'MOSS GARDEN\nOpen day', about: 'A green poster with a fern drawn on it.' });
+		expect(readParts('NONE\n\n**Description:** A cat asleep\non a windowsill.')).toEqual({ words: '', about: 'A cat asleep on a windowsill.' });
+		expect(readParts('TEXT: Tea\nDESCRIPTION: A cup.')).toEqual({ words: 'Tea', about: 'A cup.' });
+		expect(readParts('Only words here')).toEqual({ words: 'Only words here', about: '' });
+	});
+
+	test('descriptions are kept and searched, twins are read once, and a picture that is gone stops nothing', async () => {
+		const index = memoryIndex(), reads: string[] = [];
+		const cat = 'https://images.example/cat.jpg?v=1', twin = 'https://images.example/cat.jpg?v=2', gone = 'https://images.example/gone.jpg', old = 'https://images.example/old.jpg';
+		index.upsert([cat, twin, gone, old].map((image, at) => document({ id: `d${at}`, source: 'arena', kind: 'image', title: `Picture ${at}`, image, created: `2026-11-2${at}T12:00:00.000Z` })), '2026-11-27T12:00:00.000Z');
+		// Read before descriptions were asked for: read again.
+		index.setImageText(old, 'Old words', READ_MODEL);
+		(index as unknown as { sql: { all: (query: string, ...values: unknown[]) => unknown } }).sql.all('UPDATE image_text SET about = NULL WHERE url = ?', old);
+		expect(index.pictureCounts().read).toBe(0);
+		const env = {
+			see: async (url: string) => { if (url === gone) throw new Error('DNS destination is not public'); return url; },
+			AI: { run: async (name: string, input: { image?: string }) => { if (name !== READ_MODEL) return { data: [] }; reads.push(input.image!); return { answer: input.image === old ? 'Old words\nDESCRIPTION: A faded sign.' : 'NONE\nDESCRIPTION: A tabby cat asleep on a windowsill.' }; } }
+		};
+		expect(await readPending(index, env, 10)).toEqual({ read: 3, failed: 1, gone: 1, left: false });
+		expect(reads.filter((url) => url.includes('cat.jpg'))).toHaveLength(1);
+		expect(index.pictureCounts()).toEqual({ total: 4, read: 3, withWords: 1, described: 3, failed: 1 });
+		expect(index.search({ owner: true, query: 'tabby' }).hits.map((hit) => hit.key).sort()).toEqual(['arena:d0', 'arena:d1']);
+		expect(index.recentImageText(5).find((entry) => entry.url === old)?.about).toBe('A faded sign.');
+	});
+
 	test('stored pictures are read a batch at a time, only when asked, each tried once', async () => {
 		const index = memoryIndex(), reads: string[] = [];
 		const address = (at: number) => `https://images.example/${at}.png`;
@@ -149,21 +175,21 @@ describe('likeness between saved things', () => {
 		const model = sightedAI(seen, reads);
 		// The newest picture can't be fetched; the model counts its tokens for the rest.
 		const env = { see, AI: { run: async (name: string, input: { image?: string }) => { if (input.image === address(10)) throw new Error('gone'); const answer = await model.run(name, input as never); return name === READ_MODEL ? { ...answer, usage: { input_tokens: 1200, output_tokens: 100 } } : answer; } } };
-		expect(index.pictureCounts()).toEqual({ total: 13, read: 0, withWords: 0, failed: 0 });
-		expect(await readPending(index, env, 3)).toEqual({ read: 2, failed: 1, left: true, error: 'Error: gone' });
-		expect(index.pictureCounts()).toEqual({ total: 13, read: 2, withWords: 1, failed: 1 });
+		expect(index.pictureCounts()).toEqual({ total: 13, read: 0, withWords: 0, described: 0, failed: 0 });
+		expect(await readPending(index, env, 3)).toEqual({ read: 2, failed: 1, gone: 0, left: true, error: 'Error: gone' });
+		expect(index.pictureCounts()).toEqual({ total: 13, read: 2, withWords: 1, described: 0, failed: 1 });
 		expect(index.state<unknown>(READ_USAGE)).toEqual({ pictures: 2, input: 2400, output: 200 });
 		expect(index.search({ owner: true, query: 'moss' }).hits.map((hit) => hit.key)).toEqual(['arena:p12']);
 		expect(index.recentImageText(5).map((entry) => entry.failed).sort()).toEqual([false, false, true]);
 		// The rest, ten at a time, and never the failed one again.
-		expect(await readPending(index, env, 100)).toEqual({ read: 10, failed: 0, left: false });
-		expect(await readPending(index, env, 100)).toEqual({ read: 0, failed: 0, left: false });
+		expect(await readPending(index, env, 100)).toEqual({ read: 10, failed: 0, gone: 0, left: false });
+		expect(await readPending(index, env, 100)).toEqual({ read: 0, failed: 0, gone: 0, left: false });
 		expect(reads.filter((url) => url === address(10))).toHaveLength(0);
-		expect(index.pictureCounts()).toEqual({ total: 13, read: 12, withWords: 1, failed: 1 });
+		expect(index.pictureCounts()).toEqual({ total: 13, read: 12, withWords: 1, described: 0, failed: 1 });
 		// Asked about on a table, the one that failed is tried again; and a failed model's marks can be cleared.
 		expect(index.imageText(address(10))).toBeUndefined();
 		index.forgetFailedPictures();
 		expect(index.unreadPictures(5)).toEqual([address(10)]);
-		expect(await readPending(index, {}, 5)).toEqual({ read: 0, failed: 0, left: false });
+		expect(await readPending(index, {}, 5)).toEqual({ read: 0, failed: 0, gone: 0, left: false });
 	});
 });
