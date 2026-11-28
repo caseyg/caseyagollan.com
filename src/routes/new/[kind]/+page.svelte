@@ -418,7 +418,7 @@
 			</ComposerToolbar>
 		</form>
 		<p class="hint footer" data-sveltekit-reload>
-			{#if data.draftsEnabled}Drafts stay in your private drafts repository and never reach the public site.{#if data.draft} Publishing removes this draft.{/if}{:else}Drafts are not configured, so posts can only be published.{/if}
+			{#if data.draftsEnabled}Drafts stay in your private drafts repository and never reach the public site.{#if data.draft}{' '}Publishing removes this draft.{/if}{:else}Drafts are not configured, so posts can only be published.{/if}
 			<a href={bookmarklet} title="Drag to your bookmarks bar to bookmark the page you are reading">Bookmarklet</a>
 		</p>
 	{/if}

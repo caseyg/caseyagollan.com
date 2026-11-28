@@ -114,10 +114,28 @@
 		min-height: var(--bar-control);
 	}
 
+	/*
+		A phone has room for the controls and little else: the page's name loses its icon, the
+		post-type menu its word (the icon and chevron still say what it is), and the groups close up.
+	*/
 	@media (max-width: 30rem) {
 		.composer-bar { gap: var(--space-1); }
+		.lead { gap: 0; }
 		.tools { gap: 0; }
 		.actions { gap: var(--space-1); }
 		.actions :global(.button--md) { padding-inline: var(--space-3); }
+		.title { padding: 0; }
+		.title :global(svg) { display: none; }
+		.lead :global(.select-menu-trigger--quiet) { padding-inline: var(--space-1); }
+		.lead :global(.select-menu-trigger--quiet .text) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+		.tools :global(.popover-trigger) { padding: 0 var(--space-1); }
+	}
+
+	/* The narrowest phones: the icon buttons and the saving buttons give up a little width each. */
+	@media (max-width: 24rem) {
+		.actions :global(.button--md) { padding-inline: var(--space-2); }
+		.tools :global(.button--icon),
+		.tools :global(.popover-trigger) { width: auto; min-width: 2rem; }
+		.tools :global(.button--icon) { width: 2rem; }
 	}
 </style>
