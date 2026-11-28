@@ -40,6 +40,7 @@ import { SiteBlockShapeUtil, blockOf, blockProps, fitsToPost, openBlock, type Si
 import { addMarkdownTree, installTextBlocks, reveal, voiceCanvas, type VoiceCanvas } from './textBlocks';
 import { installMindMap, setOutTreeOf } from './mindMap';
 import { installDropLinks, joinToNote, noteAt, type DropLinkDeps } from './dropLinks';
+import { TableSelectionOverlayUtil, TableTextShapeUtil } from './TableTextShapeUtil';
 import { isMarkdownFile, looksLikeMarkdown } from '$lib/markdown-tree';
 import { markdownRich, richMarkdown, type RichDoc } from '$lib/voice-notes';
 
@@ -143,7 +144,8 @@ export interface TableEditorProps {
 	onReady?: (api: TableApi) => void;
 }
 
-const shapeUtils = [SiteBlockShapeUtil];
+const shapeUtils = [SiteBlockShapeUtil, TableTextShapeUtil];
+const overlayUtils = [TableSelectionOverlayUtil];
 /** The dot grid's spacing; blocks snap to it, and are set out a grid step apart. */
 export { GRID };
 const GAP = GRID;
@@ -1407,5 +1409,5 @@ export function TableEditor({ document, editable, embedded = false, licenseKey, 
 	);
 
 	const snapshot = document ? ({ document } as unknown as TLEditorSnapshot) : undefined;
-	return <Tldraw hideUi shapeUtils={shapeUtils} snapshot={snapshot} licenseKey={licenseKey} onMount={onMount} />;
+	return <Tldraw hideUi shapeUtils={shapeUtils} overlayUtils={overlayUtils} snapshot={snapshot} licenseKey={licenseKey} onMount={onMount} />;
 }
