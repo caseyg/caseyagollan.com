@@ -135,6 +135,19 @@ Each morning starts with a short demo, then people work on their own sites.
 		await ready.perform({ op: 'select', ids: made.slice(0, 1), zoom: false });
 	}
 
+	// Text blocks, each made to wrap at 360: the short ones are only as wide as their words.
+	async function ontext(ready: TableApi) {
+		api = ready;
+		ready.subscribe((state) => (view = state));
+		const made: string[] = [];
+		for (const [index, text] of ['Short', 'A line of a few words', 'A longer thought, long enough to reach the place where its lines wrap, and then to go on for a line or two more below that.'].entries()) {
+			const result = (await ready.perform({ op: 'add_note', text, style: 'text', w: 360, at: { x: 0, y: index * 100 } })) as { added?: { id: string }[] };
+			if (result.added?.[0]) made.push(result.added[0].id);
+		}
+		ready.zoomToFit();
+		await ready.perform({ op: 'select', ids: made.slice(1, 2), zoom: false });
+	}
+
 	async function onareas(ready: TableApi) {
 		const ids = ready.addBlocks(sample.slice(0, 8), undefined, { columns: 4, select: false });
 		await ready.perform({ op: 'frame', name: 'Reading', ids: ids.slice(0, 4) });
@@ -157,6 +170,21 @@ Each morning starts with a short demo, then people work on their own sites.
 	<div class="frame">
 		<TableCanvas document={null} {onready} />
 		<div class="dock"><TableToolbar onfit={() => api?.zoomToFit()} /></div>
+	</div>
+</Story>
+
+<!--
+	Text blocks are as wide as their words until they reach the width they wrap at. A selected block
+	has a handle on its right edge: drag it to set where the lines wrap (a dashed line shows the wrap
+	when it is past the end of the words), and double-click it to take the wrap away, so the block is
+	as wide as its text.
+-->
+<Story asChild name="Text blocks">
+	<div class="frame">
+		<TableCanvas document={null} editable onready={ontext} />
+		<div class="dock">
+			<TableToolbar editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} status="Saved" ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()} />
+		</div>
 	</div>
 </Story>
 

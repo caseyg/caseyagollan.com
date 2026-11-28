@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { createTLSchema, defaultBindingSchemas, defaultShapeSchemas } from '@tldraw/tlschema';
 import { T } from '@tldraw/validate';
-import { MADE_FOR, SCHEMA, documentTable, indexAbove, indexBelow, textSize, toRichText } from '../src/lib/table-document';
+import { MADE_FOR, SCHEMA, documentTable, indexAbove, indexBelow, textSize, toRichText, fittedWidth } from '../src/lib/table-document';
 import { labelIssues, routeArrows } from '../src/lib/table-arrange';
 import { tablePlanSvg } from '../src/lib/table-plan';
 import { tablePictureJpeg } from '../src/lib/server/table-picture';
@@ -56,6 +56,11 @@ describe('a table changed where it is saved', () => {
 	});
 
 	test('reads sizes for text, which the document doesn’t keep', () => {
+		// A wrapped block is no wider than its words, and never wider than where they wrap.
+		expect(textSize({ richText: toRichText('Short'), w: 360, autoSize: false }).w).toBeLessThan(120);
+		expect(textSize({ richText: toRichText('word '.repeat(60).trim()), w: 360, autoSize: false }).w).toBe(360);
+		expect(fittedWidth(41.2, 360)).toBe(43);
+		expect(fittedWidth(900, 360)).toBe(360);
 		expect(textSize({ richText: toRichText('1 — Numbers\nSubsidies, taxes, standards — the sizes of constants'), w: 300, autoSize: false }).h).toBeGreaterThan(90);
 		const table = fresh();
 		table.perform({ op: 'add_note', text: 'A title for the whole table', style: 'text', w: 320 });

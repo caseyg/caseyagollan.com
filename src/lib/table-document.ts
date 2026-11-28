@@ -68,13 +68,21 @@ function wrappedLines(text: string, width: number, glyph: number): number {
 	}, 0);
 }
 
+/**
+ * How wide a wrapped text block is drawn: as wide as its words come to, and no wider than where
+ * they wrap. (A measured width is rounded down, so one more keeps the last word on its line.)
+ */
+export const fittedWidth = (measured: number, wrap: number) => Math.min(wrap, Math.max(16, Math.ceil(measured) + 1));
+
 /** A text shape's size as drawn, near enough to lay things out by: the sans face at tldraw's sizes. */
 export function textSize(props: { richText?: unknown; w?: number; autoSize?: boolean; size?: string; scale?: number }): { w: number; h: number } {
 	const text = plainText(props.richText), scale = Number(props.scale) || 1;
 	const font = FONT[props.size ?? 'm'] ?? 24, glyph = font * 0.54, line = font * 1.35;
 	if (props.autoSize !== false) return { w: Math.max(8, Math.max(...text.split('\n').map((one) => one.length)) * glyph) * scale, h: text.split('\n').length * line * scale };
-	const w = Number(props.w) || 8;
-	return { w: w * scale, h: wrappedLines(text, w, glyph) * line * scale };
+	// `w` is where the lines wrap; a block whose words stop short of it is only as wide as they are.
+	const wrap = Number(props.w) || 8;
+	const w = fittedWidth(Math.max(...text.split('\n').map((one) => one.length)) * glyph, wrap);
+	return { w: w * scale, h: wrappedLines(text, wrap, glyph) * line * scale };
 }
 
 /** How far a sticky note grows past its square for its words. */
