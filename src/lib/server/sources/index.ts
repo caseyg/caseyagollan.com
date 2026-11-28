@@ -18,6 +18,14 @@ export interface Sql {
 export const TEXT_LIMIT = 900_000;
 /** The most words kept from one picture. */
 export const IMAGE_TEXT_LIMIT = 8000;
+/** As much of a picture's description as is kept. */
+const IMAGE_ABOUT_LIMIT = 600;
+
+/** A picture's address without its query, when its path names a picture file; else nothing to match twins by. */
+export function pictureBase(url: string): string | undefined {
+	const cut = url.search(/[?#]/), base = cut < 0 ? url : url.slice(0, cut);
+	return /\.(jpe?g|png|gif|webp|avif|bmp|tiff?)$/i.test(base) ? base : undefined;
+}
 /** Words of its own a link needs before its page is worth reading for more. */
 const THIN = 80;
 
@@ -127,6 +135,8 @@ export class SourceIndex {
 		this.sql.all('CREATE TABLE IF NOT EXISTS vectors (key TEXT NOT NULL, what TEXT NOT NULL, v BLOB NOT NULL, PRIMARY KEY (key, what))');
 		// The words read out of a picture, by the picture's address: read once, kept, and searched with the documents that show it.
 		this.sql.all('CREATE TABLE IF NOT EXISTS image_text (url TEXT PRIMARY KEY, text TEXT NOT NULL, model TEXT, at TEXT NOT NULL)');
+		// What a picture shows, in a sentence or two. NULL marks a picture read before descriptions were asked for, which is read again.
+		if (!this.sql.all<{ name: string }>('PRAGMA table_info(image_text)').some((column) => column.name === 'about')) this.sql.all('ALTER TABLE image_text ADD COLUMN about TEXT');
 	}
 
 	// ------------------------------------------------------------ writing
@@ -287,9 +297,30 @@ export class SourceIndex {
 
 	// ------------------------------------------------------------ words in pictures
 
-	/** The words read out of a picture: `undefined` when it hasn't been read, empty when it has none. */
+	/**
+	 * What was read out of a picture, its words and then what it shows: `undefined` when it hasn't
+	 * been read, empty when the model found nothing to say.
+	 */
 	imageText(url: string): string | undefined {
-		return this.sql.all<{ text: string }>("SELECT text FROM image_text WHERE url = ? AND model IS NOT 'failed'", url)[0]?.text;
+		const row = this.sql.all<{ text: string; about: string | null }>("SELECT text, about FROM image_text WHERE url = ? AND model IS NOT 'failed'", url)[0];
+		return row && [row.text, row.about].filter(Boolean).join('\n');
+	}
+
+	/** Whether a picture has been read since descriptions were asked for too. */
+	imageDescribed(url: string): boolean {
+		return this.sql.all("SELECT 1 AS one FROM image_text WHERE url = ? AND model IS NOT 'failed' AND about IS NOT NULL", url).length > 0;
+	}
+
+	/**
+	 * The same picture at another address, already read: the address without its query, where the
+	 * path names a picture file (a cache-buster or size after `?` is the usual difference).
+	 */
+	imageTwin(url: string): { text: string; about: string; model: string | null } | undefined {
+		const base = pictureBase(url);
+		if (!base) return undefined;
+		return this.sql.all<{ text: string; about: string; model: string | null }>(
+			"SELECT text, about, model FROM image_text WHERE url != ?1 AND (url = ?2 OR substr(url, 1, ?3) = ?2 || '?') AND model IS NOT 'failed' AND about IS NOT NULL LIMIT 1", url, base, base.length + 1
+		)[0];
 	}
 
 	/** Marks a picture that couldn't be read, so a pass over them all doesn't try it again. Asking about it on a table still does. */
@@ -302,38 +333,39 @@ export class SourceIndex {
 		this.sql.all("DELETE FROM image_text WHERE model = 'failed'");
 	}
 
-	/** Pictures no one has tried to read yet, newest first. */
+	/** Pictures no one has tried to read yet, or read only for their words, newest first. */
 	unreadPictures(limit: number): string[] {
 		return this.sql.all<{ image: string }>(
 			`SELECT d.image, MAX(d.created) AS newest FROM docs d LEFT JOIN image_text t ON t.url = d.image
-			 WHERE d.image IS NOT NULL AND d.image != '' AND t.url IS NULL GROUP BY d.image ORDER BY newest DESC LIMIT ?`, limit
+			 WHERE d.image IS NOT NULL AND d.image != '' AND (t.url IS NULL OR (t.about IS NULL AND t.model IS NOT 'failed')) GROUP BY d.image ORDER BY newest DESC LIMIT ?`, limit
 		).map((row) => row.image);
 	}
 
 	/** How far reading has got: pictures in all, those read, those with words, those that couldn't be read. */
-	pictureCounts(): { total: number; read: number; withWords: number; failed: number } {
+	pictureCounts(): { total: number; read: number; withWords: number; described: number; failed: number } {
 		const [{ total }] = this.sql.all<{ total: number }>("SELECT COUNT(DISTINCT image) AS total FROM docs WHERE image IS NOT NULL AND image != ''");
-		const [row] = this.sql.all<{ read: number | null; words: number | null; failed: number | null }>(
-			`SELECT SUM(t.model IS NOT 'failed') AS read, SUM(t.model IS NOT 'failed' AND t.text != '') AS words, SUM(t.model IS 'failed') AS failed
+		const [row] = this.sql.all<{ read: number | null; words: number | null; described: number | null; failed: number | null }>(
+			`SELECT SUM(t.model IS NOT 'failed' AND t.about IS NOT NULL) AS read, SUM(t.model IS NOT 'failed' AND t.about IS NOT NULL AND t.text != '') AS words, SUM(t.model IS NOT 'failed' AND t.about != '') AS described, SUM(t.model IS 'failed') AS failed
 			 FROM image_text t WHERE t.url IN (SELECT image FROM docs)`
 		);
-		return { total, read: row?.read ?? 0, withWords: row?.words ?? 0, failed: row?.failed ?? 0 };
+		return { total, read: row?.read ?? 0, withWords: row?.words ?? 0, described: row?.described ?? 0, failed: row?.failed ?? 0 };
 	}
 
 	/** The pictures read most lately, with what was read in them, for the owner to judge the reading by. */
-	recentImageText(limit: number): { url: string; text: string; at: string; failed: boolean }[] {
-		return this.sql.all<{ url: string; text: string; at: string; model: string | null }>('SELECT url, substr(text, 1, 600) AS text, at, model FROM image_text ORDER BY at DESC, rowid DESC LIMIT ?', limit)
-			.map(({ model, ...row }) => ({ ...row, failed: model === 'failed' }));
+	recentImageText(limit: number): { url: string; text: string; about: string; at: string; failed: boolean }[] {
+		return this.sql.all<{ url: string; text: string; about: string | null; at: string; model: string | null }>('SELECT url, substr(text, 1, 600) AS text, substr(about, 1, 400) AS about, at, model FROM image_text ORDER BY at DESC, rowid DESC LIMIT ?', limit)
+			.map(({ model, about, ...row }) => ({ ...row, about: about ?? '', failed: model === 'failed' }));
 	}
 
 	/**
 	 * Keeps the words read out of a picture, so it is read once. Documents that show the picture are
 	 * found by those words from now on, and their likeness is worked out again with them.
 	 */
-	setImageText(url: string, text: string, model?: string, now = new Date().toISOString()): void {
-		const words = text.trim().slice(0, IMAGE_TEXT_LIMIT);
+	setImageText(url: string, text: string, model?: string, now = new Date().toISOString(), about = ''): void {
+		const read = text.trim().slice(0, IMAGE_TEXT_LIMIT), shows = about.trim().slice(0, IMAGE_ABOUT_LIMIT);
 		const before = this.imageText(url);
-		this.sql.all('INSERT OR REPLACE INTO image_text (url, text, model, at) VALUES (?, ?, ?, ?)', url, words, model === 'failed' ? null : model ?? null, now);
+		this.sql.all('INSERT OR REPLACE INTO image_text (url, text, about, model, at) VALUES (?, ?, ?, ?, ?)', url, read, shows, model === 'failed' ? null : model ?? null, now);
+		const words = [read, shows].filter(Boolean).join('\n');
 		if (!words || before === words) return;
 		for (const { rowid } of this.sql.all<{ rowid: number }>('SELECT rowid FROM docs WHERE image = ?', url)) {
 			const [{ meta }] = this.sql.all<{ meta: string }>('SELECT meta FROM docs_fts WHERE rowid = ?', rowid);
@@ -349,7 +381,7 @@ export class SourceIndex {
 	unembedded(what: 'text' | 'image', limit: number): { key: string; title: string; summary: string; text: string; highlights: string; image?: string; seen?: string; private: boolean; source: string; kind: string }[] {
 		const where = what === 'text' ? 'd.embedded IS NULL' : "d.image_embedded IS NULL AND d.image IS NOT NULL AND d.image != ''";
 		return this.sql.all<{ key: string; title: string; summary: string | null; text: string; highlights: string; image: string | null; seen: string | null; private: number; source: string; kind: string }>(
-			`SELECT d.key, d.title, d.summary, substr(f.body, 1, 6000) AS text, substr(f.highlights, 1, 2000) AS highlights, d.image, substr(t.text, 1, 2000) AS seen, d.private, d.source, d.kind
+			`SELECT d.key, d.title, d.summary, substr(f.body, 1, 6000) AS text, substr(f.highlights, 1, 2000) AS highlights, d.image, substr(t.text || CASE WHEN t.about IS NULL OR t.about = '' THEN '' ELSE char(10) || t.about END, 1, 2400) AS seen, d.private, d.source, d.kind
 			 FROM docs d JOIN docs_fts f ON f.rowid = d.rowid LEFT JOIN image_text t ON t.url = d.image WHERE ${where} ORDER BY d.created DESC LIMIT ?`, limit
 		).map((row) => ({ ...row, summary: row.summary ?? '', image: row.image ?? undefined, seen: row.seen || undefined, private: !!row.private }));
 	}

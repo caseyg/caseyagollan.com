@@ -138,19 +138,20 @@ export class SourceStore extends DurableObject<SourceStoreEnv> {
 		if (budget <= 0) return false;
 		this.index.setState(DOING, 'pictures');
 		const began = Date.now();
-		let read = 0, failed = 0;
+		let read = 0, failed = 0, answered = false;
 		while (budget > 0 && Date.now() - began < READ_MS) {
 			// One picture first: if the model isn't answering, that is found out on one and not on ten at once.
-			const batch = Math.min(budget, read ? READ_BATCH : 1);
-			const result: Awaited<ReturnType<typeof readPending>> = await readPending(this.index, this.env, batch).catch((error) => ({ read: 0, failed: 1, left: false, error: String((error as Error)?.message ?? error).slice(0, 240) }));
+			const batch = Math.min(budget, answered ? READ_BATCH : 1);
+			const result: Awaited<ReturnType<typeof readPending>> = await readPending(this.index, this.env, batch).catch((error) => ({ read: 0, failed: 1, gone: 0, left: false, error: String((error as Error)?.message ?? error).slice(0, 240) }));
 			read += result.read;
+			answered ||= result.read > 0;
 			failed += result.failed;
 			budget = result.left ? budget - batch : 0;
 			// A stop asked for meanwhile wins over the count kept here.
 			if ((this.index.state<number>(READ_BUDGET) ?? 0) <= 0) budget = 0;
 			this.index.setState(READ_BUDGET, budget);
-			// Nothing came back at all: the model isn't answering, so stop rather than mark every picture.
-			if (!result.read && result.failed) {
+			// Nothing came back at all, and not because the pictures were gone: the model isn't answering, so stop rather than mark every picture.
+			if (!result.read && result.failed > result.gone) {
 				this.index.forgetFailedPictures();
 				this.index.setState(READ_BUDGET, 0);
 				this.index.setState(READ_ERROR, result.error ?? 'The model didn’t answer.');
