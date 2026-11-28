@@ -452,6 +452,51 @@ export function shapeCommand(text: string): VoiceShape | null {
 	return new RegExp(`^${SHAPE_NOTE}$`, 'i').test(said) ? 'note' : new RegExp(`^${SHAPE_TEXT}$`, 'i').test(said) ? 'text' : 'auto';
 }
 
+/** A spoken request to make things on the table another shape: which shape, and whether all of the other kind or what is pointed at. */
+export type ConvertCommand = { to: 'text' | 'note'; scope: 'all' | 'these' };
+
+const CONVERTING = new RegExp(`^${LEAD}(?:turn|convert|change|make|switch|transform)\\s+(.+?)(?:\\s+(?:in)?to|\\s+as)?\\s+(?:an? )?(${SHAPE_NOTE}|${SHAPE_TEXT})(?: (?:instead|please|again))*[.!]*$`, 'i');
+const CONVERT_WORDS = new Set(['all', 'of', 'the', 'these', 'those', 'this', 'that', 'it', 'them', 'everything', 'every', 'my', 'selected', 'selection', 'one', 'ones', 'last', 'note', 'notes', 'block', 'blocks', 'box', 'boxes', 'thing', 'things', 'on', 'table', 'here', 'sticky', 'stickies', 'stickie', 'post', 'its', 'postit', 'postits', 'text', 'plain']);
+const STICKY_WORD = /^(?:stick(?:y|ies|ie)|post|postits?)$/;
+
+/**
+ * A passage that only asks for things to be made another shape: "turn all of the sticky notes into
+ * text boxes", "convert the stickies to text", "make everything stickies" (`all`: every one on the
+ * table that isn't that already), or "turn this into a sticky", "make these text", "make that a
+ * sticky" (`these`: what is selected, else the note just spoken). `null` when it isn't one: "make
+ * that Friday" changes words, and "switch to text" says what new notes are.
+ */
+export function convertCommand(text: string): ConvertCommand | null {
+	const match = CONVERTING.exec(spoken_(text).replace(/[‘’]/g, "'"));
+	if (!match) return null;
+	const what = letters(match[1]);
+	if (!what.length || what.some((word) => !CONVERT_WORDS.has(word))) return null;
+	const to = new RegExp(`^${SHAPE_NOTE}$`, 'i').test(match[2]) ? 'note' : 'text';
+	const from = what.some((word) => STICKY_WORD.test(word)) ? 'note' : what.includes('text') ? 'text' : undefined;
+	if (from === to) return null;
+	const pointed = what.some((word) => ['this', 'that', 'these', 'those', 'it', 'them', 'selected', 'selection', 'last'].includes(word));
+	const every = what.some((word) => ['all', 'everything', 'every'].includes(word));
+	// "The stickies" with nothing pointed at is all of them; a bare "the note" names nothing.
+	if (!every && !pointed && !from) return null;
+	return { to, scope: every || !pointed ? 'all' : 'these' };
+}
+
+/** A spoken "undo" or "redo", and how many steps. */
+export type HistoryCommand = { kind: 'undo' | 'redo'; times: number };
+
+const TIMES = '(?:once|twice|again|(?:one|two|three|four|five|six|seven|eight|nine|ten|\\d+) (?:more )?times?)';
+const HISTORY = new RegExp(`^${LEAD}(un[- ]?do|re[- ]?do)(?: (?:that|it|this|the last (?:one|thing|change|step|edit)|the last (one|two|three|four|five|six|seven|eight|nine|ten|\\d+)(?: (?:things|changes|steps|edits))?))?(?: (${TIMES}))?(?: please)?[.!]*$`, 'i');
+
+/** A passage that is only "undo" or "redo": "undo that", "undo twice", "undo the last three", "redo". */
+export function historyCommand(text: string): HistoryCommand | null {
+	const match = HISTORY.exec(spoken_(text));
+	if (!match) return null;
+	const count = (said: string | undefined) => (said ? COUNTS[said.toLowerCase()] ?? (Number(said) || undefined) : undefined);
+	const said = match[3]?.toLowerCase();
+	const times = count(match[2]) ?? (said ? (said === 'twice' ? 2 : count(said.split(' ')[0]) ?? 1) : 1);
+	return { kind: /^un/i.test(match[1]) ? 'undo' : 'redo', times: Math.min(Math.max(times, 1), 10) };
+}
+
 /** Which of a list's lines a spoken "add …" names: by place (counted from 0; from the end when negative), all of them, or by words of a title. */
 export type ListPick = { places: number[] } | { first: number } | { last: number } | { all: true } | { name: string[]; whole?: boolean };
 

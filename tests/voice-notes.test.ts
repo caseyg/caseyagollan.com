@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { mapOutline, shapeCommand, drawerCommand, listPick, pickListed, markdownRich, richMarkdown, emptyHeading, cleanWords, learnedWords, recentLine, shortIds, readable, cleanVoiceLog, refineLog, endsSession, resolveRefs, addText, formatUsd, noUsage, quickCommand, readUsage, spendLines, usageUsd, blockText, cleanRefine, cleanVoiceOps, describeOps, hear, joinSpoken, mergeRich, parseRefine, refinePrompt, richPlain, sameSpeech, sttEvents, trimRich, type RichDoc, type SpokenBlock, type VoiceEvent } from '../src/lib/voice-notes';
+import { convertCommand, historyCommand, mapOutline, shapeCommand, drawerCommand, listPick, pickListed, markdownRich, richMarkdown, emptyHeading, cleanWords, learnedWords, recentLine, shortIds, readable, cleanVoiceLog, refineLog, endsSession, resolveRefs, addText, formatUsd, noUsage, quickCommand, readUsage, spendLines, usageUsd, blockText, cleanRefine, cleanVoiceOps, describeOps, hear, joinSpoken, mergeRich, parseRefine, refinePrompt, richPlain, sameSpeech, sttEvents, trimRich, type RichDoc, type SpokenBlock, type VoiceEvent } from '../src/lib/voice-notes';
 import { listenOptions, voiceListen } from '../src/lib/server/voice';
 
 const doc = (...paragraphs: string[]): RichDoc => ({ type: 'doc', content: paragraphs.map((text) => (text ? { type: 'paragraph', content: [{ type: 'text', text }] } : { type: 'paragraph' })) });
@@ -583,6 +583,29 @@ describe('what new notes are, said aloud', () => {
 
 	test('leaves thoughts and other commands alone', () => {
 		for (const said of ['add a sticky', 'the text is too small', 'use the venue checklist', 'make that a sticky', 'stickies are useful']) expect(shapeCommand(said)).toBeNull();
+	});
+});
+
+describe('converting shapes, undo and redo, said aloud', () => {
+	test('hears every one of a kind, or what is pointed at', () => {
+		for (const said of ['turn all of the sticky notes into text boxes', 'Turn all the sticky notes into text boxes.', 'convert the stickies to text', 'okay change all the post-its to text blocks']) expect(convertCommand(said)).toEqual({ to: 'text', scope: 'all' });
+		for (const said of ['make everything stickies', 'change all the text blocks to sticky notes', 'turn the text into stickies']) expect(convertCommand(said)).toEqual({ to: 'note', scope: 'all' });
+		for (const said of ['turn this into a sticky', 'make that a sticky', 'make it a sticky note', 'make that last one a sticky']) expect(convertCommand(said)).toEqual({ to: 'note', scope: 'these' });
+		for (const said of ['make these text', 'convert the selected ones to text', 'turn this sticky into text']) expect(convertCommand(said)).toEqual({ to: 'text', scope: 'these' });
+	});
+
+	test('leaves other words alone', () => {
+		for (const said of ['make that friday', 'turn this into a workshop', 'make the text bigger', 'convert the budget note to text', 'switch to text', 'make new ones stickies', 'make the note text', 'turn the stickies into stickies']) expect(convertCommand(said)).toBeNull();
+	});
+
+	test('hears undo and redo, and how many times', () => {
+		for (const said of ['undo', 'Undo.', 'undo that', 'okay undo', 'undo the last change', 'un-do it']) expect(historyCommand(said)).toEqual({ kind: 'undo', times: 1 });
+		expect(historyCommand('undo twice')).toEqual({ kind: 'undo', times: 2 });
+		expect(historyCommand('undo the last three')).toEqual({ kind: 'undo', times: 3 });
+		expect(historyCommand('undo 4 times')).toEqual({ kind: 'undo', times: 4 });
+		expect(historyCommand('undo 99 times')).toEqual({ kind: 'undo', times: 10 });
+		for (const said of ['redo', 'Re-do that.', 'redo it please']) expect(historyCommand(said)).toEqual({ kind: 'redo', times: 1 });
+		for (const said of ['undo is useful', 'we should redo the homepage', 'redo the budget']) expect(historyCommand(said)).toBeNull();
 	});
 });
 

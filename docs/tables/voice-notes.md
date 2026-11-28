@@ -243,6 +243,17 @@ A sticky is another thing on the table than the text block the words arrived in 
 
 Try it in the story `tables-tablecanvas--voice-shapes`.
 
+## Converting shapes, undo and redo
+
+With "Follow spoken commands" on, three more things are done with no model, each in its turn after what was said before it:
+
+- **Convert.** "Turn all of the sticky notes into text boxes", "convert the stickies to text" and "make everything stickies" change every one on the table. "Make this a sticky", "make these text" and "make that a sticky" change what is selected, or the note just spoken when nothing is. `convertCommand` reads the words; `VoiceCanvas.convert` makes each the other shape where it stands, ties its arrows to what it is now, and is one step to undo. "Make that Friday" still changes words, and "switch to text" still says what new notes are.
+- **Undo** and **redo.** "Undo", "undo that", "undo twice", "undo the last three", "redo" (`historyCommand`, `VoiceCanvas.history`). Each step is one that shows: steps of history that change nothing on the table are passed over. The words are never written down, even as a draft, because a draft is an edit and an edit ends what redo could bring back. For the same reason "redo" must be said on its own: after "okay, redo" there is nothing left to redo.
+
+So that one "undo" takes back one thing said, a note's arrow and layout no longer make steps of their own (`TextBlockDeps.perform`'s `quiet`): they belong to the step that wrote the note. The session then looks again at which of its blocks are on the table (`#history`).
+
+Try it in the story `tables-tablecanvas--voice-convert-and-undo`.
+
 ## The Add drawer by voice
 
 With "Follow spoken commands" on, the Add drawer can be opened and used without a hand:

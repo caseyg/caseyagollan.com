@@ -7,7 +7,7 @@
 	import { layoutOp } from '$lib/table-menus';
 	import type { TableApi, TableState, TableTool } from './canvas/TableEditor';
 	import { VoiceNotes } from '$lib/voice-session.svelte';
-	import { COMMANDS, DRAWER, MINDMAP, RAMBLE, RAMBLE_MAP, SHAPES, scriptedRefine, scriptedSource } from '$lib/storybook/voice';
+	import { COMMANDS, CONVERT, DRAWER, MINDMAP, RAMBLE, RAMBLE_MAP, SHAPES, scriptedRefine, scriptedSource } from '$lib/storybook/voice';
 	import BlockPicker from './BlockPicker.svelte';
 	import type { Block } from '$lib/tables';
 	import type { LikeThing } from '$lib/table-feed';
@@ -41,6 +41,9 @@
 	// What new notes are, changed aloud as the map grows.
 	const shaping = new VoiceNotes({ canvas: () => api?.voice, sources: () => [scriptedSource(SHAPES)], refine: scriptedRefine, log: (entry) => console.debug('voice log', JSON.stringify(entry)) });
 	shaping.arrange = true;
+	// Shapes changed and steps taken back, aloud.
+	const converting = new VoiceNotes({ canvas: () => api?.voice, sources: () => [scriptedSource(CONVERT)], refine: scriptedRefine, log: (entry) => console.debug('voice log', JSON.stringify(entry)) });
+	converting.arrange = true;
 	function onvoiceready(ready: TableApi) {
 		api = ready;
 		ready.subscribe((state) => (view = state));
@@ -347,6 +350,25 @@ Each morning starts with a short demo, then people work on their own sites.
 				ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()}
 				voice={{ status: shaping.status, level: shaping.level, notice: shaping.notice, correct: shaping.correct, arrange: shaping.arrange, commands: shaping.commands, did: shaping.did, thinking: shaping.thinking > 0, usage: shaping.usageView, words: shaping.words, shape: shaping.shape }}
 				onvoice={shaping.toggle} onvoicecorrect={(on) => (shaping.correct = on)} onvoicearrange={(on) => (shaping.arrange = on)} onvoicecommands={(on) => (shaping.commands = on)} onvoicemeter={(on) => (shaping.meter = on)} onvoicewords={(words) => (shaping.words = words)} onvoiceshape={(shape) => (shaping.shape = shape)}
+			/>
+		</div>
+	</div>
+</Story>
+
+<!--
+	Shapes changed and steps taken back aloud: "make everything stickies" and "turn all of the sticky
+	notes into text boxes" change every one on the table, arrows kept; "make that a sticky" changes what
+	is selected, or the note just spoken; "undo" and "redo" step through the table's history.
+-->
+<Story asChild name="Voice convert and undo">
+	<div class="frame tall">
+		<TableCanvas document={null} editable onready={onvoiceready} />
+		<div class="dock">
+			<TableToolbar
+				editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} status="Saved"
+				ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()}
+				voice={{ status: converting.status, level: converting.level, notice: converting.notice, correct: converting.correct, arrange: converting.arrange, commands: converting.commands, did: converting.did, thinking: converting.thinking > 0, usage: converting.usageView, words: converting.words, shape: converting.shape }}
+				onvoice={converting.toggle} onvoicecorrect={(on) => (converting.correct = on)} onvoicearrange={(on) => (converting.arrange = on)} onvoicecommands={(on) => (converting.commands = on)} onvoicemeter={(on) => (converting.meter = on)} onvoicewords={(words) => (converting.words = words)} onvoiceshape={(shape) => (converting.shape = shape)}
 			/>
 		</div>
 	</div>

@@ -49,6 +49,18 @@ export const SHAPES = [
 	'ask them for slides'
 ];
 
+/** Shapes changed and steps taken back aloud: three notes on a topic made stickies, undone, redone, made text again, and one made a sticky. */
+export const CONVERT = [
+	'workshop to do',
+	'book the room',
+	'email the speakers',
+	'make everything stickies',
+	'undo',
+	'redo',
+	'turn all of the sticky notes into text boxes',
+	'make that a sticky'
+];
+
 /** The Add drawer by voice: a thought, what is like it, some of those added by place and by name, then a block's page in pieces. */
 export const DRAWER = [
 	'calm tools for small websites',
@@ -146,6 +158,9 @@ export async function scriptedRefine(request: VoiceRefineRequest): Promise<Voice
 		if (heard.includes('couple things')) return { text: 'Things I want to do', follows: null, more: ['Revise the homepage', 'Publish some posts'], hangs: [0, 0], usage };
 		if (heard.includes('journals')) return { text: 'Keep my journals updated', follows: named('things i want to do'), usage };
 	}
+	// The convert story's notes each hang from its topic.
+	const topic = request.connect ? request.items?.find((item) => item.text.toLowerCase().includes('workshop to do'))?.id : undefined;
+	if (topic && CONVERT.includes(request.text)) return { text: `${request.text.charAt(0).toUpperCase()}${request.text.slice(1)}`, follows: topic, usage };
 	if (request.correct && request.text.includes('book the room')) return { text: 'Book the room.', more: ['Email the speakers.', 'Print the name tags.'], usage };
 	const tidy = request.text.replace(/\b(um|uh)\s+/g, '').replace(/^(and|so)\s+/, '');
 	const text = request.correct ? `${tidy.charAt(0).toUpperCase()}${tidy.slice(1)}.`.replace('canvases where', 'canvases, where') : request.text;
