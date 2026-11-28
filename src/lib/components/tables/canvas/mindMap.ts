@@ -53,6 +53,16 @@ function read(editor: Editor, parentId: TLShape['parentId']): MindGraph {
 	return mindGraph(boxes, links);
 }
 
+/** The tree a block belongs to set out again by `layOut`, its root staying put. Answers whether there was a tree to set out. */
+export function setOutTreeOf(editor: Editor, id: TLShapeId, layOut: MindMapDeps['layOut']): boolean {
+	const shape = editor.getShape(id);
+	if (!shape) return false;
+	const graph = read(editor, shape.parentId), tree = graph.tree(short(id));
+	if (tree.length < 2) return false;
+	layOut(editor, tree, graph.roots(short(id))[0]);
+	return true;
+}
+
 /** An arrow's end tied to another block instead. */
 function retie(editor: Editor, arrowId: string, terminal: 'start' | 'end', to: string) {
 	const arrow = editor.getShape(long(arrowId));
