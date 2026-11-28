@@ -78,9 +78,19 @@ export function readWords(said: string): string {
  */
 export function unlooped(text: string): string {
 	const looked = text.slice(0, 6000);
-	const loop = /((?:[\p{L}\p{N}'’&-]+[\s,;:.!?·|/—–-]+){1,6}?)\1{3,}/u.exec(looked);
-	if (!loop) return text;
-	return looked.slice(0, loop.index + loop[1].length).replace(/[\s,;:·|/—–-]+$/, '');
+	// Word by word and never by one pattern over the whole text: a pattern that tries every way to split a
+	// run of dashes takes longer than a round has.
+	const words = [...looked.matchAll(/[\p{L}\p{N}'’&]+/gu)].slice(0, 1500).map((found) => ({ word: found[0].toLowerCase(), at: found.index, end: found.index + found[0].length }));
+	for (let start = 0; start < words.length; start++) {
+		for (let unit = 1; unit <= 6; unit++) {
+			let same = start;
+			while (same + unit < words.length && words[same].word === words[same + unit].word) same++;
+			// Four times running: three more units' worth of words matching the ones before them.
+			if (same - start >= unit * 3) return looked.slice(0, words[start + unit - 1].end);
+		}
+	}
+	// One mark over and over (a rule of dashes, a row of dots) says nothing either.
+	return text.replace(/([^\p{L}\p{N}\s])\1{5,}/gu, '$1$1$1');
 }
 
 /** What the model said a picture shows, as a sentence or three: no label, no loop, nothing cut off mid-sentence. */

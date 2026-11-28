@@ -163,6 +163,10 @@ describe('likeness between saved things', () => {
 		expect(unlooped('MOSS GARDEN\nOpen day')).toBe('MOSS GARDEN\nOpen day');
 		expect(unlooped('la la la la la la la la')).toBe('la');
 		expect(unlooped('Buy one, get one. Buy one, get one.')).toBe('Buy one, get one. Buy one, get one.');
+		// A rule of dashes once took a round's whole time to look through.
+		const began = performance.now();
+		expect(unlooped('Title\n' + '-'.repeat(4000) + '\nBody')).toBe('Title\n---\nBody');
+		expect(performance.now() - began).toBeLessThan(200);
 	});
 
 	test('descriptions are kept and searched, twins are read once, and a picture that is gone stops nothing', async () => {
