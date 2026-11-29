@@ -1,4 +1,6 @@
 import { useCallback } from 'react';
+import { attend, attending, bring, bringLast, cameraOf, setCamera } from './camera';
+import type { TableCamera } from '$lib/table-camera';
 import {
 	defaultHandleExternalTextContent,
 	DefaultContextMenu,
@@ -185,6 +187,10 @@ export interface TableApi {
 	undo(): void;
 	redo(): void;
 	zoomToFit(): void;
+	/** What the view does while the chat or a voice note works on the table (`TableCamera`); it follows unless told. */
+	setCamera(camera: TableCamera): void;
+	/** Selects one thing on the table and goes to it, whatever the camera is set to: the person asked to see it. */
+	goTo(id: string): void;
 	/** The canvas's document, as saved. While an old version is shown, the document it stands in for. */
 	document(): unknown;
 	/**
@@ -353,11 +359,13 @@ function apiFor(editor: Editor): TableApi {
 			editor.setCurrentTool('select');
 			// A block set down out of sight is brought into view.
 			const added = editor.getShapePageBounds(ids[0]);
-			if ((!at || page) && added && !editor.getViewportPageBounds().contains(added)) editor.centerOnPoint(added.center, { animation: { duration: 220 } });
+			if (!attending(editor) && (!at || page) && added && !editor.getViewportPageBounds().contains(added)) editor.centerOnPoint(added.center, { animation: { duration: 220 } });
 			return ids;
 		},
 		perform(op) {
-			return performOp(editor, op, this);
+			// Reading moves nothing; a selection sees to the view itself.
+			if (op.op === 'read' || op.op === 'look' || op.op === 'select') return performOp(editor, op, this);
+			return attend(editor, 'zoom' in op && op.zoom === false, () => performOp(editor, op, this));
 		},
 		voice: voiceCanvas(editor, { openSpot, pushAside, perform: (op, quiet) => (quiet ? quietly(() => api.perform(op)) : api.perform(op)) }),
 		setTool(tool, geo) {
@@ -510,6 +518,13 @@ function apiFor(editor: Editor): TableApi {
 		undo: () => editor.undo(),
 		redo: () => editor.redo(),
 		zoomToFit: () => editor.zoomToFit({ animation: { duration: 220 } }),
+		setCamera: (camera) => setCamera(editor, camera),
+		goTo(id) {
+			const shape = shapeOf(editor, id);
+			if (!shape) return;
+			editor.select(shape.id);
+			editor.zoomToSelection({ animation: { duration: 320 } });
+		},
 		document: () => versionViews.get(editor)?.live ?? getSnapshot(editor.store).document,
 		showVersion(document) {
 			let view = versionViews.get(editor);
@@ -857,8 +872,6 @@ function addNotes(editor: Editor, op: { notes: TableNote[]; layout?: TableLayout
 	// Set beside or at something named, they may land on what's already there: that is pushed down, not covered.
 	const moves = tidyLayout(boxesOf(editor, shapesFor(editor, undefined).filter(SOLID)), GAP, short(ids[0]));
 	if (moves.length) place(editor, moves);
-	const added = editor.getShapePageBounds(ids[0]);
-	if (added && !editor.getViewportPageBounds().contains(added)) editor.zoomToFit({ animation: { duration: 220 } });
 	return ids;
 }
 
@@ -1022,7 +1035,6 @@ async function arrangeOp(editor: Editor, op: Extract<TableOp, { op: 'arrange' }>
 		} else if (result.groups) done.groups = result.groups.map((group) => ({ ...(group.name ? { name: group.name } : {}), holds: group.ids.length }));
 	}
 	const report = await changed(editor, { arranged: count, as: result.mode, ...done, ...(result.note ? { note: result.note } : {}) });
-	if (!named.length && !holding && op.zoom !== false) editor.zoomToFit({ animation: { duration: 220 } });
 	return report;
 }
 
@@ -1290,8 +1302,6 @@ function addMap(editor: Editor, op: { key: string; title?: string; note?: string
 	});
 	editor.selectNone();
 	editor.setCurrentTool('select');
-	const box = cards.length ? editor.getShapePageBounds(cards[0]) : undefined;
-	if (box) editor.zoomToFit({ animation: { duration: 320 } });
 	return { cards: cards.map(short), lines: lines.length, replaced: old.length > 0, at: { x: left, y: top } };
 }
 
@@ -1532,7 +1542,10 @@ async function performOp(editor: Editor, op: Parameters<TableApi['perform']>[0],
 		case 'select': {
 			const shapes = shapesFor(editor, op.ids);
 			editor.select(...shapes.map((shape) => shape.id));
-			if (op.zoom !== false && shapes.length) editor.zoomToSelection({ animation: { duration: 320 } });
+			// The view does as the camera is set: following, it goes to the selection.
+			if (!shapes.length || op.zoom === false) return { selected: shapes.length };
+			if (cameraOf(editor) === 'follow') editor.zoomToSelection({ animation: { duration: 320 } });
+			else bring(editor, shapes.map((shape) => shape.id));
 			return { selected: shapes.length };
 		}
 	}
@@ -1611,6 +1624,8 @@ function keepLaidOut(editor: Editor, api: TableApi) {
 		if (!due) return;
 		running = true;
 		try { await api.perform(op); } finally { running = false; }
+		// Laid out after the chat or a voice note added something: the view goes where that went.
+		bringLast(editor);
 	};
 	const stop = editor.store.listen(
 		({ changes }) => {
