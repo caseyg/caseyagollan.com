@@ -23,6 +23,11 @@
 
 <Story name="Pressed" args={{ icon: 'volume', label: 'Turn sound off', pressed: true }} />
 
+<!-- Round, for the one thing a page is for doing: a table's Add on a phone, down where a thumb is. -->
+<Story name="Round" args={{ icon: 'plus', label: 'Add', round: true }} />
+
+<Story name="Round, pressed" args={{ icon: 'plus', label: 'Add', round: true, pressed: true }} />
+
 <!-- With words after the icon, it says something: who else is here. -->
 <Story name="With words">
 	{#snippet template()}
