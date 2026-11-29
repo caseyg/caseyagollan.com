@@ -600,6 +600,7 @@
 					crop: view.crop,
 					cropped: view.cropped,
 					tags: session.mode !== 'pass',
+					arrange: view.arrange,
 					screenshot: canShoot ? (shooting ? 'busy' : 'ready') : undefined,
 					pdf: isPdf(view.selected),
 					media: true,
@@ -618,6 +619,7 @@
 				oncrop={(on) => api?.setCrop(on)}
 				onresetcrop={() => api?.resetCrop()}
 				ontags={tags}
+				onselection={(action) => api?.selectionAction(action)}
 				onscreenshot={(pages) => void screenshot(pages)}
 				onundo={() => api?.undo()}
 				onredo={() => api?.redo()}
@@ -661,6 +663,8 @@
 			onscreenshot={canShoot ? (pages) => void screenshot(pages) : undefined}
 			pdf={isPdf(view.selected)}
 			{shooting}
+			onselection={(action) => api?.selectionAction(action)}
+			arrange={view.arrange}
 			voice={editable && session.mode !== 'pass' ? { status: voice.status, level: voice.level, notice: voice.notice, correct: voice.correct, arrange: voice.arrange, autoLayout: layoutLabel(view.autoLayout), commands: voice.commands, did: voice.did, thinking: voice.thinking > 0, usage: voice.usageView, words: voice.words, shape: voice.shape } : undefined}
 			onvoice={voice.toggle}
 			onvoicecorrect={(on) => (voice.correct = on)}

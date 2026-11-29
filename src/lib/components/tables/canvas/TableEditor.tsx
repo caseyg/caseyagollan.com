@@ -31,7 +31,7 @@ import type { ChatSelectionItem } from '$lib/chat';
 import type { LikeThing } from '$lib/table-feed';
 import { TABLE_PICTURE_MAX_SIDE } from '$lib/table-post';
 import { LOOK_MAX_SIDE, type TableItem, type TableLayout, type TableLink, type TableLook, type TableMapCard, type TableMapLink, type TableNote, type TableOp, type TablePlace, type TableStroke } from '$lib/table-agent';
-import { AUTO_LAYOUT, autoLayoutOf, layoutOp } from '$lib/table-menus';
+import { AUTO_LAYOUT, autoLayoutOf, layoutOp, type SelectionAction, type SelectionArrange } from '$lib/table-menus';
 import { MIND_MAP, mindMapOf } from '$lib/table-mindmap';
 import { arrange, clustersBy, labelIssues, routeArrows, usesArrows, type ArrangeResult, type Edge } from '$lib/table-arrange';
 import { GRID, onGrid, arrowCrossings, columnLayout, columnsLayout, gridLayout, layoutIssues, rowLayout, tidyLayout, type Box, type Placement } from '$lib/table-layout';
@@ -75,6 +75,8 @@ export interface TableState {
 	crop?: 'off' | 'on';
 	/** Whether that picture has a crop to take off. */
 	cropped?: boolean;
+	/** Which grouping applies to what is selected: Group with two or more things, Ungroup with a group among them. */
+	arrange?: SelectionArrange;
 	/** Everything selected, briefly (id, kind, title or first words), for the chat to act on. */
 	selection: ChatSelectionItem[];
 	/** Every block whose tags can be read and changed (`tagRef`), in reading order, with whether it is selected. */
@@ -132,6 +134,11 @@ export interface TableApi {
 	setCrop(on: boolean): void;
 	/** Shows the selected picture whole again. */
 	resetCrop(): void;
+	/**
+	 * Does one of the things that can be done to any selection: a copy beside it (selected in its
+	 * place), removing it, putting it in front of or behind the rest, grouping or ungrouping it.
+	 */
+	selectionAction(action: SelectionAction): void;
 	/**
 	 * Everything selected, to find the like of: blocks as they are, stickies, text boxes, shapes and
 	 * areas by their words, pictures set down from this device by their address.
@@ -339,6 +346,24 @@ function apiFor(editor: Editor): TableApi {
 			editor.setCurrentTool('select.crop.idle');
 			editor.focus();
 		},
+		selectionAction(action) {
+			const ids = editor.getSelectedShapeIds();
+			if (!ids.length) return;
+			// Each is tldraw's own, as its menus and keys do them; a crop in progress is ended first.
+			if (editor.isIn('select.crop')) api.setCrop(false);
+			editor.markHistoryStoppingPoint(`${action} selection`);
+			if (action === 'delete') editor.deleteShapes(ids);
+			else if (action === 'front') editor.bringToFront(ids);
+			else if (action === 'back') editor.sendToBack(ids);
+			else if (action === 'group') {
+				if (ids.length > 1) editor.groupShapes(ids);
+			} else if (action === 'ungroup') editor.ungroupShapes(ids);
+			else {
+				// The copy lands beside what it copies, a grid step away, and takes the selection.
+				const bounds = editor.getSelectionPageBounds();
+				editor.duplicateShapes(ids, { x: (bounds?.width ?? 0) + GAP, y: 0 });
+			}
+		},
 		resetCrop() {
 			const only = croppable(editor);
 			if (!only) return;
@@ -405,6 +430,7 @@ function apiFor(editor: Editor): TableApi {
 					clipping: clippingState(selectedBlocks(editor)),
 					clip: clipChoices.get(editor)?.choice(),
 					...(picture ? { crop: editor.isIn('select.crop') ? ('on' as const) : ('off' as const), cropped: !!(picture.props as { crop?: unknown }).crop } : {}),
+					arrange: { group: editor.getSelectedShapeIds().length > 1, ungroup: editor.getSelectedShapes().some((shape) => shape.type === 'group') },
 					selection: editor.getSelectedShapes().map((shape) => selectionItem(editor, shape)),
 					taggable: taggableBlocks(editor)
 				});
