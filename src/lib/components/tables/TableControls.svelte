@@ -3,6 +3,7 @@
 	import type { AnchorBounds, ScreenBox } from '$lib/anchor-place';
 	import Anchored from '../ui/Anchored.svelte';
 	import { keepBars, keptBars, nextBars, type TableBars } from '$lib/table-bars';
+	import { keepCamera, keptCamera, type TableCamera } from '$lib/table-camera';
 	import type { LineChange, LineStyle, SelectionAction, SelectionArrange } from '$lib/table-menus';
 	import ClipChooser from './ClipChooser.svelte';
 	import ClipOffer from './ClipOffer.svelte';
@@ -73,11 +74,17 @@
 		 * the bars start as they were last left.
 		 */
 		bars?: TableBars;
+		/**
+		 * What the view does while the chat or a voice note works on the table: fits it all, follows
+		 * what is changed, or stays put. The owner picks it beside Fit to screen, and the choice is
+		 * kept on the device. Left out, it starts as it was last left.
+		 */
+		camera?: TableCamera;
 		/** Draws the narrow arrangement whatever the width, for a story. */
 		compact?: boolean;
 	}
 
-	let { editable = false, canUndo, canRedo, onundo, onredo, onfit, details, ondetails, clipping, onclipping, clip, onclip, onclipwords, crop, oncrop, area, onarea, line, online, tagging, ontags, onscreenshot, pdf, shooting, progress, onstop, onselection, arrange, selectionBox, bars = $bindable(), compact: forced, selection = [], ...tools }: Props = $props();
+	let { editable = false, canUndo, canRedo, onundo, onredo, onfit, details, ondetails, clipping, onclipping, clip, onclip, onclipwords, crop, oncrop, area, onarea, line, online, tagging, ontags, onscreenshot, pdf, shooting, progress, onstop, onselection, arrange, selectionBox, bars = $bindable(), camera = $bindable(), compact: forced, selection = [], ...tools }: Props = $props();
 
 	let width = $state(0);
 	/** Below this the tools take the whole row, so history and view move up above them. */
@@ -102,6 +109,7 @@
 
 	onMount(() => {
 		bars ??= keptBars();
+		camera ??= keptCamera();
 		gap = matchMedia('(pointer: coarse)').matches ? 40 : 12;
 		const watch = new ResizeObserver(measure);
 		if (root) watch.observe(root);
@@ -120,6 +128,11 @@
 	function turn() {
 		bars = nextBars(showing, editable);
 		keepBars(bars);
+	}
+
+	function point(next: TableCamera) {
+		camera = next;
+		keepCamera(next);
 	}
 
 	function onkeydown(event: KeyboardEvent) {
@@ -154,7 +167,7 @@
 {/if}
 <span class="lane" aria-hidden="true" bind:offsetHeight={lane}></span>
 <div class="table-controls" class:stacked class:compact class:zen={showing === 'none'} bind:clientWidth={width} bind:this={root}>
-	<div class="view"><TableViewBar {canUndo} {canRedo} onundo={editable ? onundo : undefined} onredo={editable ? onredo : undefined} {onfit} bars={showing} onbars={turn} /></div>
+	<div class="view"><TableViewBar {canUndo} {canRedo} onundo={editable ? onundo : undefined} onredo={editable ? onredo : undefined} {onfit} {camera} oncamera={editable ? point : undefined} bars={showing} onbars={turn} /></div>
 	{#if editable && showing !== 'none'}
 		{#if progress}
 			<div class="progress"><TableProgress label="Drawing pages" done={progress.done} of={progress.of} {onstop} /></div>

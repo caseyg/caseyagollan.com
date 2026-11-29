@@ -16,6 +16,7 @@
 	import { likeKey, recentFeed, similarBlocks, type LikeThing } from '$lib/table-feed';
 	import { isLookupOp, lookupOp } from '$lib/table-page-ops';
 	import type { TableBars } from '$lib/table-bars';
+	import type { TableCamera } from '$lib/table-camera';
 	import { layoutLabel, layoutOp, type LayoutScope } from '$lib/table-menus';
 	import type { TableTool } from '$lib/components/tables/canvas/TableEditor';
 	import { blockPieces, pagePieces, pickPieces } from '$lib/table-pieces';
@@ -55,6 +56,11 @@
 	const PIN_KEY = 'tables-add-sidebar';
 	/** Which floating bars show; `TableControls` keeps and turns it. */
 	let bars = $state<TableBars>();
+	/** What the view does while the chat or a voice note works; `TableControls` keeps it, the canvas is told. */
+	let camera = $state<TableCamera>();
+	$effect(() => {
+		if (api && camera) api.setCamera(camera);
+	});
 	let pinnedWanted = $state(false);
 	let narrow = $state(false);
 	const pinned = $derived(pinnedWanted && !narrow);
@@ -433,7 +439,7 @@
 	useTablesCommands(() => ({ tables, mode: session?.mode ?? 'visitor', currentId: id }));
 	$effect(() => {
 		const item = hashItem(page.url.hash);
-		if (item && api) void api.perform({ op: 'select', ids: [item] });
+		if (item && api) api.goTo(item);
 	});
 
 	/** Where the selection is in the window, for the bar that floats above it. */
@@ -850,6 +856,7 @@
 		{:else}
 		<TableControls
 			bind:bars
+			bind:camera
 			{editable}
 			tool={view.tool}
 			canUndo={view.canUndo}
