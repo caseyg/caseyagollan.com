@@ -16,6 +16,8 @@
 		geo?: string;
 		/** A narrow bar, as on a phone: fewer tools as buttons, the rest under More, and no words. */
 		compact?: boolean;
+		/** The bar takes the width it is given, its tools spread along it. */
+		fill?: boolean;
 		/** Whether the block picker is open. */
 		adding?: boolean;
 		onadd?: () => void;
@@ -60,7 +62,7 @@
 		onvoicewords?: (words: string[]) => void;
 	}
 
-	let { tool = 'select', geo, compact = false, adding = false, onadd, ontool, onmedia, selection = [], onlayout, autoLayout, onautolayout, mindMap = false, onmindmap, menuSide = 'top', voice, onvoice, onvoicecorrect, onvoicearrange, onvoicecommands, onvoicemeter, onvoiceshape, onvoicewords }: Props = $props();
+	let { tool = 'select', geo, compact = false, fill = false, adding = false, onadd, ontool, onmedia, selection = [], onlayout, autoLayout, onautolayout, mindMap = false, onmindmap, menuSide = 'top', voice, onvoice, onvoicecorrect, onvoicearrange, onvoicecommands, onvoicemeter, onvoiceshape, onvoicewords }: Props = $props();
 
 	let picker = $state<HTMLInputElement>();
 	const tools = $derived(toolbarTools(compact, !!onmedia));
@@ -105,7 +107,7 @@
 	table as a whole (publishing, posting, tags) is `TableDocumentMenu`; undo, redo and the view are
 	`TableViewBar`.
 -->
-<FloatingBar label="Tools" class="table-toolbar">
+<FloatingBar label="Tools" {fill} class="table-toolbar">
 	{#if onadd}
 		{#if compact}
 			<Button variant="icon" icon="plus" label="Add" pressed={adding} aria-expanded={adding} onclick={onadd} />

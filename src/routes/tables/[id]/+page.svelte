@@ -13,6 +13,7 @@
 	import { searchBlocks, withOwnerSources } from '$lib/table-sources';
 	import { likeKey, recentFeed, similarBlocks, type LikeThing } from '$lib/table-feed';
 	import { isLookupOp, lookupOp } from '$lib/table-page-ops';
+	import type { TableBars } from '$lib/table-bars';
 	import { layoutLabel, layoutOp, type LayoutScope } from '$lib/table-menus';
 	import type { TableTool } from '$lib/components/tables/canvas/TableEditor';
 	import { pagePieces, pickPieces } from '$lib/table-pieces';
@@ -47,6 +48,8 @@
 	 * (`open` when it was showing, `closed` when it wasn't). A phone has no room for one.
 	 */
 	const PIN_KEY = 'tables-add-sidebar';
+	/** Which floating bars show; `TableControls` keeps and turns it. */
+	let bars = $state<TableBars>();
 	let pinnedWanted = $state(false);
 	let narrow = $state(false);
 	const pinned = $derived(pinnedWanted && !narrow);
@@ -573,6 +576,7 @@
 			/>
 		{/if}
 		<TableControls
+			bind:bars
 			{editable}
 			tool={view.tool}
 			canUndo={view.canUndo}
@@ -604,7 +608,7 @@
 			onvoiceshape={(shape) => (voice.shape = shape)}
 			onvoicewords={(words) => (voice.words = words)}
 		/>
-		{#if editable}
+		{#if editable && bars !== 'none'}
 			<div class="dock dock--keys"><MindMapHelp active={view.mindMap} bind:open={mindKeys} /></div>
 		{/if}
 		{#if editable && adding}
