@@ -17,6 +17,8 @@
 		 * where there is one; text blocks are outlined in the site's blue. `row` is a line in a list of results.
 		 */
 		layout?: 'tile' | 'row';
+		/** In a row, a passage of words is drawn without an icon: only what has a picture or leads somewhere carries one. */
+		lean?: boolean;
 		/** Draws the tile without its text, for thumbnails too small to read. */
 		bare?: boolean;
 		/** Shows the block's details: its source line (site, author, year) and the kind tile in the corner. */
@@ -43,7 +45,7 @@
 		class?: string;
 	}
 
-	let { block, layout = 'tile', bare = false, details = true, source, clipSrc, crop = null, pictureWidth, arriving = false, class: className = '' }: Props = $props();
+	let { block, layout = 'tile', bare = false, details = true, lean = false, source, clipSrc, crop = null, pictureWidth, arriving = false, class: className = '' }: Props = $props();
 
 	// A tile draws a block like its source where it has one: a Bluesky or Mastodon post as that post, the site's
 	// notes as they read on the site, Are.na as Are.na. Rows (the picker) and bare thumbnails stay plain.
@@ -80,10 +82,11 @@
 	const quote = $derived(block.kind === 'quote' && !!block.excerpt);
 	const heading = $derived(quote ? block.excerpt! : block.title);
 	const line = $derived(quote ? block.title : block.meta);
+	const wordy = $derived(lean && layout === 'row' && block.kind === 'quote' && !image);
 </script>
 
 {#snippet plain()}
-<article class="block-card block-card--{layout} block-card--{tone} block-card--{block.kind} {className}" class:bare class:plain={!details} data-kind={block.kind}>
+<article class="block-card block-card--{layout} block-card--{tone} block-card--{block.kind} {className}" class:bare class:plain={!details} class:wordy data-kind={block.kind}>
 	{#if image}
 		<div class="media" class:cropped={!!placed}>
 			<img src={image} alt="" loading="lazy" decoding="async" draggable="false" class:loaded style:width={placed?.width} style:height={placed?.height} style:left={placed?.left} style:top={placed?.top} use:arrive onload={() => (loaded = true)} onerror={() => (failed = true)} />
@@ -99,7 +102,7 @@
 			{#if block.excerpt && layout === 'tile' && !image && !quote}<p class="excerpt">{block.excerpt}</p>{/if}
 		</div>
 	{/if}
-	{#if details}<span class="tile" role="img" aria-label={KIND_LABEL[block.kind]} title={KIND_LABEL[block.kind]}>{blockIcon(block)}</span>{/if}
+	{#if details && !wordy}<span class="tile" role="img" aria-label={KIND_LABEL[block.kind]} title={KIND_LABEL[block.kind]}>{blockIcon(block)}</span>{/if}
 </article>
 {/snippet}
 
@@ -329,6 +332,14 @@
 	.block-card--row .body {
 		grid-column: 2;
 		min-width: 0;
+	}
+
+	.block-card--row.wordy {
+		grid-template-columns: 1fr;
+	}
+
+	.block-card--row.wordy .body {
+		grid-column: 1;
 	}
 
 	.block-card--row .title {

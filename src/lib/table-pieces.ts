@@ -316,11 +316,30 @@ export function pagePieces(block: Pick<Block, 'kind' | 'url'>, wikiHref: (url: s
 }
 
 /**
- * What the Add menu offers of a selected block: its page's pieces, and for a quote the links in its
- * own words first, as further pieces of it.
+ * What the Add menu offers of a selected block: its page's pieces, each passage followed by the links
+ * in it, and for a quote the links in its own words first, as further pieces of it.
  */
 export function blockPieces(block: Pick<Block, 'kind' | 'url' | 'excerpt'>, wikiHref: (url: string) => string | null): Promise<Block[]> {
-	return readPage(block, wikiHref).then((page) => (block.kind === 'quote' ? [...quoteLinks(block, page.passages), ...page.pieces] : page.pieces));
+	return readPage(block, wikiHref).then((page) => {
+		const all = withLinks(page.pieces, page.passages);
+		return block.kind === 'quote' ? [...quoteLinks(block, page.passages), ...all] : all;
+	});
+}
+
+/** A page's pieces with each passage's links listed under it, as blocks of their own. */
+export function withLinks(pieces: Block[], passages: Passage[]): Block[] {
+	const links = new Map(passages.map((passage) => [passage.url, passage.links.map((link) => link.block)]));
+	return pieces.flatMap((piece) => (piece.kind === 'quote' ? [piece, ...(links.get(piece.url) ?? [])] : [piece]));
+}
+
+/** The pieces whose words hold every word typed, for the Add menu's filter. */
+export function siftPieces<T extends { block: Block }>(rows: T[], typed: string): T[] {
+	const words = typed.toLowerCase().split(/\s+/).filter(Boolean);
+	if (!words.length) return rows;
+	return rows.filter(({ block }) => {
+		const text = `${block.title} ${block.excerpt ?? ''} ${block.meta ?? ''} ${block.url}`.toLowerCase();
+		return words.every((word) => text.includes(word));
+	});
 }
 
 /** What the chat asks to pull out of a block's page. */
