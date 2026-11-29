@@ -45,6 +45,7 @@ export { default as Section } from './Section.svelte';
 export { default as SidePanel } from './SidePanel.svelte';
 export { default as SegmentedPill } from './SegmentedPill.svelte';
 export { default as SelectMenu } from './SelectMenu.svelte';
+export { default as Spinner } from './Spinner.svelte';
 export { default as Tabs } from './Tabs.svelte';
 export type { TabItem } from './Tabs.svelte';
 export { default as TextField } from './TextField.svelte';
