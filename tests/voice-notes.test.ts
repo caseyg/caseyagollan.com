@@ -262,7 +262,7 @@ describe('spoken commands', () => {
 	});
 
 	test('what was done is said in a few words', () => {
-		expect(describeOps([{ op: 'connect', links: [{ from: 'a1', to: 'b2' }] }])).toBe('Drew 1 arrow');
+		expect(describeOps([{ op: 'connect', links: [{ from: 'a1', to: 'b2' }] }])).toBe('Drew 1 line');
 		expect(describeOps([{ op: 'add_shape', shape: 'ellipse' }, { op: 'edit', edits: [{ id: 'a1', color: 'red' }, { id: 'b2', color: 'red' }] }])).toBe('Drew an ellipse, Changed 2 blocks');
 		expect(describeOps([{ op: 'remove', ids: ['a1'] }, { op: 'select', ids: ['b2'] }, { op: 'group', ids: ['a1', 'b2'] }])).toBe('Removed 1 block, Selected 1 block and 1 more');
 	});

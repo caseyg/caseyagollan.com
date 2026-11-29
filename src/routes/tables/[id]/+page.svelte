@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { flushSync, onMount, tick, untrack } from 'svelte';
+	import { watchKeyboardGhost } from '$lib/keyboard-ghost';
 	import type { PageData } from './$types';
 	import Nav from '$lib/components/Nav.svelte';
 	import { BlockPicker, MindMapHelp, RenameTable, TableCanvas, TableContextMenu, TableControls, TableDocumentMenu, TableHistoryBar, TableWireframe, SelectionTags, TABLES_CRUMB, type HistoryMoment, type TableApi, type TableState } from '$lib/components/tables';
@@ -16,13 +17,14 @@
 	import { likeKey, recentFeed, similarBlocks, type LikeThing } from '$lib/table-feed';
 	import { isLookupOp, lookupOp } from '$lib/table-page-ops';
 	import type { TableBars } from '$lib/table-bars';
+	import type { TableCamera } from '$lib/table-camera';
 	import { layoutLabel, layoutOp, type LayoutScope, type SelectionAction } from '$lib/table-menus';
 	import type { TableTool } from '$lib/components/tables/canvas/TableEditor';
 	import { blockPieces, pagePieces, pickPieces } from '$lib/table-pieces';
 	import { useClipContext } from '$lib/table-clipping';
 	import { PDF_PAGE_COPY, PDF_PAGES_ALL, PDF_PAGES_AT_ONCE, askKind, askRender, canRender, namesPdf, type DrawPdf, type PdfPages, pdfName, pdfPageBlock, pdfPageSrc, pdfPages, pdfSource, renderBlock, renderSize, type PdfStore, type RenderedPage } from '$lib/table-render';
 	import { wikiHref } from '$lib/wiki/links';
-	import { blockKey, isBlockKind, type Block, type TableSummary } from '$lib/tables';
+	import { blockKey, isBlockKind, type Block, type LinkAs, type TableSummary } from '$lib/tables';
 	import { offerTable } from '$lib/site-chat.svelte';
 	import { VoiceNotes, type VoiceDrawer } from '$lib/voice-session.svelte';
 	import { browserSource, voiceLogger, voiceRefiner, voiceThread, voiceWords, workerSource } from '$lib/voice-source';
@@ -55,6 +57,11 @@
 	const PIN_KEY = 'tables-add-sidebar';
 	/** Which floating bars show; `TableControls` keeps and turns it. */
 	let bars = $state<TableBars>();
+	/** What the view does while the chat or a voice note works; `TableControls` keeps it, the canvas is told. */
+	let camera = $state<TableCamera>();
+	$effect(() => {
+		if (api && camera) api.setCamera(camera);
+	});
 	let pinnedWanted = $state(false);
 	let narrow = $state(false);
 	const pinned = $derived(pinnedWanted && !narrow);
@@ -101,8 +108,8 @@
 	let listed: { blocks: Block[]; busy: boolean } = { blocks: [], busy: false };
 
 	/** Adds from the picker, beside the block it was opened for. A voice note's additions leave the selection where it is. */
-	function addListed(blocks: Block[], select = true, from?: string[]) {
-		api?.addBlocks(blocks, undefined, { near: source, select, ...(from?.length ? { linkFrom: from } : {}), ...(blocks.length > 1 ? { columns: Math.min(blocks.length, 4) } : {}) });
+	function addListed(blocks: Block[], select = true, from?: string[], as?: LinkAs) {
+		api?.addBlocks(blocks, undefined, { near: source, select, ...(from?.length ? { linkFrom: from, linkAs: as } : {}), ...(blocks.length > 1 ? { columns: Math.min(blocks.length, 4) } : {}) });
 	}
 
 	/** The picker as a voice note uses it: "show similar items", "get context", then "add the second one". */
@@ -134,7 +141,7 @@
 		loaded: () => (adding && !listed.busy ? listed.blocks.map((block) => block.title || block.excerpt || '') : undefined),
 		add(places) {
 			const blocks = places.map((at) => listed.blocks[at]).filter(Boolean);
-			if (blocks.length) addListed(blocks, false, pickerTab === 'similar' ? likeIds : pickerTab === 'page' ? sourceIds : undefined);
+			if (blocks.length) addListed(blocks, false, pickerTab === 'similar' ? likeIds : pickerTab === 'page' ? sourceIds : undefined, pickerTab === 'similar' ? 'alike' : 'piece');
 			return blocks.length;
 		},
 		close: () => showAdding(false)
@@ -376,6 +383,8 @@
 	published = data.table?.published !== false;
 	document = data.table?.document ?? null;
 
+	onMount(() => watchKeyboardGhost());
+
 	onMount(() => {
 		// A clipping's words are chosen again from its page's paragraphs, read as the Add menu reads a page.
 		useClipContext((block) => pagePieces(block, wikiHref).then((pieces) => pieces.filter((piece) => piece.kind === 'quote' && piece.excerpt).map((piece) => piece.excerpt!)));
@@ -436,7 +445,7 @@
 	useTablesCommands(() => ({ tables, mode: session?.mode ?? 'visitor', currentId: id }));
 	$effect(() => {
 		const item = hashItem(page.url.hash);
-		if (item && api) void api.perform({ op: 'select', ids: [item] });
+		if (item && api) api.goTo(item);
 	});
 
 	/** Where the selection is in the window, for the bar that floats above it. */
@@ -806,6 +815,7 @@
 					crop: view.crop,
 					cropped: view.cropped,
 					area: view.area,
+					line: view.line,
 					arrange: selectionArrange,
 					screenshot: canShoot ? (shooting ? 'busy' : 'ready') : undefined,
 					pdf: isPdf(view.selected),
@@ -826,6 +836,7 @@
 				oncrop={(on) => api?.setCrop(on)}
 				onresetcrop={() => api?.resetCrop()}
 				onarea={(layout) => api?.setAreaLayout(layout)}
+				online={(change) => api?.setLine(change)}
 				onselection={selectionAction}
 				onscreenshot={(pages) => void screenshot(pages)}
 				onundo={() => api?.undo()}
@@ -853,6 +864,7 @@
 		{:else}
 		<TableControls
 			bind:bars
+			bind:camera
 			{editable}
 			tool={view.tool}
 			canUndo={view.canUndo}
@@ -868,7 +880,9 @@
 			crop={view.crop}
 			oncrop={(on) => api?.setCrop(on)}
 			area={view.area}
+			line={view.line}
 			onarea={(layout) => api?.setAreaLayout(layout)}
+			online={(change) => api?.setLine(change)}
 			ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)}
 			geo={view.geo}
 			onmedia={(files) => void api?.addMedia(files)}
@@ -916,7 +930,7 @@
 					{like}
 					linkFrom={likeIds}
 					sourceFrom={sourceIds}
-					onaddlinked={(blocks, from) => addListed(blocks, true, from)}
+					onaddlinked={(blocks, from, as) => addListed(blocks, true, from, as)}
 					pieces={(block) => blockPieces(block, wikiHref)}
 					onscreenshot={session.mode === 'owner' && canRender(source) && sourceIds.length === 1 ? (pages) => void screenshot(pages, sourceIds[0]) : undefined}
 					pdf={isPdf(source)}
@@ -945,6 +959,8 @@
 	.stage {
 		position: fixed;
 		inset: 0;
+		/* A phone that still leaves room for a keyboard that has gone: the canvas takes that room back. */
+		bottom: calc(0px - var(--keyboard-ghost, 0px));
 		font-size: var(--fs-base);
 	}
 
@@ -1016,7 +1032,7 @@
 	}
 
 	:global(html[data-chat-dock='sheet']) .stage {
-		bottom: var(--chat-sheet-rest, 0px);
+		bottom: calc(var(--chat-sheet-rest, 0px) - var(--keyboard-ghost, 0px));
 	}
 
 	.missing {

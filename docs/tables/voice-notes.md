@@ -342,3 +342,6 @@ Each voice note is kept as a chat thread, so what was said and what was made of 
 - Writing in the thread starts the assistant, which first reads an account of the passages it hasn't been told of (`voiceBrief`), and reads the table as it stands.
 - The thread is marked as having changed the table, so it is among “This table” at the top of the chat's list on that table's page, and its own page links back to the table.
 
+## The camera
+
+What the view does while a voice note (or the chat) works is the owner's Camera choice in the view bar, beside Fit to screen: **Fit to view** takes in the whole table after each change, **Follow** (the default) moves only as far as it takes to show what was just written or changed, and **Stay put** leaves the view where it was. It is kept on the device (`tables-camera`). "Focus on …" said aloud always goes there. Code: `src/lib/table-camera.ts`, `src/lib/components/tables/canvas/camera.ts`.

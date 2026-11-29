@@ -191,7 +191,9 @@
 			crop={view.crop}
 			oncrop={(on) => api?.setCrop(on)}
 			area={view.area}
+			line={view.line}
 			onarea={(layout) => api?.setAreaLayout(layout)}
+			online={(change) => api?.setLine(change)}
 			onselection={(action) => api?.selectionAction(action)}
 			arrange={view.arrange}
 			{selectionBox}

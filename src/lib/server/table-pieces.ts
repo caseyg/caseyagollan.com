@@ -6,7 +6,7 @@ import type { Block } from '$lib/tables';
 import { safePublicFetch } from './publishing/public-fetch';
 import { readSocialPost } from './publishing/social-snapshots';
 import { marked } from 'marked';
-import { savedAll, type SavesDeps } from './saves';
+import { arenaBlock, savedAll, type SavesDeps } from './saves';
 import { sourceBlock, type Sources } from './sources/access';
 import { TEXT_LIMIT } from './sources/index';
 
@@ -43,6 +43,8 @@ export async function arenaChannelPieces(address: string, deps: SavesDeps): Prom
 /** With `passages`, each passage's links are listed into it (see `piecesFrom`). */
 export async function remotePagePieces(address: string, fetcher: typeof fetch = publicPage, social: typeof readSocialPost = readSocialPost, passages?: Passage[]): Promise<Block[]> {
 	const url = new URL(address);
+	// Only HTTPS pages are read; an old link saved as plain HTTP is asked for where it most likely lives now.
+	if (url.protocol === 'http:' && !url.port) url.protocol = 'https:';
 	if (SOCIAL_POST.test(url.origin + url.pathname)) {
 		const post = await social(url.origin + url.pathname.replace(/\/$/, ''));
 		if (post) return socialPostPieces(post);
@@ -114,6 +116,28 @@ export async function cachedChannelPieces(address: string, sources: PieceSources
 		if (hits.length < 100) break;
 	}
 	return blocks.length ? blocks : null;
+}
+
+/**
+ * What an Are.na block leads to: the page a link or embed block saved (`page`, read like any other),
+ * or the paragraphs of a text block (`pieces`). The site's copy answers first, then Are.na itself.
+ * A picture or a file has neither.
+ */
+export async function arenaBlockLead(address: string, { sources, deps }: { sources?: PieceSources | null; deps: SavesDeps }): Promise<{ page?: string; pieces?: Block[]; passages?: Passage[] }> {
+	const words = (text: string, title: string) => {
+		const passages: Passage[] = [];
+		const pieces = piecesFromArticle(marked.parse(text, { gfm: true, breaks: false, async: false }), address, title, passages);
+		return { pieces, passages };
+	};
+	const kept = sources ? await Promise.resolve(sources.get(address, { source: 'arena', limit: TEXT_LIMIT })).catch(() => null) : null;
+	if (kept) {
+		if (/^https?:/i.test(kept.url) && !/^https?:\/\/(www\.)?are\.na\//i.test(kept.url)) return { page: kept.url };
+		if (kept.kind === 'text' && kept.text) return words(kept.text, kept.title);
+		return {};
+	}
+	const block = await arenaBlock(deps, address);
+	if (block.source) return { page: block.source };
+	return block.content ? words(block.content, block.title) : {};
 }
 
 // ---------------------------------------------------------------- pages read before

@@ -54,7 +54,7 @@ export function tablePlanSvg(plan: TablePlan, maxSide = 1600): TablePicture | un
 		const points = Array.from({ length: 25 }, (_, index) => at(leaves + ((arrives - leaves) * index) / 24));
 		const stroke = line.color === 'red' || line.color === 'light-red' ? '#ff6b6b' : line.color === 'grey' ? '#8a8a92' : '#e8e8ee';
 		const dash = line.dash === 'dashed' ? ' stroke-dasharray="12 8"' : line.dash === 'dotted' ? ' stroke-dasharray="3 7"' : '';
-		parts.push(`<path d="M${points.map((point) => `${point.x.toFixed(1)} ${point.y.toFixed(1)}`).join(' L')}" fill="none" stroke="${stroke}" stroke-width="3"${dash} marker-end="url(#head)"${line.both ? ' marker-start="url(#head)"' : ''}/>`);
+		parts.push(`<path d="M${points.map((point) => `${point.x.toFixed(1)} ${point.y.toFixed(1)}`).join(' L')}" fill="none" stroke="${stroke}" stroke-width="3"${dash}${line.head === false ? '' : ' marker-end="url(#head)"'}${line.both ? ' marker-start="url(#head)"' : ''}/>`);
 		if (line.label.trim()) {
 			const point = at(leaves + (arrives - leaves) * line.labelPosition);
 			const words = wrap(line.label.trim(), 180, 10, 3);

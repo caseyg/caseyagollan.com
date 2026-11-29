@@ -222,3 +222,12 @@ describe('the bar’s tools', () => {
 		expect(toolbarTools(false, false).more.map((item) => item.value)).not.toContain('media');
 	});
 });
+
+test('selected lines get their arrowheads and stroke on right-click, the ones in effect checked', () => {
+	const items = contextItems({ selection: [{ id: 'a', type: 'arrow' }], line: { heads: 'none', dash: 'dashed' } } as TableContextState);
+	const of = (value: string) => items.find((item) => item.value === value)?.items ?? [];
+	expect(of('heads').filter((item) => item.checked).map((item) => item.value)).toEqual(['heads:none']);
+	expect(of('heads').map((item) => item.value)).toEqual(['heads:none', 'heads:end', 'heads:start', 'heads:both']);
+	expect(of('dash').filter((item) => item.checked).map((item) => item.value)).toEqual(['dash:dashed']);
+	expect(contextItems({ selection: [{ id: 'a', type: 'post' }] } as TableContextState).some((item) => item.value === 'heads')).toBe(false);
+});

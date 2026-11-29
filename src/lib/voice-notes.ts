@@ -293,7 +293,7 @@ export function cleanVoiceOps(value: unknown, table: VoiceTable | undefined): Vo
 				const links = list(op.links).flatMap((entry) => {
 					const link = record(entry);
 					const from = id(link?.from), to = id(link?.to);
-					return link && from && to && from !== to ? [{ from, to, ...(words(link.label, 80) ? { label: words(link.label, 80) } : {}), ...color(link.color), ...(link.both_ends === true ? { both_ends: true } : {}) }] : [];
+					return link && from && to && from !== to ? [{ from, to, ...(words(link.label, 80) ? { label: words(link.label, 80) } : {}), ...color(link.color), ...(link.arrow === true ? { arrow: true } : {}), ...(link.both_ends === true ? { both_ends: true } : {}) }] : [];
 				}).slice(0, 12);
 				return links.length ? [{ op: 'connect', links }] : [];
 			}
@@ -352,7 +352,7 @@ export function describeOps(ops: VoiceOp[]): string {
 	const count = (n: number, one: string, many = `${one}s`) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
 	const said = ops.map((op) => {
 		switch (op.op) {
-			case 'connect': return `Drew ${count(op.links.length, 'arrow')}`;
+			case 'connect': return `Drew ${count(op.links.length, 'line')}`;
 			case 'add_shape': return `Drew ${/^[aeio]/.test(op.shape) ? 'an' : 'a'} ${op.shape.replace('-', ' ')}`;
 			case 'add_note': return 'Added a note';
 			case 'edit': return `Changed ${count(op.edits.length, 'block')}`;
@@ -856,7 +856,7 @@ export function refinePrompt(request: VoiceRefineRequest): { system: string; use
 		...(commands ? [
 			'',
 			'Operations, each an object. Use only ids from the canvas listing:',
-			'{"op":"connect","links":[{"from":id,"to":id,"label"?:string,"both_ends"?:true}]}: an arrow from one item to another.',
+			'{"op":"connect","links":[{"from":id,"to":id,"label"?:string,"arrow"?:true,"both_ends"?:true}]}: a line from one item to another, plain unless an arrow is asked for ("arrow":true points at "to").',
 			`{"op":"add_shape","shape":${TABLE_SHAPES.join('|')},"text"?:words inside it,"color"?:color,"w"?:number,"h"?:number, and where: "right_of":id or "below":id or "at":{"x","y"}}: a circle is an ellipse, a square or box a rectangle.`,
 			'{"op":"add_note","text":string,"style":"note"|"text","color"?:color, and where as for add_shape}: a sticky note or a text block holding words the speaker dictates for it. Never write words of your own. "Add a sticky", "add a note", "new branch off X" with no words given for it is a sticky with "text":"" (what the speaker says next will be written in it); a branch off X is that plus a connect from X to it. Words given for a new note are written in sentence case: the first word capitalised and the rest as in a sentence ("a sticky for work" holds "Work", "shared context" holds "Shared context"), names and acronyms keeping their own capitals. Never all capitals unless it is an acronym.',
 			'A text block can be a Markdown heading: its text begins "# " (a title), "## " (a section) or "### " (smaller). "Add a heading Roadmap", "create a markdown heading called Roadmap", "a title that says Roadmap" is an add_note with "style":"text" and "text":"# Roadmap", its words in sentence case like any note’s ("project plan" is "# Project plan"); "a subheading" is "## ". With no words given for it ("create a markdown heading", "add a heading"), the text is "# Heading", a stand-in that the next thing said replaces. "Make that a heading", "turn the first block into a heading" is an edit that puts "# " before the item’s words; "not a heading" takes it away. Headings on the canvas are listed with their "#"s: keep them when rewording one.',

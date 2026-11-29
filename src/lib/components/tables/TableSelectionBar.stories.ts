@@ -26,8 +26,13 @@ export const AreaStackedInARow: Story = { args: { details: undefined, area: 'row
 export const BlockInAnArea: Story = { args: { area: 'column', onarea: () => {} } };
 /** Areas with different layouts selected together: none is pressed. */
 export const AreasMixed: Story = { args: { details: undefined, area: 'mixed', onarea: () => {} } };
-/** A sticky, a drawing or an arrow : only what any selection offers. */
+/** A sticky, a drawing or an arrow: only what any selection offers. */
 export const AnythingSelected: Story = { args: { details: undefined } };
+/** A line selected: its arrowheads (none to begin with) and its stroke, each a menu with the one in effect checked. */
+export const LineSelected: Story = { args: { details: undefined, line: { heads: 'none', dash: 'solid' }, online: () => {} } };
+export const DashedArrowSelected: Story = { args: { details: undefined, line: { heads: 'end', dash: 'dashed' }, online: () => {} } };
+/** Lines that differ selected together: nothing is checked. */
+export const LinesMixed: Story = { args: { details: undefined, line: { heads: 'mixed', dash: 'mixed' }, online: () => {} } };
 /** Two or more things: ⋯ also offers Group. A group among them: Ungroup. */
 export const SeveralSelected: Story = { args: { arrange: { group: true, ungroup: true } } };
 /** On a phone the bar shares a row with history and view, so every button is its icon alone. */

@@ -8,7 +8,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { fade } from 'svelte/transition';
-	import { cleanBlock, type Block } from '$lib/tables';
+	import { cleanBlock, isLinkAs, type Block, type LinkAs } from '$lib/tables';
 	import { tldrawLicenseKey, tldrawLicensed } from '$lib/tldraw-license';
 	import Notice from '../ui/Notice.svelte';
 	import TableWireframe from './TableWireframe.svelte';
@@ -118,13 +118,18 @@
 		const blocks = [parsed].flat().map(cleanBlock).filter((block): block is Block => block !== null);
 		// Several dragged over together are set out in rows, in the order they were listed.
 		let linkFrom: string[] | undefined;
+		let linkAs: LinkAs | undefined;
 		try {
-			const ids: unknown = JSON.parse(event.dataTransfer!.getData(BLOCK_LINK_TYPE) || '[]');
+			// The ids alone, or with how the blocks are joined to them.
+			const carried: unknown = JSON.parse(event.dataTransfer!.getData(BLOCK_LINK_TYPE) || '[]');
+			const ids = Array.isArray(carried) ? carried : (carried as { from?: unknown } | null)?.from;
 			if (Array.isArray(ids)) linkFrom = ids.filter((id): id is string => typeof id === 'string').slice(0, 50);
+			const as = (carried as { as?: unknown } | null)?.as;
+			if (isLinkAs(as)) linkAs = as;
 		} catch {
 			// Dropped without links.
 		}
-		api.addBlocks(blocks, { x: event.clientX, y: event.clientY }, { columns: Math.min(blocks.length, 4), ...(linkFrom?.length ? { linkFrom } : {}) });
+		api.addBlocks(blocks, { x: event.clientX, y: event.clientY }, { columns: Math.min(blocks.length, 4), ...(linkFrom?.length ? { linkFrom, linkAs } : {}) });
 	}
 </script>
 

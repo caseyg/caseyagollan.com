@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { cachedChannelPieces, cachedPagePieces, keptPagePieces, type PieceBucket } from '../src/lib/server/table-pieces';
+import { arenaBlockLead, cachedChannelPieces, cachedPagePieces, keptPagePieces, remotePagePieces, type PieceBucket } from '../src/lib/server/table-pieces';
 import { localBackend, sourcesFor } from '../src/lib/server/sources/access';
-import type { Passage } from '../src/lib/table-pieces';
+import { remotePiecesUrl, type Passage } from '../src/lib/table-pieces';
 import type { Block } from '../src/lib/tables';
 import { document, memoryIndex } from './helpers/sources';
 
@@ -103,5 +103,54 @@ describe('a page is asked for only when nothing is kept', () => {
 		expect((await keptPagePieces(other, { bucket: store, read: async () => [] })).pieces).toEqual([]);
 		expect(held.size).toBe(1);
 		await expect(keptPagePieces(other, { bucket: store, read: async () => { throw new Error('down'); } })).rejects.toThrow('down');
+	});
+});
+
+describe('pieces of an Are.na block', () => {
+	const LINK = 'https://www.are.na/block/41';
+	const NOTE = 'https://www.are.na/block/42';
+	const WORDS = 'A note kept on Are.na that runs long enough to be a passage of its own, about how a table is a place to set things side by side and see what they say to each other.';
+	const kept = () => {
+		const index = memoryIndex();
+		index.upsert([
+			document({ id: '41', source: 'arena', kind: 'link', title: 'On kettles', url: ESSAY, openUrl: LINK, private: false }),
+			document({ id: '42', source: 'arena', kind: 'text', title: 'A note', url: NOTE, text: WORDS, private: false }),
+			document({ id: '43', source: 'arena', kind: 'image', title: 'A picture', url: 'https://www.are.na/block/43', private: false })
+		]);
+		return sourcesFor(localBackend(index), { owner: true })!;
+	};
+	const never = { env: {}, fetcher: (async () => { throw new Error('asked Are.na'); }) as unknown as typeof fetch };
+	const arena = (block: object) => ({ env: {}, fetcher: (async () => Response.json(block)) as unknown as typeof fetch });
+
+	test('a block’s address is one whose pieces can be asked for', () => {
+		expect(remotePiecesUrl({ kind: 'arena', url: LINK })).toBe(LINK);
+		expect(remotePiecesUrl({ kind: 'arena', url: 'https://www.are.na/about' })).toBeNull();
+	});
+
+	test('a kept link block leads to the page it saved, and a kept text block to its own words, with no request', async () => {
+		expect(await arenaBlockLead(LINK, { sources: kept(), deps: never })).toEqual({ page: ESSAY });
+		const note = await arenaBlockLead(NOTE, { sources: kept(), deps: never });
+		expect(note.pieces?.map((piece) => piece.kind)).toEqual(['quote']);
+		expect(note.pieces?.[0].excerpt).toContain('side by side');
+		expect(await arenaBlockLead('https://www.are.na/block/43', { sources: kept(), deps: never })).toEqual({});
+	});
+
+	test('a block the site doesn’t keep is asked of Are.na', async () => {
+		expect(await arenaBlockLead('https://www.are.na/block/7', { sources: kept(), deps: arena({ id: 7, type: 'Link', title: 'Elsewhere', source: { url: 'https://example.org/elsewhere' } }) })).toEqual({ page: 'https://example.org/elsewhere' });
+		const note = await arenaBlockLead('https://www.are.na/block/8', { deps: arena({ id: 8, type: 'Text', title: 'A note', content: { markdown: WORDS } }) });
+		expect(note.pieces?.length).toBe(1);
+		expect(await arenaBlockLead('https://www.are.na/block/9', { deps: arena({ id: 9, type: 'Image', title: 'A picture', source: { url: 'https://example.org/picture.jpg' } }) })).toEqual({});
+	});
+});
+
+describe('an old link saved as plain HTTP', () => {
+	test('is read over HTTPS', async () => {
+		const asked: string[] = [];
+		const fetcher = (async (input: RequestInfo | URL) => {
+			asked.push(String(input));
+			return new Response('<html><body><article><p>Nothing much.</p></article></body></html>', { headers: { 'content-type': 'text/html' } });
+		}) as unknown as typeof fetch;
+		await remotePagePieces('http://example.com/2012/old-post', fetcher);
+		expect(asked).toEqual(['https://example.com/2012/old-post']);
 	});
 });

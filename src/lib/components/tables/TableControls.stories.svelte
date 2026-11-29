@@ -85,9 +85,13 @@
 	<div class="table phone"><TableControls {...owner} {tool} {geo} ontool={pick} selection={[{ id: 'a', type: 'link' }]} details="shown" onscreenshot={noop} crop="off" oncrop={noop} selectionBox={{ x: 60, y: 200, w: 200, h: 120 }} /></div>
 </Story>
 
-<!-- A narrow table, as on a phone: history and view move up above the tools, which keep three as buttons and the rest under More. The bars share edges with each other and with the navigation above. -->
+<!-- A narrow table, as on a phone: history and view move up above the tools, which keep three as buttons and the rest under More. Add is a round button of its own in the right corner above them. The bars share edges with each other and with the navigation above. -->
 <Story name="Phone" asChild>
 	<div class="table phone"><TableControls {...owner} {tool} {geo} ontool={pick} /></div>
+</Story>
+
+<Story name="Phone, adding" asChild>
+	<div class="table phone"><TableControls {...owner} {tool} {geo} ontool={pick} adding /></div>
 </Story>
 
 <Story name="Phone, blocks selected" asChild>
