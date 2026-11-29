@@ -9,6 +9,7 @@
 	import NewsletterSettings from '$lib/components/NewsletterSettings.svelte';
 	import BlueskySettings from '$lib/components/BlueskySettings.svelte';
 	import MastodonSettings from '$lib/components/MastodonSettings.svelte';
+	import DeliverySettings from '$lib/components/account/DeliverySettings.svelte';
 	import McpConnections from '$lib/components/account/McpConnections.svelte';
 	import SourceCache from '$lib/components/account/SourceCache.svelte';
 	import PictureText from '$lib/components/account/PictureText.svelte';
@@ -219,6 +220,7 @@
 				{#if value === 'posting'}
 					<BlueskySettings csrf={owner.csrf} result={page.url.searchParams.get('bluesky')} message={page.url.searchParams.get('message')} />
 					<MastodonSettings csrf={owner.csrf} result={page.url.searchParams.get('mastodon')} message={page.url.searchParams.get('message')} />
+					<div id="sending"><DeliverySettings csrf={owner.csrf} /></div>
 					<div id="newsletter"><NewsletterSettings csrf={owner.csrf} /></div>
 				{:else if value === 'saves'}
 					<div id="sources"><SourceCache csrf={owner.csrf} /></div>

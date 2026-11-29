@@ -31,7 +31,7 @@ bun run build
 bun run wrangler deploy --config wrangler.publishing-preview.jsonc --var PUBLISHING_ENABLED:true
 ```
 
-Preview publishing is enabled on the deployed test Worker, but `PUBLISHING_DELIVERY_ENABLED=false`. It has no cron trigger. This permits reviewing queued requests without sending social posts or Webmentions. CLI `--var` overrides are deployment-specific; the checked-in preview flag defaults to disabled.
+Preview publishing is enabled on the deployed test Worker, but sending is off. It has no cron trigger. This permits reviewing queued requests without sending social posts or Webmentions. CLI `--var` overrides are deployment-specific; the checked-in preview flag defaults to disabled.
 
 ## Credentials and provider
 
@@ -77,7 +77,7 @@ For media, POST multipart `file` to `/micropub/media`; expect 201 and a public m
 
 ## Durable delivery
 
-`worker.mjs` preserves SvelteKit's fetch handler and adds a scheduled handler. Production config has a five-minute cron, and processing requires persistent `PUBLISHING_ENABLED=true` and `PUBLISHING_DELIVERY_ENABLED=true` settings; both are checked in for production. With delivery off, posts published with "Also post to" or `mp-syndicate-to` queue and are never sent. Preview never enables delivery.
+`worker.mjs` preserves SvelteKit's fetch handler and adds a scheduled handler with a five-minute cron. Sending is a switch the owner sets on `/account` (Posting, Sending), stored at `private/settings/delivery.json` in `PUBLISHING_STATE`; it starts off, and there is no environment variable for it. While it is off, posts published with "Also post to" or `mp-syndicate-to` are queued and not sent. The same block lists the queue (waiting and failed jobs), where a job can be tried now or removed, and the queue cleared. Turning sending on when posts changed while it was off asks first, and can skip them: the public manifest as it stands becomes the starting point. It also holds one template per network for the social copy of a post that goes out unreviewed, with the places `{title}`, `{text}`, `{link}` and `{more}` (the link only when the text had to be cut short). The default, `{title}`, `{text}`, `{more}` on separate paragraphs, sends a short note as itself with no link back. `/api/publishing/delivery` serves all of this to the owner only. Previews have publishing off and never send.
 
 A private R2 outbox stores immutable canonical jobs, a separate actionable index, recoverable transition intents, CAS leases, checkpoints and bounded retry state. Terminal history cannot delay active jobs. Micropub commits and manifest recovery share a transition identity; delete/restore still produces new Webmention transitions. First scan seeds old history without broadcasting old links. Explicit syndication requests are retained.
 
@@ -105,9 +105,9 @@ This checks actual latest content without changing the pin. The notifier templat
 
 1. Review/commit/merge the code and activate the content-sync workflow. Install the content notifier for immediate builds, or initially use scheduled/manual sync.
 2. Set production GitHub/Mastodon/Bluesky secrets using the production config. Existing preview credentials do not automatically transfer to production.
-3. Persist `PUBLISHING_ENABLED=true` and keep delivery false in `wrangler.jsonc`. Canonical Micropub and IndieAuth discovery are the checked-in build defaults. `PUBLIC_MICROPUB_ENDPOINT` and `PUBLIC_INDIEAUTH_ISSUER` can override them for isolated builds.
+3. Persist `PUBLISHING_ENABLED=true` in `wrangler.jsonc` and leave sending off on `/account`. Canonical Micropub and IndieAuth discovery are the checked-in build defaults. `PUBLIC_MICROPUB_ENDPOINT` and `PUBLIC_INDIEAUTH_ISSUER` can override them for isolated builds.
 4. Build/deploy the production revision, then test Quill/Micropublish, scopes, media, drafts, edits, delete/restore and the ensuing archive/feed update. A manual build must use the same `PUBLIC_MICROPUB_ENDPOINT` value. Temporary CLI overrides alone are insufficient: later automatic builds use the checked-in settings.
-5. Persist `PUBLISHING_DELIVERY_ENABLED=true` only when ready for real outgoing Webmentions/social posts, deploy, and verify one explicitly authorized social test plus its returned links. Production remains on content `main`, never `preview/indieweb`.
+5. Turn sending on at `/account` only when ready for real outgoing Webmentions/social posts, and verify one explicitly authorized social test plus its returned links. Production remains on content `main`, never `preview/indieweb`.
 
 The preview has live HTML/source/render/edit/delete/restore and R2 read/range verification. Full-size uploads and competing outbox leases passed the real local Cloudflare/R2 runtime. Live preview and production draft/upload checks have passed; live social sends have deliberately not been performed.
 
