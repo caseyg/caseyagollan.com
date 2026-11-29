@@ -77,6 +77,18 @@ export function stackIndex(boxes: StackBox[], layout: AreaLayout, at: number): n
 	return stackOrder(boxes, layout).filter((box) => middle(box, layout) <= at).length;
 }
 
+/** How much of a thing in a line, at each end along the line, still counts as the gap beside it. */
+export const STACK_EDGE = 0.25;
+
+/**
+ * Whether something let go at `at` (along the line) over a thing in a line lands on the thing
+ * itself, to be nested in it, and not by its edge, where it takes the place beside it.
+ */
+export function stackDropOnto(box: StackBox, layout: AreaLayout, at: number): boolean {
+	const start = layout === 'row' ? box.x : box.y, length = layout === 'row' ? box.w : box.h;
+	return at >= start + length * STACK_EDGE && at <= start + length * (1 - STACK_EDGE);
+}
+
 /**
  * A line set out from its area's corner: each thing's place (the top-left of its box) and the size
  * the area takes around them. `head` is extra room a thing needs above it (an area's name).

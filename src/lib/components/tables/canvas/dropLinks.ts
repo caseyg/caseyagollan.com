@@ -8,6 +8,7 @@
 import { getArrowBindings, type Editor, type TLArrowShape, type TLEventInfo, type TLNoteShape, type TLShape, type TLShapeId } from 'tldraw';
 import { BLOCK_SHAPE } from '$lib/tables';
 import { besideSpot, type Box } from '$lib/table-layout';
+import { areaLayoutOf, stackDropOnto } from '$lib/table-stack';
 import { nestInArea, stacks } from './areaStacks';
 
 export interface DropLinkDeps {
@@ -27,14 +28,20 @@ const NESTS = (shape: TLShape) => JOINS(shape) || shape.type === 'text' || shape
 /**
  * What a drop at a point would land on, topmost first, leaving out what is carried: any block when
  * drops make areas, a sticky note when they join. Text let go on text is left alone (the two become
- * one, `./textBlocks`), and so is anything in an area that stacks what it holds, where a drop joins the line.
+ * one, `./textBlocks`). In an area that stacks what it holds, to any depth, the middle of a block
+ * takes the drop and its ends along the line don't: let go there, a thing joins the line beside it.
  */
 export function dropTarget(editor: Editor, point: { x: number; y: number }, carried: TLShapeId[], deps: DropLinkDeps): TLShape | undefined {
 	if (deps.joins?.(editor)) return carried.every((id) => JOINS(editor.getShape(id)!)) ? noteAt(editor, point, carried) : undefined;
 	const things = carried.map((id) => editor.getShape(id)).filter((shape): shape is TLShape => !!shape);
 	if (!things.every(NESTS)) return undefined;
 	const under = editor.getCurrentPageShapesSorted().findLast((shape) => shape.type !== 'frame' && !['arrow', 'draw', 'line', 'highlight'].includes(shape.type) && !carried.includes(shape.id) && !!editor.getShapePageBounds(shape)?.containsPoint(point));
-	if (!under || !NESTS(under) || stacks(editor.getShape(under.parentId as TLShapeId))) return undefined;
+	if (!under || !NESTS(under)) return undefined;
+	const area = editor.getShape(under.parentId as TLShapeId);
+	if (area && stacks(area)) {
+		const layout = areaLayoutOf(area.meta), box = editor.getShapePageBounds(under)!;
+		if (!stackDropOnto({ id: under.id, x: box.x, y: box.y, w: box.w, h: box.h }, layout, layout === 'row' ? point.x : point.y)) return undefined;
+	}
 	return under.type === 'text' && things.every((shape) => shape.type === 'text') ? undefined : under;
 }
 
