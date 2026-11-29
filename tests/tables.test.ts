@@ -3,7 +3,8 @@ import { blockKey, blockUrl, cleanBlock, isPublished, cleanName, emptyTable, lin
 import { blockFromSearch } from '../src/lib/table-sources';
 import { passageUrl, pickPieces, piecesFrom, piecesPath, quoteScore, quoteSize, remotePiecesUrl } from '../src/lib/table-pieces';
 import { parseHTML } from 'linkedom';
-import { piecesFromHtml } from '../src/lib/server/table-pieces';
+import { piecesFromHtml, remotePagePieces, socialPostPieces } from '../src/lib/server/table-pieces';
+import { renderSocialSnapshotBody, type SocialSnapshot } from '../src/lib/social-snapshots';
 import { connectorPath, straightPath, tableLayout, tableWireframe } from '../src/lib/table-wireframe';
 import { listPublishedTables, listTables, readTable, writeTable } from '../src/lib/server/tables';
 import { renderContent } from '../src/lib/utils/renderContent';
@@ -224,6 +225,51 @@ describe('pieces of other sites', () => {
 		expect(pieces[0]).toMatchObject({ title: 'An essay', url: expect.stringMatching(/^https:\/\/example\.com\/essay#:~:text=The%20first/) });
 		expect(pieces[1]).toMatchObject({ image: 'https://example.com/img/one.jpg', title: 'A caption for the picture' });
 		expect(pieces.some((p) => p.excerpt?.includes('Subscribe'))).toBe(false);
+	});
+});
+
+describe('a social post’s links as pieces', () => {
+	const quote: SocialSnapshot = { version: 1, url: 'https://bsky.app/profile/quoted.example/post/3abc', platform: 'bluesky', author: { name: 'Quoted Person', handle: '@quoted.example', url: 'https://bsky.app/profile/quoted.example' }, published: '2026-11-01T12:00:00Z', fetchedAt: '2026-11-02T12:00:00Z', html: '<p>The quoted words, with <a href="https://example.org/inner">a link of their own</a>.</p>', images: [] };
+	const liked: SocialSnapshot = {
+		version: 1, url: 'https://bsky.app/profile/octothorp.es/post/3xyz', platform: 'bluesky', author: { name: 'Octothorpes Protocol', handle: '@octothorp.es', url: 'https://bsky.app/profile/octothorp.es' }, published: '2026-11-19T12:00:00Z', fetchedAt: '2026-11-20T12:00:00Z',
+		html: '<p>beware of Brain Meth and aspire to Brain Coffee <a href="https://www.mmmx.cloud/brain-meth">www.mmmx.cloud/brain-meth</a> vs <a href="https://www.mmmx.cloud/brain-coffee">www.mmmx.cloud/brain-coffee</a> says <a href="https://bsky.app/profile/did:plc:abc">@someone.example</a> <a href="https://bsky.app/hashtag/brains">#brains</a> in <a href="https://example.com/essay">an essay</a> and <a href="https://bsky.app/profile/quoted.example/post/3abc">bsky.app/profile/quoted…</a></p>',
+		preview: { url: 'https://www.mmmx.cloud/brain-meth', title: 'Brain Meth', description: 'Brain Meth is distinct from [[Brain Crack]] because it is productive.', image: `https://caseyagollan.com/media/social/${'a'.repeat(64)}.jpg` },
+		images: [{ src: `https://caseyagollan.com/media/social/${'b'.repeat(64)}.jpg`, alt: 'A picture' }],
+		quote
+	};
+
+	test('a liked post’s page lists the post, then its links, link card and quoted post', () => {
+		const { document } = parseHTML(`<html><body><article class="h-entry post"><div class="social-card"><article class="social-post"><div class="main">
+			<div class="meta"><a class="author" href="https://bsky.app/profile/octothorp.es"><strong class="name">Octothorpes Protocol</strong><span class="handle">@octothorp.es</span></a><a class="time" href="${liked.url}">10d</a></div>
+			<div class="body"><div class="social-card-scope">${renderSocialSnapshotBody(liked)}</div></div></div></article></div><div class="e-content"></div></article></body></html>`);
+		const pieces = piecesFrom(document as unknown as Document, '/2026/11/19/liked/', 'https://caseyagollan.com');
+		expect(pieces.map((piece) => `${piece.kind} ${piece.title}`)).toEqual(['post Octothorpes Protocol', 'link Brain Meth', 'link mmmx.cloud/brain-coffee', 'link an essay', 'post Quoted Person', 'link a link of their own']);
+		// The link in the words and the link card are one piece, drawn as the card.
+		expect(pieces[1]).toMatchObject({ url: 'https://www.mmmx.cloud/brain-meth', meta: 'mmmx.cloud', excerpt: expect.stringMatching(/^Brain Meth is distinct/), image: `/media/social/${'a'.repeat(64)}.jpg` });
+		expect(pieces[2]).toMatchObject({ url: 'https://www.mmmx.cloud/brain-coffee', image: expect.stringContaining('/api/screenshot?url=') });
+		expect(pieces[4]).toMatchObject({ url: quote.url, meta: '@quoted.example', icon: '🦋', excerpt: expect.stringMatching(/^The quoted words/) });
+	});
+
+	test('one of the site’s own notes lists its links after its words', () => {
+		const { document } = parseHTML(`<html><body><article class="h-entry post"><div class="social-card"><article class="social-post"><div class="main"><span class="name">Casey</span><div class="body"><div class="social-card-scope"><div class="e-content">
+			<p>A note long enough to be a passage, which points at <a href="https://example.com/thing?utm_source=x">a thing worth reading</a> and <a href="/wiki/gardens">the wiki</a>.</p></div>
+			<a class="social-link-preview" href="https://example.com/thing"><span class="social-link-preview-text"><span class="social-link-preview-site">example.com</span><strong>The Thing</strong></span></a></div></div></div></article></div></article></body></html>`);
+		const pieces = piecesFrom(document as unknown as Document, '/2026/11/17/a/', 'https://caseyagollan.com');
+		expect(pieces.map((piece) => `${piece.kind} ${piece.title}`)).toEqual(['quote /2026/11/17/a/', 'link The Thing', 'link the wiki']);
+		expect(pieces[2]).toMatchObject({ url: '/wiki/gardens', icon: '🏠' });
+	});
+
+	test('a Bluesky or Mastodon post on a table is read from its network, not its page', async () => {
+		expect(remotePiecesUrl({ kind: 'post', url: 'https://bsky.app/profile/octothorp.es/post/3xyz' })).toBe('https://bsky.app/profile/octothorp.es/post/3xyz');
+		const asked: string[] = [];
+		const read = async (url: string) => { asked.push(url); return liked; };
+		const never = (async () => { throw new Error('The page should not be fetched'); }) as unknown as typeof fetch;
+		const pieces = await remotePagePieces('https://bsky.app/profile/octothorp.es/post/3xyz', never, read);
+		expect(asked).toEqual(['https://bsky.app/profile/octothorp.es/post/3xyz']);
+		expect(pieces.map((piece) => piece.title)).toEqual(['Brain Meth', 'mmmx.cloud/brain-coffee', 'an essay', 'Quoted Person', 'a link of their own']);
+		await remotePagePieces('https://mastodon.social/@someone/112233445566', never, read);
+		expect(asked[1]).toBe('https://mastodon.social/@someone/112233445566');
+		expect(socialPostPieces({ ...quote, html: '<p>No links here.</p>' })).toEqual([]);
 	});
 });
 

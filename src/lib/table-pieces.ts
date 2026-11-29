@@ -1,8 +1,8 @@
-import { blockKey, type Block } from './tables';
+import { blockKey, linkBlock, linkKey, type Block } from './tables';
 
 /*
- * Pieces of a page to set out on a table on their own: its pictures, the social posts it shows,
- * and its paragraphs. This site's pages are read in the browser as the site renders them; other
+ * Pieces of a page to set out on a table on their own: its pictures, the social posts it shows
+ * (and the links, link cards and quoted posts in them), and its paragraphs. This site's pages are read in the browser as the site renders them; other
  * sites' pages are read on the server, through defuddle, which keeps an article's main text.
  */
 
@@ -20,7 +20,8 @@ export function piecesPath(block: Pick<Block, 'kind' | 'url'>, wikiHref: (url: s
 
 /** The web page a link's pieces come from: links, Raindrop and Are.na blocks, and pieces taken from them. */
 export function remotePiecesUrl(block: Pick<Block, 'kind' | 'url'>): string | null {
-	if (!['link', 'raindrop', 'arena', 'image', 'quote'].includes(block.kind)) return null;
+	// A Bluesky or Mastodon post taken out of a page is read where it was posted.
+	if (!['link', 'raindrop', 'arena', 'image', 'quote', 'post'].includes(block.kind)) return null;
 	try {
 		const url = new URL(block.url);
 		if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
@@ -64,6 +65,74 @@ const SOURCE_ICON: [RegExp, string][] = [
 	[/mastodon|social\.|\/@/, '🐘']
 ];
 
+const socialIcon = (url: string) => SOURCE_ICON.find(([pattern]) => pattern.test(url))?.[1] ?? '💬';
+
+/** A link's own words, unless they are its address again, cut short as Bluesky shows it. */
+const linkWords = (text: string) => (/^(https?:\/\/|www\.)|^[^\s/]+\.[a-z]{2,}(\/\S*)?(…|\.\.\.)?$/i.test(text) ? '' : text);
+
+/**
+ * What a social post leads to, in the post's order: the links in its words, its link card, and the
+ * posts it quotes (with theirs). `body` is the post's content as the site draws it (`SocialPost`'s
+ * body, or `renderSocialSnapshotBody`). People it mentions, its hashtags and its pictures are no links.
+ */
+export function socialLinks(body: Element, origin: string, local = true): Block[] {
+	const address = (element: Element) => {
+		try {
+			const url = new URL(element.getAttribute('href') ?? '', origin);
+			return url.protocol === 'https:' || url.protocol === 'http:' ? url : null;
+		} catch {
+			return null;
+		}
+	};
+	// A link card says more about its page than the link in the words does: both read as the card.
+	const cards = new Map<string, Pick<Block, 'title' | 'excerpt' | 'image'>>();
+	for (const card of Array.from(body.querySelectorAll('a.social-link-preview'))) {
+		const url = address(card);
+		if (!url) continue;
+		const picture = card.querySelector('img')?.getAttribute('src');
+		cards.set(linkKey(url.href), {
+			title: squash(card.querySelector('strong')?.textContent),
+			excerpt: squash(card.querySelector('.social-link-preview-description')?.textContent).slice(0, MAX_EXCERPT) || undefined,
+			image: picture ? pictureUrl(picture, origin, local) : undefined
+		});
+	}
+	const quoted = (quote: Element) => quote.querySelector('footer a[href]');
+	const quotes = new Set(Array.from(body.querySelectorAll('blockquote.social-snapshot'), (quote) => { const url = quoted(quote) && address(quoted(quote)!); return url ? linkKey(url.href) : ''; }));
+
+	const found: Block[] = [];
+	const seen = new Set<string>();
+	const add = (block: Block) => {
+		const key = linkKey(block.url);
+		if (seen.has(key)) return;
+		seen.add(key);
+		found.push(block);
+	};
+	for (const element of Array.from(body.querySelectorAll('a[href], blockquote.social-snapshot'))) {
+		if (element.matches('blockquote')) {
+			const url = quoted(element) && address(quoted(element)!);
+			const author = squash(element.querySelector('.social-author-name')?.textContent);
+			const words = squash(element.querySelector('.social-post-content')?.textContent);
+			if (!url || !author) continue;
+			add({ kind: 'post', url: url.href, title: author, meta: squash(element.querySelector('.social-author-handle')?.textContent) || undefined, excerpt: words.slice(0, MAX_EXCERPT) || undefined, icon: socialIcon(url.href) });
+			continue;
+		}
+		// Who a quoted post is by, when it was posted and where: its own details, not what it links to.
+		const quote = element.closest('blockquote.social-snapshot');
+		if (quote && element.closest('header, footer')?.parentElement === quote) continue;
+		if (element.matches('.social-image-link, .social-video-link, .social-platform, .mention, .hashtag')) continue;
+		const text = squash(element.textContent);
+		if (/^[@#]/.test(text)) continue;
+		const url = address(element);
+		const link = url && linkBlock(url.href, local ? origin : undefined);
+		// A quoted post is listed as the post it is, not also as a link to it.
+		if (!url || !link || quotes.has(linkKey(url.href))) continue;
+		const card = cards.get(linkKey(url.href));
+		const title = card?.title || (element.matches('.social-link-preview') ? '' : linkWords(text)) || link.title;
+		add({ ...link, title, ...(card?.excerpt ? { excerpt: card.excerpt } : {}), ...(card?.image ? { image: card.image } : {}) });
+	}
+	return found;
+}
+
 /** Reads the pieces out of a rendered page of this site. */
 export function piecesFrom(document: Document, path: string, origin: string): Block[] {
 	const title = squash(document.querySelector('h1')?.textContent) || squash(document.title.split(' - ')[0]) || path;
@@ -88,6 +157,10 @@ export function piecesIn(root: Element, scope: Element, { path, origin, title, l
 		pieces.push(block);
 	};
 
+	// What the post itself leads to, when the page draws it as a social card: listed after the posts above it in its thread.
+	const own = root.closest('article.social-post') ?? (scope.matches('article.social-post') ? scope : null);
+	const ownBody = own?.querySelector('.body');
+
 	for (const element of Array.from(scope.querySelectorAll<HTMLElement>('article.social-post, img, p, blockquote, li'))) {
 		// A post page may draw its own post as a social card around its content: that card is the page, not a post it shows.
 		const outer = element.closest('article.social-post');
@@ -102,9 +175,11 @@ export function piecesIn(root: Element, scope: Element, { path, origin, title, l
 			const url = link ? new URL(link, origin) : null;
 			const href = url ? (url.origin === origin ? url.pathname + url.hash : url.href) : path;
 			const handle = squash(element.querySelector('.handle')?.textContent);
-			const icon = SOURCE_ICON.find(([pattern]) => pattern.test(url?.href ?? ''))?.[1] ?? '💬';
+			const icon = socialIcon(url?.href ?? '');
 			const picture = element.querySelector<HTMLImageElement>('.body img');
 			add({ kind: 'post', url: href, title: author, meta: handle || undefined, excerpt: words.slice(0, MAX_EXCERPT), image: picture ? pictureUrl(picture.getAttribute('src') ?? '', origin) : undefined, icon });
+			const body = element.querySelector('.body');
+			if (body) for (const link of socialLinks(body, origin, local)) add(link);
 			continue;
 		}
 		// A photo post's pictures sit beside its words, not in them; the author's avatar is no piece.
@@ -126,6 +201,7 @@ export function piecesIn(root: Element, scope: Element, { path, origin, title, l
 		if (words.length < MIN_PARAGRAPH) continue;
 		add({ kind: 'quote', url: passageUrl(path, words), title, excerpt: words.slice(0, MAX_EXCERPT) });
 	}
+	if (ownBody) for (const link of socialLinks(ownBody, origin, local)) add(link);
 	return pieces;
 }
 

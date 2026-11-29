@@ -1,8 +1,10 @@
 import Defuddle from 'defuddle';
 import { parseHTML } from 'linkedom';
-import { piecesIn } from '$lib/table-pieces';
+import { piecesIn, socialLinks } from '$lib/table-pieces';
+import { renderSocialSnapshotBody, type SocialSnapshot } from '$lib/social-snapshots';
 import type { Block } from '$lib/tables';
 import { safePublicFetch } from './publishing/public-fetch';
+import { readSocialPost } from './publishing/social-snapshots';
 
 const MAX_HTML = 3_000_000;
 const TIMEOUT = 10_000;
@@ -11,8 +13,22 @@ const TIMEOUT = 10_000;
 /** Public HTTPS hosts only, each redirect checked, and no more than the page limit read. */
 const publicPage = ((input: RequestInfo | URL, init?: RequestInit) => safePublicFetch(String(input instanceof Request ? input.url : input), init, fetch, MAX_HTML)) as typeof fetch;
 
-export async function remotePagePieces(address: string, fetcher: typeof fetch = publicPage): Promise<Block[]> {
+/** A Bluesky post, or what reads as a Mastodon one: their pages are apps, read through their networks instead. */
+const SOCIAL_POST = /^https:\/\/(bsky\.app\/profile\/[^/]+\/post\/[a-zA-Z0-9]+|[^/]+\/(@[^/]+|users\/[^/]+\/statuses|web\/statuses)\/\d+)\/?$/;
+
+/** What a saved or freshly read social post leads to: its links, its link card and the posts it quotes. */
+export function socialPostPieces(post: SocialSnapshot): Block[] {
+	const { document } = parseHTML(`<!doctype html><html><body><div class="body">${renderSocialSnapshotBody(post)}</div></body></html>`);
+	const body = document.querySelector('.body');
+	return body ? socialLinks(body as unknown as Element, new URL(post.url).origin, false) : [];
+}
+
+export async function remotePagePieces(address: string, fetcher: typeof fetch = publicPage, social: typeof readSocialPost = readSocialPost): Promise<Block[]> {
 	const url = new URL(address);
+	if (SOCIAL_POST.test(url.origin + url.pathname)) {
+		const post = await social(url.origin + url.pathname.replace(/\/$/, ''));
+		if (post) return socialPostPieces(post);
+	}
 	const response = await fetcher(url.href, {
 		headers: { accept: 'text/html,application/xhtml+xml', 'user-agent': 'Mozilla/5.0 (compatible; caseyagollan.com tables)' },
 		redirect: 'follow',
