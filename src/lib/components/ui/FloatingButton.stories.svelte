@@ -1,6 +1,8 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import FloatingBar from './FloatingBar.svelte';
 	import FloatingButton from './FloatingButton.svelte';
+	import Button from './Button.svelte';
 
 	const { Story } = defineMeta({
 		title: 'Primitives/FloatingButton',
@@ -11,14 +13,45 @@
 </script>
 
 <!--
-	The round buttons that float over the page's corners: sound at bottom left, chat at bottom right.
-	The same size, outline and icon weight, and the same distance from the edges as the navigation.
+	The buttons that float over the page's corners: sound at bottom left, chat at bottom right.
+	Each is a floating bar holding one control: the bar's height, corners, hairline and shadow, and
+	the same distance from the edges as the navigation.
 -->
 <Story name="In place" />
 
 <Story name="Busy" args={{ busy: true, busyLabel: 'writing' }} />
 
 <Story name="Pressed" args={{ icon: 'volume', label: 'Turn sound off', pressed: true }} />
+
+<!-- With words after the icon, it says something: who else is here. -->
+<Story name="With words">
+	{#snippet template()}
+		<FloatingButton icon="chat">1 other here</FloatingButton>
+	{/snippet}
+</Story>
+
+<!-- Beside a floating bar: one height, one outline. -->
+<Story name="Beside a bar">
+	{#snippet template()}
+		<div class="row">
+			<FloatingBar label="View">
+				<Button variant="icon" icon="undo" label="Undo" />
+				<Button variant="icon" icon="redo" label="Redo" />
+			</FloatingBar>
+			<FloatingButton icon="chat">3 others here</FloatingButton>
+			<FloatingButton icon="chat" label="Open the chat" />
+		</div>
+	{/snippet}
+</Story>
+
+<!-- Two in one corner: the second stands beside the first, as far from it as that is from the edge. -->
+<Story name="Two in a corner">
+	{#snippet template()}
+		<div class="page">The page behind the buttons</div>
+		<FloatingButton corner="bottom-right" icon="chat" label="Open the chat" />
+		<FloatingButton corner="bottom-right" beside icon="chat">1 other here</FloatingButton>
+	{/snippet}
+</Story>
 
 <!-- As on the homepage and in the library: sound in one corner, chat in the other. -->
 <Story name="Both corners">
@@ -29,11 +62,12 @@
 	{/snippet}
 </Story>
 
-<!-- On a table the bottom belongs to the canvas, so the chat waits under the navigation. -->
+<!-- On a table the bottom belongs to its bars, so the chat and who is here wait under the navigation. -->
 <Story name="Under the navigation">
 	{#snippet template()}
 		<div class="page">The page behind the button</div>
 		<FloatingButton corner="top-right" icon="chat" label="Open the chat" busy />
+		<FloatingButton corner="top-right" beside icon="chat">1 other here</FloatingButton>
 	{/snippet}
 </Story>
 
@@ -46,6 +80,12 @@
 </Story>
 
 <style>
+	.row {
+		display: flex;
+		gap: var(--nav-inset);
+		padding: var(--space-5);
+	}
+
 	.page {
 		display: grid;
 		place-items: center;

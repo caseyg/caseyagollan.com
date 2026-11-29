@@ -24,6 +24,9 @@
 	/** The key that opens cursor chat. `/` is already site search. */
 	const CHAT_KEY = 'c';
 
+	/** A table's bottom edge belongs to its bars, so there the button waits under the navigation, with the chat's. */
+	const onTable = $derived(/^\/tables\/[^/]+/.test(page.url.pathname));
+
 	let hidden = $state(false);
 	let mounted = $state(false);
 	let connected = $state(false);
@@ -227,5 +230,5 @@
 
 {#if active && connected}
 	<CursorLayer {cursors} {width} {scrollY} self={pointer ? { ...pointer, color, message: said } : undefined} selfField={chatting ? chatField : undefined} />
-	{#if others > 0}<PresenceButton {others} canChat={!!pointer} onclick={startChat} />{/if}
+	{#if others > 0}<PresenceButton {others} canChat={!!pointer} onclick={startChat} corner={onTable ? 'top-right' : 'bottom-right'} />{/if}
 {/if}
