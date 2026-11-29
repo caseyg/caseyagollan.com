@@ -103,6 +103,17 @@ describe('the right-click menu', () => {
 		expect(all).toContain('layout:table:grid');
 	});
 
+	test('Screenshot is offered only when the selected block’s page can be pictured', () => {
+		expect(values(full)).not.toContain('screenshot');
+		const item = (screenshot: 'ready' | 'busy') => contextItems({ ...full, selection: [{ id: 'a', type: 'link' }], screenshot }).find((one) => one.value === 'screenshot');
+		expect(item('ready')).toMatchObject({ label: 'Screenshot', icon: 'camera' });
+		expect(item('busy')?.disabled).toBe(true);
+		// A PDF offers its pages instead.
+		const pdf = contextItems({ ...full, selection: [{ id: 'a', type: 'link' }], screenshot: 'ready', pdf: true });
+		expect(pdf.find((one) => one.value === 'screenshot')).toBeUndefined();
+		expect(pdf.find((one) => one.value === 'pdf')?.items?.map((one) => [one.value, one.label, !!one.icon])).toEqual([['pdf:first', 'First page', true], ['pdf:all', 'All pages', true]]);
+	});
+
 	test('what applies to the selection comes first', () => {
 		const items = contextItems({ ...full, selection: [{ id: 'a' }, { id: 'b' }], details: 'shown' });
 		expect(items.slice(0, 3).map((item) => item.value)).toEqual(['layout:selection', 'details', 'tags']);

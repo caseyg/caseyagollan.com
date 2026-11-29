@@ -10,10 +10,10 @@
  */
 import type { ToolRegistration } from '@earendil-works/pi-durable';
 import type { TableItem, TableLink, TableOp } from '../../table-agent';
-import { PDF_PAGES_AT_ONCE, SCREENSHOT_WIDE, pageRange, pdfName, renderSize, screenshotBlock } from '../../table-render';
+import { PDF_PAGES_AT_ONCE, pageRange, pdfName, placePdfPages, placeScreenshot } from '../../table-render';
 import { fullScreenshot, ScreenshotError, type ScreenshotEnvironment } from '../screenshot';
-import { renderAddress, renderKind } from '../table-render';
-import { arenaFile, type SavesDeps } from '../saves';
+import { renderKind, renderTarget } from '../table-render';
+import type { SavesDeps } from '../saves';
 
 /** The most sources one call renders: each is a fetch, a capture, or a dozen pages. */
 export const RENDER_MAX = 4;
@@ -36,28 +36,11 @@ export interface RenderDeps {
 
 const clip = (value: string, limit: number) => (value.length <= limit ? value : `${value.slice(0, limit).trimEnd()}…`);
 const SELECTED = /^(selected|selection|the selection|these|those|this)$/i;
-const ARENA_BLOCK = /^https?:\/\/(www\.)?are\.na\/block\/\d+/i;
-const idsOf = (value: unknown): string[] => (Array.isArray(value) ? value : []).map((one) => (typeof one === 'string' ? one : (one as { id?: unknown } | null)?.id)).filter((id): id is string => typeof id === 'string');
 
 interface Target { block?: TableItem; address: string; title: string; pdf?: boolean }
 
 export function renderTool(deps: RenderDeps): ToolRegistration {
-	/** The address to render for a block or a given address: an Are.na block's own file or saved link, this site's pages in full. */
-	const resolve = async (given: string, title: string | undefined): Promise<{ address: string; title?: string; pdf?: boolean } | { error: string }> => {
-		let address = given.trim();
-		let name = title;
-		let pdf: boolean | undefined;
-		if (address.startsWith('/')) address = new URL(address, deps.origin()).href;
-		if (ARENA_BLOCK.test(address)) {
-			const file = await arenaFile(deps.saves(), address).catch(() => null);
-			if (file?.file) { address = file.file; pdf = /pdf/i.test(file.type ?? '') || /\.pdf($|\?)/i.test(file.file); if (!pdf) return { error: `That Are.na block is a file of type ${file.type ?? 'unknown'}, which can’t be rendered: only PDFs and web pages can.` }; }
-			else if (file?.source) address = file.source;
-			name ??= file?.title;
-		}
-		const safe = renderAddress(address);
-		if (!safe) return { error: 'Only public https addresses can be rendered.' };
-		return { address: safe, title: name, pdf };
-	};
+	const resolve = (given: string, title: string | undefined) => renderTarget(deps.saves(), deps.origin(), given, title);
 
 	return {
 		name: 'table_render',
@@ -109,8 +92,6 @@ export function renderTool(deps: RenderDeps): ToolRegistration {
 				const { block, address } = target;
 				const pdf = target.pdf ?? (await renderKind(address, deps.fetcher)) === 'pdf';
 				const about = { ...(block ? { from: block.id } : {}), source: clip(target.title || address, 80) };
-				// Beside its block, with room for the arrow (and a frame's edge and name).
-				const beside = (framed: boolean) => (block ? { x: block.x + block.w + (framed ? 140 : 100), y: block.y + (framed ? 40 : 0) } : undefined);
 				if (pdf) {
 					const title = target.title || pdfName(address);
 					const result = await deps.run({ op: 'add_pdf_pages', url: address, title, from: range.from, count: range.count, block: block?.id }).catch((error: Error) => ({ error: error.message })) as { added?: { id: string; page: number }[]; pages?: number; note?: string; error?: string; already_on_table?: number };
@@ -122,16 +103,13 @@ export function renderTool(deps: RenderDeps): ToolRegistration {
 					if (!got.length) continue;
 					const ids = got.map((one) => one.id);
 					added.push(...ids);
-					const framed = ids.length > 1;
-					await deps.run({ op: 'arrange', layout: 'grid', ids, ordered: true, columns: Math.min(ids.length, 4), ...(beside(framed) ? { at: beside(framed) } : {}) });
-					const holder = framed ? idsOf((await deps.run({ op: 'frame', name: clip(`Pages of ${title}`, 100), ids })).added)[0] : ids[0];
+					const holder = await placePdfPages(deps.run, block, title, ids);
 					if (holder && block) links.push({ from: block.id, to: holder });
 					continue;
 				}
 				try {
 					const shot = await fullScreenshot(deps.env, address, { refresh: input.refresh === true, fetcher: deps.fetcher });
-					const result = await deps.run({ op: 'add_blocks', blocks: [screenshotBlock(address, target.title)], sizes: [renderSize({ w: shot.width, h: shot.height }, SCREENSHOT_WIDE)], plain: true, columns: 1, at: beside(false) });
-					const id = idsOf(result.added)[0];
+					const id = await placeScreenshot(deps.run, block, address, target.title, { w: shot.width, h: shot.height });
 					rendered.push({ ...about, kind: 'screenshot', picture: `${shot.width}×${shot.height}px`, ...(shot.cached ? { kept_from_before: true } : {}) });
 					if (!id) continue;
 					added.push(id);

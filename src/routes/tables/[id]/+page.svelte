@@ -17,7 +17,7 @@
 	import { layoutLabel, layoutOp, type LayoutScope } from '$lib/table-menus';
 	import type { TableTool } from '$lib/components/tables/canvas/TableEditor';
 	import { pagePieces, pickPieces } from '$lib/table-pieces';
-	import { PDF_PAGES_AT_ONCE, pdfName, pdfPageBlock, pdfPageSrc, pdfPages, renderSize, type PdfStore, type RenderedPage } from '$lib/table-render';
+	import { PDF_PAGES_ALL, PDF_PAGES_AT_ONCE, askKind, askRender, canRender, namesPdf, type PdfPages, pdfName, pdfPageBlock, pdfPageSrc, pdfPages, renderBlock, renderSize, type PdfStore, type RenderedPage } from '$lib/table-render';
 	import { wikiHref } from '$lib/wiki/links';
 	import { blockKey, isBlockKind, type Block, type TableSummary } from '$lib/tables';
 	import { offerTable } from '$lib/site-chat.svelte';
@@ -449,6 +449,48 @@
 		if (adding && !pinned) tagging = null;
 	}
 
+	/** A whole-page screenshot can be taken of the block selected on its own, by Casey: it runs a browser and keeps a file. */
+	const canShoot = $derived(session?.mode === 'owner' && canRender(view.selected));
+	let shooting = $state(false);
+	// Which addresses are PDFs: one named `.pdf` is known at once, the rest are asked of the site once each.
+	let kinds = $state<Record<string, 'pdf' | 'page'>>({});
+	const isPdf = (block: Block | undefined) => !!block && (namesPdf(block.url) || kinds[block.url] === 'pdf');
+	$effect(() => {
+		if (session?.mode !== 'owner') return;
+		for (const block of [view.selected, adding ? source : undefined]) {
+			if (!canRender(block) || namesPdf(block.url) || untrack(() => kinds[block.url])) continue;
+			const address = block.url;
+			void askKind(address).then((kind) => (kinds = { ...kinds, [address]: kind })).catch(() => {});
+		}
+	});
+
+	/**
+	 * Screenshot, from the selection bar, the right-click menu or the Add menu: the block's page as a
+	 * picture beside it, joined by an arrow, as the chat's `table_render` makes one. A PDF becomes its pages.
+	 */
+	async function screenshot(pages?: PdfPages, shape = api?.selectedIds()[0]) {
+		if (!api || !shape || shooting) return;
+		const canvas = api;
+		const done = async (op: TableOp) => {
+			const result = await tableOp({ type: 'table:op', id: 'screenshot', ...op });
+			if (!result.ok) throw new Error(result.error);
+			return (result.result ?? {}) as Record<string, unknown>;
+		};
+		shooting = true;
+		postError = '';
+		try {
+			const { items } = (await canvas.perform({ op: 'read' })) as { items: TableItem[] };
+			const item = items.find((one) => one.id === shape.replace(/^shape:/, ''));
+			if (!item?.url) return;
+			const { left } = await renderBlock(done, { ...item, url: item.url }, askRender, done, pages);
+			if (left) postError = `Its first ${PDF_PAGES_ALL} pages are on the table; ${left} more aren’t.`;
+		} catch (error) {
+			postError = String((error as Error)?.message ?? error).slice(0, 160);
+		} finally {
+			shooting = false;
+		}
+	}
+
 	function tags() {
 		tagging = tagging ? null : 'edit';
 		if (tagging && !pinned) adding = false;
@@ -558,6 +600,8 @@
 					crop: view.crop,
 					cropped: view.cropped,
 					tags: session.mode !== 'pass',
+					screenshot: canShoot ? (shooting ? 'busy' : 'ready') : undefined,
+					pdf: isPdf(view.selected),
 					media: true,
 					voice: session.mode !== 'pass' ? { status: voice.status, correct: voice.correct, arrange: voice.arrange, commands: voice.commands } : undefined,
 					published: session.mode === 'pass' ? undefined : published,
@@ -574,6 +618,7 @@
 				oncrop={(on) => api?.setCrop(on)}
 				onresetcrop={() => api?.resetCrop()}
 				ontags={tags}
+				onscreenshot={(pages) => void screenshot(pages)}
 				onundo={() => api?.undo()}
 				onredo={() => api?.redo()}
 				onfit={() => api?.zoomToFit()}
@@ -609,6 +654,9 @@
 			onadd={add}
 			tagging={!!tagging}
 			ontags={editable && session.mode !== 'pass' ? tags : undefined}
+			onscreenshot={canShoot ? (pages) => void screenshot(pages) : undefined}
+			pdf={isPdf(view.selected)}
+			{shooting}
 			voice={editable && session.mode !== 'pass' ? { status: voice.status, level: voice.level, notice: voice.notice, correct: voice.correct, arrange: voice.arrange, autoLayout: layoutLabel(view.autoLayout), commands: voice.commands, did: voice.did, thinking: voice.thinking > 0, usage: voice.usageView, words: voice.words, shape: voice.shape } : undefined}
 			onvoice={voice.toggle}
 			onvoicecorrect={(on) => (voice.correct = on)}
@@ -634,6 +682,9 @@
 					sourceFrom={sourceIds}
 					onaddlinked={(blocks, from) => addListed(blocks, true, from)}
 					pieces={(block) => pagePieces(block, wikiHref)}
+					onscreenshot={session.mode === 'owner' && canRender(source) && sourceIds.length === 1 ? (pages) => void screenshot(pages, sourceIds[0]) : undefined}
+					pdf={isPdf(source)}
+					{shooting}
 					{recent}
 					similar={session.mode === 'owner' ? similarBlocks : undefined}
 					{pinned}
