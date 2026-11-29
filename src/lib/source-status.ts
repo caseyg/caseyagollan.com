@@ -44,7 +44,7 @@ export interface PictureReading {
 	 * How far likeness has got. `text`: documents with a vector for their words. `images`: documents with a picture
 	 * that have a vector for it. `counted` and `tokens` are what the model has counted since counting began, for the cost of one.
 	 */
-	likeness?: { text: VectorProgress; images: VectorProgress & { failed: number } };
+	likeness?: { text: VectorProgress; images: VectorProgress & { failed: number; /** Of those counted, how many had to be shrunk first, which is what costs. */ shrunk?: number } };
 	/** How many more the owner asked to have read; above 0 while a pass is under way. */
 	asked: number;
 	/** What the reading has used, as the model counts it. */

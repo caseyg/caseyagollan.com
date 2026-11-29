@@ -16,12 +16,15 @@
 	/** Tokens a document's words and a picture come to, until the model's own count is in. */
 	const USUAL = { text: 1500, images: 260 };
 	const dollars = (value: number) => (value < 0.01 ? 'under $0.01' : `about $${value.toFixed(2)}`);
-	const each = (part: { counted: number; tokens: number }, usual: number, extra = 0) => ((part.counted ? part.tokens / part.counted : usual) * price) / 1_000_000 + extra;
+	const each = (part: { counted: number; tokens: number }, usual: number) => ((part.counted ? part.tokens / part.counted : usual) * price) / 1_000_000;
 	const rows = $derived.by(() => {
 		const { text, images } = likeness;
+		// Pictures made into vectors before counting began were all shrunk; since then only those too big to send as they are.
+		const small = shrink / 1000, share = images.counted && images.shrunk !== undefined ? images.shrunk / images.counted : 1;
+		const before = Math.max(images.done - images.counted, 0), since = images.done - before;
 		const parts = [
-			{ name: 'Words', label: 'Embedding words', done: text.done, total: text.total, tried: text.done, failed: 0, each: each(text, USUAL.text) },
-			{ name: 'Pictures', label: 'Embedding pictures', done: images.done, total: images.total, tried: images.done + images.failed, failed: images.failed, each: each(images, USUAL.images, shrink / 1000) }
+			{ name: 'Words', label: 'Embedding words', done: text.done, total: text.total, tried: text.done, failed: 0, spent: each(text, USUAL.text) * text.done, each: each(text, USUAL.text) },
+			{ name: 'Pictures', label: 'Embedding pictures', done: images.done, total: images.total, tried: images.done + images.failed, failed: images.failed, spent: each(images, USUAL.images) * images.done + small * (before + since * share), each: each(images, USUAL.images) + small * share }
 		];
 		return parts.map((part) => {
 			const left = Math.max(part.total - part.tried, 0);
@@ -29,7 +32,7 @@
 				...part,
 				left,
 				counts: `${part.done.toLocaleString()} of ${part.total.toLocaleString()}${part.failed ? `, ${part.failed.toLocaleString()} that couldn’t be fetched` : ''}`,
-				cost: `So far ${dollars(part.each * part.done)}.${left ? ` The ${left.toLocaleString()} left would cost ${dollars(part.each * left)}.` : ''}`
+				cost: `So far ${dollars(part.spent)}.${left ? ` The ${left.toLocaleString()} left would cost ${dollars(part.each * left)}.` : ''}`
 			};
 		});
 	});
