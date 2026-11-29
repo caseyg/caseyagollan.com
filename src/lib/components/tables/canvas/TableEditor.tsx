@@ -23,6 +23,7 @@ import {
 	type TLAssetId,
 	type TLEditorSnapshot,
 	type TLShape,
+	type TLBinding,
 	type TLBindingUpdate,
 	type TLShapePartial,
 	type TLEventInfo,
@@ -1583,17 +1584,31 @@ function installDuplicateKey(editor: Editor, api: TableApi): () => void {
 
 /**
  * Auto layout: while the table's document asks for one (`autoLayoutOf`), the whole table is laid
- * out again after anything that takes up room is added, by a person or the chat. It waits for a
- * quiet moment: nothing being dragged, drawn or typed, and no more arriving.
+ * out again after anything that takes up room is added, or an arrow comes to join two things (one
+ * drawn between them, or an end moved onto another), by a person or the chat. It waits for a quiet
+ * moment: nothing being dragged, drawn or typed, and no more arriving.
  */
 function keepLaidOut(editor: Editor, api: TableApi) {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let running = false;
+	/** Something that takes up room arrived since the last layout. */
+	let added = false;
+	/** Arrows whose ends changed since the last layout; one only counts once it joins two things. */
+	const tied = new Set<TLShapeId>();
 	const busy = () => running || editor.inputs.getIsPointing() || editor.inputs.getIsDragging() || !!editor.getEditingShapeId();
+	const joins = (arrow: TLShapeId) => {
+		const ends = new Map(editor.getBindingsFromShape(arrow, 'arrow').map((binding) => [(binding.props as { terminal?: string }).terminal, binding.toId]));
+		const start = ends.get('start'), end = ends.get('end');
+		return !!start && !!end && start !== end;
+	};
 	const run = async () => {
 		const op = layoutOp(autoLayoutOf(editor.getDocumentSettings().meta) ?? '', 'table', []);
 		if (!op) return;
 		if (busy()) return void (timer = setTimeout(run, 400));
+		const due = added || [...tied].some(joins);
+		added = false;
+		tied.clear();
+		if (!due) return;
 		running = true;
 		try { await api.perform(op); } finally { running = false; }
 	};
@@ -1601,7 +1616,15 @@ function keepLaidOut(editor: Editor, api: TableApi) {
 		({ changes }) => {
 			// Mind map mode sets its own trees out as they change.
 			if (running || !autoLayoutOf(editor.getDocumentSettings().meta) || mindMapOf(editor.getDocumentSettings().meta)) return;
-			if (!Object.values(changes.added).some((record) => record.typeName === 'shape' && SOLID(record as TLShape))) return;
+			let due = false;
+			if (Object.values(changes.added).some((record) => record.typeName === 'shape' && SOLID(record as TLShape))) due = added = true;
+			const ends = [...Object.values(changes.added), ...Object.values(changes.updated).filter(([from, to]) => from.typeName === 'binding' && from.toId !== (to as TLBinding).toId).map(([, to]) => to)];
+			for (const record of ends) {
+				if (record.typeName !== 'binding' || record.type !== 'arrow') continue;
+				tied.add(record.fromId);
+				due = true;
+			}
+			if (!due) return;
 			clearTimeout(timer);
 			timer = setTimeout(run, 400);
 		},

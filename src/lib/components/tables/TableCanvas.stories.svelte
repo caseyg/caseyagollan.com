@@ -266,6 +266,21 @@ Each morning starts with a short demo, then people work on their own sites.
 		ready.deselect();
 		ready.zoomToFit();
 	}
+
+	async function onautoarrows(ready: TableApi) {
+		api = ready;
+		ready.subscribe((state) => (view = state));
+		const made = async (text: string, x: number, y: number) => ((await ready.perform({ op: 'add_note', text, style: 'note', at: { x, y } })) as { added: { id: string }[] }).added[0].id;
+		const theme = await made('Listening', 0, 0);
+		const first = await made('Deep listening', 320, -160), second = await made('Sonic meditations', 320, 160);
+		await made('Join me to Listening', -120, 520);
+		await ready.perform({ op: 'connect', links: [{ from: theme, to: first }, { from: theme, to: second }] });
+		ready.setAutoLayout('tree');
+		const op = layoutOp('tree', 'table', []);
+		if (op) await ready.perform(op);
+		ready.deselect();
+		ready.zoomToFit();
+	}
 </script>
 
 <!-- The owner's table: drag blocks around, draw, write notes; double-click a block to open it. -->
@@ -322,6 +337,18 @@ Each morning starts with a short demo, then people work on their own sites.
 <Story asChild name="Dropping onto a block">
 	<div class="frame">
 		<TableCanvas document={null} editable onready={ondrops} />
+	</div>
+</Story>
+
+<!--
+	Auto layout follows arrows: with Auto layout on (the Layout menu's switch), drawing an arrow from
+	one block to another, or moving an arrow's end onto another block, sets the whole table out
+	again in the kept layout once the arrow is let go. Draw one from "Listening" to the loose note.
+-->
+<Story asChild name="Auto layout follows arrows">
+	<div class="frame">
+		<TableCanvas document={null} editable onready={onautoarrows} />
+		<TableControls editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} geo={view.geo} ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} selection={view.selection} onlayout={(value, scope) => { const op = layoutOp(value, scope, view.selection.map((item) => item.id)); if (op) void api?.perform(op); }} autoLayout={view.autoLayout} onautolayout={(value) => api?.setAutoLayout(value)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()} />
 	</div>
 </Story>
 
