@@ -36,7 +36,7 @@ import { MIND_MAP, mindMapOf } from '$lib/table-mindmap';
 import { arrange, clustersBy, labelIssues, routeArrows, usesArrows, type ArrangeResult, type Edge } from '$lib/table-arrange';
 import { GRID, onGrid, arrowCrossings, columnLayout, columnsLayout, gridLayout, layoutIssues, rowLayout, tidyLayout, type Box, type Placement } from '$lib/table-layout';
 import { tagRef } from '$lib/tag-edits';
-import { canClip, clippingOf, isClipping } from '$lib/table-clipping';
+import { canClip, clippingOf, reclipped, isClipping } from '$lib/table-clipping';
 import { quoteSize } from '$lib/table-pieces';
 import { clipSource, installClipSelection, type ClipChoice } from './clipSelection';
 import { SiteBlockShapeUtil, TableImageShapeUtil, blockOf, blockProps, fitsToPost, openBlock, trimToPicture, uncrop, type SiteBlockShape } from './SiteBlockShapeUtil';
@@ -134,6 +134,8 @@ export interface TableApi {
 	setClipping(on: boolean): void;
 	/** Sets the words selected inside a quote (`TableState.clip`) down beside it as a clipping of their own, joined to it by an arrow. */
 	clipSelection(): string[];
+	/** Says which words are chosen in the quote or clipping opened for choosing (`TableState.clip.words`), as its chooser's handles are moved. */
+	chooseClipWords(words: string): void;
 	/** Starts or ends cropping the one picture selected, with tldraw's crop tool (`select.crop`). */
 	setCrop(on: boolean): void;
 	/** Shows the selected picture whole again. */
@@ -336,7 +338,17 @@ function apiFor(editor: Editor): TableApi {
 			if (!choice || !from || !source) return [];
 			editor.getContainer().ownerDocument.getSelection()?.removeAllRanges();
 			editor.setEditingShape(null);
+			// A clipping's own words chosen again: the same block, photographed at the new words.
+			if (editor.isShapeOfType<SiteBlockShape>(from, BLOCK_SHAPE) && from.props.form === 'clip') {
+				if (choice.text === from.props.excerpt) return [short(from.id)];
+				editor.markHistoryStoppingPoint('change clipping');
+				editor.updateShape<SiteBlockShape>({ id: from.id, type: BLOCK_SHAPE, props: reclipped({ url: from.props.url, excerpt: from.props.excerpt }, choice.text), meta: { ...from.meta, fitClip: true } });
+				return [short(from.id)];
+			}
 			return api.addBlocks([clippingOf(source.block, choice.text)], undefined, { linkFrom: [short(from.id)] });
+		},
+		chooseClipWords(words) {
+			clipChoices.get(editor)?.choose(words);
 		},
 		setCrop(on) {
 			if (!on) {

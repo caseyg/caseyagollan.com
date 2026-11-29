@@ -253,15 +253,6 @@
 		height: 100%;
 	}
 
-	/* A quote opened for selecting: its words take the pointer as text does, with the device's own handles. */
-	.table-canvas :global(.site-block--selecting),
-	.table-canvas :global(.site-block--selecting *) {
-		cursor: text;
-		user-select: text;
-		-webkit-user-select: text;
-		touch-action: auto;
-	}
-
 	.table-canvas :global(.site-block--selecting .block-card) {
 		outline: 2px solid var(--accent);
 		outline-offset: 2px;

@@ -320,10 +320,9 @@ function BlockCardView({ shape }: { shape: SiteBlockShape }) {
 	const props = shape.props;
 	const target = useRef<HTMLDivElement>(null);
 	useFitToPost(shape, target);
-	// Double-clicked, a quote's words can be selected (to clip some of them): the pointer is theirs, not the canvas's.
+	// Double-clicked, a quote's words are opened for choosing (`ClipChooser`, laid over it by the page): it is outlined meanwhile.
 	const editor = useEditor();
 	const selecting = useIsEditing(shape.id);
-	const keep = (event: React.SyntheticEvent) => { if (selecting) editor.markEventAsHandled(event); };
 	const { kind, url, title, meta, excerpt, image, icon, hideMeta, ref, form, quote, marked, crop } = props;
 	const live = useRef<ReturnType<typeof blockState> | null>(null);
 	useEffect(() => {
@@ -364,7 +363,7 @@ function BlockCardView({ shape }: { shape: SiteBlockShape }) {
 	return (
 		<>
 			{cropping && <CropGhost shape={shape} target={target} />}
-			<div ref={target} className={selecting ? 'site-block site-block--selecting' : 'site-block'} onPointerDown={keep} onPointerMove={keep} onPointerUp={keep} onTouchStart={keep} onTouchEnd={keep} />
+			<div ref={target} className={selecting ? 'site-block site-block--selecting' : 'site-block'} />
 		</>
 	);
 }
@@ -414,10 +413,9 @@ export class SiteBlockShapeUtil extends BaseBoxShapeUtil<SiteBlockShape> {
 		return { x: made.x, y: made.y, props: { w: made.props.w, h: made.props.h + rest, crop: cleanCrop(made.props.crop) } };
 	}
 
-	/** A quote's words can be selected, to clip some of them; nothing about a block is typed into. */
+	/** A quote's words can be chosen from, to clip some of them, and a clipping's chosen again; nothing about a block is typed into. */
 	override canEdit(shape: SiteBlockShape) {
-		const block = blockOf(shape.props);
-		return canClip(block) && !isClipping(block);
+		return canClip(blockOf(shape.props));
 	}
 
 	/** A clipping is a picture of its page: it keeps the page's proportions. */
@@ -456,7 +454,7 @@ export class SiteBlockShapeUtil extends BaseBoxShapeUtil<SiteBlockShape> {
 
 	override component(shape: SiteBlockShape) {
 		return (
-			<HTMLContainer style={{ width: shape.props.w, height: shape.props.h, pointerEvents: this.editor.getEditingShapeId() === shape.id ? 'all' : undefined }}>
+			<HTMLContainer style={{ width: shape.props.w, height: shape.props.h }}>
 				<BlockCardView shape={shape} />
 			</HTMLContainer>
 		);

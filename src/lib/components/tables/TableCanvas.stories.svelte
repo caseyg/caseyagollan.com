@@ -1,7 +1,7 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
-	import { blocks, clippingPictures } from '$lib/storybook/fixtures';
-	import { useClippingPictures } from '$lib/table-clipping';
+	import { blocks, clippingParagraphs, clippingPictures } from '$lib/storybook/fixtures';
+	import { useClipContext, useClippingPictures } from '$lib/table-clipping';
 	import TableCanvas from './TableCanvas.svelte';
 	import TableControls from './TableControls.svelte';
 	import MindMapHelp from './MindMapHelp.svelte';
@@ -169,6 +169,7 @@ Each morning starts with a short demo, then people work on their own sites.
 	// A page's block, a quote taken from it (plain), a clipping of one of its sentences, and a text block of its words.
 	async function onclippings(ready: TableApi) {
 		useClippingPictures(clippingPictures);
+		useClipContext(async () => clippingParagraphs);
 		api = ready;
 		ready.subscribe((state) => (view = state));
 		const [page] = ready.addBlocks([{ kind: 'post', url: '/2026/11/06/changelog/', title: 'Changelog', meta: 'article · 2026-11-06', icon: '📄' }], { x: 0, y: 0 }, { page: true, select: false });
@@ -498,7 +499,7 @@ Each morning starts with a short demo, then people work on their own sites.
 <Story asChild name="Clippings">
 	<div class="frame tall">
 		<TableCanvas document={null} editable onready={onclippings} />
-		<TableControls editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} selection={view.selection} details={view.details} ondetails={(shown) => api?.setDetails(shown)} clipping={view.clipping} onclipping={(on) => api?.setClipping(on)} clip={view.clip} onclip={() => api?.clipSelection()} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()} />
+		<TableControls editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} selection={view.selection} details={view.details} ondetails={(shown) => api?.setDetails(shown)} clipping={view.clipping} onclipping={(on) => api?.setClipping(on)} clip={view.clip} onclip={() => api?.clipSelection()} onclipwords={(words) => api?.chooseClipWords(words)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()} />
 	</div>
 </Story>
 

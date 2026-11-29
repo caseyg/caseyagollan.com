@@ -183,6 +183,7 @@
 			onclipping={(on) => api?.setClipping(on)}
 			clip={view.clip}
 			onclip={() => api?.clipSelection()}
+			onclipwords={(words) => api?.chooseClipWords(words)}
 			crop={view.crop}
 			oncrop={(on) => api?.setCrop(on)}
 			area={view.area}

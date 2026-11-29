@@ -158,6 +158,13 @@ export function feedItems(now = new Date()): import('$lib/table-feed').FeedItem[
 	];
 }
 
+/** The paragraphs around the clipping fixtures' words, as their page has them. */
+export const clippingParagraphs = [
+	'Post pages now end with Reply, Like and Repost, each opening the ways a visitor can respond from where they already are.',
+	`${blocks.clipping.excerpt} ${blocks.clippingLine.excerpt}`,
+	'Older likes were filled in from the archive, so a post liked years ago shows the same card as one liked today.'
+];
+
 /** Pictures for the clipping fixtures, taken from the site's own changelog with `CLIP_IN_PAGE` (stories have no site to take them). */
 import clippingPicture from './clipping.png';
 import clippingLinePicture from './clipping-line.png';
