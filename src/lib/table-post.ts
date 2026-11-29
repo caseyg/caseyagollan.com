@@ -16,9 +16,15 @@ export const TABLE_POST_CHOICES: { value: TablePostAs; label: string; hint: stri
 /** A table's public address. Alone on a line of a post, it is drawn as the table (`renderContent`). */
 export const tableAddress = (id: string) => `${SITE_URL}/tables/${id}/`;
 
+/** The table a line names, when the line is a table's address and nothing else: the form a post draws as the table. */
+export const tableIdOf = (line: string) => /^https:\/\/(?:www\.)?caseyagollan\.com\/tables\/([a-z0-9-]{4,40})\/?$/.exec(line.trim())?.[1];
+
 /** The longest side of a table's picture, in pixels. */
 export const TABLE_PICTURE_MAX_SIDE = 2400;
 export const TABLE_PICTURE_MAX_BYTES = 12 * 1024 * 1024;
+
+/** Where the table page reads another site's picture from, to draw it into a picture of the table (`/api/tables/picture`). */
+export const tablePictureSrc = (src: string) => `/api/tables/picture?src=${encodeURIComponent(src)}`;
 
 /**
  * The composer fields a table's post starts with: a note holding the table's address on its own

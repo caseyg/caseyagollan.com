@@ -1,5 +1,6 @@
+import { GET as PICTURE } from '../src/routes/api/tables/picture/+server';
 import { describe, expect, test } from 'bun:test';
-import { draftHref, tableAddress, tablePostFields } from '../src/lib/table-post';
+import { draftHref, tableAddress, tablePostFields, tablePictureSrc } from '../src/lib/table-post';
 import { createDraftStore, entryFromFields } from '../src/lib/server/publishing/composer';
 import { renderContent } from '../src/lib/utils/renderContent';
 import { POST } from '../src/routes/api/tables/[id]/post/+server';
@@ -67,5 +68,13 @@ describe('a post from a table', () => {
 		const response = await POST({ params: { id: 'abc123defg' }, request, platform: { env: {} } } as unknown as Parameters<typeof POST>[0]);
 		expect(response.status).toBeGreaterThanOrEqual(400);
 		expect(response.status).toBeLessThan(500);
+	});
+
+	test('another site’s picture is read through the site, for the signed-in owner only', async () => {
+		const src = 'https://example.com/a picture.png?x=1&y=2';
+		expect(tablePictureSrc(src)).toBe('/api/tables/picture?src=https%3A%2F%2Fexample.com%2Fa%20picture.png%3Fx%3D1%26y%3D2');
+		const url = new URL(`https://caseyagollan.com${tablePictureSrc(src)}`);
+		const response = await PICTURE({ url, request: new Request(url), platform: { env: {} } } as unknown as Parameters<typeof PICTURE>[0]);
+		expect(response.status).toBe(403);
 	});
 });
