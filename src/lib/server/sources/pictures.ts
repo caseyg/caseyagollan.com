@@ -14,7 +14,7 @@
  * Everything here is the owner's: the files are under `private/`, and the only way to one from a
  * browser is `/api/sources?picture=`, which refuses anyone else.
  */
-import { safePublicImageFetch, type PublicFetcher } from '../publishing/public-fetch';
+import { safePublicFetch, type PublicFetcher } from '../publishing/public-fetch';
 import type { SourceIndex } from './index';
 
 /** Where the files are in `PUBLISHING_STATE`: this, then the hash. */
@@ -35,7 +35,11 @@ export interface KeptPicture { hash: string; type: string; bytes: number; at: st
 export class PictureGone extends Error { override name = 'PictureGone'; }
 
 /** Pictures fetched here at once. A Worker opens six connections at a time and the rest wait, and a fetch's time limit runs while it waits. */
-export const FETCH_AT_ONCE = 4;
+export const FETCH_AT_ONCE = 3;
+/** The largest picture fetched here. Each is held several times over while it is kept and shrunk, and a few 10 MB pictures at once ran the store out of memory. */
+export const FETCH_MAX_BYTES = 5 * 1024 * 1024;
+/** Fetches a public picture no larger than `FETCH_MAX_BYTES`. */
+export const fetchPictureBytes: PublicFetcher = (url, init) => safePublicFetch(url, init, fetch, FETCH_MAX_BYTES);
 let fetching = 0;
 const waiting: (() => void)[] = [];
 
@@ -75,7 +79,7 @@ export async function keepPicture(index: SourceIndex, env: PictureEnv, address: 
 	try {
 		const url = fetched(address);
 		// Many picture hosts refuse a request that names no browser at all.
-		const response = await (env.fetchPicture ?? safePublicImageFetch)(url.href, { headers: { accept: 'image/avif,image/webp,image/jpeg,image/png,image/gif,image/*;q=0.8', 'user-agent': 'Mozilla/5.0 (compatible; ImageFetcher/1.0)' }, redirect: 'follow' });
+		const response = await (env.fetchPicture ?? fetchPictureBytes)(url.href, { headers: { accept: 'image/avif,image/webp,image/jpeg,image/png,image/gif,image/*;q=0.8', 'user-agent': 'Mozilla/5.0 (compatible; ImageFetcher/1.0)' }, redirect: 'follow' });
 		if (!response.ok) { await response.body?.cancel(); throw new PictureGone(`${url.host} answered ${response.status}.`); }
 		type = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
 		if (!type.startsWith('image/')) { await response.body?.cancel(); throw new PictureGone(`${url.host} sent ${type || 'something'} rather than a picture.`); }

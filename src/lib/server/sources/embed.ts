@@ -14,7 +14,7 @@
 import { viewImage } from '../chat/view-image';
 import { LIKE_SEEDS_MAX, type LikeSeed } from '../../table-feed';
 import { READ_MARK, pictureKey, type SourceHit, type SourceIndex } from './index';
-import { FETCH_AT_ONCE, PictureGone, inTurn, keepPicture, type PictureBucket, type PictureEnv } from './pictures';
+import { FETCH_AT_ONCE, PictureGone, fetchPictureBytes, inTurn, keepPicture, type PictureBucket, type PictureEnv } from './pictures';
 
 export const EMBED_MODEL = '@cf/google/embeddinggemma-2';
 /** Shorter vectors than the model's 768: a third of the storage for a small cost in quality. */
@@ -87,7 +87,7 @@ async function picture(env: EmbedEnv, url: string, index?: SourceIndex, { asIs =
 			}
 			if (kept && asIs && AS_IS.test(kept.type) && kept.bytes <= AS_IS_BYTES) return `data:${kept.type};base64,${base64(kept.data)}`;
 			const copy = kept;
-			const image = await viewImage(url, { origin: 'https://caseyagollan.com/', images: env.IMAGES, ...(copy ? { fetcher: async () => new Response(copy.data, { headers: { 'content-type': copy.type } }) } : {}) });
+			const image = await viewImage(url, { origin: 'https://caseyagollan.com/', images: env.IMAGES, fetcher: copy ? async () => new Response(copy.data, { headers: { 'content-type': copy.type } }) : fetchPictureBytes });
 			return `data:${image.mimeType};base64,${image.data}`;
 		});
 	} catch (error) {
