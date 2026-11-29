@@ -89,7 +89,7 @@ Untrusted delivery fetches use bounded HTTPS, public hostname/DNS checks, and ch
 
 ## Content changes and rebuilds
 
-`.github/workflows/sync-content.yml` runs on `content-updated` dispatch, manual dispatch and a ten-minute catch-up schedule once merged to `main`. It fetches content `main`, validates dates/permalinks, refuses backward/sideways pin moves, stages the exact submodule revision before prebuild, runs tests/check/build, and commits only that pointer. Existing Cloudflare Workers Builds deploys the resulting site revision. Failed checks do not advance production.
+`.github/workflows/sync-content.yml` runs on `content-updated` dispatch, manual dispatch and a ten-minute catch-up schedule once merged to `main`. It fetches content `main`, validates dates/permalinks, refuses backward/sideways pin moves, stages the exact submodule revision, and commits only that pointer. It does not run the tests, type check or a build: `.github/workflows/test.yml` runs tests and the type check on pull requests and on code pushes to `main`, so a code fault cannot hold back a post. Existing Cloudflare Workers Builds builds and deploys the resulting site revision; a build that fails leaves the last good version live.
 
 For immediate notification, install `workflows/notify-site.yml` from this directory as `.github/workflows/notify-site.yml` in `caseyg/caseyagollan-content`. Its `SITE_CONTENT_SYNC_TOKEN` Actions secret needs Contents write on the site repository for repository dispatch. The site job uses `GITHUB_TOKEN`, or optional `CONTENT_SYNC_TOKEN` if branch policy/integration requires it. No branch protection is bypassed; verify the actual Cloudflare build after the pointer commit.
 
