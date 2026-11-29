@@ -51,6 +51,9 @@ export interface ChatToolUse {
 	skillSet?: { skills: import('./chat-skills').SkillReviewRef[]; from?: string; total?: number; notes?: string[] };
 }
 
+/** The step a voice note's passage is kept as: what was made of what was said. Never a tool the model can call. */
+export const VOICE_TOOL = 'voice_note';
+
 /** A reply in the order it happened: stretches of text, and the steps taken between them. */
 export type ChatPart =
 	| { type: 'text'; text: string }
@@ -93,6 +96,7 @@ const STEP_KINDS: [test: (tool: string) => boolean, one: string, many: (count: n
 	[(tool) => tool === 'table_new' || tool === 'create_table', 'made a table', (count) => `made ${count} tables`],
 	[(tool) => tool === 'table_look', 'looked at the table', () => 'looked at the table'],
 	[(tool) => tool === 'table_read', 'read the table', () => 'read the table'],
+	[(tool) => tool === VOICE_TOOL, 'took a voice note', (count) => `took ${count} voice notes`],
 	[(tool) => tool.startsWith('table_'), 'changed the table', (count) => `made ${count} changes to the table`],
 	[(tool) => tool === 'micropub_create_post' || tool === 'micropub_update_post', 'saved a post', (count) => `saved ${count} posts`],
 	[(tool) => tool.startsWith('micropub_'), 'looked through your posts', () => 'looked through your posts'],
@@ -146,6 +150,75 @@ export interface ChatThreadSummary {
 	participants?: ChatAuthor[];
 	/** When Casey put the chat away: it leaves the list of chats and waits under Archived. */
 	archivedAt?: number;
+	/** The pages and tables the chat has been to, most recent first; see `ChatVisit`. */
+	visits?: ChatVisit[];
+	/** A voice note taken on a table, kept as a chat: what was said, and what was made of it. */
+	voice?: boolean;
+}
+
+/**
+ * A page of the site a chat has to do with: one Casey wrote from, one the assistant took them to,
+ * or a table the chat changed (`edited`). Kept with the thread so its page can link back to them
+ * and a table can list the chats that changed it.
+ */
+export interface ChatVisit {
+	path: string;
+	title?: string;
+	/** The table the page shows. */
+	table?: string;
+	/** The chat changed that table. */
+	edited?: boolean;
+	at: number;
+}
+
+/** The most pages a thread remembers. */
+export const VISITS_MAX = 12;
+
+/** A page's title as a chat names it: without the site's name at the end. */
+const visitTitle = (title: string | undefined) => title?.replace(/\s+[-·|]\s+Casey Gollan\s*$/i, '').replace(/\s+/g, ' ').trim().slice(0, 120) ?? '';
+
+/**
+ * The thread's pages with one more visit: a page already there moves to the front, keeps `edited`
+ * once it was, and takes the newer title. The chat's own pages (/chat) aren't places it has been.
+ */
+export function addVisit(visits: readonly ChatVisit[], visit: Omit<ChatVisit, 'at'> & { at?: number }, now = Date.now()): ChatVisit[] {
+	const path = visit.path.split(/[?#]/)[0];
+	if (!path.startsWith('/') || path.startsWith('//') || path === '/chat' || path.startsWith('/chat/')) return [...visits];
+	const before = visits.find((one) => one.path === path);
+	const title = visitTitle(visit.title) || before?.title;
+	const table = visit.table ?? before?.table;
+	const next: ChatVisit = { path, ...(title ? { title } : {}), ...(table ? { table } : {}), ...(visit.edited || before?.edited ? { edited: true } : {}), at: visit.at ?? now };
+	const rest = visits.filter((one) => one.path !== path);
+	// Tables the chat changed are what a table asks for: they are the last to be forgotten.
+	const kept = [next, ...rest];
+	while (kept.length > VISITS_MAX) {
+		const drop = kept.findLastIndex((one) => !one.edited);
+		kept.splice(drop > 0 ? drop : kept.length - 1, 1);
+	}
+	return kept;
+}
+
+/** Visits as kept with a thread, cleaned up: whatever was stored, only well-formed ones come back. */
+export function chatVisits(value: unknown): ChatVisit[] {
+	if (!Array.isArray(value)) return [];
+	return value.flatMap((one): ChatVisit[] => {
+		const { path, title, table, edited, at } = (one ?? {}) as Record<string, unknown>;
+		if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//')) return [];
+		return [{ path: path.slice(0, 500), ...(typeof title === 'string' && title ? { title: title.slice(0, 120) } : {}), ...(typeof table === 'string' && /^[a-z0-9-]{4,40}$/.test(table) ? { table } : {}), ...(edited === true ? { edited: true } : {}), at: Number(at) || 0 }];
+	}).slice(0, VISITS_MAX);
+}
+
+/** The tables a chat changed, by id. */
+export const editedTables = (thread: Pick<ChatThreadSummary, 'visits'>): string[] => [...new Set((thread.visits ?? []).filter((visit) => visit.edited && visit.table).map((visit) => visit.table!))];
+
+/** What a visit is called in a link: the page's title (a table's name alone), or its address. */
+export const visitLabel = (visit: ChatVisit): string => (visit.table ? visit.title?.replace(/\s+-\s+Tables$/, '') : visit.title) || (visit.path === '/' ? 'Home' : decodeURIComponent(visit.path).replace(/^\/|\/$/g, ''));
+
+/** A list of chats with the ones that changed a table first, apart from the rest. */
+export function chatsForTable(threads: readonly ChatThreadSummary[], table: string | undefined): { here: ChatThreadSummary[]; rest: ChatThreadSummary[] } {
+	if (!table) return { here: [], rest: [...threads] };
+	const here = threads.filter((thread) => editedTables(thread).includes(table));
+	return { here, rest: threads.filter((thread) => !here.includes(thread)) };
 }
 
 export interface ChatSnapshot {
@@ -161,6 +234,8 @@ export type ChatServerEvent =
 	| { type: 'chat:tools'; id: string; tools: ChatToolUse[] }
 	| { type: 'chat:done'; id: string; status: ChatMessage['status']; content: string }
 	| { type: 'chat:title'; title: string }
+	/** The pages the chat has been to changed. */
+	| { type: 'chat:visits'; visits: ChatVisit[] }
 	/** Casey deleted the chat: there is nothing here to read or write any more. */
 	| { type: 'chat:removed' }
 	/** `id`: the message that didn't go, as the browser named it. */

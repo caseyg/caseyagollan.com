@@ -302,6 +302,7 @@ export class LiveThread {
 			case 'chat:tools': { const message = this.#find(event.id); if (message) message.tools = event.tools; break; }
 			case 'chat:done': { const message = this.#find(event.id); if (message) { message.status = event.status; message.content = event.content; } this.#onchange?.(); break; }
 			case 'chat:title': this.snapshot.thread.title = event.title; this.#onchange?.(); break;
+			case 'chat:visits': this.snapshot.thread.visits = event.visits; break;
 			case 'chat:removed': this.removed = true; this.#dropThinking(); this.close(); this.#onchange?.(); break;
 			case 'chat:error': {
 				this.error = event.error;

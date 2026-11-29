@@ -61,7 +61,7 @@
 				<ul>
 					{#each group.threads as thread (thread.id)}
 						<li class="chat" class:managed={!!(onarchive && ondelete)} class:menu-open={menuOpen === thread.id} oncontextmenu={(event) => rightClick(event, thread.id)}>
-							<a class="row" href={chatHref(thread.id)} aria-current={thread.id === currentId ? 'page' : undefined} title={thread.title} onclick={onnavigate}><span class="title">{thread.title}</span></a>
+							<a class="row" href={chatHref(thread.id)} aria-current={thread.id === currentId ? 'page' : undefined} title={thread.title} onclick={onnavigate}>{#if thread.voice}<span class="kind" role="img" aria-label="Voice note"><Icon name="mic" size={14} /></span>{/if}<span class="title">{thread.title}</span></a>
 							{#if onarchive && ondelete}
 								<span class="more"><ChatActionsMenu bind:this={menus[thread.id]} chat={thread} {onarchive} {ondelete} bind:open={() => menuOpen === thread.id, (open) => { menuOpen = open ? thread.id : menuOpen === thread.id ? '' : menuOpen; }} /></span>
 							{/if}
@@ -144,6 +144,12 @@
 
 	.actions .row {
 		color: var(--text-primary);
+	}
+
+	.kind {
+		display: inline-flex;
+		flex-shrink: 0;
+		color: var(--text-muted);
 	}
 
 	.actions .row[aria-current='page'] {

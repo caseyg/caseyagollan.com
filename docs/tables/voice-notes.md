@@ -331,3 +331,14 @@ A few rules keep it from surprising:
 - A message that didn't go (offline) stays in the box.
 
 Answers are not read aloud; the chat listens but does not speak.
+
+## Kept as a chat
+
+Each voice note is kept as a chat thread, so what was said and what was made of it can be read later on `/chat`, found with ⌘K there, and taken up with the assistant.
+
+- The voice note still runs by itself: the chat's model takes no part in it. The table page gives the same log lines to `voiceThread` (`src/lib/voice-source.ts`), which turns each `passage` line into a turn (`voiceTurn` in `src/lib/voice-thread.ts`: what was heard, and steps such as “Wrote a note” or “Drew 1 arrow”) and sends it a moment later to `POST /api/tables/voice/thread` (owner only). The first turns make the thread and the answer names it; a voice note nothing was said in makes none.
+- `ChatThread.voice` (`src/lib/server/chat/agent.ts`) keeps the turns in the thread's `chat_voice` table, not in the assistant's transcript. Reading the thread sets them among its messages by time: Casey's words as a message, and a reply that is only its steps (tool `voice_note`).
+- When the note ends the thread is named for what was said. Until then it is “Voice note on” and the table's name.
+- Writing in the thread starts the assistant, which first reads an account of the passages it hasn't been told of (`voiceBrief`), and reads the table as it stands.
+- The thread is marked as having changed the table, so it is among “This table” at the top of the chat's list on that table's page, and its own page links back to the table.
+

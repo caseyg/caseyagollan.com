@@ -5,7 +5,8 @@
 	import { ChatThreadView, type ChatPlace } from '$lib/components/chat';
 	import { goto, invalidate } from '$app/navigation';
 	import { LiveThread } from '$lib/chat-client.svelte';
-	import { leaveFullScreen, takeDraft } from '$lib/site-chat.svelte';
+	import { bringChat, leaveFullScreen, takeDraft } from '$lib/site-chat.svelte';
+	import type { ChatVisit } from '$lib/chat';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -26,6 +27,8 @@
 
 	/** Out of full screen: back to the page Casey came from, with this chat beside or over it. */
 	const place = (choice: ChatPlace) => { if (choice !== 'fullscreen') void goto(leaveFullScreen(choice, thread.id, text)); };
+	/** To a page the chat has been to, with the chat coming along beside it. */
+	const visit = (to: ChatVisit) => { bringChat(thread.id, text); void goto(to.path); };
 </script>
 
 <svelte:head>
@@ -36,4 +39,4 @@
 
 <Nav currentPage="chat" />
 
-<ChatThreadView {live} bind:text error={form?.error} signinError={data.signinError} posts onplace={place} />
+<ChatThreadView {live} bind:text error={form?.error} signinError={data.signinError} posts onplace={place} onvisit={visit} />

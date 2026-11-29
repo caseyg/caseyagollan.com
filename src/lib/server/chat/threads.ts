@@ -3,7 +3,7 @@
  * `PUBLISHING_STATE` at `chat/threads/<id>.json` whenever it changes, so the index page
  * can list threads without waking every Durable Object.
  */
-import { CHAT_ID, type ChatMessage, type ChatThreadSummary } from '../../chat';
+import { CHAT_ID, editedTables, type ChatMessage, type ChatThreadSummary } from '../../chat';
 import { chatSearchDoc, searchChats, type ChatSearchDoc, type ChatSearchResult } from '../../chat-search';
 
 const PREFIX = 'chat/threads/';
@@ -14,7 +14,8 @@ export async function saveSummary(bucket: R2Bucket, summary: ChatThreadSummary):
 	if (!CHAT_ID.test(summary.id)) return;
 	await bucket.put(`${PREFIX}${summary.id}.json`, JSON.stringify(summary), {
 		httpMetadata: { contentType: 'application/json' },
-		customMetadata: { updatedAt: String(summary.updatedAt), ...(summary.archivedAt ? { archived: '1' } : {}) }
+		// The tables it changed too, so a table can ask for its chats without every summary being read.
+		customMetadata: { updatedAt: String(summary.updatedAt), ...(summary.archivedAt ? { archived: '1' } : {}), ...(editedTables(summary).length ? { tables: editedTables(summary).join(',') } : {}) }
 	});
 }
 
@@ -65,14 +66,17 @@ export async function searchThreads(env: { PUBLISHING_STATE?: R2Bucket; ChatThre
 	return searchChats(docs, query, limit).map((result) => (archived.has(result.id) ? { ...result, archived: true } : result));
 }
 
-/** Threads, most recently active first: the ones in the list of chats, or with `archived` the ones put away. */
-export async function listThreads(bucket: R2Bucket | undefined, limit = 50, archived = false): Promise<ChatThreadSummary[]> {
+/**
+ * Threads, most recently active first: the ones in the list of chats, or with `archived` the ones
+ * put away. With `table`, only the chats that changed that table, however long ago.
+ */
+export async function listThreads(bucket: R2Bucket | undefined, limit = 50, archived = false, table?: string): Promise<ChatThreadSummary[]> {
 	if (!bucket) return [];
 	const keys: { key: string; updatedAt: number }[] = [];
 	let cursor: string | undefined;
 	do {
 		const page = await bucket.list({ prefix: PREFIX, cursor, include: ['customMetadata'] } as R2ListOptions);
-		for (const object of page.objects) if (!!object.customMetadata?.archived === archived) keys.push({ key: object.key, updatedAt: Number(object.customMetadata?.updatedAt) || object.uploaded.getTime() });
+		for (const object of page.objects) if (!!object.customMetadata?.archived === archived && (!table || object.customMetadata?.tables?.split(',').includes(table))) keys.push({ key: object.key, updatedAt: Number(object.customMetadata?.updatedAt) || object.uploaded.getTime() });
 		cursor = page.truncated ? page.cursor : undefined;
 	} while (cursor && keys.length < 2000);
 	const newest = keys.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, limit);
@@ -92,6 +96,8 @@ export interface ChatThreadStub {
 	snapshot(): Promise<import('../../chat').ChatSnapshot | null>;
 	start(id: string, origin: string, viewer: import('../../chat').ChatViewer, text: string, page?: import('../../chat').ChatPage, selection?: unknown, sayId?: unknown): Promise<{ ok: true } | { error: string }>;
 	say(viewer: import('../../chat').ChatViewer | null, text: string, page?: import('../../chat').ChatPage, selection?: unknown): Promise<{ ok: true } | { error: string }>;
+	/** Passages of a voice note taken on a table, kept as a chat; the first makes the thread. */
+	voice(id: string, origin: string, viewer: import('../../chat').ChatViewer, table: { id: string; name?: string }, turns: unknown, end?: boolean): Promise<{ ok: true } | { error: string }>;
 	/** Puts the chat away or brings it back; null when there is no such thread. */
 	archive(archived: boolean): Promise<import('../../chat').ChatThreadSummary | null>;
 	/** Deletes the chat and everything said in it; false when there is no such thread. */

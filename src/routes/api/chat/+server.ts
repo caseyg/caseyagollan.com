@@ -29,6 +29,9 @@ export const GET: RequestHandler = async ({ request, platform, url }) => {
 		if (!found.viewer.owner) return Response.json({ error: 'Not found' }, { status: 404, headers: PRIVATE });
 		return Response.json({ threads: await listThreads(found.env.PUBLISHING_STATE, 200, true) }, { headers: PRIVATE });
 	}
+	// `?threads&table=<id>`: the chats that changed one table, for the chat opened beside it.
+	const table = url.searchParams.get('table');
+	if (url.searchParams.has('threads') && table) return Response.json({ threads: /^[a-z0-9-]{4,40}$/.test(table) ? await listThreads(found.env.PUBLISHING_STATE, 20, false, table) : [] }, { headers: PRIVATE });
 	if (url.searchParams.has('threads')) return Response.json({ threads: await listThreads(found.env.PUBLISHING_STATE, 50) }, { headers: PRIVATE });
 	// `?search=words`: only ever for Casey, whoever else chat is opened to.
 	const search = url.searchParams.get('search');

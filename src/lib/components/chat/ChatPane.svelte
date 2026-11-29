@@ -2,6 +2,8 @@
 	import type { Snippet } from 'svelte';
 
 	interface Props {
+		/** Stays at the top while the rest scrolls, such as the pages a chat has been to. */
+		header?: Snippet;
 		/** Stays at the bottom while the rest scrolls: the composer. */
 		footer?: Snippet;
 		/** Sets everything in the middle of the pane, for starting a new chat. */
@@ -10,7 +12,7 @@
 		children: Snippet;
 	}
 
-	let { footer, centered = false, as = 'main', children }: Props = $props();
+	let { header, footer, centered = false, as = 'main', children }: Props = $props();
 </script>
 
 <!--
@@ -19,6 +21,7 @@
 	Fills the height its parent gives it (`ChatLayout`'s main area).
 -->
 <svelte:element this={as} class="chat-pane" class:centered>
+	{#if header}<div class="head"><div class="column">{@render header()}</div></div>{/if}
 	<div class="scroll">
 		<div class="column">{@render children()}</div>
 	</div>
@@ -55,6 +58,16 @@
 		margin: 0 auto;
 	}
 
+	.head {
+		padding: var(--space-2) var(--space-5) 0;
+		scrollbar-gutter: stable both-edges;
+		overflow: hidden;
+	}
+
+	.head:empty {
+		display: none;
+	}
+
 	.foot {
 		padding: 0 var(--space-5) var(--space-4);
 		scrollbar-gutter: stable both-edges;
@@ -82,6 +95,10 @@
 
 		.scroll {
 			padding: var(--space-3) var(--space-4) var(--space-4);
+		}
+
+		.head {
+			padding: var(--space-2) var(--space-4) 0;
 		}
 
 		.foot {

@@ -3,7 +3,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { chatAuthor, chatHref, SELECTION_LISTED, SELECTION_MAX, type ChatMessage, type ChatPage, type ChatSelectionItem, type ChatSendOptions, type ChatSnapshot, type ChatThreadSummary, type ChatViewer } from '$lib/chat';
+	import { chatAuthor, chatHref, chatsForTable, SELECTION_LISTED, SELECTION_MAX, type ChatMessage, type ChatPage, type ChatSelectionItem, type ChatSendOptions, type ChatSnapshot, type ChatThreadSummary, type ChatViewer } from '$lib/chat';
 	import { LiveThread } from '$lib/chat-client.svelte';
 	import { siteChat, type ChatPlacement } from '$lib/site-chat.svelte';
 	import type { ChatPlace } from './ChatModeMenu.svelte';
@@ -134,7 +134,7 @@
 		const asked = siteChat.dock;
 		if (!loaded || !asked) return;
 		siteChat.dock = null;
-		placement = asked.placement;
+		if (asked.placement) placement = asked.placement;
 		mode = 'docked';
 		if (asked.draft) draft = asked.draft;
 		if (asked.thread && asked.thread !== untrack(() => threadId)) pick(asked.thread);
@@ -186,11 +186,30 @@
 		threadId = body.id;
 	}
 
+	const chats = async (query: string) => {
+		const response = await fetch(`/api/chat?threads${query}`, { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
+		return ((await response?.json().catch(() => null)) as { threads?: ChatThreadSummary[] } | null)?.threads ?? [];
+	};
+
+	/** The chats that changed the table this page shows, however long ago: first in the list, set apart. */
+	let tableChats = $state<{ table: string; threads: ChatThreadSummary[] } | null>(null);
+
 	async function listThreads() {
-		const response = await fetch('/api/chat?threads', { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
-		const body = (await response?.json().catch(() => null)) as { threads?: ChatThreadSummary[] } | null;
-		threads = body?.threads ?? [];
+		const table = siteChat.table?.table;
+		const [recent, changed] = await Promise.all([chats(''), table ? chats(`&table=${encodeURIComponent(table)}`) : []]);
+		threads = recent;
+		tableChats = table ? { table, threads: changed } : null;
 	}
+
+	// On a table: its chats, from the ones asked for by table and any among the recent ones (a chat that changed it a moment ago).
+	const tableThreads = $derived.by(() => {
+		const table = siteChat.table?.table;
+		if (!table) return [];
+		const asked = tableChats?.table === table ? tableChats.threads : [];
+		const recent = chatsForTable(threads ?? [], table).here;
+		const byId = new Map([...asked, ...recent].map((thread) => [thread.id, thread]));
+		return [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+	});
 
 	function pick(id: string) {
 		starting = null;
@@ -231,6 +250,8 @@
 			onlistthreads={listThreads}
 			onpick={pick}
 			current={threadId ?? undefined}
+			here={tableThreads}
+			hereLabel="This table"
 			selection={siteChat.table?.selection ?? []}
 			ondeselect={() => siteChat.table?.deselect?.()}
 			{placement}

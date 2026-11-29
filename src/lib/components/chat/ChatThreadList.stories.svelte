@@ -8,4 +8,7 @@
 
 <Story name="Threads" />
 
+<!-- Opened beside a table: the chats that changed it come first, set apart, voice notes among them marked with a microphone. -->
+<Story name="Beside a table" args={{ here: threads.slice(1, 3), hereLabel: 'This table', compact: true, current: threads[1].id }} />
+
 <Story name="Empty" args={{ threads: [] }} />
