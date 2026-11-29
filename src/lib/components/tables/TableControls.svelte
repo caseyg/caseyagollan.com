@@ -18,6 +18,9 @@
 	type Tools = Omit<ComponentProps<typeof TableToolbar>, 'compact' | 'fill'>;
 
 	interface Props extends Tools {
+		/** Whether the block picker is open. With `onadd`, the owner gets Add: a round button in the right corner. */
+		adding?: boolean;
+		onadd?: () => void;
 		/** The owner gets the tools; visitors only fit the view. */
 		editable?: boolean;
 		canUndo?: boolean;
@@ -90,7 +93,7 @@
 	/** Below this the tools take the whole row, so history and view move up above them. */
 	const stacked = $derived(forced || (width > 0 && width < 860));
 	/** Below this the bar keeps fewer tools as buttons, and the bars run from edge to edge. */
-	const compact = $derived(forced || (width > 0 && width < 560));
+	const compact = $derived(forced || (width > 0 && width < 680));
 
 	let root = $state<HTMLDivElement>();
 	let lane = $state(0);
@@ -122,8 +125,8 @@
 		measure();
 	});
 	const floating = $derived(selectionBox !== undefined);
-	/** On a phone Add leaves the tools for a round button of its own, in the right corner above them. */
-	const lifted = $derived(compact && editable && !!onadd);
+	/** Add is a round button of its own in the right corner, at every width. */
+	const lifted = $derived(editable && !!onadd);
 	/** A visitor has no tools to be left with. */
 	const showing = $derived<TableBars>(!bars || (bars === 'tools' && !editable) ? 'all' : bars);
 
@@ -151,6 +154,8 @@
 	in the left corner, and, while something is selected, what can be done to it just above the
 	tools. On a narrow table the corner bar moves up above the tools, and the three share the tools'
 	edges: the corner bar starts where the tools start, the selection's bar ends where they end.
+	Add is a round button of its own in the right corner: beside the tools on a wide table, at the
+	right end of the upper row on a narrow one, under the thumb.
 
 	The corner bar leads with the switch for zen: all the bars, the tools alone, or none. Whatever
 	is put away, that button stays where it was.
@@ -167,8 +172,8 @@
 {#if editable && showing === 'all' && selection.length && selectionBox && bounds}
 	<Anchored box={selectionBox} {bounds} {gap}>{@render selectionBar()}</Anchored>
 {/if}
-<span class="lane" aria-hidden="true" bind:offsetHeight={lane}></span>
-<div class="table-controls" class:stacked class:compact class:zen={showing === 'none'} bind:clientWidth={width} bind:this={root}>
+<span class="lane" aria-hidden="true" bind:offsetHeight={lane} bind:offsetWidth={width}></span>
+<div class="table-controls" class:stacked class:compact class:zen={showing === 'none'} bind:this={root}>
 	<div class="view"><TableViewBar {canUndo} {canRedo} onundo={editable ? onundo : undefined} onredo={editable ? onredo : undefined} {onfit} {camera} oncamera={editable ? point : undefined} bars={showing} onbars={turn} /></div>
 	{#if editable && showing !== 'none'}
 		{#if progress}
@@ -180,17 +185,22 @@
 		{#if lifted}
 			<div class="add"><FloatingButton round icon="plus" label="Add" pressed={adding} aria-expanded={adding} onclick={onadd} /></div>
 		{/if}
-		<div class="tools"><TableToolbar {...tools} {adding} onadd={lifted ? undefined : onadd} {selection} {compact} fill={stacked} /></div>
+		<div class="tools"><TableToolbar {...tools} {selection} {compact} fill={stacked} /></div>
 	{/if}
 </div>
 
 <style>
-	/* As tall as the navigation's lane, to be measured: the floating bar stays under it. */
+	/*
+	 * As tall as the navigation's lane and as wide as the table, to be measured: the floating bar
+	 * stays under the lane, and the bars are arranged by the table's width, not their own (stacked,
+	 * they are only as wide as the tools).
+	 */
 	.lane {
 		position: absolute;
 		visibility: hidden;
 		pointer-events: none;
-		width: 0;
+		left: 0;
+		right: 0;
 		height: var(--table-controls-clear, var(--nav-lane));
 	}
 
@@ -205,7 +215,7 @@
 		grid-template-areas:
 			'. progress .'
 			'. selection .'
-			'view tools .';
+			'view tools add';
 		align-items: end;
 		gap: var(--space-2);
 		padding: 0 var(--space-4);
@@ -233,10 +243,24 @@
 		justify-self: center;
 	}
 
+	/*
+	 * In the corner of a wide table tldraw's watermark lies along the bottom (about 100px by 32px,
+	 * 6px in), and the licence needs it to stay visible: Add stands just above it.
+	 */
 	.add {
 		grid-area: add;
 		justify-self: end;
 		display: flex;
+		margin-bottom: calc(var(--space-6) + var(--space-1));
+	}
+
+	.add {
+		align-self: end;
+	}
+
+	/* On a phone it ends the upper row, above the tools. */
+	.compact .add {
+		margin-bottom: 0;
 	}
 
 	.tools {
@@ -245,18 +269,13 @@
 		max-width: 100%;
 	}
 
-	/* Stacked, the bars are one block as wide as the tools, in the middle. */
+	/* Stacked, the bars are one block as wide as the tools, in the middle, and Add keeps the corner. */
 	.table-controls.stacked {
-		box-sizing: border-box;
-		width: fit-content;
-		max-width: 100%;
-		margin-inline: auto;
-		grid-template-columns: auto minmax(0, 1fr);
+		grid-template-columns: minmax(0, 1fr) auto auto minmax(0, 1fr);
 		grid-template-areas:
-			'progress progress'
-			'view selection'
-			'tools tools';
-		padding: 0 var(--space-2);
+			'. progress progress .'
+			'. view selection add'
+			'. tools tools add';
 	}
 
 	/* The selection's bar takes what the corner bar leaves and scrolls inside it: the two never overlap. */
@@ -286,18 +305,19 @@
 			'tools tools tools';
 	}
 
+	/*
+	 * tldraw's watermark, which the licence needs to stay visible, stands on end in the bottom
+	 * right corner of a narrow table (12px wide, 10px in from the edge): the bars end short of it
+	 * rather than sit above it.
+	 */
+	.table-controls.compact {
+		padding-right: calc(14px + env(safe-area-inset-right, 0px));
+	}
+
 	@media (max-width: 600px) {
-		/*
-		 * As close to the bottom as the navigation is to the top. tldraw's watermark, which the
-		 * licence needs to stay visible, stands on end in the bottom right corner there (12px wide,
-		 * 10px in from the edge): the bars end short of it rather than sit above it.
-		 */
+		/* As close to the bottom as the navigation is to the top. */
 		.table-controls {
 			bottom: calc(var(--nav-inset) + env(safe-area-inset-bottom, 0px));
-		}
-
-		.table-controls.stacked {
-			padding-right: calc(14px + env(safe-area-inset-right, 0px));
 		}
 	}
 </style>

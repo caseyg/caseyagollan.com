@@ -265,7 +265,8 @@
 		z-index: var(--z-sticky);
 		top: calc(var(--space-3) + 3rem);
 		right: var(--space-3);
-		bottom: calc(var(--space-4) + 4rem);
+		/* Down to just above the round Add button. */
+		bottom: calc(var(--space-4) + var(--floating-bar-height) + var(--floating-button-round) + 2 * var(--space-2));
 		width: min(22rem, calc(100% - 2 * var(--space-3)));
 	}
 

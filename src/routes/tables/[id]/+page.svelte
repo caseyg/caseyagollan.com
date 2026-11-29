@@ -1079,7 +1079,8 @@
 	.dock--picker {
 		top: calc(var(--nav-lane) + var(--space-4));
 		right: var(--space-4);
-		bottom: calc(var(--space-4) + 4rem);
+		/* Down to just above the round Add button, wherever it stands: in the corner, or above the tools on a narrow table. */
+		bottom: calc(var(--space-4) + var(--floating-bar-height) + var(--floating-button-round) + 2 * var(--space-2));
 		width: 22rem;
 	}
 
