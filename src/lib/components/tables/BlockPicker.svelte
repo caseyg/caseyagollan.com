@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { blockKey, typedLink, type Block } from '$lib/tables';
+	import { blockKey, mergeBlocks, placedTest, typedLink, type Block } from '$lib/tables';
 	import { likeKey, type FeedItem, type LikeThing } from '$lib/table-feed';
 	import { linkedBlock } from '$lib/table-sources';
 	import type { SourceFilter } from '$lib/table-sources';
@@ -19,7 +19,7 @@
 		/** Adds blocks to the middle of the table. Blocks can also be dragged onto it. */
 		onadd: (blocks: Block[]) => void;
 		onclose?: () => void;
-		/** Blocks already on the table, by `blockKey`; they are left out of the results. */
+		/** Blocks already on the table, by `placedKeys`; they stay listed, in gray. */
 		placed?: string[];
 		/** The block selected when the picker opened: its page's pictures, posts and paragraphs are offered first. */
 		source?: Block;
@@ -65,9 +65,13 @@
 
 	let { search, onadd, onclose, placed = [], source, like, linkFrom, onaddlinked, pieces, owner = false, recent, similar, pinned = false, onpin, prefer, onlisted, numbered = false, tab = $bindable(), query = $bindable(''), filter = $bindable('all') }: Props = $props();
 
-	const onTable = $derived(new Set(placed));
+	const onTable = $derived(placedTest(placed));
+	/** A list's lines: the same link from several sources as one, and what is on the table in gray. */
+	const rows = (blocks: Block[]) => mergeBlocks(blocks).map((block) => ({ block, placed: onTable(block) }));
+	const left = (lines: { block: Block; placed: boolean }[]) => lines.filter((line) => !line.placed).map((line) => line.block);
 	let found = $state<Block[]>([]);
-	const results = $derived(found.filter((block) => !onTable.has(blockKey(block))));
+	const resultRows = $derived(rows(found));
+	const results = $derived(left(resultRows));
 
 	// Where the picker rests with nothing selected: the week's feed in the sidebar, search in the menu.
 	const home = $derived<Tab>(recent && pinned ? 'recent' : 'site');
@@ -111,8 +115,10 @@
 			live = false;
 		};
 	});
-	const partsLeft = $derived((parts ?? []).filter((block) => !onTable.has(blockKey(block))));
-	const alikeLeft = $derived((alike ?? []).filter((block) => !onTable.has(blockKey(block))));
+	const partRows = $derived(rows(parts ?? []));
+	const alikeRows = $derived(rows(alike ?? []));
+	const partsLeft = $derived(left(partRows));
+	const alikeLeft = $derived(left(alikeRows));
 	// What a voice counts along: the lines of the list showing that can still be added.
 	$effect(() => {
 		if (!onlisted) return;
@@ -180,10 +186,10 @@
 
 {#snippet lists()}
 	{#if showing === 'page' && sourceKey}
-		<BlockList groups={[{ rows: partsLeft.map((block) => ({ block })) }]} {onadd} {numbered} naming="kind" busy={parts === null} />
+		<BlockList groups={[{ rows: partRows }]} {onadd} {numbered} naming="kind" busy={parts === null} />
 		{#if parts === null}<p class="hint" role="status">Reading the page…</p>{/if}
 	{:else if showing === 'similar' && thingsKey}
-		<BlockList groups={[{ rows: (alike ?? []).map((block) => ({ block, placed: onTable.has(blockKey(block)) })) }]} onadd={onaddlinked ?? onadd} link={linkFrom} {numbered} busy={alike === null} />
+		<BlockList groups={[{ rows: alikeRows }]} onadd={onaddlinked ?? onadd} link={linkFrom} {numbered} busy={alike === null} />
 		{#if alike === null}<p class="hint" role="status">Looking…</p>{/if}
 	{:else if showing === 'recent' && recent}
 		<BlockFeed load={recent} {onadd} {placed} />
@@ -196,7 +202,7 @@
 		<div class="filters">
 			<SegmentedPill segments={filters} size="sm" label="Show" compact={owner ? 'always' : false} value={filter} onValueChange={(value) => (filter = value as SourceFilter)} />
 		</div>
-		<BlockList groups={[{ rows: results.map((block) => ({ block })) }]} {onadd} {numbered} busy={phase === 'loading'} empty={emptyMessage} />
+		<BlockList groups={[{ rows: resultRows }]} {onadd} {numbered} busy={phase === 'loading'} empty={emptyMessage} />
 	{/if}
 {/snippet}
 

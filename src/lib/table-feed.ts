@@ -3,7 +3,7 @@
  * and Casey's Are.na, Raindrop and Readwise as one list, newest first, a group for each day.
  * Shared by the menu, the routes that serve it and their tests.
  */
-import type { Block } from './tables';
+import { mergeSame, type Block } from './tables';
 
 export type FeedSource = 'post' | 'arena' | 'raindrop' | 'readwise';
 
@@ -13,7 +13,12 @@ export interface FeedItem {
 	/** ISO time. */
 	at: string;
 	source: FeedSource;
+	/** The other sources the same link was saved in. */
+	also?: FeedSource[];
 }
+
+/** Every source a thing in the feed was found in. */
+export const feedSources = (item: FeedItem): FeedSource[] => [item.source, ...(item.also ?? [])];
 
 export const FEED_SOURCES: { value: FeedSource; label: string; icon: string }[] = [
 	{ value: 'post', label: 'Posts', icon: '📡' },
@@ -65,15 +70,13 @@ export interface FeedDay {
 	items: FeedItem[];
 }
 
-const sameItem = (item: FeedItem) => (item.block.image ? `${item.block.url} ${item.block.image}` : item.block.url);
-
-/** The feed in order: newest first, the same thing listed once. */
+/** The feed in order: newest first, the same thing listed once, a link saved in several sources naming them all. */
 export function sortFeed(items: FeedItem[]): FeedItem[] {
-	const seen = new Set<string>();
-	return items
-		.filter((item) => Number.isFinite(Date.parse(item.at)))
-		.toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at))
-		.filter((item) => !seen.has(sameItem(item)) && !!seen.add(sameItem(item)));
+	const sorted = items.filter((item) => Number.isFinite(Date.parse(item.at))).toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at));
+	return mergeSame(sorted, (item) => item.block, (kept, block, other) => {
+		const also = [...new Set([...(kept.also ?? []), ...feedSources(other)])].filter((source) => source !== kept.source);
+		return { ...kept, block, ...(also.length ? { also } : {}) };
+	});
 }
 
 /** A group for each day that has something, newest day first, each day's things newest first. */
