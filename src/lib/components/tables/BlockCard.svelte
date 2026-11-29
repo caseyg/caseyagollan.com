@@ -2,7 +2,9 @@
 	import { blockIcon, KIND_LABEL, type Block } from '$lib/tables';
 	import { cropPlacement, type PictureCrop } from '$lib/table-crop';
 	import { fetchSourcePost, isSitePostLink, isSocialPiece, isSourcePost, sourceView, type SourceView } from '$lib/table-post-source';
+	import { clippingSrc, isClipping } from '$lib/table-clipping';
 	import ArenaBlock from './ArenaBlock.svelte';
+	import Clipping from './Clipping.svelte';
 	import SocialBlock from './SocialBlock.svelte';
 	import SourceCard from './SourceCard.svelte';
 
@@ -22,12 +24,14 @@
 		 * stories pass it in, and null keeps the plain tile.
 		 */
 		source?: SourceView;
+		/** A clipping's picture, where it isn't the one the site serves for its words (`clippingSrc`): stories pass one in. */
+		clipSrc?: string;
 		/** The part of the picture a tile shows (`$lib/table-crop`); without one, a picture block shows all of it. */
 		crop?: PictureCrop | null;
 		class?: string;
 	}
 
-	let { block, layout = 'tile', bare = false, details = true, source, crop = null, class: className = '' }: Props = $props();
+	let { block, layout = 'tile', bare = false, details = true, source, clipSrc, crop = null, class: className = '' }: Props = $props();
 
 	// A tile draws a block like its source where it has one: a Bluesky or Mastodon post as that post, the site's
 	// notes as they read on the site, Are.na as Are.na. Rows (the picker) and bare thumbnails stay plain.
@@ -64,13 +68,7 @@
 	const line = $derived(quote ? block.title : block.meta);
 </script>
 
-{#if native && (view || isSocialPiece(block))}
-	<SocialBlock {block} {view} {details} />
-{:else if native && block.form === 'card'}
-	<SourceCard {block} {details} />
-{:else if native && block.kind === 'arena'}
-	<ArenaBlock {block} {details} />
-{:else}
+{#snippet plain()}
 <article class="block-card block-card--{layout} block-card--{tone} block-card--{block.kind} {className}" class:bare class:plain={!details} data-kind={block.kind}>
 	{#if image}
 		<div class="media" class:cropped={!!placed}>
@@ -87,6 +85,19 @@
 	{/if}
 	{#if details}<span class="tile" role="img" aria-label={KIND_LABEL[block.kind]} title={KIND_LABEL[block.kind]}>{blockIcon(block)}</span>{/if}
 </article>
+{/snippet}
+
+{#if native && (view || isSocialPiece(block))}
+	<SocialBlock {block} {view} {details} />
+{:else if native && block.form === 'card'}
+	<SourceCard {block} {details} />
+{:else if native && block.kind === 'arena'}
+	<ArenaBlock {block} {details} />
+{:else if native && isClipping(block)}
+	<!-- A clipping is the words as their page prints them; until that picture is here, the quote as text. -->
+	<Clipping src={clipSrc ?? clippingSrc(block)} alt={block.excerpt ?? ''} fallback={plain} />
+{:else}
+	{@render plain()}
 {/if}
 
 <style>

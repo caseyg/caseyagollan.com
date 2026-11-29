@@ -9,6 +9,9 @@
 		/** Whether the selected blocks show their source line and kind tile; with `ondetails`, the bar has the Details switch. */
 		details?: 'shown' | 'hidden' | 'mixed';
 		ondetails?: (shown: boolean) => void;
+		/** Whether the selected quotes are drawn as clippings (as their page prints them); with `onclipping`, the bar has the Clipping switch. */
+		clipping?: 'on' | 'off' | 'mixed';
+		onclipping?: (on: boolean) => void;
 		/** Whether the one picture selected is being cropped; with `oncrop`, the bar has Crop. Unset when the selection can't be cropped. */
 		crop?: 'off' | 'on';
 		oncrop?: (on: boolean) => void;
@@ -23,14 +26,17 @@
 		shooting?: boolean;
 	}
 
-	let { details, ondetails, crop, oncrop, tagging = false, ontags, onscreenshot, pdf = false, shooting = false }: Props = $props();
+	let { details, ondetails, clipping, onclipping, crop, oncrop, tagging = false, ontags, onscreenshot, pdf = false, shooting = false }: Props = $props();
 </script>
 
 <!-- What can be done to the things selected on a table. It shows only while there is something to offer. -->
-{#if (details && ondetails) || (crop && oncrop) || ontags || onscreenshot}
+{#if (details && ondetails) || (clipping && onclipping) || (crop && oncrop) || ontags || onscreenshot}
 	<FloatingBar label="Selection" size="sm" class="table-selection-bar">
 		{#if details && ondetails}
 			<Button variant="quiet" icon="properties" pressed={details === 'shown'} onclick={() => ondetails(details !== 'shown')}>Details</Button>
+		{/if}
+		{#if clipping && onclipping}
+			<Button variant="quiet" icon="scissors" pressed={clipping === 'on'} onclick={() => onclipping(clipping !== 'on')}>Clipping</Button>
 		{/if}
 		{#if crop && oncrop}
 			<Button variant="quiet" size="sm" icon="crop" pressed={crop === 'on'} onclick={() => oncrop(crop !== 'on')}>Crop</Button>

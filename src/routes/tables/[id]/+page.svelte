@@ -637,6 +637,10 @@
 			{adding}
 			details={view.details}
 			ondetails={(shown) => api?.setDetails(shown)}
+			clipping={view.clipping}
+			onclipping={(on) => api?.setClipping(on)}
+			clip={view.clip}
+			onclip={() => api?.clipSelection()}
 			crop={view.crop}
 			oncrop={(on) => api?.setCrop(on)}
 			ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)}
