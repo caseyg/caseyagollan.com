@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { blockKey, type Block } from '$lib/tables';
-	import { FEED_RANGES, FEED_SOURCES, groupByDay, rangeStart, timeLabel, type FeedItem, type FeedRange, type FeedSource } from '$lib/table-feed';
+	import { placedTest, type Block } from '$lib/tables';
+	import { FEED_RANGES, FEED_SOURCES, feedSources, groupByDay, rangeStart, timeLabel, type FeedItem, type FeedRange, type FeedSource } from '$lib/table-feed';
 	import SegmentedPill from '../ui/SegmentedPill.svelte';
 	import ToggleChip from '../ui/ToggleChip.svelte';
 	import BlockList from './BlockList.svelte';
@@ -9,7 +9,7 @@
 		/** Everything posted and saved since a time, from every source. */
 		load: (since: Date) => Promise<FeedItem[]>;
 		onadd: (blocks: Block[]) => void;
-		/** Blocks already on the table, by `blockKey`; they stay listed, in gray. */
+		/** Blocks already on the table, by `placedKeys`; they stay listed, in gray. */
 		placed?: string[];
 		/** How far back to list. */
 		range?: FeedRange;
@@ -42,15 +42,15 @@
 		);
 	});
 
-	const onTable = $derived(new Set(placed));
+	const onTable = $derived(placedTest(placed));
 	// A pill for each source that has something in this range, with how many.
-	const counts = $derived(items.reduce((sums, item) => sums.set(item.source, (sums.get(item.source) ?? 0) + 1), new Map<FeedSource, number>()));
+	const counts = $derived(items.flatMap(feedSources).reduce((sums, source) => sums.set(source, (sums.get(source) ?? 0) + 1), new Map<FeedSource, number>()));
 	const pills = $derived(FEED_SOURCES.filter((source) => counts.has(source.value)));
-	const shown = $derived(items.filter((item) => !off.includes(item.source)));
+	const shown = $derived(items.filter((item) => feedSources(item).some((source) => !off.includes(source))));
 	const groups = $derived(
 		groupByDay(shown, now ?? new Date(), timeZone).map((day) => ({
 			label: day.label,
-			rows: day.items.map((item) => ({ block: item.block, note: timeLabel(item.at, timeZone), placed: onTable.has(blockKey(item.block)) }))
+			rows: day.items.map((item) => ({ block: item.block, note: timeLabel(item.at, timeZone), placed: onTable(item.block) }))
 		}))
 	);
 	const toggle = (source: FeedSource, on: boolean) => (off = on ? off.filter((one) => one !== source) : [...off.filter((one) => one !== source), source]);

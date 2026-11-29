@@ -76,6 +76,78 @@ export const isBlockKind = (value: unknown): value is BlockKind => typeof value 
 
 /** What tells blocks apart: their address, and their picture for pictures taken from the same page. */
 export const blockKey = (block: Pick<Block, 'url' | 'image'>) => (block.image ? `${block.url} ${block.image}` : block.url);
+/** A piece taken out of a page (one of its pictures or paragraphs), which shares the page's address. */
+const isPiece = (block: Pick<Block, 'kind'>) => block.kind === 'image' || block.kind === 'quote';
+
+const TRACKERS = /^(utm_\w+|fbclid|gclid|mc_cid|mc_eid|igshid)$/i;
+
+/**
+ * An address as the thing it leads to, so the same page saved in two places reads as one: without
+ * its scheme, `www.`, fragment, campaign tags or closing slash, its host in lower case.
+ */
+export function linkKey(url: string): string {
+	try {
+		const local = url.startsWith('/');
+		const parsed = new URL(url, 'https://site.invalid');
+		const query = [...parsed.searchParams].filter(([name]) => !TRACKERS.test(name)).toSorted(([a], [b]) => a.localeCompare(b));
+		const search = query.length ? `?${new URLSearchParams(query)}` : '';
+		const path = parsed.pathname.replace(/\/+$/, '');
+		return `${local ? '' : parsed.host.toLowerCase().replace(/^www\./, '')}${path || (local ? '/' : '')}${search}`;
+	} catch {
+		return url.trim();
+	}
+}
+
+/** What tells one thing in a list from another: a whole thing by where it leads, whichever source it came from, a piece by itself. */
+export const sameKey = (block: Pick<Block, 'kind' | 'url' | 'image'>) => (isPiece(block) ? blockKey(block) : `= ${linkKey(block.url)}`);
+
+/** A block on a table, as the Add menu looks for it: itself (`blockKey`), and for a whole thing where it leads. */
+export const placedKeys = (block: Pick<Block, 'kind' | 'url' | 'image'>) => [...new Set([blockKey(block), sameKey(block)])];
+
+/** Whether a block is on a table already, given the table's `placedKeys`: the block itself, or the same link from another source. */
+export function placedTest(placed: Iterable<string>): (block: Pick<Block, 'kind' | 'url' | 'image'>) => boolean {
+	const there = new Set(placed);
+	return (block) => there.has(blockKey(block)) || there.has(sameKey(block));
+}
+
+/** The names a saved thing's line starts with: where it was saved. */
+const SOURCE_NAMES = ['Are.na', 'Raindrop', 'Readwise'];
+const SEP = ' · ';
+
+/** A block's line naming every source the same link was found in: "Readwise, Raindrop · site · date". */
+function withSources(block: Block, other: Block): Block {
+	const parts = block.meta?.split(SEP) ?? [];
+	const at = parts.findIndex((part) => part.split(', ').some((name) => SOURCE_NAMES.includes(name)));
+	if (at < 0) return block;
+	const have = parts[at].split(', ');
+	const more = (other.meta?.split(SEP) ?? []).flatMap((part) => part.split(', ')).filter((name) => SOURCE_NAMES.includes(name) && !have.includes(name));
+	if (!more.length) return block;
+	return { ...block, meta: parts.with(at, [...have, ...more].join(', ')).join(SEP) };
+}
+
+/**
+ * A list with the same link listed once: where two sources saved one page, the first line stays
+ * and names both, and takes the other's picture or excerpt if it has none.
+ */
+export function mergeSame<T>(things: T[], blockOf: (thing: T) => Block, merged: (kept: T, block: Block, other: T) => T): T[] {
+	const out: T[] = [], where = new Map<string, number>();
+	for (const thing of things) {
+		const block = blockOf(thing), key = sameKey(block), at = where.get(key);
+		if (at === undefined) {
+			where.set(key, out.length);
+			out.push(thing);
+			continue;
+		}
+		const kept = blockOf(out[at]);
+		const filled = { ...kept, ...(!kept.image && block.image ? { image: block.image } : {}), ...(!kept.excerpt && block.excerpt ? { excerpt: block.excerpt } : {}) };
+		out[at] = merged(out[at], withSources(filled, block), thing);
+	}
+	return out;
+}
+
+/** Blocks with the same link listed once (`mergeSame`). */
+export const mergeBlocks = (blocks: Block[]): Block[] => mergeSame(blocks, (block) => block, (_kept, block) => block);
+
 export const validId = (value: unknown): value is string => typeof value === 'string' && /^[a-z0-9-]{4,40}$/.test(value);
 
 export function newTableId(): string {

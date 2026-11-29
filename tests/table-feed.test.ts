@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { groupByDay, isPicture, likeSeeds, likeTitle, localDay, rangeStart, recentFeed, recentSaves, similarBlocks, sortFeed, timeLabel, type FeedItem } from '../src/lib/table-feed';
-import type { Block } from '../src/lib/tables';
+import { feedSources, groupByDay, isPicture, likeSeeds, likeTitle, localDay, rangeStart, recentFeed, recentSaves, similarBlocks, sortFeed, timeLabel, type FeedItem } from '../src/lib/table-feed';
+import { linkKey, mergeBlocks, placedKeys, placedTest, type Block } from '../src/lib/tables';
 
 const NY = 'America/New_York';
 const now = new Date('2026-11-28T20:30:00Z'); // 3:30 pm in New York
@@ -100,5 +100,45 @@ describe('likeness', () => {
 		expect(likeTitle({ words: 'Why do\nkettles whistle?' })).toBe('Why do kettles whistle?');
 		expect(likeTitle({ words: 'word '.repeat(40) }).length).toBeLessThanOrEqual(60);
 		expect(likeTitle({ picture: '/media/scan.png' })).toBe('this picture');
+	});
+});
+
+describe('the same link from several sources', () => {
+	const readwise: Block = { kind: 'link', url: 'https://ethanmarcotte.com/wrote/propellant/?utm_source=rss#top', title: 'Propellant.', meta: 'Readwise · ethanmarcotte.com · 2026-06-30', ref: 'readwise:document:1' };
+	const raindrop: Block = { kind: 'raindrop', url: 'http://www.ethanmarcotte.com/wrote/propellant', title: 'Propellant.', meta: 'Raindrop · ethanmarcotte.com · 2026-06-30', image: 'https://img.example/p.jpg', ref: 'raindrop:2' };
+	const other: Block = { kind: 'link', url: 'https://example.org/a?b=1', title: 'Other', meta: 'Readwise · example.org' };
+
+	test('addresses are compared without scheme, www, fragment, campaign tags or closing slash', () => {
+		expect(linkKey(readwise.url)).toBe('ethanmarcotte.com/wrote/propellant');
+		expect(linkKey(raindrop.url)).toBe(linkKey(readwise.url));
+		expect(linkKey('https://example.org/a?b=1')).not.toBe(linkKey('https://example.org/a?b=2'));
+		expect(linkKey('/2026/11/24/note/')).toBe('/2026/11/24/note');
+	});
+
+	test('is one line that names every source, where the first stood', () => {
+		const merged = mergeBlocks([readwise, other, raindrop, raindrop]);
+		expect(merged.map((block) => block.title)).toEqual(['Propellant.', 'Other']);
+		expect(merged[0]).toMatchObject({ meta: 'Readwise, Raindrop · ethanmarcotte.com · 2026-06-30', ref: 'readwise:document:1', image: 'https://img.example/p.jpg' });
+	});
+
+	test('pieces of one page stay apart', () => {
+		const piece = (image: string): Block => ({ kind: 'image', url: '/wiki/page', title: 'Page', image });
+		expect(mergeBlocks([piece('/a.jpg'), piece('/b.jpg'), { kind: 'wiki', url: '/wiki/page', title: 'Page' }])).toHaveLength(3);
+	});
+
+	test('the feed lists it once, under both sources', () => {
+		const feed = sortFeed([{ at: '2026-11-28T14:00:00Z', source: 'raindrop', block: raindrop }, { at: '2026-11-28T15:00:00Z', source: 'readwise', block: readwise }]);
+		expect(feed).toHaveLength(1);
+		expect(feedSources(feed[0])).toEqual(['readwise', 'raindrop']);
+		expect(feed[0].block.meta).toBe('Readwise, Raindrop · ethanmarcotte.com · 2026-06-30');
+	});
+
+	test('one on the table marks the other as there, but not the page a piece came from', () => {
+		const there = placedTest(placedKeys(raindrop));
+		expect(there(readwise)).toBe(true);
+		expect(there(other)).toBe(false);
+		const piece: Block = { kind: 'image', url: '/wiki/page', title: 'Page', image: '/a.jpg' };
+		expect(placedTest(placedKeys(piece))({ kind: 'wiki', url: '/wiki/page' })).toBe(false);
+		expect(placedTest(placedKeys(piece))(piece)).toBe(true);
 	});
 });
