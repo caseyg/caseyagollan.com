@@ -65,6 +65,8 @@ export class Call {
 	notice = $state('');
 	/** For a guest: the owner's voice note is listening to the call. */
 	listening = $state(false);
+	/** The owner removed this person: the table is no longer theirs to see. */
+	removed = $state(false);
 	/** The name this person goes by; a guest's is remembered. */
 	name = $state('');
 
@@ -142,6 +144,18 @@ export class Call {
 		if (was === 'joined') this.#room?.send({ type: 'call:leave' });
 		if (was === 'joined' || was === 'joining') this.status = this.#room ? 'open' : 'closed';
 		this.#show();
+	}
+
+	/** The owner's: ends the call for everyone on it. */
+	end() {
+		if (this.role !== 'owner') return;
+		this.#room?.send({ type: 'call:end' });
+		this.leave();
+	}
+
+	/** The owner's: takes someone off the call and takes their invitation back. */
+	remove(id: string) {
+		if (this.role === 'owner') this.#room?.send({ type: 'call:remove', id });
 	}
 
 	/** Mutes or unmutes the microphone. Muted, it stays the browser's but sends silence. */
@@ -224,6 +238,15 @@ export class Call {
 		} else if (message.type === 'call:full') {
 			this.leave();
 			this.notice = 'The call is full.';
+		} else if (message.type === 'call:ended') {
+			this.#members.clear();
+			if (this.status === 'joined' || this.status === 'joining') {
+				this.leave();
+				this.notice = 'The call was ended.';
+			}
+		} else if (message.type === 'call:removed') {
+			this.removed = true;
+			return this.close();
 		}
 		this.#show();
 	}

@@ -18,11 +18,18 @@ export const CALL_MESSAGE_MAX = 60_000;
 export const CALL_QUERY = 'call';
 /** How the Worker tells the room who a call connection is; set by the Worker alone (`cursors/route.ts`). */
 export const CALL_ROLE_HEADER = 'x-call-role';
+/** With it for anyone but the owner: which invitations their browser holds (`table-pass.ts`), so the owner can take them back. */
+export const CALL_PASSES_HEADER = 'x-call-passes';
+/** The close code of a line whose holder the owner removed: it isn't to be opened again. */
+export const CALL_REMOVED = 4403;
 /** Free, and all a call needs unless a network between two people blocks direct connections. */
 export const STUN_SERVERS = [{ urls: ['stun:stun.cloudflare.com:3478'] }];
 
-/** The owner is whoever is signed in to the site; a guest holds an invitation to this table. */
-export type CallRole = 'owner' | 'guest';
+/**
+ * The owner is whoever is signed in to the site. A guest holds an invitation to this table that
+ * lets them change it during the call; a viewer's invitation lets them talk and watch.
+ */
+export type CallRole = 'owner' | 'guest' | 'viewer';
 
 /** Someone on the call, as the room tells it. */
 export interface CallMember {
@@ -41,7 +48,11 @@ export type CallClientMessage =
 	| { type: 'call:join'; name: string; audio: boolean; video: boolean }
 	| { type: 'call:state'; audio: boolean; video: boolean }
 	| { type: 'call:leave' }
-	| { type: 'call:signal'; to: string; signal: CallSignal };
+	| { type: 'call:signal'; to: string; signal: CallSignal }
+	/** The owner alone: the call is over for everyone on it. */
+	| { type: 'call:end' }
+	/** The owner alone: this person is off the call and their invitation is taken back. */
+	| { type: 'call:remove'; id: string };
 
 /** A room to its pages. */
 export type CallServerMessage =
@@ -49,7 +60,11 @@ export type CallServerMessage =
 	| { type: 'call:member'; id: string; member: CallMember }
 	| { type: 'call:left'; id: string }
 	| { type: 'call:signal'; from: string; signal: CallSignal }
-	| { type: 'call:full' };
+	| { type: 'call:full' }
+	/** The owner ended the call. */
+	| { type: 'call:ended' }
+	/** The owner removed this page's holder: the table is no longer theirs to see. */
+	| { type: 'call:removed' };
 
 /** A name as a call shows it: one line, no control characters, cut to the limit; `fallback` when nothing is left. */
 export function callName(value: unknown, fallback = 'Guest'): string {
@@ -80,6 +95,8 @@ export function parseCallMessage(raw: unknown): CallClientMessage | null {
 	if (!data || typeof data !== 'object') return null;
 	const message = data as Record<string, unknown>;
 	if (message.type === 'call:leave') return { type: 'call:leave' };
+	if (message.type === 'call:end') return { type: 'call:end' };
+	if (message.type === 'call:remove') return typeof message.id === 'string' && message.id.length <= 100 ? { type: 'call:remove', id: message.id } : null;
 	if (message.type === 'call:join') return { type: 'call:join', name: callName(message.name), audio: message.audio === true, video: message.video === true };
 	if (message.type === 'call:state') return { type: 'call:state', audio: message.audio === true, video: message.video === true };
 	if (message.type === 'call:signal' && typeof message.to === 'string' && message.to.length <= 100) {

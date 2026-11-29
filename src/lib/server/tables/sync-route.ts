@@ -1,5 +1,5 @@
-import { syncTable, SYNC_ROLE_HEADER } from '../../table-sync';
-import { callRole } from '../call';
+import { syncTable, SYNC_PASSES_HEADER, SYNC_ROLE_HEADER } from '../../table-sync';
+import { callPasses, callRole } from '../call';
 
 interface SyncEnv {
 	TABLE_SYNC?: DurableObjectNamespace;
@@ -25,6 +25,9 @@ export async function tableSyncRequest(request: Request, env: SyncEnv, owner: ()
 	if (!role) return new Response('Forbidden', { status: 403 });
 	const headers = new Headers(request.headers);
 	headers.set(SYNC_ROLE_HEADER, role);
+	headers.delete(SYNC_PASSES_HEADER);
+	const passes = await callPasses(request, env, table, role);
+	if (passes.length) headers.set(SYNC_PASSES_HEADER, passes.join(','));
 	const room = env.TABLE_SYNC.get(env.TABLE_SYNC.idFromName(table));
-	return room.fetch(new Request(request.url, { method: request.method, headers, body: request.method === 'POST' ? request.body : undefined }));
+	return room.fetch(new Request(request.url, { method: request.method, headers, body: request.method === 'POST' || request.method === 'DELETE' ? request.body : undefined }));
 }

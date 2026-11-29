@@ -12,7 +12,7 @@ function canvasStore(): TLStore {
 }
 
 /** Joins a store to a room without a network: each side's messages are handed to the other on the next tick. */
-function connect(room: TLSocketRoom<TLRecord, { owner: boolean }>, store: TLStore, sessionId: string, owner: boolean) {
+function connect(room: TLSocketRoom<TLRecord, { owner: boolean }>, store: TLStore, sessionId: string, owner: boolean, isReadonly = false) {
 	const heard = new Set<(message: object) => void>();
 	const status = new Set<(event: { status: 'online' | 'offline' }) => void>();
 	const server = {
@@ -30,7 +30,7 @@ function connect(room: TLSocketRoom<TLRecord, { owner: boolean }>, store: TLStor
 		restart: () => {},
 		close: () => {}
 	};
-	room.handleSocketConnect({ sessionId, socket: server as never, meta: { owner } });
+	room.handleSocketConnect({ sessionId, socket: server as never, isReadonly, meta: { owner } });
 	let live = false, error = '';
 	const client = new TLSyncClient({ store, socket, presence: atom('presence', null), onLoad: () => {}, onAfterConnect: () => (live = true), onSyncError: (reason) => (error = reason) });
 	return { client, live: () => live, error: () => error };
@@ -71,6 +71,16 @@ describe('table sync', () => {
 		await settle();
 		expect((owner.get('shape:two' as never) as unknown as { props: { title: string } }).props.title).toBe('From the guest');
 		expect((guest.get('shape:one' as never) as unknown as { x: number }).x).toBe(40);
+		// A viewer sees every change, and what they do stays on their own canvas.
+		const viewer = canvasStore();
+		const c = connect(room, viewer, 'viewer-1', false, true);
+		await settle();
+		expect(viewer.has('shape:two' as never)).toBe(true);
+		viewer.put([block('three', 'From the viewer')]);
+		await settle();
+		expect(owner.has('shape:three' as never)).toBe(false);
+		expect(guest.has('shape:three' as never)).toBe(false);
+		c.client.close();
 		a.client.close();
 		b.client.close();
 		room.close();

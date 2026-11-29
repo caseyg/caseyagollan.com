@@ -1,6 +1,8 @@
 import { Server, type Connection, type ConnectionContext, type WSMessage } from 'partyserver';
 import { cursorColor, parseClientMessage, ROOM_CAPACITY, type Cursor, type ServerMessage } from '../../cursors';
-import { CALL_CAPACITY, CALL_ROLE_HEADER, parseCallMessage, type CallMember, type CallRole, type CallServerMessage } from '../../call';
+import { CALL_CAPACITY, CALL_PASSES_HEADER, CALL_REMOVED, CALL_ROLE_HEADER, callTable, parseCallMessage, type CallMember, type CallRole, type CallServerMessage } from '../../call';
+import { SYNC_PREFIX, SYNC_ROLE_HEADER } from '../../table-sync';
+import { revokePasses } from '../table-pass';
 
 /** Messages one connection may send per second before the rest are dropped. */
 const MESSAGES_PER_SECOND = 40;
@@ -10,6 +12,13 @@ interface CallSeat {
 	call: true;
 	role: CallRole;
 	member?: CallMember;
+	/** A guest's invitations, by the names they are stored under. */
+	passes?: string[];
+}
+
+interface RoomEnv {
+	PUBLISHING_STATE?: Pick<R2Bucket, 'get' | 'put' | 'delete'>;
+	TABLE_SYNC?: DurableObjectNamespace;
 }
 
 const CURSOR = 'cursor', CALL = 'call';
@@ -25,6 +34,9 @@ const seated = (connection: Connection): CallSeat | null => ((connection.state a
  * Worker has let in (`cursors/route.ts`: the owner, or a guest holding an invitation), and kept
  * apart from the cursors by a tag. The room says who is on the call and passes their browsers'
  * offers to each other (`$lib/call`); the call itself goes between the browsers.
+ *
+ * The owner can end the call for everyone, and remove one person: their invitations stop working
+ * (`revokePasses`), and their lines here and to the table's sync room are closed.
  */
 export class CursorRoom extends Server {
 	static options = { hibernate: true };
@@ -38,7 +50,7 @@ export class CursorRoom extends Server {
 
 	onConnect(connection: Connection, context: ConnectionContext) {
 		const role = context.request.headers.get(CALL_ROLE_HEADER);
-		if (role === 'owner' || role === 'guest') return this.#callConnect(connection as Connection<CallSeat>, role);
+		if (role === 'owner' || role === 'guest' || role === 'viewer') return this.#callConnect(connection as Connection<CallSeat>, role, role === 'owner' ? [] : (context.request.headers.get(CALL_PASSES_HEADER) ?? '').split(',').filter(Boolean));
 		if ([...this.getConnections(CURSOR)].length > ROOM_CAPACITY) {
 			connection.close(1013, 'This page is full');
 			return;
@@ -92,8 +104,8 @@ export class CursorRoom extends Server {
 	}
 
 	/** Someone let in by the Worker opens the page: they are told who is on the call, and may join it. */
-	#callConnect(connection: Connection<CallSeat>, role: CallRole) {
-		connection.setState({ call: true, role });
+	#callConnect(connection: Connection<CallSeat>, role: CallRole, passes: string[]) {
+		connection.setState({ call: true, role, ...(passes.length ? { passes } : {}) });
 		const members = this.#members();
 		delete members[connection.id];
 		send(connection, { type: 'call:sync', self: connection.id, role, members });
@@ -117,12 +129,50 @@ export class CursorRoom extends Server {
 			return this.#tell(CALL, { type: 'call:member', id: connection.id, member }, connection.id);
 		}
 		if (message.type === 'call:leave') {
-			connection.setState({ call: true, role: seat.role });
+			connection.setState({ ...seat, member: undefined });
 			return this.#tell(CALL, { type: 'call:left', id: connection.id }, connection.id);
 		}
+		if (message.type === 'call:end') return seat.role === 'owner' ? this.#end(connection.id) : undefined;
+		if (message.type === 'call:remove') return seat.role === 'owner' ? this.#remove(message.id) : undefined;
 		// An offer, answer or network path, passed on to the one person it is for, if they are on the call.
 		const to = this.getConnection(message.to);
 		if (to && seated(to)?.member) send(to, { type: 'call:signal', from: connection.id, signal: message.signal });
+	}
+
+	/** The owner ends the call: nobody is on it any more, and every page is told so. */
+	#end(by: string) {
+		for (const other of this.getConnections<CallSeat>(CALL)) {
+			const seat = seated(other);
+			if (seat?.member) other.setState({ ...seat, member: undefined });
+		}
+		this.#tell(CALL, { type: 'call:ended' }, by);
+	}
+
+	/**
+	 * The owner removes someone: their invitations stop working first, so nothing of theirs can
+	 * come back, then every line made on them is closed, here and in the table's sync room.
+	 */
+	async #remove(id: string) {
+		const target = this.getConnection(id);
+		const seat = target && seated(target);
+		if (!target || !seat || seat.role === 'owner') return;
+		const passes = seat.passes ?? [];
+		const env = this.env as RoomEnv;
+		await revokePasses(env.PUBLISHING_STATE, passes).catch((error) => console.error(JSON.stringify({ event: 'call_remove_failed', message: String(error) })));
+		for (const other of [...this.getConnections<CallSeat>(CALL)]) {
+			const held = seated(other);
+			if (!held || held.role === 'owner' || (other.id !== id && !held.passes?.some((pass) => passes.includes(pass)))) continue;
+			const was = held.member;
+			other.setState({ ...held, member: undefined });
+			send(other, { type: 'call:removed' });
+			other.close(CALL_REMOVED, 'Removed');
+			if (was) this.#tell(CALL, { type: 'call:left', id: other.id }, other.id);
+		}
+		const table = callTable(roomName(this.name));
+		if (!table || !env.TABLE_SYNC || !passes.length) return;
+		await env.TABLE_SYNC.get(env.TABLE_SYNC.idFromName(table))
+			.fetch(new Request(`https://table-sync${SYNC_PREFIX}${table}`, { method: 'DELETE', headers: { [SYNC_ROLE_HEADER]: 'owner', 'content-type': 'application/json' }, body: JSON.stringify({ passes }) }))
+			.catch((error) => console.error(JSON.stringify({ event: 'call_remove_sync_failed', message: String(error) })));
 	}
 
 	/** Sends to every connection of one kind but `except`. */
@@ -141,6 +191,11 @@ export class CursorRoom extends Server {
 		entry.count += 1;
 		return entry.count <= MESSAGES_PER_SECOND;
 	}
+}
+
+/** The page a room is for: its name, which a browser may have sent encoded. */
+function roomName(name: string) {
+	try { return name.startsWith('/') ? name : decodeURIComponent(name); } catch { return name; }
 }
 
 function send(connection: Connection, message: ServerMessage | CallServerMessage) {

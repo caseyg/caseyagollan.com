@@ -105,7 +105,8 @@ export class CallVoices {
 				});
 				this.#sessions.set(id, (held = { name: person.name, notes, tried: 0 }));
 			}
-			Object.assign(held.notes, { correct: how.correct, arrange: how.arrange, commands: how.commands });
+			// A command changes the table, which a viewer's invitation doesn't allow.
+			Object.assign(held.notes, { correct: how.correct, arrange: how.arrange, commands: how.commands && person.role === 'guest' });
 			if (held.notes.words.join('\n') !== how.words.join('\n')) held.notes.words = how.words;
 			if (!held.notes.listening) {
 				const wait = held.tried + RETRY_MS - Date.now();

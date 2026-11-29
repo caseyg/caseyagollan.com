@@ -13,6 +13,8 @@
 export const SYNC_PREFIX = '/parties/table-sync/';
 /** How the Worker tells the room who a connection is; set by the Worker alone. */
 export const SYNC_ROLE_HEADER = 'x-table-role';
+/** With it for anyone but the owner: which invitations their browser holds, so the owner can take them back (`CALL_PASSES_HEADER`). */
+export const SYNC_PASSES_HEADER = 'x-table-passes';
 /** Refused with this while the owner's page isn't connected: a guest's page tries again. */
 export const SYNC_NO_HOST = 409;
 
