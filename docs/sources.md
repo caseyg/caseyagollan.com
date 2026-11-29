@@ -35,7 +35,7 @@ Everything in the copy is private unless a plugin says otherwise (only Casey's o
 
 ## Where it syncs
 
-Production syncs by itself (`SOURCES_SYNC=true` in `wrangler.jsonc`). A branch preview has its own empty copy and syncs only when the owner presses **Sync now** under Connections on `/account`, so previews don't spend the services' rate limits.
+Production syncs by itself (`SOURCES_SYNC=true` in `wrangler.jsonc`). A branch preview has its own empty copy and syncs only when the owner presses **Sync now** under Saves on `/account`, so previews don't spend the services' rate limits.
 
 ## Adding a source
 

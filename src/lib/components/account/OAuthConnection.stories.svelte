@@ -5,7 +5,7 @@
 	const now = Date.UTC(2026, 10, 26, 15);
 	const later = <T,>(value: T) => () => new Promise<T>((resolve) => setTimeout(() => resolve(value), 500));
 	const view = (state: unknown) => state as OAuthConnectionView;
-	const args = { id: 'example', title: 'Example', endpoint: '/api/example/oauth', view, fallbackName: 'access token', intro: 'Connect once with OAuth so posts don’t depend on a pasted access token.' };
+	const args = { id: 'example', title: 'Example', endpoint: '/api/example/oauth', view, fallbackName: 'access token' };
 
 	const { Story } = defineMeta({ title: 'Site/Account/OAuthConnection', component: OAuthConnection, parameters: { docs: { story: { height: '320px' } } } });
 </script>

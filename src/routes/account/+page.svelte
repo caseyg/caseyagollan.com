@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { page } from '$app/state';
 	import type { AuthOperations } from '$lib/server/indieauth/contracts';
 	import { replaceState } from '$app/navigation';
@@ -18,6 +18,7 @@
 	import AccessTokens from '$lib/components/account/AccessTokens.svelte';
 	import SkillsManager from '$lib/components/skills/SkillsManager.svelte';
 	import { accountDate } from '$lib/components/account/scopes';
+	import { ACCOUNT_SECTIONS, accountPlace } from '$lib/account-sections';
 
 	/** `signInWith` is set on branch previews, which sign in through that site instead of a passkey. */
 	type Session = { authenticated: boolean; csrf?: string; expiresAt?: number; credentialCount: number; setupAvailable: boolean; signInWith?: string };
@@ -25,23 +26,8 @@
 	type Token = AuthOperations['listTokens']['output'][number];
 	type Credential = { id: string; createdAt: number; deviceType?: string; backedUp?: boolean };
 
-	/** The settings groups. Add a connection to `connections`, not a new group. Skills are the chat's saved instructions. */
-	const SECTIONS: TabItem[] = [
-		{ value: 'tools', label: 'Tools' },
-		{ value: 'skills', label: 'Skills' },
-		{ value: 'connections', label: 'Connections' },
-		{ value: 'newsletter', label: 'Newsletter' },
-		{ value: 'security', label: 'Security' }
-	];
-	/** Addresses inside a group that open it: where sign-in callbacks and old links land. */
-	const ANCHORS: Record<string, string> = { bluesky: 'connections', mastodon: 'connections', 'connections-chat': 'connections', sources: 'connections', pictures: 'connections', passkeys: 'security', tokens: 'security' };
-	function sectionFor(url: URL): string | undefined {
-		const anchor = url.hash.slice(1);
-		if (SECTIONS.some((section) => section.value === anchor)) return anchor;
-		if (ANCHORS[anchor]) return ANCHORS[anchor];
-		if (url.searchParams.has('bluesky') || url.searchParams.has('mastodon') || url.searchParams.has('mcp')) return 'connections';
-	}
-	let section = $state('tools');
+	const SECTIONS: TabItem[] = [...ACCOUNT_SECTIONS];
+	let section = $state<string>(SECTIONS[0].value);
 	let session = $state<Session | null>(null);
 	let request = $state<Request | null>(null);
 	let selectedScopes = $state<string[]>([]);
@@ -114,9 +100,9 @@
 	}
 	onMount(() => {
 		passkeysSupported = supportsPasskeys();
-		section = sectionFor(new URL(window.location.href)) ?? section;
 		void run(async () => {
 			try { await refresh(); } finally { ready = true; }
+			await land();
 		});
 	});
 	async function login() {
@@ -163,9 +149,24 @@
 		url.hash = value;
 		replaceState(url, page.state);
 	}
-	function onhashchange() {
-		section = sectionFor(new URL(window.location.href)) ?? section;
+	/** Opens the group the address names and, when it names a block inside one, brings that into view. */
+	async function land() {
+		const place = accountPlace(new URL(window.location.href));
+		section = place.section ?? section;
+		if (!place.anchor) return;
+		await tick();
+		const block = document.getElementById(place.anchor);
+		if (!block) return;
+		// The blocks above fill in as their requests answer, so keep it in view until they settle or the reader moves.
+		const show = () => block.scrollIntoView({ block: 'start' });
+		const settling = new ResizeObserver(show);
+		const stop = () => { settling.disconnect(); for (const kind of ['wheel', 'touchstart', 'keydown', 'pointerdown']) window.removeEventListener(kind, stop); };
+		settling.observe(document.body);
+		for (const kind of ['wheel', 'touchstart', 'keydown', 'pointerdown']) window.addEventListener(kind, stop, { passive: true });
+		setTimeout(stop, 3000);
+		show();
 	}
+	const onhashchange = () => void land();
 	const signedOut = $derived(!!session && !session.authenticated);
 	/** An app's request, or a sign-in, is one decision: it gets the page to itself. */
 	const focused = $derived(!!requestId || signedOut);
@@ -176,7 +177,17 @@
 
 <Page as="main" width={focused ? 'reading' : 'wide'} aria-busy={busy}>
 	<PageHeader trail={[{ label: 'Casey Gollan', href: '/', icon: '👋' }]} title={focused ? 'Account' : undefined} tight>
-		{#if !focused}<Heading level={1} size="display">Account</Heading>{/if}
+		{#if !focused}
+			<div class="title">
+				<Heading level={1} size="display">Account</Heading>
+				{#if session?.authenticated}
+					<span class="shortcuts">
+						<Button size="sm" href="/new/">New post</Button>
+						<Button size="sm" href="/readwise">Review bookmarks</Button>
+					</span>
+				{/if}
+			</div>
+		{/if}
 	</PageHeader>
 	{#if error}<Notice tone="error">{error}</Notice>{/if}
 	<p class="status" role="status" aria-live="polite">{busy && ready ? 'Please wait…' : notice}</p>
@@ -205,25 +216,16 @@
 		{@const owner = session}
 		<Tabs tabs={SECTIONS} label="Account settings" bind:value={() => section, openSection}>
 			{#snippet panel(value)}
-				{#if value === 'tools'}
-					<Section title="Tools">
-						<RowList label="Tools">
-							<Row href="/new/" title="Write a new post" detail="Notes, articles, photos, replies and the rest." />
-							<Row href="/readwise" title="Review Readwise bookmarks" detail="Choose which saved links become bookmark posts." />
-							<Row href="/chat" title="Chat" detail="Ask about the site, or have it draft and publish." />
-							<Row href="/tables/" title="Tables" detail="Canvases of posts, links and saves." />
-						</RowList>
-					</Section>
-				{:else if value === 'skills'}
-					<SkillsManager />
-				{:else if value === 'connections'}
+				{#if value === 'posting'}
 					<BlueskySettings csrf={owner.csrf} result={page.url.searchParams.get('bluesky')} message={page.url.searchParams.get('message')} />
 					<MastodonSettings csrf={owner.csrf} result={page.url.searchParams.get('mastodon')} message={page.url.searchParams.get('message')} />
-					<McpConnections csrf={owner.csrf} result={page.url.searchParams.get('mcp')} server={page.url.searchParams.get('server')} message={page.url.searchParams.get('message')} />
+					<div id="newsletter"><NewsletterSettings csrf={owner.csrf} /></div>
+				{:else if value === 'saves'}
 					<div id="sources"><SourceCache csrf={owner.csrf} /></div>
 					<div id="pictures"><PictureText csrf={owner.csrf} /></div>
-				{:else if value === 'newsletter'}
-					<NewsletterSettings csrf={owner.csrf} />
+				{:else if value === 'chat'}
+					<McpConnections csrf={owner.csrf} result={page.url.searchParams.get('mcp')} server={page.url.searchParams.get('server')} message={page.url.searchParams.get('message')} />
+					<div id="skills"><SkillsManager /></div>
 				{:else if value === 'security'}
 					{#if owner.signInWith}
 						<Section title="Passkeys and tokens">
@@ -231,16 +233,16 @@
 							<Button href={new URL('/account#security', owner.signInWith).href}>Open {issuerName(owner.signInWith)}</Button>
 						</Section>
 					{:else}
-						<Passkeys {credentials} {busy} {passkeysSupported} onadd={() => register()} onremove={removePasskey} />
-						<AccessTokens {tokens} {newToken} {busy} oncreate={createToken} onrevoke={revokeToken} oncopy={copyToken} ondismiss={() => { newToken = ''; }} />
+						<div id="passkeys"><Passkeys {credentials} {busy} {passkeysSupported} onadd={() => register()} onremove={removePasskey} /></div>
+						<div id="tokens"><AccessTokens {tokens} {newToken} {busy} oncreate={createToken} onrevoke={revokeToken} oncopy={copyToken} ondismiss={() => { newToken = ''; }} /></div>
 					{/if}
-					<Section title="This session">
+					<div id="session"><Section title="This session">
 						<RowList label="This session">
 							<Row title="Signed in on this browser" detail={owner.expiresAt ? `Until ${accountDate(owner.expiresAt)}` : undefined}>
 								{#snippet action()}<Button size="sm" disabled={busy} onclick={signOut}>Sign out</Button>{/snippet}
 							</Row>
 						</RowList>
-					</Section>
+					</Section></div>
 				{/if}
 			{/snippet}
 		</Tabs>
@@ -248,6 +250,9 @@
 </Page>
 
 <style>
+	/* The owner's two pages with no place in the navigation sit beside the title. */
+	.title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+	.shortcuts { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 	.status { min-height: 1.5em; margin: var(--space-2) 0; color: var(--text-secondary); font-size: var(--fs-sm); }
 	.status:empty { display: none; }
 </style>

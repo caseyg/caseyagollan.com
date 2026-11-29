@@ -127,7 +127,6 @@
 -->
 <Section title="Skills">
 	{#if view === 'list' || view === 'add'}
-		<p class="lede">Instructions the chat follows for particular kinds of work. Type <kbd>/</kbd> in the chat to use one; the assistant also picks one up when its description fits what you ask.</p>
 		{#if notice}<p class="notice" role="status">{notice}</p>{/if}
 		{#if error}<Notice tone="error">{error}</Notice>{/if}
 		{#if loading}
@@ -214,11 +213,6 @@
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-2);
-	}
-
-	kbd {
-		font-family: var(--font-mono);
-		font-size: 0.95em;
 	}
 
 	a {
