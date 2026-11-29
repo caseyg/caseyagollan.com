@@ -1,0 +1,129 @@
+<script lang="ts">
+	import Icon from '../ui/Icon.svelte';
+	import { initials } from '$lib/call';
+
+	interface Props {
+		name: string;
+		/** Their sound and picture. Left out, the tile shows who it is and nothing plays. */
+		stream?: MediaStream;
+		/** Whether their camera and microphone are on. */
+		video?: boolean;
+		audio?: boolean;
+		/** This page's own tile: its picture is mirrored, and its sound is never played back. */
+		self?: boolean;
+		/** Still being reached, or lost. */
+		state?: 'connecting' | 'connected' | 'failed';
+	}
+
+	let { name, stream, video = false, audio = true, self = false, state = 'connected' }: Props = $props();
+
+	// One element plays both: with the camera off it is hidden and still heard.
+	function play(node: HTMLVideoElement, given: MediaStream | undefined) {
+		const set = (next: MediaStream | undefined) => {
+			if (node.srcObject !== (next ?? null)) node.srcObject = next ?? null;
+			if (next) void node.play().catch(() => {});
+		};
+		set(given);
+		return { update: set, destroy: () => { node.srcObject = null; } };
+	}
+</script>
+
+<!-- One person on a call: their camera's picture, or their initials when it is off, with their name along the bottom. -->
+<figure class="call-tile" class:call-tile--dim={state !== 'connected'} aria-label={name}>
+	{#if stream}
+		<!-- svelte-ignore a11y_media_has_caption -->
+		<video use:play={stream} class:mirrored={self} class:hidden={!video} autoplay playsinline muted={self}></video>
+	{/if}
+	{#if !video || !stream}<span class="initials" aria-hidden="true">{initials(name)}</span>{/if}
+	<figcaption>
+		{#if !audio}<Icon name="mic-off" size={12} />{/if}
+		<span class="name">{name}</span>
+		{#if state === 'connecting'}<span class="state">Connecting…</span>{:else if state === 'failed'}<span class="state">Lost</span>{/if}
+	</figcaption>
+</figure>
+
+<style>
+	.call-tile {
+		position: relative;
+		display: grid;
+		place-items: center;
+		box-sizing: border-box;
+		width: 100%;
+		aspect-ratio: 4 / 3;
+		margin: 0;
+		overflow: hidden;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-md);
+		background: var(--surface-3);
+		color: var(--text-secondary);
+		font-size: var(--fs-xs);
+	}
+
+	.call-tile--dim .initials,
+	.call-tile--dim video {
+		opacity: 0.45;
+	}
+
+	video {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+
+	video.mirrored {
+		transform: scaleX(-1);
+	}
+
+	video.hidden {
+		visibility: hidden;
+	}
+
+	.initials {
+		font-size: var(--fs-xl);
+		font-weight: var(--fw-medium);
+		color: var(--text-primary);
+	}
+
+	figcaption {
+		position: absolute;
+		left: var(--space-1);
+		right: var(--space-1);
+		bottom: var(--space-1);
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 2px var(--space-1);
+		min-width: 0;
+	}
+
+	figcaption > :global(*) {
+		flex: none;
+	}
+
+	.name,
+	.state {
+		padding: 1px var(--space-1);
+		border-radius: var(--radius-sm);
+		background: var(--bg-primary);
+		color: var(--text-primary);
+		white-space: nowrap;
+	}
+
+	.name {
+		flex: 0 1 auto;
+		min-width: 0;
+		max-width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	figcaption :global(svg) {
+		box-sizing: content-box;
+		padding: 2px;
+		border-radius: var(--radius-sm);
+		background: var(--bg-primary);
+		color: var(--text-primary);
+	}
+</style>

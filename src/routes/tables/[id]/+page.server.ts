@@ -26,23 +26,25 @@ export const load: PageServerLoad = async ({ params, platform, url, setHeaders, 
 		clean.searchParams.delete(PASS_PARAM);
 		redirect(303, clean.pathname + clean.search);
 	}
+	// Calls need the page's room; changing the table together on one needs the table's own.
+	const calls = platform?.env?.CURSORS ? { sync: !!platform.env.TABLE_SYNC } : null;
 	const table = await readTable(state, params.id);
 	const owner = await isOwner(request, platform?.env);
 	// A pass lets this browser see the table, and change it where the pass says so; the owner needs none.
 	const held = table && !owner ? await passFor(request, state, table.id) : null;
-	const pass = held ? { edit: held.edit, ...(held.edit ? { csrf: held.csrf } : {}) } : null;
+	const pass = held ? { edit: held.edit, call: held.call, ...(held.edit ? { csrf: held.csrf } : {}) } : null;
 	// A draft is the owner's alone: anyone else finds nothing here.
 	if (table && !isPublished(table)) {
 		if (!owner && !pass) error(404, 'No such table');
 		setHeaders({ 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex' });
-		return { id: params.id, table, pass, chat: await tableChat(table, request, platform?.env, url) };
+		return { id: params.id, table, pass, calls, chat: await tableChat(table, request, platform?.env, url) };
 	}
 	const demo = url.searchParams.get('owner') === 'demo' && url.hostname !== 'caseyagollan.com';
 	if (!table && !demo) error(404, 'No such table');
 	const chat = table ? await tableChat(table, request, platform?.env, url) : null;
 	// Who is signed in to the chat changes the page, so it isn't shared between people.
 	setHeaders({ 'cache-control': chat || pass ? 'private, no-cache' : 'no-cache' });
-	return { id: params.id, table, pass, chat };
+	return { id: params.id, table, pass, calls, chat };
 };
 
 /** The table's chat thread (made on first visit) and who is reading it; null where chat isn't set up. */

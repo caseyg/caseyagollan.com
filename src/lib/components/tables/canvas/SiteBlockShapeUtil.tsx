@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { mount, unmount } from 'svelte';
-import { atom, BaseBoxShapeUtil, HTMLContainer, ImageShapeUtil, T, Vec, getCropBox, useEditor, useIsEditing, useValue, type Editor, type TLCropInfo, type TLImageShape, type TLShapeId, createShapePropsMigrationIds, createShapePropsMigrationSequence, type RecordProps, type TLShape } from 'tldraw';
+import { atom, BaseBoxShapeUtil, HTMLContainer, ImageShapeUtil, Vec, getCropBox, useEditor, useIsEditing, useValue, type Editor, type TLCropInfo, type TLImageShape, type TLShapeId, type RecordProps, type TLShape } from 'tldraw';
 import TableBlock from '../TableBlock.svelte';
 import { blockState } from './blockState.svelte';
 import { cleanCrop, containedPicture, cropPlacement, croppedHeight, cropsAsPicture, uncropped, type PictureCrop } from '$lib/table-crop';
 import { BLOCK_SHAPE, blockHref, isBlockKind, type Block } from '$lib/tables';
+import { siteBlockMigrations, siteBlockProps } from '$lib/table-shape-schema';
 import { arrivalMeta, blockProps, blockSize, fitsToPost, type SiteBlockProps } from '$lib/table-block-props';
 
 export { arrivalMeta, blockProps, blockSize, fitsToPost, type SiteBlockProps };
@@ -51,56 +52,6 @@ export function openBlock(shape: SiteBlockShape) {
 	window.open(new URL(wikiHref(block.url) ?? blockHref(block, location.origin), location.origin).href, '_blank', 'noopener');
 }
 
-const versions = createShapePropsMigrationIds(BLOCK_SHAPE, { AddHideMeta: 1, AddRef: 2, AddCard: 3, AddCrop: 4 });
-
-/** Blocks saved before details could be hidden show them. */
-export const siteBlockMigrations = createShapePropsMigrationSequence({
-	sequence: [
-		{
-			id: versions.AddHideMeta,
-			up(props: Record<string, unknown>) {
-				props.hideMeta = false;
-			},
-			down(props: Record<string, unknown>) {
-				delete props.hideMeta;
-			}
-		},
-		{
-			// Blocks saved before they kept where they came from have no ref.
-			id: versions.AddRef,
-			up(props: Record<string, unknown>) {
-				props.ref = '';
-			},
-			down(props: Record<string, unknown>) {
-				delete props.ref;
-			}
-		},
-		{
-			// Blocks from before source cards are whatever their kind draws.
-			id: versions.AddCard,
-			up(props: Record<string, unknown>) {
-				props.form = '';
-				props.quote = '';
-				props.marked = false;
-			},
-			down(props: Record<string, unknown>) {
-				delete props.form;
-				delete props.quote;
-				delete props.marked;
-			}
-		},
-		{
-			// Pictures from before they could be cropped show all of themselves.
-			id: versions.AddCrop,
-			up(props: Record<string, unknown>) {
-				props.crop = null;
-			},
-			down(props: Record<string, unknown>) {
-				delete props.crop;
-			}
-		}
-	]
-});
 
 /** How long a new block keeps fitting itself to what it draws, as its post and pictures load. */
 const FIT_FOR_MS = 6000;
@@ -440,23 +391,7 @@ function BlockCardView({ shape }: { shape: SiteBlockShape }) {
 export class SiteBlockShapeUtil extends BaseBoxShapeUtil<SiteBlockShape> {
 	static override type = BLOCK_SHAPE;
 	static override migrations = siteBlockMigrations;
-	static override props: RecordProps<SiteBlockShape> = {
-		w: T.nonZeroNumber,
-		h: T.nonZeroNumber,
-		kind: T.string,
-		url: T.string,
-		title: T.string,
-		meta: T.string,
-		excerpt: T.string,
-		image: T.string,
-		icon: T.string,
-		hideMeta: T.boolean,
-		ref: T.string,
-		form: T.string,
-		quote: T.string,
-		marked: T.boolean,
-		crop: T.object({ topLeft: T.object({ x: T.number, y: T.number }), bottomRight: T.object({ x: T.number, y: T.number }) }).nullable()
-	};
+	static override props: RecordProps<SiteBlockShape> = siteBlockProps as RecordProps<SiteBlockShape>;
 
 	override getDefaultProps(): SiteBlockProps {
 		return { w: 240, h: 240, kind: 'link', url: '/', title: 'Untitled', meta: '', excerpt: '', image: '', icon: '', hideMeta: false, ref: '', form: '', quote: '', marked: false, crop: null };

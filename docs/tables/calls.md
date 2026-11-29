@@ -1,0 +1,43 @@
+# Calls on tables
+
+A table's page can hold a call: Casey and up to three guests, with sound, optional video, the table changed by everyone at once, and Casey's voice note writing down what each person says.
+
+## Who can join
+
+- **The owner**, signed in. The call button sits under the navigation at the top right of a table.
+- **Guests the owner invites.** On a call, **Invite** copies a link (`POST /api/tables/[id]/invite`). Whoever opens it within a day sees the table (a draft too) and can join its calls; their browser keeps the invitation for a week. An invitation is a table pass with `call: true` (`src/lib/server/table-pass.ts`). It gives no way to change the table through the site's API.
+- Nobody else. A visitor without an invitation sees no call controls, and the room refuses the connection.
+
+A call holds four people (`CALL_CAPACITY`). Every pair is connected directly, which browsers manage for a handful and no more.
+
+## How it connects
+
+Sound and pictures go straight between the browsers (WebRTC, peer to peer). Nothing of a call passes through the site or is stored.
+
+- **Signalling** is a second connection to the page's `CursorRoom` Durable Object (`/parties/cursors/<page>?call=1`). `cursorRequest` (`src/lib/server/cursors/route.ts`) lets it through only for the owner or an invited guest and tells the room which in a header the browser can't set. The room says who is on the call and passes offers between them (`src/lib/server/cursors/room.ts`); the message rules are `src/lib/call.ts`.
+- **Each pair** is a `PeerLink` (`src/lib/call-peer.ts`). Only the side whose id sorts first ever makes an offer, and it sets up sound, video and a data channel in that first offer. Switching a microphone or camera only swaps a track (`replaceTrack`), so nothing is negotiated twice.
+- **The page's call** is `Call` (`src/lib/call.svelte.ts`), drawn by `call/CallDock` and `call/CallTile` (Storybook `Tables/Call`; "Two people, live" runs a real call between two stand-ins on one page).
+- **Network servers** come from `GET /api/tables/[id]/call` (`src/lib/server/call.ts`): Cloudflare's free STUN server always, and Cloudflare's TURN relay when the Worker has `TURN_KEY_ID` and `TURN_KEY_API_TOKEN`. Without the relay, two people whose networks block direct connections can't hear each other. The relay shares Cloudflare Realtime's free 1,000 GB a month, then costs $0.05 per GB.
+
+Cloudflare's docs recommend RealtimeKit or the Realtime SFU for larger meetings. Those route everyone's media through Cloudflare and are billed by the participant-minute; they are the step up if calls outgrow four people.
+
+## Changing the table together
+
+While on a call, everyone changes the table by hand at once, through tldraw sync.
+
+- Each table has a `TableRoom` Durable Object (`src/lib/server/tables/sync-room.ts`, binding `TABLE_SYNC`), which wraps tldraw's `TLSocketRoom`. `tableSyncRequest` in `worker.mjs` admits the owner and invited guests at `/parties/table-sync/<table>`.
+- The canvas keeps its own store and puts tldraw's sync client on it for the length of the call (`tables/canvas/tableSync.ts`, `TableApi.sync`).
+- The room holds the table in memory and saves nothing. The owner's page gives it the table as it stands (`POST`) before connecting, and goes on saving the table exactly as before, guests' changes included. When the owner's page leaves, the room closes; a guest's canvas stops where it was and becomes read-only again when they leave the call.
+- The room checks records against the same schema as the canvas (`src/lib/table-shape-schema.ts`; `tests/table-sync.test.ts` holds them together). A block shape whose props change needs its migration there.
+- A guest's canvas has the drawing tools and the Add menu's public search. Publishing, history, tags, renaming and voice notes stay the owner's.
+
+## Voice notes for everyone on the call
+
+When the owner's voice note is on during a call, each guest is written down too (`src/lib/call-voices.svelte.ts`).
+
+- It all happens on the owner's page. Each guest's sound arrives on its own connection, so each gets a `VoiceNotes` session of its own, listening to that stream through the same speech model (`streamSource`). Guests' browsers send nothing but their call.
+- A guest's notes carry their name (`meta.by` on the block), and the chat kept for the voice note says who spoke.
+- Guests' words are notes. Whether they are followed as commands too is the owner's choice, **Follow guests' commands** in the voice note's menu, off by default.
+- Changes from different speakers are set down one at a time (`inTurn`), so two people talking don't lay things out over each other.
+- Guests on the call see "Voice notes are on" while they are being written down. A guest who mutes isn't listened to.
+- Cost: the speech model is billed per stream, so each guest adds about $0.0077 a minute while the voice note is on, counted on the owner's usage list.

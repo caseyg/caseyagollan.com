@@ -8,6 +8,7 @@
 	import { layoutOp } from '$lib/table-menus';
 	import type { TableApi, TableState, TableTool } from './canvas/TableEditor';
 	import { VoiceNotes } from '$lib/voice-session.svelte';
+	import { CallVoices, inTurn } from '$lib/call-voices.svelte';
 	import { COMMANDS, CONVERT, DRAWER, MINDMAP, RAMBLE, RAMBLE_MAP, SHAPES, scriptedRefine, scriptedSource } from '$lib/storybook/voice';
 	import BlockPicker from './BlockPicker.svelte';
 	import Button from '../ui/Button.svelte';
@@ -31,6 +32,19 @@
 
 	// A voice note that "hears" a script, corrected and placed by a stand-in for the model.
 	const voice = new VoiceNotes({ canvas: () => api?.voice, sources: () => [scriptedSource()], refine: scriptedRefine });
+	// On a call: Casey's voice note, and a guest's beside it, each heard apart and written down in turn.
+	const turn = inTurn();
+	const hosting = new VoiceNotes({ canvas: () => api?.voice, sources: () => [scriptedSource(['so the workshop is in march', 'we need a room for thirty people'], 110)], refine: scriptedRefine, turn, log: (entry) => console.debug('voice log', JSON.stringify(entry)) });
+	const guests = new CallVoices({
+		call: { joined: true, role: 'owner', people: [{ id: 'robin', name: 'Robin', role: 'guest', audio: true, video: false, state: 'connected', stream: {} as MediaStream }] },
+		voice: hosting,
+		canvas: () => api?.voice,
+		refine: scriptedRefine,
+		turn,
+		source: () => scriptedSource(['i can ask the library about their big room', 'and i will bring the projector'], 140),
+		log: (entry) => console.debug('voice log', JSON.stringify(entry))
+	});
+	$effect(() => guests.sync());
 	// The same, with requests among the thoughts: an arrow, an edit, a shape and a colour, asked for aloud.
 	const commanding = new VoiceNotes({ canvas: () => api?.voice, sources: () => [scriptedSource(COMMANDS)], refine: scriptedRefine });
 	// A ramble, as Todoist's Ramble takes one: several things at once, some taken back, ended by saying so.
@@ -433,6 +447,19 @@ Each morning starts with a short demo, then people work on their own sites.
 			ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()}
 			voice={{ status: voice.status, level: voice.level, notice: voice.notice, correct: voice.correct, arrange: voice.arrange, commands: voice.commands, did: voice.did, thinking: voice.thinking > 0 }}
 			onvoice={voice.toggle} onvoicecorrect={(on) => (voice.correct = on)} onvoicearrange={(on) => (voice.arrange = on)} onvoicecommands={(on) => (voice.commands = on)}
+		/>
+	</div>
+</Story>
+
+<!-- A voice note while on a call: what the guest says is written down too, under their name, with their words kept apart from Casey's. -->
+<Story asChild name="Voice note on a call">
+	<div class="frame">
+		<TableCanvas document={null} editable onready={onvoiceready} />
+		<TableControls
+			editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo}
+			ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()}
+			voice={{ status: hosting.status, level: hosting.level, notice: hosting.notice, correct: hosting.correct, arrange: hosting.arrange, commands: hosting.commands, did: hosting.did, thinking: hosting.thinking > 0, guests: { commands: guests.guestCommands, set: (on) => (guests.guestCommands = on) } }}
+			onvoice={hosting.toggle} onvoicecorrect={(on) => (hosting.correct = on)} onvoicearrange={(on) => (hosting.arrange = on)} onvoicecommands={(on) => (hosting.commands = on)}
 		/>
 	</div>
 </Story>

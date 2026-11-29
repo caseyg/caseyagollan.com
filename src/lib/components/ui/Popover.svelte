@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { getContext, type Snippet } from 'svelte';
+	import { getContext, setContext, type Snippet } from 'svelte';
 	import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/svelte/popover';
 	import { ToolbarButton } from '@ui-sdk/svelte/toolbar';
 	import { closeOnOutsideTap } from '$lib/outside-tap';
@@ -26,6 +26,8 @@
 
 	// In a toolbar the trigger is one of its buttons: the same tab stop, reached with the arrow keys.
 	const inToolbar = getContext('ui:toolbar') === true;
+	// The panel isn't part of that toolbar: a button in it is its own, so one that submits a form does.
+	setContext('ui:toolbar', false);
 
 	// A tap outside closes it even on a surface that cancels touches, where no click follows.
 	$effect(() => {

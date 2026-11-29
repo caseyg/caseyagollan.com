@@ -24,7 +24,8 @@ import { VOICE_BLOCK_WIDTH, mergeRich, resolveRefs, trimRich, type RichDoc, type
 /** What a voice note asks of the canvas. Ids are the short ones the chat uses, without `shape:`. */
 export interface VoiceCanvas {
 	/** A block's words as they are heard: made on the first call (below `after`, or in the nearest open place), rewritten after. */
-	write(id: string | undefined, text: string, after?: string): string;
+	/** `by`: who said it, when it wasn't the owner (a guest on a call); kept on the block. */
+	write(id: string | undefined, text: string, after?: string, by?: string): string;
 	/** A correction, kept only if the block still reads as it was heard: an edit made meanwhile wins. */
 	rewrite(id: string, text: string, heard: string): boolean;
 	remove(id: string): void;
@@ -268,7 +269,7 @@ export function voiceCanvas(editor: Editor, deps: TextBlockDeps): VoiceCanvas {
 			}
 			return taken;
 		},
-		write(id, words, after) {
+		write(id, words, after, by) {
 			const current = id ? text(id) : undefined;
 			if (current) {
 				editor.updateShape<TLTextShape>({ id: current.id, type: 'text', props: { richText: toRichText(words) } });
@@ -277,7 +278,7 @@ export function voiceCanvas(editor: Editor, deps: TextBlockDeps): VoiceCanvas {
 			const made = createShapeId();
 			editor.markHistoryStoppingPoint('voice note');
 			editor.run(() => {
-				editor.createShape<TLTextShape>({ id: made, type: 'text', x: 0, y: 0, props: { richText: toRichText(words), autoSize: false, w: VOICE_BLOCK_WIDTH }, meta: { voice: true } });
+				editor.createShape<TLTextShape>({ id: made, type: 'text', x: 0, y: 0, props: { richText: toRichText(words), autoSize: false, w: VOICE_BLOCK_WIDTH }, meta: { voice: true, ...(by ? { by } : {}) } });
 				const size = editor.getShapePageBounds(made)!;
 				const above = after ? editor.getShapePageBounds(long(after)) : undefined;
 				// Under the block before it, in the nearest place nothing else stands; the first goes where there is room in view.

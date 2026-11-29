@@ -345,3 +345,7 @@ Each voice note is kept as a chat thread, so what was said and what was made of 
 ## The camera
 
 What the view does while a voice note (or the chat) works is the owner's Camera choice in the view bar, beside Fit to screen: **Fit to view** takes in the whole table after each change, **Follow** (the default) moves only as far as it takes to show what was just written or changed, and **Stay put** leaves the view where it was. It is kept on the device (`tables-camera`). "Focus on …" said aloud always goes there. Code: `src/lib/table-camera.ts`, `src/lib/components/tables/canvas/camera.ts`.
+
+## On a call
+
+During a call at the table, the owner's voice note also writes down what each guest says, each from their own stream and under their own name. See [calls.md](calls.md).
