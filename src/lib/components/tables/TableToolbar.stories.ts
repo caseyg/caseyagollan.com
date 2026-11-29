@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/sveltekit';
+import Width from '$lib/storybook/Width.svelte';
 import TableToolbar from './TableToolbar.svelte';
 
 /**
@@ -36,3 +37,6 @@ export const Compact: Story = { args: { compact: true } };
 export const CompactToolInHand: Story = { args: { compact: true, tool: 'draw' } };
 /** A table that only takes drawing (no picker, voice or layouts given). */
 export const ToolsOnly: Story = { args: { onadd: undefined, onmedia: undefined, onlayout: undefined, voice: undefined } };
+
+/** Across a phone: the narrow set of tools, spread along the width the bar is given. */
+export const Fill: Story = { args: { compact: true, fill: true }, decorators: [() => ({ Component: Width, props: { width: '24rem' } })] };

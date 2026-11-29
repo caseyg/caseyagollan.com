@@ -101,6 +101,8 @@
 
 	/* Site navigation: a button group pinned to the top-right corner, and the lane it occupies. */
 	--nav-inset: 5px;
+	/* A floating bar: an icon button, the padding round it and the hairline. */
+	--floating-bar-height: calc(2.25rem + 2 * var(--space-1) + 2px);
 	--nav-height: calc(var(--fs-sm) * var(--lh-normal) + 2 * var(--space-1));
 	--nav-lane: calc(var(--nav-inset) + var(--nav-height));
 
