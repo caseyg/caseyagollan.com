@@ -417,43 +417,59 @@ export interface AlikeOptions { owner: boolean; seeds: LikeSeed[]; limit?: numbe
  * anything else by its words), and the answers are put together by rank, so what is near several
  * of them comes first. The things themselves are left out.
  */
-export async function alike(index: SourceIndex, env: EmbedEnv, options: AlikeOptions): Promise<(SourceHit & { score: number })[]> {
+export async function alike(index: SourceIndex, env: EmbedEnv, options: AlikeOptions, onpart?: AlikePart): Promise<(SourceHit & { score: number })[]> {
 	const limit = Math.min(Math.max(options.limit ?? 24, 1), 50);
 	const seeds = options.seeds.filter((seed) => seed.url || seed.words?.trim() || seed.picture).slice(0, LIKE_SEEDS_MAX);
 	const { owner } = options;
 	const ask = (asked: Omit<SimilarOptions, 'owner' | 'limit'>) => similar(index, env, { ...asked, owner, limit }).catch(() => []);
+	const own = new Set(seeds.flatMap((seed) => (seed.url ? [seed.url, index.get(seed.url, { owner, limit: 1 })?.key ?? ''] : [])).filter(Boolean));
+	const fuse = (lists: SourceHit[][]) => {
+		const fused = new Map<string, { hit: SourceHit; score: number }>();
+		for (const list of lists) {
+			list.forEach((hit, rank) => {
+				if (own.has(hit.key) || own.has(hit.url) || (hit.openUrl && own.has(hit.openUrl))) return;
+				const had = fused.get(hit.key);
+				const score = 1 / (FUSE + rank);
+				if (had) had.score += score;
+				else fused.set(hit.key, { hit, score });
+			});
+		}
+		return [...fused.values()].sort((a, b) => b.score - a.score).slice(0, limit).map(({ hit, score }) => ({ ...hit, score: Math.round(score * 1000) / 1000 }));
+	};
+	// Each answer is passed on as it comes, put together with those before it. The last isn't: it is what is returned.
+	const sofar: SourceHit[][] = [];
+	let open = seeds.length;
+	const part = <T extends SourceHit[]>(list: T, last = true): T => {
+		if (last) open--;
+		if (!list.length) return list;
+		sofar.push(list);
+		if (onpart && open > 0) void Promise.resolve().then(() => onpart(fuse(sofar))).catch(() => {});
+		return list;
+	};
 	let reads = 0;
 	const lists = (await Promise.all(seeds.map(async (seed) => {
-		const found: SourceHit[][] = [];
 		if (seed.picture) {
 			let looks = seed.url ? await ask({ like: seed.url, what: 'image' }) : [];
 			if (!looks.length) looks = await ask({ image: seed.picture, what: 'image' });
-			found.push(looks);
+			// What looks like it doesn't wait for the words in it, which may have to be read first.
+			part(looks, false);
 			// Only so many pictures are read for the first time in one go; the rest answer from what was kept.
 			const fresh = !index.imageDescribed(seed.picture) && reads++ < READ_AT_ONCE;
 			const seen = await imageWords(index, env, seed.picture, { fresh }).catch(() => undefined);
-			if (seen && seen.length >= READ_WORTH) found.push(await ask({ query: seen, what: 'text' }));
-			if (found.some((list) => list.length)) return found;
+			const readsLike = seen && seen.length >= READ_WORTH ? await ask({ query: seen, what: 'text' }) : [];
+			if (looks.length || readsLike.length) return [looks, part(readsLike)];
 		}
 		if (seed.url) {
 			const near = await ask({ like: seed.url });
-			if (near.length) return [near];
+			if (near.length) return [part(near)];
 		}
-		return seed.words?.trim() ? [await ask({ query: seed.words })] : [];
+		return [part(seed.words?.trim() ? await ask({ query: seed.words }) : [])];
 	}))).flat();
-	const own = new Set(seeds.flatMap((seed) => (seed.url ? [seed.url, index.get(seed.url, { owner, limit: 1 })?.key ?? ''] : [])).filter(Boolean));
-	const fused = new Map<string, { hit: SourceHit; score: number }>();
-	for (const list of lists) {
-		list.forEach((hit, rank) => {
-			if (own.has(hit.key) || own.has(hit.url) || (hit.openUrl && own.has(hit.openUrl))) return;
-			const had = fused.get(hit.key);
-			const score = 1 / (FUSE + rank);
-			if (had) had.score += score;
-			else fused.set(hit.key, { hit, score });
-		});
-	}
-	return [...fused.values()].sort((a, b) => b.score - a.score).slice(0, limit).map(({ hit, score }) => ({ ...hit, score: Math.round(score * 1000) / 1000 }));
+	return fuse(lists);
 }
+
+/** Told what has been found so far, best first, each time more is: every time but the last, which `alike` returns. */
+export type AlikePart = (hits: (SourceHit & { score: number })[]) => void | Promise<void>;
 
 /** How much a list's order counts when lists are put together (reciprocal rank fusion): smaller favours the top of each. */
 const FUSE = 10;

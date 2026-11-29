@@ -4,7 +4,7 @@
 	import { likeKey, type FeedItem, type LikeThing } from '$lib/table-feed';
 	import { linkedBlock } from '$lib/table-sources';
 	import { siftPieces } from '$lib/table-pieces';
-	import type { SourceFilter } from '$lib/table-sources';
+	import type { SearchPart, SourceFilter } from '$lib/table-sources';
 	import { PDF_PAGE_CHOICES } from '$lib/table-menus';
 	import type { PdfPages } from '$lib/table-render';
 	import Button from '../ui/Button.svelte';
@@ -18,7 +18,7 @@
 
 	interface Props {
 		/** Finds site content; resolves null when there is no search index. */
-		search: (query: string, filter: SourceFilter) => Promise<Block[] | null>;
+		search: (query: string, filter: SourceFilter, limit?: number, onpart?: SearchPart) => Promise<Block[] | null>;
 		/** Adds blocks to the middle of the table. Blocks can also be dragged onto it. */
 		onadd: (blocks: Block[]) => void;
 		onclose?: () => void;
@@ -48,8 +48,8 @@
 		sourceFrom?: string[];
 		/** Adds blocks to be linked from what they came of (`from`, ids on the table): pieces from their block, the like of the selection from the selection. Left out, they are added like any others. */
 		onaddlinked?: (blocks: Block[], from: string[]) => void;
-		/** Saved things like what is selected. With it, the picker also offers what is like the selection. */
-		similar?: (things: LikeThing[]) => Promise<Block[]>;
+		/** Saved things like what is selected. With it, the picker also offers what is like the selection. What is found along the way is shown as it is told to `onpart`. */
+		similar?: (things: LikeThing[], onpart?: (blocks: Block[]) => void) => Promise<Block[]>;
 		/** With it, the selected block's list has Screenshot: its page as a picture beside it. */
 		onscreenshot?: (pages?: PdfPages) => void;
 		/** The selected block is a PDF: its first page or all its pages are offered in place of a screenshot. */
@@ -94,6 +94,8 @@
 	// opens on the block's pieces when it has any, else on what is like what is selected.
 	let parts = $state<Block[] | null>(null);
 	let alike = $state<Block[] | null>(null);
+	/** What is like the selection so far, while more is looked for. */
+	let alikeSoFar = $state<Block[]>([]);
 	const sourceKey = $derived(source ? blockKey(source) : '');
 	const things = $derived<LikeThing[]>(like ?? (source ? [{ block: source }] : []));
 	const thingsKey = $derived(similar ? things.map(likeKey).join('\n') : '');
@@ -104,6 +106,7 @@
 		const key = `${sourceKey}\n${thingsKey}`;
 		parts = null;
 		alike = null;
+		alikeSoFar = [];
 		sift = '';
 		if (!key.trim() || (!cut && !thingsKey && !shot)) {
 			// Nothing selected any more: back to the list the picker rests on.
@@ -123,7 +126,7 @@
 			if (live) parts = next;
 			settle();
 		});
-		void (similar && thingsKey ? similar(likened).catch(() => []) : Promise.resolve([])).then((next) => {
+		void (similar && thingsKey ? similar(likened, (sofar) => { if (live) alikeSoFar = sofar; }).catch(() => []) : Promise.resolve([])).then((next) => {
 			if (live) alike = next;
 			settle();
 		});
@@ -137,7 +140,7 @@
 	let sift = $state('');
 	const allParts = $derived(rows(parts ?? []));
 	const partRows = $derived(siftPieces(allParts, sift));
-	const alikeRows = $derived(rows(alike ?? []));
+	const alikeRows = $derived(rows(alike ?? alikeSoFar));
 	const partsLeft = $derived(left(partRows));
 	const alikeLeft = $derived(left(alikeRows));
 	// What a voice counts along: the lines of the list showing that can still be added.
@@ -181,7 +184,8 @@
 		const f = filter;
 		phase = 'loading';
 		const timer = setTimeout(async () => {
-			const matches = await search(q, f).catch(() => []);
+			// What each source finds is shown as it comes, under what is there already.
+			const matches = await search(q, f, undefined, (sofar) => { if (run === latest) found = sofar; }).catch(() => []);
 			if (run !== latest) return;
 			found = matches ?? [];
 			phase = matches === null ? 'unavailable' : 'done';
@@ -245,10 +249,8 @@
 			</div>
 		{/if}
 		<BlockList groups={[{ rows: partRows }]} onadd={linked(sourceFrom)} {ongoto} link={sourceFrom} {numbered} naming="kind" busy={parts === null} empty={sift.trim() ? 'Nothing matches.' : undefined} />
-		{#if parts === null}<p class="hint" role="status">Reading the page…</p>{/if}
 	{:else if showing === 'similar' && thingsKey}
 		<BlockList groups={[{ rows: alikeRows }]} onadd={linked(linkFrom)} {ongoto} link={linkFrom} {numbered} busy={alike === null} />
-		{#if alike === null}<p class="hint" role="status">Looking…</p>{/if}
 	{:else if showing === 'recent' && recent}
 		<BlockFeed load={recent} {onadd} {ongoto} {placed} />
 	{:else}
@@ -260,7 +262,7 @@
 		<div class="filters">
 			<SegmentedPill segments={filters} size="sm" label="Show" compact={owner ? 'always' : false} value={filter} onValueChange={(value) => (filter = value as SourceFilter)} />
 		</div>
-		<BlockList groups={[{ rows: resultRows }]} {onadd} {ongoto} {numbered} busy={phase === 'loading'} empty={emptyMessage} />
+		<BlockList groups={[{ rows: resultRows }]} {onadd} {ongoto} {numbered} busy={phase === 'loading' && (!!query.trim() || filter !== 'all')} empty={emptyMessage} />
 	{/if}
 {/snippet}
 
@@ -390,11 +392,5 @@
 
 	.filters {
 		margin: var(--space-2) 0 var(--space-1);
-	}
-
-	.hint {
-		margin: var(--space-2) 0 0;
-		color: var(--text-muted);
-		font-size: var(--fs-xs);
 	}
 </style>

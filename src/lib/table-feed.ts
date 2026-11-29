@@ -208,15 +208,32 @@ export function likeSeeds(things: LikeThing[], origin = globalThis.location?.ori
  * Saved things like what is selected on a table, by the vectors the site's copy keeps
  * (`/api/sources/alike`), for the signed-in owner: a picture finds what looks like it and what
  * reads like the words in it, anything else what reads like it. With several things selected,
- * what is near more of them comes first.
+ * what is near more of them comes first. `onpart` is told what has been found so far each time more
+ * is, the whole list each time, before the answer.
  */
-export async function similarBlocks(things: LikeThing[], limit = 24, fetcher: Fetcher = fetch, origin = globalThis.location?.origin): Promise<Block[]> {
+export async function similarBlocks(things: LikeThing[], limit = 24, fetcher: Fetcher = fetch, origin = globalThis.location?.origin, onpart?: (blocks: Block[]) => void): Promise<Block[]> {
 	const seeds = likeSeeds(things, origin);
 	if (!seeds.length) return [];
 	try {
-		const response = await fetcher('/api/sources/alike', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ seeds, limit }) });
+		const response = await fetcher('/api/sources/alike', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', accept: 'application/x-ndjson, application/json' }, body: JSON.stringify({ seeds, limit }) });
 		if (!response.ok) return [];
-		return ((await response.json()) as { blocks?: Block[] }).blocks ?? [];
+		if (!response.headers?.get('content-type')?.includes('ndjson') || !response.body) return ((await response.json()) as { blocks?: Block[] }).blocks ?? [];
+		// A line for each time more was found; the last line is the answer.
+		let blocks: Block[] = [], rest = '';
+		const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+		for (;;) {
+			const { value, done } = await reader.read();
+			rest += value ?? '';
+			const lines = rest.split('\n');
+			rest = done ? '' : lines.pop() ?? '';
+			for (const line of lines) {
+				if (!line.trim()) continue;
+				const part = JSON.parse(line) as { blocks?: Block[]; done?: boolean };
+				blocks = part.blocks ?? [];
+				if (!part.done) onpart?.(blocks);
+			}
+			if (done) return blocks;
+		}
 	} catch {
 		return [];
 	}

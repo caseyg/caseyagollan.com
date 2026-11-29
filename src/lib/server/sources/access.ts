@@ -11,7 +11,7 @@
  *   an excerpt, the address and the picture. Nothing public points back into the cache.
  */
 import type { Block } from '../../tables';
-import { alike, readPending, similar, READ_USAGE, type AlikeOptions, type EmbedEnv, type ReadUsage, type SimilarOptions } from './embed';
+import { alike, readPending, similar, READ_USAGE, type AlikeOptions, type AlikePart, type EmbedEnv, type ReadUsage, type SimilarOptions } from './embed';
 import type { SearchOptions, SearchResult, SourceHit, SourceIndex, StoredDocument } from './index';
 import type { KeptPicture } from './pictures';
 import { SOURCE_PLUGINS, sourcePlugin } from './registry';
@@ -24,7 +24,7 @@ export interface SourceBackend {
 	get(wanted: string, options: { owner: boolean; source?: string; from?: number; limit?: number }): Promise<StoredDocument | null> | StoredDocument | null;
 	places(options: { owner: boolean; source?: string }): Promise<{ source: string; place: string; count: number }[]> | { source: string; place: string; count: number }[];
 	similar(options: SimilarOptions): Promise<(SourceHit & { score?: number })[]>;
-	alike(options: AlikeOptions): Promise<(SourceHit & { score?: number })[]>;
+	alike(options: AlikeOptions, onpart?: AlikePart): Promise<(SourceHit & { score?: number })[]>;
 	status(): Promise<SourceStatus[]> | SourceStatus[];
 	/** How far reading the words in pictures has got. */
 	pictures(): Promise<PictureReading> | PictureReading;
@@ -49,7 +49,7 @@ export interface Sources {
 	places(source?: string): Promise<{ source: string; place: string; count: number }[]>;
 	similar(options: Omit<SimilarOptions, 'owner'>): Promise<(SourceHit & { score?: number })[]>;
 	/** What is like several things at once: blocks, words, pictures. */
-	alike(options: Omit<AlikeOptions, 'owner'>): Promise<(SourceHit & { score?: number })[]>;
+	alike(options: Omit<AlikeOptions, 'owner'>, onpart?: AlikePart): Promise<(SourceHit & { score?: number })[]>;
 }
 
 /** The Durable Object behind the binding, or null where there is none (the dev server, a preview from before it existed). */
@@ -64,7 +64,7 @@ const picturesOf = (index: SourceIndex): PictureReading => ({ ...index.pictureCo
 export function localBackend(index: SourceIndex, env: EmbedEnv & Record<string, unknown> = {}): SourceBackend {
 	return {
 		search: (options) => index.search(options), get: (wanted, options) => index.get(wanted, options), places: (options) => index.places(options),
-		similar: (options) => similar(index, env, options), alike: (options) => alike(index, env, options), status: () => syncStatus(index, SOURCE_PLUGINS, env), tick: async () => [],
+		similar: (options) => similar(index, env, options), alike: (options, onpart) => alike(index, env, options, onpart), status: () => syncStatus(index, SOURCE_PLUGINS, env), tick: async () => [],
 		pictures: () => picturesOf(index), keptPicture: (url) => index.keptPicture(url) ?? null, pictureFailures: () => index.pictureFailures(), readPictures: async (count) => { await readPending(index, env, count); return picturesOf(index); }
 	};
 }
@@ -79,7 +79,7 @@ export function sourcesFor(backend: SourceBackend | null, reader: { owner: boole
 		get: async (wanted, options = {}) => backend.get(wanted, { ...options, owner }),
 		places: async (source) => backend.places({ owner, source }),
 		similar: async (options) => backend.similar({ ...options, owner }),
-		alike: async (options) => backend.alike({ ...options, owner })
+		alike: async (options, onpart) => backend.alike({ ...options, owner }, onpart)
 	};
 }
 

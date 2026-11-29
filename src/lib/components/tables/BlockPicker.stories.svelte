@@ -58,6 +58,28 @@
 		{ ...clipping, url: 'https://example.com/essay#:~:text=In%20this%20essay', excerpt: 'In this essay, I’m going to make the case that open access agreements that rely upon a pay-to-publish model are good for the groups who sign them.' }
 	];
 	const add = (added: Block[]) => console.log('add', added);
+	const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+	/** Likeness that never answers: the list's place is held. */
+	const looking = () => new Promise<Block[]>(() => {});
+	/** Likeness found a part at a time: what looks like the picture, then what reads like it, which reorders the list. */
+	const streamed = async (_things: unknown, onpart?: (found: Block[]) => void): Promise<Block[]> => {
+		await wait(900);
+		onpart?.([blocks.arenaImage, blocks.arenaLink]);
+		await wait(1500);
+		onpart?.([blocks.arenaLink, blocks.arenaImage, blocks.raindrop]);
+		await wait(1500);
+		return [blocks.arenaLink, blocks.raindrop, blocks.arenaImage, blocks.arenaText];
+	};
+	/** Search whose sources answer one after another: the site, then each of the owner's saves. */
+	const slowSearch = async (query: string, filter: SourceFilter, _limit?: number, onpart?: (found: Block[]) => void): Promise<Block[]> => {
+		const site = await search(query, filter);
+		await wait(700);
+		onpart?.(site);
+		await wait(1400);
+		onpart?.([...site, saved[0]]);
+		await wait(1400);
+		return [...site, ...saved];
+	};
 	/** Stands in for the week's posts and saves. */
 	const recent = async (since: Date) => feedItems().filter((item) => Date.parse(item.at) >= since.getTime());
 	/** Stands in for likeness by the stored vectors. */
@@ -189,6 +211,21 @@
 </Story>
 
 <!-- Several things selected, of any kind: what is like more of them comes first. -->
+<!-- Nothing found yet: gray lines in the shape of the list, in place of a word at the bottom. -->
+<Story asChild name="Similar, looking">
+	<div class="dock"><BlockPicker {search} similar={looking} source={blocks.arenaImage} onadd={add} onclose={() => {}} /></div>
+</Story>
+
+<!-- What is like the selection comes a part at a time: lines fade in, glide when a fuller answer reorders them, and gray lines wait under them until the last. -->
+<Story asChild name="Similar, as it is found">
+	<div class="dock"><BlockPicker {search} similar={streamed} source={blocks.arenaImage} onadd={add} onclose={() => {}} /></div>
+</Story>
+
+<!-- The owner's search: the site's results first, then each of the saved sources under them as it answers. -->
+<Story asChild name="Search, as it is found">
+	<div class="dock"><BlockPicker search={slowSearch} owner onadd={add} query="a" /></div>
+</Story>
+
 <Story asChild name="Similar to several things">
 	<div class="dock"><BlockPicker {search} {pieces} {similar} {recent} like={[{ block: blocks.wiki }, { words: 'Why do kettles whistle?' }, { block: blocks.arenaImage }]} placed={[blocks.raindrop.url]} linkFrom={['a', 'b', 'c']} onaddlinked={add} onadd={add} onclose={() => {}} /></div>
 </Story>

@@ -63,16 +63,27 @@ export async function searchBlocks(query: string, filter: SourceFilter = 'all', 
 	return blocks.slice(0, limit);
 }
 
+/** Told what a search has found so far, the whole list each time, before its answer. Lines already told keep their places. */
+export type SearchPart = (blocks: Block[]) => void;
+
 /**
  * Site search plus what only the signed-in owner sees: private Are.na blocks, Raindrop bookmarks and what
  * was saved to Readwise. They follow the public results: a few each in a search of everything, all of them under their own filter.
+ * Each source's results are passed to `onpart` as they come, under the site's and one another's in the order they came.
  */
 export function withOwnerSources(search: typeof searchBlocks = searchBlocks, sources: Partial<Record<OwnerSource, typeof searchRaindrop>> = { arena: searchPrivateArena, raindrop: searchRaindrop, readwise: searchReadwise }) {
-	return async (query: string, filter: SourceFilter = 'all'): Promise<Block[] | null> => {
+	return async (query: string, filter: SourceFilter = 'all', _limit?: number, onpart?: SearchPart): Promise<Block[] | null> => {
 		const everything = filter === 'all' && !!query.trim();
-		const extra = (source: OwnerSource) => (filter === source ? sources[source]?.(query, PAGE_SIZE) ?? [] : everything ? sources[source]?.(query, 6) ?? [] : []);
-		const [found, ...owned] = await Promise.all([OWNER_ONLY.includes(filter) ? [] : search(query, filter), ...OWNER_SOURCES.map(extra)]);
-		const more = owned.flat();
+		const extra = async (source: OwnerSource) => (filter === source ? (await sources[source]?.(query, PAGE_SIZE)) ?? [] : everything ? (await sources[source]?.(query, 6)) ?? [] : []);
+		let found: Block[] | null | undefined;
+		const more: Block[] = [];
+		let open = 1 + OWNER_SOURCES.length;
+		// The site's own results head the list, so nothing is told before they are in.
+		const tell = () => { if (--open > 0 && found !== undefined && (found?.length || more.length)) onpart?.([...(found ?? []), ...more]); };
+		await Promise.all([
+			Promise.resolve(OWNER_ONLY.includes(filter) ? [] : search(query, filter)).then((blocks) => { found = blocks; tell(); }),
+			...OWNER_SOURCES.map((source) => extra(source).catch(() => []).then((blocks) => { more.push(...blocks); tell(); }))
+		]);
 		if (found === null && !more.length) return null;
 		return [...(found ?? []), ...more];
 	};

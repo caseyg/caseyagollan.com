@@ -89,6 +89,15 @@ describe('likeness', () => {
 		expect(asked).toHaveLength(2);
 	});
 
+	test('what is found along the way is told as it comes, and the last line is the answer', async () => {
+		const lines = [{ blocks: [picture] }, { blocks: [article, picture] }, { blocks: [article, picture], done: true }].map((line) => `${JSON.stringify(line)}\n`).join('');
+		// Cut mid-line, as the network may cut it.
+		const fetcher = (async () => new Response(new ReadableStream({ start(controller) { for (const piece of [lines.slice(0, 40), lines.slice(40)]) controller.enqueue(new TextEncoder().encode(piece)); controller.close(); } }), { headers: { 'content-type': 'application/x-ndjson' } })) as unknown as typeof fetch;
+		const parts: Block[][] = [];
+		expect(await similarBlocks([{ block: picture }], 12, fetcher, 'https://site.test', (blocks) => parts.push(blocks))).toEqual([article, picture]);
+		expect(parts).toEqual([[picture], [article, picture]]);
+	});
+
 	test('the same thing selected twice is asked about once, and only so many at a time', () => {
 		expect(likeSeeds([{ words: 'tea' }, { words: 'tea' }, { block: article }, { block: article }], 'https://site.test')).toHaveLength(2);
 		expect(likeSeeds(Array.from({ length: 30 }, (_, at) => ({ words: `note ${at}` })))).toHaveLength(12);
