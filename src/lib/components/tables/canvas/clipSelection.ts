@@ -50,9 +50,9 @@ export function clipSource(editor: Editor, shape: TLShape | undefined): { block:
 export function installClipSelection(editor: Editor): { choice: () => ClipChoice | undefined; choose: (text: string) => void; stop: () => void } {
 	const chosen = atom<ClipChoice | undefined>('clip choice', undefined);
 	/** The block opened for choosing: the paragraphs read for it so far, and the words picked in the chooser. */
-	const opened = atom<{ id: TLShapeId; paragraphs: string[]; selected: string; picked: string } | undefined>('clip words', undefined);
+	const opened = atom<{ id: TLShapeId; paragraphs: string[]; selected: string; picked: string; shown: boolean } | undefined>('clip words', undefined);
 	const same = (a: ClipChoice | undefined, b: ClipChoice | undefined) =>
-		a === b || (!!a && !!b && a.text === b.text && Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1 && Math.abs(a.left - b.left) < 1 && a.words?.paragraphs === b.words?.paragraphs);
+		a === b || (!!a && !!b && a.text === b.text && Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1 && Math.abs(a.left - b.left) < 1 && a.words?.paragraphs === b.words?.paragraphs && !a.words === !b.words);
 	const read = () => {
 		const next = selected();
 		if (!same(chosen.get(), next)) chosen.set(next);
@@ -67,7 +67,8 @@ export function installClipSelection(editor: Editor): { choice: () => ClipChoice
 		const root = id && rootOf(id);
 		if (!id || !root) return undefined;
 		const open = opened.get();
-		if (open?.id === id) return { text: open.picked, ...placed(root), words: { paragraphs: open.paragraphs, selected: open.selected } };
+		// Not while the press that opened it is still down: let go over the chooser, it would count as a press on a word.
+		if (open?.id === id) return open.shown ? { text: open.picked, ...placed(root), words: { paragraphs: open.paragraphs, selected: open.selected } } : undefined;
 		const selection = editor.getContainer().ownerDocument.getSelection();
 		if (!selection || selection.isCollapsed || !selection.rangeCount) return undefined;
 		if (!root.contains(selection.anchorNode) || !root.contains(selection.focusNode)) return undefined;
@@ -78,6 +79,14 @@ export function installClipSelection(editor: Editor): { choice: () => ClipChoice
 	};
 	const document = editor.getContainer().ownerDocument;
 	document.addEventListener('selectionchange', read);
+	const later = (run: () => void, wait: number) => document.defaultView?.setTimeout(run, wait);
+	const show = (id?: TLShapeId) => {
+		const open = opened.get();
+		if (open && !open.shown && (!id || open.id === id)) opened.set({ ...open, shown: true });
+	};
+	// The double-click that opens a block is acted on at its second press; the chooser waits for that press to end, and for the click a phone makes of it.
+	const released = () => { if (opened.get() && !opened.get()!.shown) later(() => show(), 250); };
+	for (const kind of ['pointerup', 'pointercancel', 'touchend', 'touchcancel'] as const) document.addEventListener(kind, released, true);
 	// A quote or clipping opened: its own words at once, the paragraphs around them when its page has been read.
 	const unopen = react('clip words follow the block opened', () => {
 		const shape = editor.getEditingShape();
@@ -88,7 +97,9 @@ export function installClipSelection(editor: Editor): { choice: () => ClipChoice
 		}
 		if (opened.get()?.id === shape.id) return;
 		const words = block.excerpt!;
-		opened.set({ id: shape.id, paragraphs: [words], selected: words, picked: words });
+		opened.set({ id: shape.id, paragraphs: [words], selected: words, picked: words, shown: false });
+		// Shown anyway after a moment, should the release never be heard.
+		later(() => show(shape.id), 1200);
 		void clipContext(block).then((paragraphs) => {
 			const open = opened.get();
 			if (open?.id === shape.id && paragraphs.length) opened.set({ ...open, paragraphs });
@@ -109,6 +120,7 @@ export function installClipSelection(editor: Editor): { choice: () => ClipChoice
 		},
 		stop: () => {
 			document.removeEventListener('selectionchange', read);
+			for (const kind of ['pointerup', 'pointercancel', 'touchend', 'touchcancel'] as const) document.removeEventListener(kind, released, true);
 			unopen();
 			unwatch();
 		}

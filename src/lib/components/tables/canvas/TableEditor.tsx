@@ -1,6 +1,10 @@
 import { useCallback } from 'react';
 import {
 	defaultHandleExternalTextContent,
+	DefaultContextMenu,
+	useEditor,
+	useValue,
+	type TLUiContextMenuProps,
 	DefaultColorStyle,
 	DefaultFontStyle,
 	GeoShapeGeoStyle,
@@ -248,6 +252,19 @@ function clippingState(blocks: SiteBlockShape[]): TableState['clipping'] {
 	const clipped = quotes.filter((shape) => shape.props.form === 'clip').length;
 	return clipped === quotes.length ? 'on' : clipped === 0 ? 'off' : 'mixed';
 }
+
+/**
+ * tldraw's own menu, which a long press opens on a phone, stands down while a block's words are being
+ * chosen: the second tap of the double-tap that opens them is held long enough to count as a long
+ * press, and the menu would take the place of the chooser. Turning it off also drops a press already
+ * being timed.
+ */
+function TableContextMenu(props: TLUiContextMenuProps) {
+	const editor = useEditor();
+	const choosing = useValue('choosing words', () => { const shape = editor.getEditingShape(); return !!shape && editor.isShapeOfType(shape, BLOCK_SHAPE); }, [editor]);
+	return <DefaultContextMenu {...props} disabled={props.disabled || choosing} />;
+}
+const components = { ContextMenu: TableContextMenu };
 
 /** The words being selected on each canvas (`installClipSelection`), started with it and stopped as it goes. */
 const clipChoices = new WeakMap<Editor, ReturnType<typeof installClipSelection>>();
@@ -1611,5 +1628,5 @@ export function TableEditor({ document, editable, embedded = false, licenseKey, 
 	);
 
 	const snapshot = document ? ({ document } as unknown as TLEditorSnapshot) : undefined;
-	return <Tldraw hideUi shapeUtils={shapeUtils} overlayUtils={overlayUtils} snapshot={snapshot} licenseKey={licenseKey} onMount={onMount} />;
+	return <Tldraw hideUi shapeUtils={shapeUtils} overlayUtils={overlayUtils} components={components} snapshot={snapshot} licenseKey={licenseKey} onMount={onMount} />;
 }
