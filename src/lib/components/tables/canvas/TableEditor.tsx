@@ -40,7 +40,7 @@ import { BLOCK_SHAPE, LINK_MARK, blockKey, linksOut, nextPlaced, placedKeys, pla
 import { linkedBlock, richerBlock } from '$lib/table-sources';
 import type { ChatSelectionItem } from '$lib/chat';
 import type { LikeThing } from '$lib/table-feed';
-import { TABLE_PICTURE_MAX_SIDE } from '$lib/table-post';
+import { TABLE_PICTURE_MAX_BYTES, TABLE_PICTURE_MAX_SIDE, TABLE_PICTURE_MAX_SIDE_TOUCH } from '$lib/table-post';
 import { drawTable } from './tablePicture';
 import { LOOK_MAX_SIDE, type TableItem, type TableLayout, type TableLink, type TableLook, type TableMapCard, type TableMapLink, type TableNote, type TableOp, type TablePlace, type TableStroke } from '$lib/table-agent';
 import type { ScreenBox } from '$lib/anchor-place';
@@ -601,10 +601,17 @@ function apiFor(editor: Editor): TableApi {
 			const bounds = shapes.length ? editor.getShapesPageBounds(shapes.map((shape) => shape.id)) : undefined;
 			if (!bounds) return null;
 			const padding = 48;
-			// Sharp on a dense screen, but never larger than a post needs.
-			const scale = Math.min(2, TABLE_PICTURE_MAX_SIDE / (Math.max(bounds.w, bounds.h) + padding * 2));
-			const canvas = await drawTable(editor, shapes, bounds, { padding, scale, grid: true });
-			return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+			const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+			// Twice its size on the table where that fits, so its words stay sharp.
+			let scale = Math.min(2, (touch ? TABLE_PICTURE_MAX_SIDE_TOUCH : TABLE_PICTURE_MAX_SIDE) / (Math.max(bounds.w, bounds.h) + padding * 2));
+			let blob: Blob | null = null;
+			// A table full of photographs can come out heavier than a post takes: it is drawn again, smaller.
+			for (let tries = 0; tries < 3; tries += 1, scale *= 0.7) {
+				const canvas = await drawTable(editor, shapes, bounds, { padding, scale, grid: true });
+				blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+				if (!blob || blob.size <= TABLE_PICTURE_MAX_BYTES) break;
+			}
+			return blob;
 		},
 		subscribeSelectionBox(listener) {
 			let last = '';
