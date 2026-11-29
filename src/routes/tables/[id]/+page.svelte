@@ -77,14 +77,16 @@
 	let like = $state<LikeThing[]>([]);
 	// Their ids on the table: what blocks added from Similar are linked from.
 	let likeIds = $state<string[]>([]);
+	// The id on the table of `source`: what pieces taken from its page are linked from.
+	let sourceIds = $state<string[]>([]);
 	// The list the picker shows, the one it was asked aloud to open on, and the lines that can be added from it.
 	let pickerTab = $state<'page' | 'similar' | 'recent' | 'site'>();
 	let prefer = $state<'page' | 'similar'>();
 	let listed: { blocks: Block[]; busy: boolean } = { blocks: [], busy: false };
 
 	/** Adds from the picker, beside the block it was opened for. A voice note's additions leave the selection where it is. */
-	function addListed(blocks: Block[], select = true, linked = false) {
-		api?.addBlocks(blocks, undefined, { near: source, select, ...(linked ? { linkFrom: likeIds } : {}), ...(blocks.length > 1 ? { columns: Math.min(blocks.length, 4) } : {}) });
+	function addListed(blocks: Block[], select = true, from?: string[]) {
+		api?.addBlocks(blocks, undefined, { near: source, select, ...(from?.length ? { linkFrom: from } : {}), ...(blocks.length > 1 ? { columns: Math.min(blocks.length, 4) } : {}) });
 	}
 
 	/** The picker as a voice note uses it: "show similar items", "get context", then "add the second one". */
@@ -101,6 +103,7 @@
 			source = view.selected;
 			like = selected;
 			likeIds = api?.selectedIds() ?? [];
+		sourceIds = source ? likeIds.slice(0, 1) : [];
 			prefer = pickerTab = tab;
 			if (!same) listed = { blocks: [], busy: true };
 			tagging = pinned ? tagging : null;
@@ -116,7 +119,7 @@
 		loaded: () => (adding && !listed.busy ? listed.blocks.map((block) => block.title || block.excerpt || '') : undefined),
 		add(places) {
 			const blocks = places.map((at) => listed.blocks[at]).filter(Boolean);
-			if (blocks.length) addListed(blocks, false, pickerTab === 'similar');
+			if (blocks.length) addListed(blocks, false, pickerTab === 'similar' ? likeIds : pickerTab === 'page' ? sourceIds : undefined);
 			return blocks.length;
 		},
 		close: () => showAdding(false)
@@ -436,6 +439,7 @@
 		source = view.selected;
 		like = selected;
 		likeIds = api?.selectedIds() ?? [];
+		sourceIds = source ? likeIds.slice(0, 1) : [];
 		prefer = undefined;
 		if (turned) return;
 		showAdding(!adding);
@@ -617,7 +621,8 @@
 					{source}
 					{like}
 					linkFrom={likeIds}
-					onaddlinked={(blocks) => addListed(blocks, true, true)}
+					sourceFrom={sourceIds}
+					onaddlinked={(blocks, from) => addListed(blocks, true, from)}
 					pieces={(block) => pagePieces(block, wikiHref)}
 					{recent}
 					similar={session.mode === 'owner' ? similarBlocks : undefined}
