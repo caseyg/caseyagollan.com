@@ -17,7 +17,7 @@
 		 * where there is one; text blocks are outlined in the site's blue. `row` is a line in a list of results.
 		 */
 		layout?: 'tile' | 'row';
-		/** In a row, a passage of words is drawn without an icon: only what has a picture or leads somewhere carries one. */
+		/** In a row, a passage of words is drawn without an icon (only what has a picture or leads somewhere carries one) and without its page's name, which every passage in the list shares. */
 		lean?: boolean;
 		/** Draws the tile without its text, for thumbnails too small to read. */
 		bare?: boolean;
@@ -100,7 +100,7 @@
 	{#if !bare && !waiting && !(image && !details && layout === 'tile')}
 		<div class="body">
 			<h3 class="title">{heading}</h3>
-			{#if line && details}<p class="meta">{line}</p>{/if}
+			{#if line && details && !(lean && quote)}<p class="meta">{line}</p>{/if}
 			{#if block.excerpt && layout === 'tile' && !image && !quote}<p class="excerpt">{block.excerpt}</p>{/if}
 		</div>
 	{/if}
