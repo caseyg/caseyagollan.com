@@ -1,6 +1,6 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
-	import { blocks, clippingParagraphs, clippingPictures } from '$lib/storybook/fixtures';
+	import { blocks, blueskyRepost, clippingParagraphs, clippingPictures, mastodonLike } from '$lib/storybook/fixtures';
 	import { useClipContext, useClippingPictures } from '$lib/table-clipping';
 	import TableCanvas from './TableCanvas.svelte';
 	import TableControls from './TableControls.svelte';
@@ -209,6 +209,22 @@ Each morning starts with a short demo, then people work on their own sites.
 
 	// Two stickies and a picture to drop on one another; two text blocks with an arrow each from the same sticky, to combine.
 	// Two pictures taken out of a page, one with its details and one without; the first is selected, ready to crop.
+	// New blocks of each kind, some with a starting size far from what they draw: a like whose search
+	// result carries a picture its card doesn't show (too tall), a repost with a link card (too short),
+	// a picture and a cover in boxes of other proportions. The posts' pages are stood in for here.
+	function onfit(ready: TableApi) {
+		api = ready;
+		ready.subscribe((state) => (view = state));
+		const posts: Record<string, unknown> = { '/2026/11/24/storybook-like/source.json': mastodonLike, '/2026/11/24/storybook-repost/source.json': blueskyRepost };
+		const real = window.fetch;
+		window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+			const post = typeof input === 'string' ? posts[input] : undefined;
+			return post ? Promise.resolve(new Response(JSON.stringify(post), { headers: { 'content-type': 'application/json' } })) : real(input, init);
+		}) as typeof fetch;
+		ready.addBlocks([{ ...blocks.like, image: '/library/img/0822359383.jpg' }, blocks.repost, blocks.socialPost, blocks.image, blocks.book, blocks.arenaImage, blocks.wiki, blocks.quote], { x: 0, y: 0 }, { page: true, columns: 4, select: false });
+		ready.zoomToFit();
+	}
+
 	async function oncrop(ready: TableApi) {
 		api = ready;
 		ready.subscribe((state) => (view = state));
@@ -301,6 +317,16 @@ Each morning starts with a short demo, then people work on their own sites.
 	<div class="frame">
 		<TableCanvas document={null} editable onready={oncrop} />
 		<TableControls editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} geo={view.geo} ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onmedia={(files) => void api?.addMedia(files)} selection={view.selection} details={view.details} ondetails={(shown) => api?.setDetails(shown)} crop={view.crop} oncrop={(on) => api?.setCrop(on)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()} />
+	</div>
+</Story>
+
+<!--
+	A block is set down at a guessed size, then takes the size of what it draws once that has drawn:
+	what a corner's double-click gives it. However it is added (the Add menu, a drag, the chat, aloud).
+-->
+<Story asChild name="New blocks fit what they draw">
+	<div class="frame">
+		<TableCanvas document={null} editable onready={onfit} />
 	</div>
 </Story>
 

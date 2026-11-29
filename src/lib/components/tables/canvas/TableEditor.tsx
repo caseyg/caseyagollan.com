@@ -41,7 +41,7 @@ import { tagRef } from '$lib/tag-edits';
 import { canClip, clippingOf, reclipped, isClipping } from '$lib/table-clipping';
 import { quoteSize } from '$lib/table-pieces';
 import { clipSource, installClipSelection, type ClipChoice } from './clipSelection';
-import { SiteBlockShapeUtil, TableImageShapeUtil, blockOf, blockProps, fitsToPost, openBlock, trimToPicture, uncrop, type SiteBlockShape } from './SiteBlockShapeUtil';
+import { SiteBlockShapeUtil, TableImageShapeUtil, arrivalMeta, blockOf, blockProps, openBlock, trimToPicture, uncrop, type SiteBlockShape } from './SiteBlockShapeUtil';
 import { addMarkdownTree, installTextBlocks, reveal, voiceCanvas, type VoiceCanvas } from './textBlocks';
 import { installMindMap, setOutTreeOf } from './mindMap';
 import { dropOnto, dropTarget, installDropLinks, type DropLinkDeps } from './dropLinks';
@@ -304,7 +304,7 @@ function apiFor(editor: Editor): TableApi {
 					}
 					const id = createShapeId();
 					const props = sized(block, index);
-					editor.createShape<SiteBlockShape>({ id, type: BLOCK_SHAPE, x, y, props, meta: fitsToPost(block) ? { fit: true } : isClipping(block) ? { fitClip: true } : {} });
+					editor.createShape<SiteBlockShape>({ id, type: BLOCK_SHAPE, x, y, props, meta: arrivalMeta(block, !!sizes?.[index]) });
 					ids.push(id);
 					x += props.w + GAP;
 					rowHeight = Math.max(rowHeight, props.h);
@@ -1311,7 +1311,7 @@ function setBlocks(editor: Editor, blocks: Extract<TableOp, { op: 'set_blocks' }
 		if (!shape || !editor.isShapeOfType(shape, BLOCK_SHAPE)) { skipped.push(id); return []; }
 		const current = shape as SiteBlockShape;
 		const { w: _w, h: _h, hideMeta: _hideMeta, ...props } = blockProps({ ...block, ref: block.ref ?? (current.props.ref || undefined) });
-		return [{ id: current.id, type: BLOCK_SHAPE, props, meta: fitsToPost(block) ? { ...current.meta, fit: true } : current.meta } as TLShapePartial];
+		return [{ id: current.id, type: BLOCK_SHAPE, props, meta: isClipping(block) ? current.meta : { ...current.meta, fit: true } } as TLShapePartial];
 	});
 	editor.updateShapes(updates);
 	return { relinked: updates.length, ...(skipped.length ? { skipped } : {}) };
@@ -1469,7 +1469,7 @@ export async function upgradeLinkBlocks(editor: Editor, richer: typeof richerBlo
 				const current = editor.getShape<SiteBlockShape>(shape.id);
 				if (!block || !current || current.props.kind !== 'link' || current.props.url !== shape.props.url) continue;
 				const { w: _w, h: _h, hideMeta: _hideMeta, ...props } = blockProps(block);
-				editor.updateShape<SiteBlockShape>({ id: current.id, type: BLOCK_SHAPE, props, meta: fitsToPost(block) ? { ...current.meta, fit: true } : current.meta });
+				editor.updateShape<SiteBlockShape>({ id: current.id, type: BLOCK_SHAPE, props, meta: isClipping(block) ? current.meta : { ...current.meta, fit: true } });
 				count++;
 			}
 		},

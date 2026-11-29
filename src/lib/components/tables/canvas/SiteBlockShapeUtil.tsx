@@ -5,9 +5,9 @@ import TableBlock from '../TableBlock.svelte';
 import { blockState } from './blockState.svelte';
 import { cleanCrop, containedPicture, cropPlacement, croppedHeight, cropsAsPicture, uncropped, type PictureCrop } from '$lib/table-crop';
 import { BLOCK_SHAPE, blockHref, isBlockKind, type Block } from '$lib/tables';
-import { blockProps, blockSize, fitsToPost, type SiteBlockProps } from '$lib/table-block-props';
+import { arrivalMeta, blockProps, blockSize, fitsToPost, type SiteBlockProps } from '$lib/table-block-props';
 
-export { blockProps, blockSize, fitsToPost, type SiteBlockProps };
+export { arrivalMeta, blockProps, blockSize, fitsToPost, type SiteBlockProps };
 import { wikiHref } from '$lib/wiki/links';
 import { quoteSize } from '$lib/table-pieces';
 import { canClip, CLIP_SCALE, isClipping } from '$lib/table-clipping';
@@ -94,7 +94,7 @@ export const siteBlockMigrations = createShapePropsMigrationSequence({
 	]
 });
 
-/** How long a new social post block keeps growing to fit its post as it and its pictures load. */
+/** How long a new block keeps fitting itself to what it draws, as its post and pictures load. */
 const FIT_FOR_MS = 6000;
 const MAX_FIT = 720;
 
@@ -145,44 +145,6 @@ export function cardHeight(card: HTMLElement): number {
 const FADE_ROOM = 16;
 
 /**
- * A social post block's starting size is a guess from its excerpt; once its post has drawn, a block
- * set down in this session (`meta.fit`) grows to show all of it, then keeps whatever size it is given.
- */
-function useFitToPost(shape: SiteBlockShape, target: React.RefObject<HTMLDivElement | null>) {
-	const editor = useEditor();
-	const fit = shape.meta?.fit === true;
-	useEffect(() => {
-		const root = target.current;
-		if (!fit || !root || editor.getIsReadonly()) return;
-		const measure = () => {
-			const card = root.querySelector<HTMLElement>('.social-card');
-			const current = editor.getShape<SiteBlockShape>(shape.id);
-			if (!card || !current) return;
-			const needed = Math.min(MAX_FIT, cardHeight(card) + FADE_ROOM);
-			if (needed > current.props.h + 1) growShape(editor, shape.id, needed - current.props.h);
-		};
-		const resize = new ResizeObserver(measure);
-		const watch = () => root.querySelectorAll('.social-post, img').forEach((element) => resize.observe(element));
-		const mutations = new MutationObserver(() => {
-			watch();
-			measure();
-		});
-		mutations.observe(root, { childList: true, subtree: true });
-		watch();
-		measure();
-		const done = setTimeout(() => {
-			const current = editor.getShape(shape.id);
-			if (current) editor.updateShape({ id: shape.id, type: BLOCK_SHAPE, meta: { ...current.meta, fit: false } });
-		}, FIT_FOR_MS);
-		return () => {
-			clearTimeout(done);
-			resize.disconnect();
-			mutations.disconnect();
-		};
-	}, [editor, fit, shape.id, target]);
-}
-
-/**
  * The height a block needs to show all of itself at its width, or null when nothing in it is cut
  * off by its size: a post's whole card, or a cover or picture whole. Read from what the canvas drew.
  */
@@ -201,6 +163,67 @@ export function fullHeight(shape: SiteBlockShape, root: Element | null = documen
 		return Math.ceil(croppedHeight(shape.props.w, { w: picture.naturalWidth, h: picture.naturalHeight }, shape.props.crop) + rest);
 	}
 	return null;
+}
+
+/**
+ * A block's starting size is a guess (a post's from the length of its excerpt, a picture's a fixed
+ * box), made before anything is drawn. Once a block set down in this session (`meta.fit`) has drawn,
+ * it is given the size a corner's double-click would give it (`fullHeight`): taller at once, as its
+ * post and pictures arrive; shorter only once its pictures are in, so it never dips on the way.
+ * After that it keeps whatever size it is given.
+ */
+function useFitOnArrival(shape: SiteBlockShape, target: React.RefObject<HTMLDivElement | null>) {
+	const editor = useEditor();
+	const fit = shape.meta?.fit === true;
+	useEffect(() => {
+		const root = target.current;
+		if (!fit || !root || editor.getIsReadonly()) return;
+		let done: ReturnType<typeof setTimeout> | undefined;
+		const measure = (last = false) => {
+			const current = editor.getShape<SiteBlockShape>(shape.id);
+			// A block out of view isn't laid out: it waits until it is.
+			if (!current || !root.offsetHeight) return false;
+			// A post is first drawn as a plain card, until the post itself has been fetched.
+			const card = root.querySelector<HTMLElement>('.social-card');
+			if (!card && fitsToPost(blockOf(current.props))) return false;
+			const full = fullHeight(current, root);
+			if (!full) return false;
+			const needed = card ? Math.min(MAX_FIT, full) : full;
+			if (needed > current.props.h + 1) growShape(editor, shape.id, needed - current.props.h);
+			else if (needed < current.props.h - 1 && (last || [...root.querySelectorAll('img')].every((img) => img.complete))) editor.updateShape<SiteBlockShape>({ id: shape.id, type: BLOCK_SHAPE, props: { h: needed } });
+			return true;
+		};
+		const settle = () => {
+			if (!measure(true) && !root.offsetHeight) return void (done = undefined);
+			const current = editor.getShape(shape.id);
+			if (current) editor.updateShape({ id: shape.id, type: BLOCK_SHAPE, meta: { ...current.meta, fit: false } });
+		};
+		// The time to settle runs from when the block is first seen drawn, not from when it was made.
+		const look = () => {
+			measure();
+			if (!done && root.offsetHeight) done = setTimeout(settle, FIT_FOR_MS);
+		};
+		const resize = new ResizeObserver(() => look());
+		resize.observe(root);
+		const watch = () => root.querySelectorAll('.social-post, img').forEach((element) => resize.observe(element));
+		const mutations = new MutationObserver(() => {
+			watch();
+			look();
+		});
+		mutations.observe(root, { childList: true, subtree: true });
+		// A picture's own proportions are known when it loads, which changes no box here.
+		root.addEventListener('load', look, true);
+		root.addEventListener('error', look, true);
+		watch();
+		look();
+		return () => {
+			clearTimeout(done);
+			resize.disconnect();
+			mutations.disconnect();
+			root.removeEventListener('load', look, true);
+			root.removeEventListener('error', look, true);
+		};
+	}, [editor, fit, shape.id, target]);
 }
 
 /**
@@ -319,7 +342,7 @@ function CropGhost({ shape, target }: { shape: SiteBlockShape; target: React.Ref
 function BlockCardView({ shape }: { shape: SiteBlockShape }) {
 	const props = shape.props;
 	const target = useRef<HTMLDivElement>(null);
-	useFitToPost(shape, target);
+	useFitOnArrival(shape, target);
 	// Double-clicked, a quote's words are opened for choosing (`ClipChooser`, laid over it by the page): it is outlined meanwhile.
 	const editor = useEditor();
 	const selecting = useIsEditing(shape.id);
