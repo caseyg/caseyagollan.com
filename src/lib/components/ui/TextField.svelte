@@ -7,6 +7,8 @@
 		label: string;
 		value?: string;
 		hint?: string;
+		/** Keeps the label for assistive technology only, where a placeholder or the place says enough. */
+		hideLabel?: boolean;
 		/** Renders a textarea that grows with its text. */
 		multiline?: boolean;
 		/** Monospace, for tokens and other literal strings. */
@@ -14,11 +16,11 @@
 		[key: string]: unknown;
 	}
 
-	let { label, value = $bindable(''), hint, multiline = false, mono = false, ...rest }: Props = $props();
+	let { label, value = $bindable(''), hint, hideLabel = false, multiline = false, mono = false, ...rest }: Props = $props();
 </script>
 
 <Field class="text-field">
-	<FieldLabel class="text-field-label">{label}</FieldLabel>
+	<FieldLabel class={hideLabel ? 'visually-hidden' : 'text-field-label'}>{label}</FieldLabel>
 	{#if multiline}
 		<Textarea class="text-field-control {mono ? 'mono' : ''}" bind:value autoResize {...rest} />
 	{:else}

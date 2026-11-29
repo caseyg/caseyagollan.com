@@ -193,6 +193,17 @@ export function linkBlock(input: string, origin?: string): Block | null {
 	return { kind: 'link', url: url.href, title, meta: host, image: `/api/screenshot?url=${encodeURIComponent(url.href)}` };
 }
 
+/**
+ * Whether what was typed in a search box reads as a web address rather than words to search for:
+ * one run with no spaces that starts `http(s)://` or has a dotted host (`example.com/page`).
+ */
+export function typedLink(input: string): boolean {
+	const raw = input.trim();
+	if (!raw || /\s/.test(raw)) return false;
+	if (!/^https?:\/\//i.test(raw) && !/^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}([/?#]\S*)?$/i.test(raw)) return false;
+	return linkBlock(raw) !== null;
+}
+
 /** Whose Are.na a channel is, as its card says. */
 export const ARENA_USER_NAME = 'Casey Gollan';
 

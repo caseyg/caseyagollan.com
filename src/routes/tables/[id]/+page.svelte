@@ -686,12 +686,18 @@
 	}
 
 	@media (max-width: 600px) {
+		/* A sheet from under the navigation down to the tools: on a phone things are added by a tap, so the list gets the room. */
 		.dock--picker {
-			top: auto;
+			top: calc(var(--nav-lane) + var(--space-2));
 			left: var(--space-2);
 			right: var(--space-2);
 			bottom: calc(3rem + 3.5rem);
 			width: auto;
+		}
+
+		/* The tag panel keeps to the lower part, over the table it tags. */
+		.dock--tags {
+			top: auto;
 			height: 60vh;
 		}
 	}

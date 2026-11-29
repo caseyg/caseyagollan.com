@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { blockKey, linkBlock, type Block } from '$lib/tables';
-	import { LIKE_SEEDS_MAX, likeKey, likeLooks, likeTitle, type FeedItem, type LikeThing } from '$lib/table-feed';
+	import { blockKey, typedLink, type Block } from '$lib/tables';
+	import { likeKey, type FeedItem, type LikeThing } from '$lib/table-feed';
 	import { linkedBlock } from '$lib/table-sources';
 	import type { SourceFilter } from '$lib/table-sources';
 	import Button from '../ui/Button.svelte';
@@ -132,8 +132,8 @@
 		return all.length > 3 ? all.map(({ icon: _icon, ...tab }) => ({ ...tab, label: tab.value === 'page' ? 'Pieces' : tab.label })) : all;
 	});
 	let phase = $state<'idle' | 'loading' | 'done' | 'unavailable'>('idle');
-	let link = $state('');
-	let linkError = $state('');
+	/** What is typed in the search box is an address: it can be added as a link. */
+	const linking = $derived(typedLink(query));
 
 	const filters = $derived([
 		{ label: 'All', value: 'all' },
@@ -160,64 +160,44 @@
 		return () => clearTimeout(timer);
 	});
 
+	/** Enter in the search box: an address typed there goes on the table as a link. */
 	async function addLink(event: SubmitEvent) {
 		event.preventDefault();
-		if (!linkBlock(link, location.origin)) {
-			linkError = 'That doesn’t look like a web address.';
-			return;
-		}
-		linkError = '';
-		const typed = link;
-		link = '';
+		if (!linking) return;
+		const typed = query;
+		query = '';
 		// One of the site's posts or Casey's Are.na channels comes in drawn as itself.
 		const block = await linkedBlock(typed, [], location.origin);
 		if (block) onadd([block]);
 	}
 
-	const emptyMessage = $derived(
-		phase === 'unavailable' ? 'Search isn’t available here. Links still work.' : !query.trim() && filter === 'all' ? owner ? 'Search, or pick Books, Wiki, Are.na or Raindrop to browse.' : 'Search, or pick Books, Wiki or Are.na to browse them all.' : 'Nothing matches.'
-	);
+	const emptyMessage = $derived(phase === 'unavailable' ? 'Search isn’t available here.' : query.trim() && !linking ? 'Nothing matches.' : undefined);
 </script>
 
-{#snippet lists()}
-	{#if tabs.length > 1}
-		<div class="tabs">
-			<SegmentedPill segments={tabs} size="sm" label="Add from" value={showing} onValueChange={(value) => (tab = value as Tab)} />
-		</div>
-	{/if}
+{#snippet tabList()}
+	<SegmentedPill segments={tabs} size="sm" label="Add from" value={showing} onValueChange={(value) => (tab = value as Tab)} />
+{/snippet}
 
-	{#if numbered && showing !== 'recent'}<p class="hint" role="note">Listening: say “add the second one”, “add the first three”, or “add” and a name.</p>{/if}
+{#snippet lists()}
 	{#if showing === 'page' && sourceKey}
-		<p class="hint">Pieces of <strong>{source?.title}</strong>. Drag onto the table, or click to add.</p>
-		<BlockList groups={[{ rows: partsLeft.map((block) => ({ block })) }]} {onadd} {numbered} naming="kind" busy={parts === null} empty="Every piece is on the table." />
-		{#if parts === null}<p class="hint">Reading the page…</p>{/if}
+		<BlockList groups={[{ rows: partsLeft.map((block) => ({ block })) }]} {onadd} {numbered} naming="kind" busy={parts === null} />
+		{#if parts === null}<p class="hint" role="status">Reading the page…</p>{/if}
 	{:else if showing === 'similar' && thingsKey}
-		<p class="hint">
-			{#if things.length === 1}
-				Saved things that {likeLooks(things[0]) ? 'look' : 'read'} like <strong>{likeTitle(things[0])}</strong>, nearest first. Added ones are linked to it.
-			{:else}
-				Saved things like <strong>{things.length > LIKE_SEEDS_MAX ? `the first ${LIKE_SEEDS_MAX} of the ${things.length} things selected` : `the ${things.length} things selected`}</strong>. What is like more of them comes first. Added ones are linked to an area around them.
-			{/if}
-		</p>
-		<BlockList groups={[{ rows: (alike ?? []).map((block) => ({ block, placed: onTable.has(blockKey(block)) })) }]} onadd={onaddlinked ?? onadd} link={linkFrom} {numbered} busy={alike === null} empty={things.length === 1 ? 'Nothing saved is like it.' : 'Nothing saved is like them.'} />
-		{#if alike === null}<p class="hint">Looking…</p>{/if}
+		<BlockList groups={[{ rows: (alike ?? []).map((block) => ({ block, placed: onTable.has(blockKey(block)) })) }]} onadd={onaddlinked ?? onadd} link={linkFrom} {numbered} busy={alike === null} />
+		{#if alike === null}<p class="hint" role="status">Looking…</p>{/if}
 	{:else if showing === 'recent' && recent}
 		<BlockFeed load={recent} {onadd} {placed} />
 	{:else}
-		<div class="controls">
-			<TextField label={owner ? "Search posts, books, wiki, Are.na and Raindrop" : "Search posts, books, wiki and Are.na"} type="search" bind:value={query} placeholder="Search" autocomplete="off" />
+		<!-- One box for both: words search, and an address is added as a link. -->
+		<form class="search" onsubmit={addLink}>
+			<TextField label={owner ? 'Search posts, books, wiki, Are.na and Raindrop, or paste a link' : 'Search posts, books, wiki and Are.na, or paste a link'} hideLabel type="search" bind:value={query} placeholder="Search or paste a link" autocomplete="off" autocapitalize="off" />
+			{#if linking}<Button type="submit" variant="secondary" size="sm" icon="link">Add link</Button>{/if}
+		</form>
+		<div class="filters">
 			<SegmentedPill segments={filters} size="sm" label="Show" compact={owner ? 'always' : false} value={filter} onValueChange={(value) => (filter = value as SourceFilter)} />
 		</div>
-
-		<p class="hint">Drag onto the table, or click to add.</p>
-
 		<BlockList groups={[{ rows: results.map((block) => ({ block })) }]} {onadd} {numbered} busy={phase === 'loading'} empty={emptyMessage} />
 	{/if}
-
-	<form class="link" onsubmit={addLink}>
-		<TextField label="Add a link" type="url" inputmode="url" bind:value={link} placeholder="https://" hint={linkError || 'Or paste a link straight onto the table.'} />
-		<Button type="submit" variant="secondary" size="sm" disabled={!link.trim()}>Add link</Button>
-	</form>
 {/snippet}
 
 {#if pinned}
@@ -227,12 +207,16 @@
 		{#snippet actions()}
 			{#if onpin}<Button variant="icon" size="sm" icon="sidebar" label="Back to a menu" pressed onclick={() => onpin(false)} />{/if}
 		{/snippet}
-		<div class="pinned">{@render lists()}</div>
+		<div class="pinned">
+			{#if tabs.length > 1}<div class="tabs">{@render tabList()}</div>{/if}
+			{@render lists()}
+		</div>
 	</SidePanel>
 {:else}
 	<section class="block-picker" aria-label="Add to table">
+		<!-- The lists to add from are the menu's heading: no title row above them. -->
 		<header class="head">
-			<h2 class="heading">Add to table</h2>
+			{#if tabs.length > 1}{@render tabList()}{:else}<h2 class="heading">Add to table</h2>{/if}
 			<span class="head-actions">
 				{#if onpin}<span class="pin"><Button variant="icon" size="sm" icon="sidebar" label="Keep open as a sidebar" onclick={() => onpin(true)} /></span>{/if}
 				{#if onclose}<Button variant="icon" size="sm" icon="close" label="Close" onclick={onclose} />{/if}
@@ -249,12 +233,13 @@
 		box-sizing: border-box;
 		height: 100%;
 		min-height: 0;
-		padding: var(--space-3) var(--space-4) var(--space-4);
+		padding: var(--space-3);
 		border: 1px solid var(--border);
 		border-radius: var(--radius-md);
 		background: var(--bg-primary);
 		box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
-		overflow-y: auto;
+		/* The list scrolls, not the menu: its controls stay in reach. */
+		overflow: hidden;
 		font-size: var(--fs-sm);
 		font-weight: var(--fw-regular);
 		line-height: var(--lh-normal);
@@ -264,6 +249,7 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
+		gap: var(--space-2);
 	}
 
 	.heading {
@@ -308,38 +294,30 @@
 		}
 	}
 
-	.hint strong {
-		color: var(--text-secondary);
-		font-weight: var(--fw-semibold);
+	.search {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		margin-top: var(--space-2);
 	}
 
-	.controls :global(.text-field) {
-		margin: var(--space-2) 0;
+	.search :global(.text-field) {
+		flex: 1;
+		min-width: 0;
+		margin: 0;
+	}
+
+	.search :global(.button) {
+		flex: none;
+	}
+
+	.filters {
+		margin: var(--space-2) 0 var(--space-1);
 	}
 
 	.hint {
 		margin: var(--space-2) 0 0;
 		color: var(--text-muted);
 		font-size: var(--fs-xs);
-	}
-
-
-
-
-
-
-	.link {
-		margin-top: var(--space-2);
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: var(--space-1);
-		padding-top: var(--space-2);
-		border-top: 1px solid var(--border-subtle);
-	}
-
-	.link :global(.text-field) {
-		width: 100%;
-		margin-bottom: 0;
 	}
 </style>

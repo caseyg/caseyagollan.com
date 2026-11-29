@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { blockKey, blockUrl, cleanBlock, isPublished, cleanName, emptyTable, linkBlock, summarizeDocument, validDocument, validId, BLOCK_SHAPE, type Table } from '../src/lib/tables';
+import { blockKey, blockUrl, cleanBlock, isPublished, cleanName, emptyTable, linkBlock, summarizeDocument, typedLink, validDocument, validId, BLOCK_SHAPE, type Table } from '../src/lib/tables';
 import { blockFromSearch } from '../src/lib/table-sources';
 import { passageUrl, pickPieces, piecesFrom, piecesPath, quoteScore, quoteSize, remotePiecesUrl } from '../src/lib/table-pieces';
 import { parseHTML } from 'linkedom';
@@ -262,5 +262,14 @@ describe('pulling pieces from the chat', () => {
 		expect(pickPieces(pieces, { images: false }).picked.every((piece) => piece.kind === 'quote')).toBe(true);
 		expect(pickPieces(pieces, { limit: 1 }).picked).toHaveLength(2);
 		expect(pickPieces(pieces, { match: ['night'] }).picked.map((piece) => piece.kind)).toEqual(['image', 'quote']);
+	});
+});
+
+describe('an address typed in the search box', () => {
+	test('is told from words to search for', () => {
+		for (const link of ['https://example.com', 'http://example.com/a?b=1', 'example.com', 'tabletop.grantcuster.com/notes', ' are.na/casey-gollan/tables '])
+			expect(typedLink(link)).toBe(true);
+		for (const words of ['', 'meme', 'meme generator', 'john cage', 'v2.', '.com', 'https://', 'mailto:someone@example.com', 'example.com and more'])
+			expect(typedLink(words)).toBe(false);
 	});
 });

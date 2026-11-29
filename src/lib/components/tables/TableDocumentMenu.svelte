@@ -61,11 +61,24 @@
 		min-width: 0;
 	}
 
-	/* The trigger sits beside the trail, drawn as the trail is: the same height, hairline and ground. */
-	:global(.table-document-trigger) {
+	/* The size, type and outline of the trail beside it (SegmentedPill, md and quiet), as FeedMenu's trigger has. */
+	:global(.action-menu-trigger.table-document-trigger) {
+		box-sizing: border-box;
 		gap: var(--space-2);
-		border-color: var(--border);
+		height: var(--nav-height);
+		padding: 0 0 0 var(--space-3);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-sm);
 		background: var(--bg-primary);
+		color: var(--text-primary);
+		font-size: var(--fs-sm);
+		letter-spacing: 0.01em;
+		white-space: nowrap;
+	}
+
+	:global(.action-menu-trigger.table-document-trigger:hover),
+	:global(.action-menu-trigger.table-document-trigger[data-open]) {
+		background: color-mix(in srgb, white 15%, var(--bg-primary));
 	}
 
 	.status {
@@ -78,6 +91,15 @@
 	/* On a phone the corner has room for the name and the menu, no more. */
 	@media (max-width: 600px) {
 		.status {
+			display: none;
+		}
+
+		/* The word alone, as FeedMenu drops its chevron: the table's name gets the room. */
+		:global(.action-menu-trigger.table-document-trigger) {
+			padding-inline: 0.625rem;
+		}
+
+		:global(.table-document-trigger .menu-chevron) {
 			display: none;
 		}
 	}
