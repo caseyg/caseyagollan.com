@@ -1,7 +1,9 @@
 <script lang="ts">
 	import favicon from '$lib/assets/favicon.png';
 	import '../app.css';
-	import { page } from '$app/state';
+	import { page, updated } from '$app/state';
+	import { beforeNavigate } from '$app/navigation';
+	import { freshenOnReturn } from '$lib/fresh-page';
 	import { SITE_FEEDS, SITE_URL, type ScopedFeeds } from '$lib/feeds';
 	import { SITE_IDENTITY } from '$lib/identity';
 	import { OPENSEARCH_PATH, OPENSEARCH_TITLE } from '$lib/opensearch';
@@ -25,6 +27,13 @@
 			return true;
 		}
 	};
+	// A tab open since before a deploy runs the code it loaded then. Coming back to it loads the page
+	// again, and so does following a link from it, so nobody is left on an old version of the site.
+	beforeNavigate(({ willUnload, to }) => {
+		if (updated.current && !willUnload && to?.url) location.href = to.url.href;
+	});
+	onMount(() => (framed() ? undefined : freshenOnReturn(() => updated.check())));
+
 	onMount(() => {
 		void (async () => {
 			// A page shown inside another (a table's preview in a chat answer or a post) is not
