@@ -6,7 +6,7 @@ import type { PictureCrop } from '$lib/table-crop';
  * many times a second (the crop, while its handles are dragged) updates the card in place instead
  * of drawing it again from nothing.
  */
-export function blockState(initial: { block: Block; details: boolean; crop: PictureCrop | null }) {
+export function blockState(initial: { block: Block; details: boolean; crop: PictureCrop | null; pictureWidth?: number }) {
 	const state = $state(initial);
 	return state;
 }

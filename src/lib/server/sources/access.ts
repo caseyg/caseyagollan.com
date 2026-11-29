@@ -16,7 +16,7 @@ import type { SearchOptions, SearchResult, SourceHit, SourceIndex, StoredDocumen
 import type { KeptPicture } from './pictures';
 import { SOURCE_PLUGINS, sourcePlugin } from './registry';
 import { syncStatus, type SyncReport } from './sync';
-import type { PictureReading, SourceStatus } from '../../source-status';
+import type { PictureFailures, PictureReading, SourceStatus } from '../../source-status';
 
 /** What holds the index: the `SourceStore` Durable Object in the Worker, a local database in tests and replays. */
 export interface SourceBackend {
@@ -30,6 +30,8 @@ export interface SourceBackend {
 	pictures(): Promise<PictureReading> | PictureReading;
 	/** The file kept for the picture at an address, for the owner alone. */
 	keptPicture?(url: string): Promise<KeptPicture | null> | KeptPicture | null;
+	/** The pictures that couldn't be fetched, counted by why, source, year and host: for the owner alone. */
+	pictureFailures?(): Promise<PictureFailures> | PictureFailures;
 	/** Has up to `count` more stored pictures read (0 stops). */
 	readPictures(count: number): Promise<PictureReading>;
 	tick(options?: { force?: boolean }): Promise<SyncReport[]>;
@@ -63,7 +65,7 @@ export function localBackend(index: SourceIndex, env: EmbedEnv & Record<string, 
 	return {
 		search: (options) => index.search(options), get: (wanted, options) => index.get(wanted, options), places: (options) => index.places(options),
 		similar: (options) => similar(index, env, options), alike: (options) => alike(index, env, options), status: () => syncStatus(index, SOURCE_PLUGINS, env), tick: async () => [],
-		pictures: () => picturesOf(index), keptPicture: (url) => index.keptPicture(url) ?? null, readPictures: async (count) => { await readPending(index, env, count); return picturesOf(index); }
+		pictures: () => picturesOf(index), keptPicture: (url) => index.keptPicture(url) ?? null, pictureFailures: () => index.pictureFailures(), readPictures: async (count) => { await readPending(index, env, count); return picturesOf(index); }
 	};
 }
 

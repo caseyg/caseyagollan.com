@@ -1,6 +1,10 @@
 import { useCallback } from 'react';
 import {
 	defaultHandleExternalTextContent,
+	DefaultContextMenu,
+	useEditor,
+	useValue,
+	type TLUiContextMenuProps,
 	DefaultColorStyle,
 	DefaultFontStyle,
 	GeoShapeGeoStyle,
@@ -26,7 +30,7 @@ import {
 	type TLShapeId
 } from 'tldraw';
 import 'tldraw/tldraw.css';
-import { BLOCK_SHAPE, blockKey, placedKeys, type Block } from '$lib/tables';
+import { BLOCK_SHAPE, blockKey, nextPlaced, placedKeys, placedTest, type Block } from '$lib/tables';
 import { linkedBlock, richerBlock } from '$lib/table-sources';
 import type { ChatSelectionItem } from '$lib/chat';
 import type { LikeThing } from '$lib/table-feed';
@@ -42,7 +46,7 @@ import { canClip, clippingOf, reclipped, isClipping } from '$lib/table-clipping'
 import { quoteSize } from '$lib/table-pieces';
 import { clipSource, installClipSelection, type ClipChoice } from './clipSelection';
 import { SiteBlockShapeUtil, TableImageShapeUtil, arrivalMeta, blockOf, blockProps, openBlock, trimToPicture, uncrop, type SiteBlockShape } from './SiteBlockShapeUtil';
-import { addMarkdownTree, installTextBlocks, reveal, voiceCanvas, type VoiceCanvas } from './textBlocks';
+import { addMarkdownTree, installTextBlocks, reveal, voiceCanvas, writeOver, type VoiceCanvas } from './textBlocks';
 import { installMindMap, setOutTreeOf } from './mindMap';
 import { dropOnto, dropTarget, installDropLinks, type DropLinkDeps } from './dropLinks';
 import { AreaDropOverlayUtil, installAreaStacks, selectedAreaLayout, setAreaLayout, stacks } from './areaStacks';
@@ -158,6 +162,13 @@ export interface TableApi {
 	selectedIds(): string[];
 	/** Clears the selection. */
 	deselect(): void;
+	/**
+	 * Goes to a block that is on the table already: selects it and brings it to the middle of the
+	 * view, zooming only as far as it takes to see it whole. On the table more than once, it is the
+	 * nearest to the middle of the view, or the next one when one of them is selected (`nextPlaced`).
+	 * False when it isn't on the table.
+	 */
+	goToBlock(block: Block): boolean;
 	undo(): void;
 	redo(): void;
 	zoomToFit(): void;
@@ -248,6 +259,19 @@ function clippingState(blocks: SiteBlockShape[]): TableState['clipping'] {
 	const clipped = quotes.filter((shape) => shape.props.form === 'clip').length;
 	return clipped === quotes.length ? 'on' : clipped === 0 ? 'off' : 'mixed';
 }
+
+/**
+ * tldraw's own menu, which a long press opens on a phone, stands down while a block's words are being
+ * chosen: the second tap of the double-tap that opens them is held long enough to count as a long
+ * press, and the menu would take the place of the chooser. Turning it off also drops a press already
+ * being timed.
+ */
+function TableContextMenu(props: TLUiContextMenuProps) {
+	const editor = useEditor();
+	const choosing = useValue('choosing words', () => { const shape = editor.getEditingShape(); return !!shape && editor.isShapeOfType(shape, BLOCK_SHAPE); }, [editor]);
+	return <DefaultContextMenu {...props} disabled={props.disabled || choosing} />;
+}
+const components = { ContextMenu: TableContextMenu };
 
 /** The words being selected on each canvas (`installClipSelection`), started with it and stopped as it goes. */
 const clipChoices = new WeakMap<Editor, ReturnType<typeof installClipSelection>>();
@@ -399,6 +423,9 @@ function apiFor(editor: Editor): TableApi {
 				// The copy lands beside what it copies, a grid step away, and takes the selection.
 				const bounds = editor.getSelectionPageBounds();
 				editor.duplicateShapes(ids, { x: (bounds?.width ?? 0) + GAP, y: 0 });
+				// A sticky note's copy is there to say something else: it opens with its words selected.
+				const made = editor.getOnlySelectedShape();
+				if (made?.type === 'note' && !ids.includes(made.id)) writeOver(editor, made.id);
 			}
 		},
 		resetCrop() {
@@ -421,6 +448,23 @@ function apiFor(editor: Editor): TableApi {
 		selectedThings: () => editor.getSelectedShapes().flatMap((shape) => likeThing(editor, shape) ?? []),
 		selectedIds: () => editor.getSelectedShapes().filter((shape) => likeThing(editor, shape)).map((shape) => short(shape.id)),
 		deselect: () => editor.selectNone(),
+		goToBlock(block) {
+			const same = placedTest(placedKeys(block));
+			const spots = editor
+				.getCurrentPageShapesSorted()
+				.filter((shape) => editor.isShapeOfType(shape, BLOCK_SHAPE) && same(blockOf((shape as SiteBlockShape).props)))
+				.flatMap((shape) => {
+					const bounds = editor.getShapePageBounds(shape);
+					return bounds ? [{ id: shape.id, x: bounds.midX, y: bounds.midY, bounds }] : [];
+				});
+			const spot = nextPlaced(spots, editor.getOnlySelectedShapeId() ?? undefined, editor.getViewportPageBounds().center);
+			if (!spot) return false;
+			editor.setCurrentTool('select');
+			editor.select(spot.id);
+			// At the zoom the table is at, unless that is too far out to make the block out or too close to see it whole.
+			editor.zoomToBounds(spot.bounds, { inset: 120, targetZoom: Math.max(editor.getZoomLevel(), 0.6), animation: { duration: 320 } });
+			return true;
+		},
 		undo: () => editor.undo(),
 		redo: () => editor.redo(),
 		zoomToFit: () => editor.zoomToFit({ animation: { duration: 220 } }),
@@ -1478,6 +1522,24 @@ export async function upgradeLinkBlocks(editor: Editor, richer: typeof richerBlo
 	return count;
 }
 
+
+/** ⌘D copies what is selected, as the Duplicate button does (tldraw's own keys go with its hidden menus). */
+function installDuplicateKey(editor: Editor, api: TableApi): () => void {
+	const container = editor.getContainer();
+	const onKey = (event: KeyboardEvent) => {
+		if (event.key.toLowerCase() !== 'd' || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.isComposing) return;
+		const target = event.target as HTMLElement | null;
+		// The canvas, or nothing in particular: never a field or a menu elsewhere, nor a block being written in.
+		if (target && !container.contains(target) && target !== document.body && target !== document.documentElement) return;
+		if (editor.getEditingShapeId() || editor.getIsReadonly() || !editor.getSelectedShapeIds().length) return;
+		event.preventDefault();
+		event.stopPropagation();
+		api.selectionAction('duplicate');
+	};
+	window.addEventListener('keydown', onKey, true);
+	return () => window.removeEventListener('keydown', onKey, true);
+}
+
 /**
  * Auto layout: while the table's document asks for one (`autoLayoutOf`), the whole table is laid
  * out again after anything that takes up room is added, by a person or the chat. It waits for a
@@ -1586,6 +1648,7 @@ export function TableEditor({ document, editable, embedded = false, licenseKey, 
 						reveal
 					})
 				: undefined;
+			const offCopyKey = editable ? installDuplicateKey(editor, api) : undefined;
 			const offNotes = editable ? joinNotesFromEdges(editor) : undefined;
 			const offStray = editable ? removeStrayArrows(editor) : undefined;
 			const offDrops = editable ? installDropLinks(editor, dropLinks) : undefined;
@@ -1594,6 +1657,7 @@ export function TableEditor({ document, editable, embedded = false, licenseKey, 
 				editor.setCurrentTool('hand');
 			}
 			return () => {
+				offCopyKey?.();
 				stop();
 				areaStacks.off();
 				offText?.();
@@ -1611,5 +1675,5 @@ export function TableEditor({ document, editable, embedded = false, licenseKey, 
 	);
 
 	const snapshot = document ? ({ document } as unknown as TLEditorSnapshot) : undefined;
-	return <Tldraw hideUi shapeUtils={shapeUtils} overlayUtils={overlayUtils} snapshot={snapshot} licenseKey={licenseKey} onMount={onMount} />;
+	return <Tldraw hideUi shapeUtils={shapeUtils} overlayUtils={overlayUtils} components={components} snapshot={snapshot} licenseKey={licenseKey} onMount={onMount} />;
 }

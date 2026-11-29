@@ -13,8 +13,9 @@ import { alike, embedPending, readPending, similar, EMBED_USAGE, READ_BATCH, REA
 import { keepPending, type KeptPicture } from './pictures';
 import { SourceIndex, type SearchOptions, type SearchResult, type SourceHit, type StoredDocument } from './index';
 import { readPageText } from './page';
+import { recoverPending } from './recover';
 import { SOURCE_PLUGINS } from './registry';
-import type { PictureReading } from '../../source-status';
+import type { PictureFailures, PictureReading } from '../../source-status';
 import { fillThin, syncSource, syncStatus, type RawStore, type SyncReport } from './sync';
 
 export interface SourceStoreEnv extends EmbedEnv {
@@ -45,6 +46,8 @@ const READ_ERROR = 'read:error';
 /** As long as one round spends keeping copies of pictures: less while pictures are also being read, so reading keeps its pace. */
 const KEEP_MS = 40_000;
 const KEEP_MS_READING = 10_000;
+/** As long as one round spends looking again for pictures that couldn't be fetched. */
+const RECOVER_MS = 30_000;
 /** Where nothing syncs by itself (a preview), as many pictures as are kept in all: enough to try it, not a second copy of everything. */
 const KEEP_TRIAL = 200;
 /** Seconds between rounds of a pass that has more to fetch and isn't being asked to wait. */
@@ -99,6 +102,9 @@ export class SourceStore extends DurableObject<SourceStoreEnv> {
 	/** The file kept for the picture at an address (its key in the bucket is `pictureFile(hash)`), for the owner's own pages. */
 	keptPicture(url: string): KeptPicture | null { return this.index.keptPicture(url) ?? null; }
 
+	/** The pictures that couldn't be fetched, counted by why, source, year and host, for the owner's settings. */
+	pictureFailures(): PictureFailures { return this.index.pictureFailures(); }
+
 	/**
 	 * Asks for syncing to carry on. The work itself is done in the object's alarm, never in this
 	 * call: a caller that goes away (a request that has answered, a cron run that has ended) takes
@@ -141,8 +147,10 @@ export class SourceStore extends DurableObject<SourceStoreEnv> {
 		if (filled.read || embedded.text || embedded.images) console.log(JSON.stringify({ event: 'source_enrich', pages: filled.read, filled: filled.filled, embedded: embedded.text, images: embedded.images }));
 		const reading = fetching ? false : await this.readRound();
 		const keeping = fetching ? false : await this.keepRound(reading);
+		// Looking again for pictures that couldn't be fetched waits until nothing else is being read or kept.
+		const recovering = fetching || reading || keeping ? false : await this.recoverRound();
 		// Carry on at once while any source has more to fetch and isn't waiting on its service; otherwise when the shortest wait is over.
-		const enriching = filled.read > 0 || embedded.left || reading || keeping;
+		const enriching = filled.read > 0 || embedded.left || reading || keeping || recovering;
 		const waits = reports.filter((report) => !report.done).map((report) => report.busy ?? (report.failed ? 60 : 0)).filter((seconds) => seconds > 0);
 		if (fetching) await this.ctx.storage.setAlarm(Date.now() + NEXT_AFTER * 1000);
 		else if (enriching) await this.ctx.storage.setAlarm(Date.now() + ENRICH_AFTER * 1000);
@@ -164,6 +172,17 @@ export class SourceStore extends DurableObject<SourceStoreEnv> {
 		// Counts only: never an address.
 		if (kept.kept || kept.failed || kept.error) console.log(JSON.stringify({ event: 'source_pictures_kept', ...kept, ms: Date.now() - began }));
 		return kept.left && kept.kept + kept.failed > 0 && kept.kept < most;
+	}
+
+	/** Looks again for pictures that couldn't be fetched, for a part of the round; only where the cache keeps itself (production). Answers whether there are more. */
+	private async recoverRound(): Promise<boolean> {
+		if (!this.env.PUBLISHING_STATE || this.env.SOURCES_SYNC !== 'true') return false;
+		this.index.setState(DOING, 'recovering');
+		const began = Date.now();
+		const found = await recoverPending(this.index, this.env, { ms: RECOVER_MS }).catch((error) => ({ sought: 0, back: 0, moved: 0, left: false, error: String((error as Error)?.message ?? error).slice(0, 160) }));
+		// Counts only: never an address.
+		if (found.sought || found.error) console.log(JSON.stringify({ event: 'source_pictures_recovered', ...found, ms: Date.now() - began }));
+		return found.left && found.sought > 0;
 	}
 
 	/** How many pictures are read at once just now; kept under `READ_AT_ONCE`, so a new build carries on where the last left off. */

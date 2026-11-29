@@ -23,6 +23,8 @@
 		onclose?: () => void;
 		/** Blocks already on the table, by `placedKeys`; they stay listed, in gray. */
 		placed?: string[];
+		/** Goes to a block that is on the table already: what a click on a gray line does. */
+		ongoto?: (block: Block) => void;
 		/** The block selected when the picker opened: its page's pictures, posts and paragraphs are offered first. */
 		source?: Block;
 		/** Reads a block's page into pieces. */
@@ -73,7 +75,7 @@
 		filter?: SourceFilter;
 	}
 
-	let { search, onadd, onclose, placed = [], source, like, linkFrom, sourceFrom, onaddlinked, pieces, onscreenshot, pdf = false, shooting = false, owner = false, recent, similar, pinned = false, onpin, prefer, onlisted, numbered = false, tab = $bindable(), query = $bindable(''), filter = $bindable('all') }: Props = $props();
+	let { search, onadd, ongoto, onclose, placed = [], source, like, linkFrom, sourceFrom, onaddlinked, pieces, onscreenshot, pdf = false, shooting = false, owner = false, recent, similar, pinned = false, onpin, prefer, onlisted, numbered = false, tab = $bindable(), query = $bindable(''), filter = $bindable('all') }: Props = $props();
 
 	const onTable = $derived(placedTest(placed));
 	/** A list's lines: the same link from several sources as one, and what is on the table in gray. */
@@ -211,13 +213,13 @@
 				{/if}
 			</div>
 		{/if}
-		<BlockList groups={[{ rows: partRows }]} onadd={linked(sourceFrom)} link={sourceFrom} {numbered} naming="kind" busy={parts === null} />
+		<BlockList groups={[{ rows: partRows }]} onadd={linked(sourceFrom)} {ongoto} link={sourceFrom} {numbered} naming="kind" busy={parts === null} />
 		{#if parts === null}<p class="hint" role="status">Reading the page…</p>{/if}
 	{:else if showing === 'similar' && thingsKey}
-		<BlockList groups={[{ rows: alikeRows }]} onadd={linked(linkFrom)} link={linkFrom} {numbered} busy={alike === null} />
+		<BlockList groups={[{ rows: alikeRows }]} onadd={linked(linkFrom)} {ongoto} link={linkFrom} {numbered} busy={alike === null} />
 		{#if alike === null}<p class="hint" role="status">Looking…</p>{/if}
 	{:else if showing === 'recent' && recent}
-		<BlockFeed load={recent} {onadd} {placed} />
+		<BlockFeed load={recent} {onadd} {ongoto} {placed} />
 	{:else}
 		<!-- One box for both: words search, and an address is added as a link. -->
 		<form class="search" onsubmit={addLink}>
@@ -227,7 +229,7 @@
 		<div class="filters">
 			<SegmentedPill segments={filters} size="sm" label="Show" compact={owner ? 'always' : false} value={filter} onValueChange={(value) => (filter = value as SourceFilter)} />
 		</div>
-		<BlockList groups={[{ rows: resultRows }]} {onadd} {numbered} busy={phase === 'loading'} empty={emptyMessage} />
+		<BlockList groups={[{ rows: resultRows }]} {onadd} {ongoto} {numbered} busy={phase === 'loading'} empty={emptyMessage} />
 	{/if}
 {/snippet}
 

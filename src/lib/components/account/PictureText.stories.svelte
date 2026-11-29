@@ -1,6 +1,6 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
-	import type { PictureReading } from '$lib/source-status';
+	import type { PictureFailures, PictureReading } from '$lib/source-status';
 	import PictureText from './PictureText.svelte';
 
 	const later = <T,>(value: T) => () => new Promise<T>((resolve) => setTimeout(() => resolve(value), 300));
@@ -15,6 +15,8 @@
 		]
 	};
 	const done: PictureReading = { ...tried, likeness: { text: { total: 61_240, done: 18_420, counted: 2_880, tokens: 3_960_000 }, images: { total: 54_662, done: 7_130, failed: 412, counted: 96, tokens: 24_900, shrunk: 7 } }, kept: { kept: 6871, bytes: 842_000_000, failed: 41 }, read: 6890, withWords: 3120, described: 6890, failed: 22, usage: { pictures: 6890, input: 8_950_000, output: 830_000 } };
+
+	const failures: PictureFailures = { total: 41, sought: 41, back: 6, moved: 12, why: [['Answered 404', 22], ['Answered 403', 11], ['Public DNS lookup failed', 8]], sources: [['raindrop', 33], ['readwise', 8]], years: [['2024', 9], ['2017', 32]], hosts: [['pbs.twimg.com', 14, 'Answered 404'], ['static01.nyt.com', 9, 'Answered 403']] };
 
 	/** A pass that gets ten pictures further each time it is asked, as the real one does. */
 	const live = () => {
@@ -40,7 +42,7 @@
 <Story name="Reading" args={{ load: running.load, read: running.read }} />
 
 <!-- With the site's own copies: how many pictures are kept, and how much room they take. -->
-<Story name="All read" args={{ load: later(done), read: later(done) }} />
+<Story name="All read" args={{ load: later(done), read: later(done), loadFailures: later(failures) }} />
 
 <!-- The model isn't answering: the pass stops itself on the first picture and says why. -->
 <Story name="Model not answering" args={{ load: later({ ...none, error: 'InferenceUpstreamError: 3040: Capacity temporarily exceeded' }), read: later(none) }} />

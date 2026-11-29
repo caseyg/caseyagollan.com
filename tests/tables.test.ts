@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { blockKey, blockUrl, cleanBlock, isPublished, cleanName, emptyTable, linkBlock, summarizeDocument, typedLink, validDocument, validId, BLOCK_SHAPE, type Table } from '../src/lib/tables';
+import { blockKey, blockUrl, nextPlaced, cleanBlock, isPublished, cleanName, emptyTable, linkBlock, summarizeDocument, typedLink, validDocument, validId, BLOCK_SHAPE, type Table } from '../src/lib/tables';
 import { blockFromSearch } from '../src/lib/table-sources';
 import { passageUrl, pickPieces, piecesFrom, piecesPath, quoteScore, quoteSize, remotePiecesUrl } from '../src/lib/table-pieces';
 import { parseHTML } from 'linkedom';
@@ -317,5 +317,29 @@ describe('an address typed in the search box', () => {
 			expect(typedLink(link)).toBe(true);
 		for (const words of ['', 'meme', 'meme generator', 'john cage', 'v2.', '.com', 'https://', 'mailto:someone@example.com', 'example.com and more'])
 			expect(typedLink(words)).toBe(false);
+	});
+});
+
+describe('going to a block on the table', () => {
+	const spots = [
+		{ id: 'a', x: 0, y: 0 },
+		{ id: 'b', x: 500, y: 0 },
+		{ id: 'c', x: 2000, y: 900 }
+	];
+
+	test('goes to the one nearest the middle of the view', () => {
+		expect(nextPlaced(spots, undefined, { x: 450, y: 40 })?.id).toBe('b');
+		expect(nextPlaced(spots, 'elsewhere', { x: 1900, y: 800 })?.id).toBe('c');
+	});
+
+	test('walks through them all when one of them is selected', () => {
+		expect(nextPlaced(spots, 'a', { x: 0, y: 0 })?.id).toBe('b');
+		expect(nextPlaced(spots, 'b', { x: 0, y: 0 })?.id).toBe('c');
+		expect(nextPlaced(spots, 'c', { x: 0, y: 0 })?.id).toBe('a');
+	});
+
+	test('the only one is gone to again, and none is nothing', () => {
+		expect(nextPlaced([spots[0]], 'a', { x: 9, y: 9 })?.id).toBe('a');
+		expect(nextPlaced([], undefined, { x: 0, y: 0 })).toBeUndefined();
 	});
 });

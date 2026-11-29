@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { canRender, namesPdf, PDF_PAGES_ALL, pageRange, pdfName, pdfPageBlock, pdfPages, renderAsk, renderBlock, renderSize, screenshotBlock, type RenderAnswer, type PdfReader, type PdfStore, type RenderedPage } from '../src/lib/table-render';
+import { canRender, namesPdf, PDF_PAGES_ALL, pageRange, pdfName, pdfPageBlock, pdfPages, renderAsk, renderBlock, renderSize, screenshotBlock, screenshotWidth, sizedPicture, isFullScreenshot, SCREENSHOT_FULL, TOUCH_PIXELS, type RenderAnswer, type PdfReader, type PdfStore, type RenderedPage } from '../src/lib/table-render';
 import { keepPdfPage, keptPdfPage, pageNumber, renderAddress, renderKind, renderTarget } from '../src/lib/server/table-render';
-import { jpegSize } from '../src/lib/server/screenshot';
+import { copyWidth, fullScreenshotCopy, jpegSize, type ScreenshotEnvironment } from '../src/lib/server/screenshot';
 import { tableOpTimeout } from '../src/lib/server/chat/canvas';
 import type { TableOp } from '../src/lib/table-agent';
 
@@ -157,5 +157,87 @@ describe('rendering onto a table', () => {
 	test('what to render: this site’s pages in full, and only public https addresses', async () => {
 		expect(await renderTarget({ env: {} }, 'https://caseyagollan.com', '/2026/a-post/', 'A post')).toEqual({ address: 'https://caseyagollan.com/2026/a-post/', title: 'A post', pdf: undefined });
 		expect(await renderTarget({ env: {} }, 'https://caseyagollan.com', 'http://localhost:8787/')).toEqual({ error: 'Only public https addresses can be rendered.' });
+	});
+});
+
+describe('a whole-page screenshot is shown at the size it is drawn', () => {
+	const src = '/api/screenshot?url=https%3A%2F%2Fexample.com%2F&full=1';
+
+	test('the lightest copy wide enough is chosen, and the capture itself only past the widest copy', () => {
+		expect(screenshotWidth(57 * 3)).toBe(320);
+		expect(screenshotWidth(320)).toBe(320);
+		expect(screenshotWidth(500)).toBe(640);
+		expect(screenshotWidth(961)).toBe(SCREENSHOT_FULL);
+		expect(screenshotWidth(Infinity)).toBe(SCREENSHOT_FULL);
+	});
+
+	test('a touch screen never gets more pixels than it can hold, however far it zooms', () => {
+		// The page that crashed a phone: 1280 by 11,013, a block 480 by 4130.
+		const tall = 4130 / 480;
+		expect(screenshotWidth(1440, tall, true)).toBe(960);
+		expect(960 * 960 * tall).toBeLessThan(TOUCH_PIXELS);
+		expect(screenshotWidth(1440, tall, false)).toBe(SCREENSHOT_FULL);
+		// A very long page still has its lightest copy.
+		expect(screenshotWidth(1440, 200, true)).toBe(320);
+		// A short page is light whole.
+		expect(screenshotWidth(1440, 2, true)).toBe(SCREENSHOT_FULL);
+	});
+
+	test('only the site’s whole-page screenshots are sized; a block drawn without a size gets the lightest copy', () => {
+		expect(isFullScreenshot(src)).toBe(true);
+		expect(isFullScreenshot('/api/screenshot?url=https%3A%2F%2Fexample.com%2F')).toBe(false);
+		expect(isFullScreenshot('https://example.com/a.jpg?full=1')).toBe(false);
+		expect(sizedPicture(src)).toBe(`${src}&w=320`);
+		expect(sizedPicture(src, 640)).toBe(`${src}&w=640`);
+		expect(sizedPicture(`${src}&w=320`, 960)).toBe(`${src}&w=960`);
+		expect(sizedPicture(src, SCREENSHOT_FULL)).toBe(src);
+		expect(sizedPicture('https://example.com/a.jpg', 320)).toBe('https://example.com/a.jpg');
+		expect(sizedPicture(undefined)).toBeUndefined();
+	});
+
+	test('`&w=` names a kept copy, or the capture itself', () => {
+		expect(copyWidth('320')).toBe(320);
+		expect(copyWidth('400')).toBe(640);
+		expect(copyWidth('1280')).toBeNull();
+		expect(copyWidth(null)).toBeNull();
+		expect(copyWidth('nonsense')).toBeNull();
+	});
+
+	// A JPEG's first bytes, enough for `jpegSize`: start of image, then a frame header.
+	const jpeg = (width: number, height: number) => new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, height >> 8, height & 255, width >> 8, width & 255, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1]).buffer;
+	function bucket(files: Record<string, ArrayBuffer>) {
+		return {
+			files,
+			async get(key: string) { const data = files[key]; return data ? { body: new Blob([data]).stream(), arrayBuffer: async () => data } : null; },
+			async put(key: string, data: ArrayBuffer) { files[key] = data; }
+		};
+	}
+	const kept = { key: 'screenshots/full/abc.jpg', width: 1280, height: 11013, bytes: 21, cached: true };
+	const read = async (body: ReadableStream | ArrayBuffer) => jpegSize(body instanceof ArrayBuffer ? body : await new Response(body).arrayBuffer());
+
+	test('a copy is made once and kept beside the capture', async () => {
+		const made: number[] = [];
+		const images = { input: () => ({ transform: ({ width }: { width: number }) => ({ output: async () => { made.push(width); return { response: () => new Response(jpeg(width, Math.round((width * 11013) / 1280))) }; } }) }) };
+		const store = bucket({ [kept.key]: jpeg(1280, 11013) });
+		const env = { SCREENSHOTS: store, IMAGES: images } as unknown as ScreenshotEnvironment;
+		const first = await fullScreenshotCopy(env, kept, 320);
+		expect(first?.copy).toBe(true);
+		expect(await read(first!.body)).toEqual({ width: 320, height: 2753 });
+		expect(Object.keys(store.files)).toContain('screenshots/full/abc.w320.jpg');
+		const again = await fullScreenshotCopy(env, kept, 320);
+		expect(await read(again!.body)).toEqual({ width: 320, height: 2753 });
+		expect(made).toEqual([320]);
+	});
+
+	test('where a copy can’t be made, the capture itself is answered', async () => {
+		const store = bucket({ [kept.key]: jpeg(1280, 11013) });
+		const none = await fullScreenshotCopy({ SCREENSHOTS: store } as unknown as ScreenshotEnvironment, kept, 320);
+		expect(none?.copy).toBe(false);
+		expect(await read(none!.body)).toEqual({ width: 1280, height: 11013 });
+		const refusing = { input: () => ({ transform: () => ({ output: async () => { throw new Error('too long'); } }) }) };
+		const failed = await fullScreenshotCopy({ SCREENSHOTS: store, IMAGES: refusing } as unknown as ScreenshotEnvironment, kept, 640);
+		expect(failed?.copy).toBe(false);
+		expect(await read(failed!.body)).toEqual({ width: 1280, height: 11013 });
+		expect(Object.keys(store.files)).toEqual([kept.key]);
 	});
 });
