@@ -32,9 +32,9 @@ export function callIce(table: string): () => Promise<RTCIceServer[]> {
 	};
 }
 
-/** A link that lets whoever opens it join this table's call. */
-export async function callInvite(table: string, csrf: string): Promise<string | undefined> {
-	const response = await fetch(`/api/tables/${table}/invite`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: '{}' });
+/** A link that lets whoever opens it join this table's call: changing the table too (`edit`), or talking and watching. */
+export async function callInvite(table: string, csrf: string, edit: boolean): Promise<string | undefined> {
+	const response = await fetch(`/api/tables/${table}/invite`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: JSON.stringify({ edit }) });
 	const body = (response.ok ? await response.json() : null) as { url?: string } | null;
 	return body?.url;
 }

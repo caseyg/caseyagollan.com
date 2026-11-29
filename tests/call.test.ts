@@ -2,7 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { assembler, CALL_MESSAGE_MAX, CALL_NAME_MAX, callName, callTable, initials, offers, parseCallData, parseCallMessage, pieces, STUN_SERVERS } from '../src/lib/call';
 import { inTurn } from '../src/lib/call-voices.svelte';
 import { callRole, iceServers } from '../src/lib/server/call';
-import { inviteLink, keepPass, PASS_COOKIE, passFor, passMayEdit } from '../src/lib/server/table-pass';
+import { heldPasses, inviteLink, keepPass, PASS_COOKIE, passFor, passMayEdit, revokePasses } from '../src/lib/server/table-pass';
+import { Call } from '../src/lib/call.svelte';
+import { callHub } from '../src/lib/storybook/call';
 import { tableSyncRequest } from '../src/lib/server/tables/sync-route';
 import { voiceBrief, voiceMessages, voiceTurn } from '../src/lib/voice-thread';
 
@@ -17,9 +19,11 @@ function bucket() {
 	} as never as R2Bucket;
 }
 
+const bucketOf = (env: { PUBLISHING_STATE: R2Bucket }) => env.PUBLISHING_STATE;
+
 /** A browser that opened an invitation to `table` and kept it. */
-async function invited(store: R2Bucket, table = 'calm1234') {
-	const token = new URL(await inviteLink(store, ORIGIN, table)).searchParams.get('pass');
+async function invited(store: R2Bucket, table = 'calm1234', edit = true) {
+	const token = new URL(await inviteLink(store, ORIGIN, table, edit)).searchParams.get('pass');
 	const kept = await keepPass(store, new Request(`${ORIGIN}/tables/${table}`), table, token);
 	return { cookie: `${PASS_COOKIE}=${kept}` };
 }
@@ -80,6 +84,9 @@ describe('who may be on a call', () => {
 		expect(await callRole(visit(), env, 'calm1234', async () => true)).toBe('owner');
 		expect(await callRole(visit(guest), env, 'calm1234', async () => false)).toBe('guest');
 		expect(await callRole(visit(guest), env, 'other123', async () => false)).toBeNull();
+		// An invitation to watch: on the call, without changing the table.
+		const viewer = await invited(bucketOf(env), 'view1234', false);
+		expect(await callRole(visit(viewer), env, 'view1234', async () => false)).toBe('viewer');
 		expect(await callRole(visit(), env, 'calm1234', async () => false)).toBeNull();
 		expect(await callRole(visit(guest), env, null, async () => true)).toBeNull();
 	});
@@ -88,7 +95,9 @@ describe('who may be on a call', () => {
 		const store = bucket();
 		const guest = await invited(store);
 		const request = new Request(`${ORIGIN}/api/tables/calm1234`, { headers: guest });
-		expect(await passFor(request, store, 'calm1234')).toMatchObject({ edit: false, call: true });
+		expect(await passFor(request, store, 'calm1234')).toMatchObject({ edit: false, call: true, callEdit: true });
+		const viewer = await invited(store, 'view1234', false);
+		expect(await passFor(new Request(`${ORIGIN}/api/tables/view1234`, { headers: viewer }), store, 'view1234')).toMatchObject({ edit: false, call: true, callEdit: false });
 		expect(await passMayEdit(new Request(`${ORIGIN}/api/tables/calm1234`, { method: 'PUT', headers: guest }), store, 'calm1234')).toBe(false);
 	});
 
@@ -106,7 +115,80 @@ describe('who may be on a call', () => {
 		expect((await ask({ ...guest, origin: 'https://elsewhere.example' })).status).toBe(403);
 		expect((await tableSyncRequest(new Request(`${ORIGIN}/parties/table-sync/calm1234`, { headers: { origin: ORIGIN } }), env, async () => true)).status).toBe(200);
 		expect((await tableSyncRequest(new Request(`${ORIGIN}/parties/table-sync/calm1234`, { headers: { origin: ORIGIN } }), { PUBLISHING_STATE: store }, async () => true)).status).toBe(404);
-		expect(seen).toEqual([{ role: 'guest', method: 'GET' }, { role: 'owner', method: 'GET' }]);
+		const viewer = await invited(store, 'calm1234', false);
+		expect((await ask(viewer)).status).toBe(200);
+		expect(seen).toEqual([{ role: 'guest', method: 'GET' }, { role: 'owner', method: 'GET' }, { role: 'viewer', method: 'GET' }]);
+	});
+});
+
+describe('ending a call and removing someone', () => {
+	const settle = () => new Promise((done) => setTimeout(done, 5));
+	const silent = async () => { throw new Error('No devices'); };
+	// A connection that does nothing: who is on the call is the room's to say, which is what is tested.
+	const nothing = (): object => new Proxy(function () {} as object, { get: (_, key) => (key === 'then' ? undefined : nothing()), apply: () => nothing(), construct: () => nothing(), set: () => true });
+	(globalThis as { MediaStream?: unknown }).MediaStream ??= class { getTracks() { return []; } getAudioTracks() { return []; } getVideoTracks() { return []; } addTrack() {} };
+	const peer = () => nothing() as RTCPeerConnection;
+
+	test('only well-formed asks are read', () => {
+		expect(parseCallMessage(JSON.stringify({ type: 'call:end' }))).toEqual({ type: 'call:end' });
+		expect(parseCallMessage(JSON.stringify({ type: 'call:remove', id: 'abc' }))).toEqual({ type: 'call:remove', id: 'abc' });
+		expect(parseCallMessage(JSON.stringify({ type: 'call:remove' }))).toBeNull();
+	});
+
+	test('a removed guest’s invitation stops working at once, and so does the link it came from', async () => {
+		const store = bucket();
+		const link = new URL(await inviteLink(store, ORIGIN, 'calm1234', true)).searchParams.get('pass');
+		const robin = { cookie: `${PASS_COOKIE}=${await keepPass(store, new Request(ORIGIN), 'calm1234', link)}` };
+		const ada = { cookie: `${PASS_COOKIE}=${await keepPass(store, new Request(ORIGIN), 'calm1234', new URL(await inviteLink(store, ORIGIN, 'calm1234', false)).searchParams.get('pass'))}` };
+		const ask = (headers: Record<string, string>) => new Request(`${ORIGIN}/tables/calm1234`, { headers });
+		const names = await heldPasses(ask(robin), store, 'calm1234');
+		expect(names).toHaveLength(1);
+		expect(names[0]).toMatch(/^[0-9a-f]{64}$/);
+		expect(await heldPasses(ask(robin), store, 'other123')).toEqual([]);
+
+		await revokePasses(store, names);
+		expect(await passFor(ask(robin), store, 'calm1234')).toBeNull();
+		expect(await callRole(ask(robin), { PUBLISHING_STATE: store }, 'calm1234', async () => false)).toBeNull();
+		// The link can't be opened again, by them or anyone.
+		expect(await keepPass(store, new Request(ORIGIN), 'calm1234', link)).toBeNull();
+		// Someone else's invitation is untouched, and a made-up name removes nothing.
+		await revokePasses(store, ['../../state', 'f'.repeat(64)]);
+		expect(await callRole(ask(ada), { PUBLISHING_STATE: store }, 'calm1234', async () => false)).toBe('viewer');
+	});
+
+	test('the owner ends the call for everyone, or removes one person', async () => {
+		const hub = callHub();
+		const casey = new Call({ room: hub.room('owner'), media: silent, peer });
+		const robin = new Call({ room: hub.room('guest'), media: silent, peer });
+		const ada = new Call({ room: hub.room('viewer'), media: silent, peer });
+		for (const call of [casey, robin, ada]) call.open();
+		await settle();
+		await casey.join({ name: 'Casey' });
+		await robin.join({ name: 'Robin' });
+		await ada.join({ name: 'Ada' });
+		await settle();
+		expect(casey.people.map((person) => person.name).sort()).toEqual(['Ada', 'Robin']);
+
+		// A guest can do neither.
+		robin.end();
+		robin.remove(robin.people.find((person) => person.name === 'Ada')!.id);
+		await settle();
+		expect(casey.people).toHaveLength(2);
+
+		casey.remove(casey.people.find((person) => person.name === 'Ada')!.id);
+		await settle();
+		expect(ada.removed).toBe(true);
+		expect(ada.status).toBe('closed');
+		expect(casey.people.map((person) => person.name)).toEqual(['Robin']);
+		expect(robin.removed).toBe(false);
+
+		casey.end();
+		await settle();
+		expect(casey.status).toBe('open');
+		expect(robin.status).toBe('open');
+		expect(robin.notice).toBe('The call was ended.');
+		expect(robin.people).toEqual([]);
+		for (const call of [casey, robin]) call.close();
 	});
 });
 

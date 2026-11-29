@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Icon from '../ui/Icon.svelte';
+	import MoreMenu from '../ui/MoreMenu.svelte';
 	import { initials } from '$lib/call';
 
 	interface Props {
@@ -13,13 +14,15 @@
 		self?: boolean;
 		/** Still being reached, or lost. */
 		state?: 'connecting' | 'connected' | 'failed';
+		/** The owner's: takes this person off the call and takes their invitation back. Given, the tile has a ⋯ menu. */
+		onremove?: () => void;
 		/** Their view of the table can be followed: their cursor's color, and whether it is being followed now. */
 		follow?: { color: string; on: boolean };
 		/** The tile was pressed: follow their view, or stop. */
 		onfollow?: () => void;
 	}
 
-	let { name, stream, video = false, audio = true, self = false, state = 'connected', follow, onfollow }: Props = $props();
+	let { name, stream, video = false, audio = true, self = false, state = 'connected', onremove, follow, onfollow }: Props = $props();
 
 	// One element plays both: with the camera off it is hidden and still heard.
 	function play(node: HTMLVideoElement, given: MediaStream | undefined) {
@@ -40,6 +43,9 @@
 	{/if}
 	{#if !video || !stream}<span class="initials" aria-hidden="true">{initials(name)}</span>{/if}
 	{#if follow && onfollow}<button type="button" class="follow" aria-pressed={follow.on} aria-label="Follow {name}’s view" title={follow.on ? 'Stop following' : 'Follow'} onclick={onfollow}></button>{/if}
+	{#if onremove}
+		<span class="more"><MoreMenu label={`Actions for ${name}`} title={name} size="sm" align="end" items={[{ value: 'remove', label: 'Remove access', destructive: true }]} onAction={() => onremove()} /></span>
+	{/if}
 	<figcaption>
 		{#if !audio}<Icon name="mic-off" size={12} />{/if}
 		<span class="name">{name}</span>
@@ -111,6 +117,14 @@
 		font-size: var(--fs-xl);
 		font-weight: var(--fw-medium);
 		color: var(--text-primary);
+	}
+
+	.more {
+		position: absolute;
+		top: var(--space-1);
+		right: var(--space-1);
+		border-radius: var(--radius-sm);
+		background: var(--bg-primary);
 	}
 
 	figcaption {

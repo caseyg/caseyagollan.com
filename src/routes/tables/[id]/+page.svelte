@@ -248,8 +248,11 @@
 		call.open();
 		return () => call.close();
 	});
+	// Removed by the owner: the page is asked for again, and the site says what is left to see.
+	$effect(() => { if (call.removed) location.reload(); });
 	$effect(() => {
-		const on = callAs === 'guest' && call.joined && !!data.calls?.sync;
+		// An invitation to change the table makes the canvas one that can be; one to watch leaves it as it is.
+		const on = callAs === 'guest' && call.joined && call.role === 'guest' && !!data.calls?.sync;
 		untrack(() => {
 			if (on === guest) return;
 			// The canvas is made again, to be changed by hand or not: it starts from what it was showing.
@@ -261,7 +264,7 @@
 		const canvas = api;
 		if (!canvas || !data.calls?.sync || !call.joined || !call.role) return;
 		const host = call.role === 'owner';
-		if (!host && !guest) return;
+		if (!host && !guest && call.role !== 'viewer') return;
 		// What a guest changes reaches the owner's canvas, and is saved from there like anything else.
 		return canvas.sync({ table: id, host, onremote: host ? () => onchange(() => canvas.document()) : undefined, onerror: (reason) => console.error('Table sync:', reason) });
 	});
@@ -1141,7 +1144,9 @@
 					onleave={() => call.leave()}
 					onaudio={(on) => call.setAudio(on)}
 					onvideo={(on) => void call.setVideo(on)}
-					oninvite={callAs === 'owner' ? () => callInvite(id, session?.csrf ?? '') : undefined}
+					onend={callAs === 'owner' ? () => call.end() : undefined}
+					onremove={callAs === 'owner' ? (who) => call.remove(who) : undefined}
+					oninvite={callAs === 'owner' ? (edit) => callInvite(id, session?.csrf ?? '', edit) : undefined}
 				/>
 			</div>
 		{/if}

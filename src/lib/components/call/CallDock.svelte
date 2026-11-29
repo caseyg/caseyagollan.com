@@ -13,6 +13,7 @@
 </script>
 
 <script lang="ts">
+	import ActionMenu from '../ui/ActionMenu.svelte';
 	import Button from '../ui/Button.svelte';
 	import FloatingBar from '../ui/FloatingBar.svelte';
 	import Icon from '../ui/Icon.svelte';
@@ -43,12 +44,16 @@
 		onaudio?: (on: boolean) => void;
 		onvideo?: (on: boolean) => void;
 		/** Makes a link that lets whoever opens it join; left out, nobody can be invited from here. */
-		oninvite?: () => Promise<string | undefined>;
+		oninvite?: (edit: boolean) => Promise<string | undefined>;
+		/** The owner's: ends the call for everyone on it. */
+		onend?: () => void;
+		/** The owner's: takes someone off the call and takes their invitation back. */
+		onremove?: (id: string) => void;
 		/** Someone's tile was pressed: follow their view of the table, or stop. */
 		onfollow?: (id: string) => void;
 	}
 
-	let { status, role, people, self, name = $bindable(''), full = false, listening = false, notice = '', onjoin, onleave, onaudio, onvideo, oninvite, onfollow }: Props = $props();
+	let { status, role, people, self, name = $bindable(''), full = false, listening = false, notice = '', onjoin, onleave, onaudio, onvideo, oninvite, onend, onremove, onfollow }: Props = $props();
 
 	let asking = $state(false);
 	let invited = $state<'' | 'copied' | 'failed'>('');
@@ -57,11 +62,11 @@
 	const here = $derived(people.length);
 	const joinLabel = $derived(full ? 'Call is full' : status === 'joining' ? 'Joining…' : here ? `Join call (${here})` : 'Join call');
 
-	async function invite() {
+	async function invite(edit: boolean) {
 		if (!oninvite || inviting) return;
 		inviting = true;
 		try {
-			const url = await oninvite();
+			const url = await oninvite(edit);
 			if (!url) throw new Error('No link');
 			await navigator.clipboard.writeText(url);
 			invited = 'copied';
@@ -98,11 +103,15 @@
 			<Button variant="icon" icon="phone" label="Start a call" onclick={() => onjoin?.()} />
 		{/if}
 		{#if joined && oninvite}
-			<Button variant="quiet" icon="link" disabled={inviting} onclick={invite}>{invited === 'copied' ? 'Link copied' : invited === 'failed' ? 'Couldn’t copy' : 'Invite'}</Button>
+			<ActionMenu label={invited === 'copied' ? 'Link copied' : invited === 'failed' ? 'Couldn’t copy' : 'Invite'} icon="link" disabled={inviting} align="end" items={[{ value: 'edit', label: 'Copy link to edit', icon: 'article' }, { value: 'view', label: 'Copy link to view', icon: 'eye' }]} onaction={(value) => void invite(value === 'edit')} />
 		{/if}
 		{#if joined}
 			<span class="floating-bar-divider"></span>
-			<Button variant="icon" icon="phone-off" label="Leave call" onclick={onleave} />
+			{#if onend && here}
+				<ActionMenu label="Leave call" icon="phone-off" iconOnly chevron={false} align="end" items={[{ value: 'leave', label: 'Leave call' }, { value: 'end', label: 'End call for everyone' }]} onaction={(value) => (value === 'end' ? onend() : onleave?.())} />
+			{:else}
+				<Button variant="icon" icon="phone-off" label="Leave call" onclick={onleave} />
+			{/if}
 		{/if}
 	</FloatingBar>
 	{#if notice}<div class="call-notice"><Notice tone="info">{notice}</Notice></div>{/if}
@@ -110,7 +119,7 @@
 		<div class="call-tiles" class:call-tiles--one={(joined ? 1 : 0) + here === 1}>
 			{#if joined && self}<CallTile name={self.name} stream={self.stream} audio={self.audio} video={self.video} self />{/if}
 			{#each people as person (person.id)}
-				<CallTile name={person.name} stream={joined ? person.stream : undefined} audio={person.audio} video={joined && person.video} state={joined ? person.state : 'connected'} follow={person.follow} onfollow={onfollow ? () => onfollow(person.id) : undefined} />
+				<CallTile name={person.name} stream={joined ? person.stream : undefined} audio={person.audio} video={joined && person.video} state={joined ? person.state : 'connected'} onremove={onremove ? () => onremove(person.id) : undefined} follow={person.follow} onfollow={onfollow ? () => onfollow(person.id) : undefined} />
 			{/each}
 		</div>
 	{/if}
