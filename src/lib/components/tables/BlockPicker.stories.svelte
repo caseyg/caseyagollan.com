@@ -39,6 +39,13 @@
 		const body = new DOMParser().parseFromString(`<div class="body">${renderSocialSnapshotBody(likedPost)}</div>`, 'text/html').body;
 		return [{ kind: 'post', url: likedPost.url, title: likedPost.author.name, meta: likedPost.author.handle, icon: '🦋', excerpt: 'beware of Brain Meth and aspire to Brain Coffee' }, ...socialLinks(body, location.origin)];
 	};
+	/** A clipping on the table, and what the Add menu offers of it: the links in its words, then its page's other passages. */
+	const clipping: Block = { ...blocks.quote, title: 'Discomfort with Gold OA', url: 'https://example.com/essay#:~:text=If%20you%20are', excerpt: 'If you are someone like me, who keeps an eye on developments related to open access, you noticed that the University of California and Elsevier announced a pretty big deal, though not a Big Deal.' };
+	const clippingPieces = async (): Promise<Block[]> => [
+		{ kind: 'link', url: 'https://example.edu/uc-elsevier', title: 'announced a pretty big deal', meta: 'example.edu' },
+		clipping,
+		{ ...clipping, url: 'https://example.com/essay#:~:text=In%20this%20essay', excerpt: 'In this essay, I’m going to make the case that open access agreements that rely upon a pay-to-publish model are good for the groups who sign them.' }
+	];
 	const add = (added: Block[]) => console.log('add', added);
 	/** Stands in for the week's posts and saves. */
 	const recent = async (since: Date) => feedItems().filter((item) => Date.parse(item.at) >= since.getTime());
@@ -107,6 +114,11 @@
 <!-- A social post's pieces are also what it leads to: the links in its words, its link card and the post it quotes. One is on the table already. -->
 <Story asChild name="Links in a social post">
 	<div class="dock"><BlockPicker {search} pieces={postPieces} source={liked} placed={['= mmmx.cloud/brain-coffee']} onscreenshot={() => {}} onadd={add} onclose={() => {}} /></div>
+</Story>
+
+<!-- A clipping selected: the links in its words come first, as further pieces of it, then the rest of its page. -->
+<Story asChild name="Links in a clipping">
+	<div class="dock"><BlockPicker {search} pieces={clippingPieces} source={clipping} placed={[clipping.url]} onadd={add} onclose={() => {}} /></div>
 </Story>
 
 <!-- Blocks already on the table are gray in the results. -->
