@@ -147,6 +147,10 @@ export class SourceIndex {
 		// What a picture's address shares with its resized copies (`pictureKey`), so one reading serves them all.
 		if (!this.sql.all<{ name: string }>('PRAGMA table_info(image_text)').some((column) => column.name === 'same')) this.sql.all('ALTER TABLE image_text ADD COLUMN same TEXT');
 		this.sql.all('CREATE INDEX IF NOT EXISTS image_text_same ON image_text (same)');
+		// The site's own copy of each picture (`pictures.ts`): the address it was saved from, and the file kept for it, named by its contents.
+		this.sql.all('CREATE TABLE IF NOT EXISTS pictures (url TEXT PRIMARY KEY, hash TEXT, type TEXT, bytes INTEGER, at TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0, why TEXT)');
+		this.sql.all('CREATE INDEX IF NOT EXISTS pictures_hash ON pictures (hash)');
+		this.sql.all('CREATE INDEX IF NOT EXISTS docs_image ON docs (image)');
 	}
 
 	// ------------------------------------------------------------ writing
@@ -357,10 +361,10 @@ export class SourceIndex {
 	}
 
 	/** The pictures read most lately, with what was read in them, for the owner to judge the reading by. */
-	recentImageText(limit: number): { url: string; text: string; about: string; at: string; failed: boolean; copies: number }[] {
+	recentImageText(limit: number): { url: string; text: string; about: string; at: string; failed: boolean; copies: number; kept: boolean }[] {
 		// One line a picture: its resized copies share a reading and are only counted.
-		return this.sql.all<{ url: string; text: string; about: string | null; at: string; model: string | null; copies: number }>('SELECT url, substr(text, 1, 600) AS text, substr(about, 1, 400) AS about, MAX(at) AS at, model, COUNT(*) AS copies FROM image_text GROUP BY COALESCE(same, url) ORDER BY MAX(at) DESC, MAX(rowid) DESC LIMIT ?', limit)
-			.map(({ model, about, ...row }) => ({ ...row, about: about ?? '', failed: model === 'failed' }));
+		return this.sql.all<{ url: string; text: string; about: string | null; at: string; model: string | null; copies: number; kept: number }>('SELECT url, substr(text, 1, 600) AS text, substr(about, 1, 400) AS about, MAX(at) AS at, model, COUNT(*) AS copies, EXISTS (SELECT 1 FROM pictures p WHERE p.url = image_text.url AND p.hash IS NOT NULL) AS kept FROM image_text GROUP BY COALESCE(same, url) ORDER BY MAX(at) DESC, MAX(rowid) DESC LIMIT ?', limit)
+			.map(({ model, about, kept, ...row }) => ({ ...row, about: about ?? '', failed: model === 'failed', kept: !!kept }));
 	}
 
 	/**
@@ -379,6 +383,52 @@ export class SourceIndex {
 			this.sql.all('UPDATE docs_fts SET meta = ? WHERE rowid = ?', [kept, words].filter(Boolean).join('\n'), rowid);
 			this.sql.all('UPDATE docs SET embedded = NULL WHERE rowid = ?', rowid);
 		}
+	}
+
+	// ------------------------------------------------------------ kept pictures
+
+	/** The file kept for the picture at an address, if one is. */
+	keptPicture(url: string): { hash: string; type: string; bytes: number; at: string } | undefined {
+		return this.sql.all<{ hash: string; type: string; bytes: number; at: string }>('SELECT hash, type, bytes, at FROM pictures WHERE url = ? AND hash IS NOT NULL', url)[0];
+	}
+
+	/** Whether any save shows the picture at this address: only those are kept. */
+	showsPicture(url: string): boolean {
+		return this.sql.all('SELECT 1 AS one FROM docs WHERE image = ? LIMIT 1', url).length > 0;
+	}
+
+	/** Whether a file with these contents is kept already, from whatever address. */
+	pictureStored(hash: string): boolean {
+		return this.sql.all('SELECT 1 AS one FROM pictures WHERE hash = ? LIMIT 1', hash).length > 0;
+	}
+
+	/** Every address a kept file was saved from, and through them (`docs.image`) the saves that show it. */
+	pictureAddresses(hash: string): string[] {
+		return this.sql.all<{ url: string }>('SELECT url FROM pictures WHERE hash = ? ORDER BY at', hash).map((row) => row.url);
+	}
+
+	setKeptPicture(url: string, kept: { hash: string; type: string; bytes: number; at: string }): void {
+		this.sql.all('INSERT OR REPLACE INTO pictures (url, hash, type, bytes, at, tries, why) VALUES (?, ?, ?, ?, ?, 0, NULL)', url, kept.hash, kept.type, kept.bytes, kept.at);
+	}
+
+	/** Records a picture that couldn't be fetched; one kept before stays kept. */
+	failKeptPicture(url: string, why: string, now = new Date().toISOString()): void {
+		this.sql.all('INSERT INTO pictures (url, at, tries, why) VALUES (?1, ?2, 1, ?3) ON CONFLICT (url) DO UPDATE SET at = ?2, tries = tries + 1, why = ?3 WHERE hash IS NULL', url, now, why.slice(0, 120));
+	}
+
+	/** Pictures with no file kept yet, newest saves first: never tried, or last tried before `again` and not yet three times. */
+	unkeptPictures(limit: number, again: string): string[] {
+		return this.sql.all<{ image: string }>(
+			`SELECT d.image, MAX(d.created) AS newest FROM docs d LEFT JOIN pictures p ON p.url = d.image
+			 WHERE d.image LIKE 'http%' AND (p.url IS NULL OR (p.hash IS NULL AND p.tries < 3 AND p.at < ?)) GROUP BY d.image ORDER BY newest DESC LIMIT ?`, again, limit
+		).map((row) => row.image);
+	}
+
+	/** How far keeping has got: addresses with a file, the files' size counted once each, and addresses that couldn't be fetched. */
+	keptCounts(): { kept: number; bytes: number; failed: number } {
+		const [row] = this.sql.all<{ kept: number | null; failed: number | null }>('SELECT SUM(hash IS NOT NULL) AS kept, SUM(hash IS NULL) AS failed FROM pictures WHERE url IN (SELECT image FROM docs)');
+		const [{ bytes }] = this.sql.all<{ bytes: number | null }>('SELECT SUM(bytes) AS bytes FROM (SELECT MAX(bytes) AS bytes FROM pictures WHERE hash IS NOT NULL GROUP BY hash)');
+		return { kept: row?.kept ?? 0, bytes: bytes ?? 0, failed: row?.failed ?? 0 };
 	}
 
 	// ------------------------------------------------------------ embeddings

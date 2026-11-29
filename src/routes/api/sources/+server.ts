@@ -2,6 +2,7 @@ import type { RequestHandler } from './$types';
 import { ownerRequest } from '$lib/server/owner-request';
 import { sourceBackend, sourceBlock, sourcesFor } from '$lib/server/sources/access';
 import type { SourceHit } from '$lib/server/sources/index';
+import { pictureFile, type PictureBucket } from '$lib/server/sources/pictures';
 import { isFeedSource, type FeedItem } from '$lib/table-feed';
 
 export const prerender = false;
@@ -17,7 +18,8 @@ const PRIVATE = { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex
  * With `?since=` (an ISO time; optionally `until`, `offset`) it lists what was saved in that time,
  * newest first, as `{ total, items }` for the tables Add menu's feed. What is like the things
  * selected on a table is asked of `/api/sources/alike`. With `?pictures` it answers how far reading
- * the words in stored pictures has got (`PictureReading`).
+ * the words in stored pictures has got (`PictureReading`). With `?picture=<address>` it answers the
+ * site's own copy of the picture saved from that address, exactly as it was fetched, or 404.
  *
  * `POST` starts a sync; with a JSON body `{ read: <count> }` it instead has the words read in that
  * many more stored pictures (0 stops), which is never done in bulk unasked.
@@ -38,6 +40,18 @@ export const GET: RequestHandler = async ({ request, url, platform }) => {
 		const offset = Math.max(Number(url.searchParams.get('offset')) || 0, 0);
 		const result = await sources.search({ since, until: isoTime(url.searchParams.get('until')), source: url.searchParams.get('source') || undefined, limit, offset });
 		return Response.json({ total: result.total, items: result.hits.map(feedItem).filter((item) => item !== null) }, { headers: PRIVATE });
+	}
+	const picture = url.searchParams.get('picture');
+	if (picture) {
+		const kept = await Promise.resolve(backend.keptPicture?.(picture)).catch(() => null);
+		const bucket = (platform?.env as { PUBLISHING_STATE?: PictureBucket } | undefined)?.PUBLISHING_STATE;
+		const file = kept && bucket ? await bucket.get(pictureFile(kept.hash)) : null;
+		if (!kept || !file) return new Response(null, { status: 404, headers: PRIVATE });
+		// Someone else's file, served from this site's address: shown as a picture and allowed nothing else.
+		return new Response(file.body, { headers: {
+			'content-type': kept.type.startsWith('image/') ? kept.type : 'application/octet-stream', 'content-length': String(kept.bytes), etag: `"${kept.hash}"`,
+			'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox", 'cache-control': 'private, max-age=86400', 'x-robots-tag': 'noindex, nofollow'
+		} });
 	}
 	if (url.searchParams.has('pictures')) {
 		// For a few minutes after a deploy the copy still runs the version before, which may not know this question.

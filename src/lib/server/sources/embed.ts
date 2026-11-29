@@ -14,6 +14,7 @@
 import { viewImage } from '../chat/view-image';
 import { LIKE_SEEDS_MAX, type LikeSeed } from '../../table-feed';
 import { READ_MARK, pictureKey, type SourceHit, type SourceIndex } from './index';
+import { FETCH_AT_ONCE, PictureGone, inTurn, keepPicture, type PictureBucket, type PictureEnv } from './pictures';
 
 export const EMBED_MODEL = '@cf/google/embeddinggemma-2';
 /** Shorter vectors than the model's 768: a third of the storage for a small cost in quality. */
@@ -32,6 +33,9 @@ export interface EmbedEnv {
 	SOURCES_READ_MODEL?: string;
 	/** How a picture is fetched, as a `data:` address; tests give their own. */
 	see?: (url: string) => Promise<string>;
+	/** Where pictures are kept (`pictures.ts`); without it they are fetched from their addresses each time. */
+	PUBLISHING_STATE?: PictureBucket;
+	fetchPicture?: PictureEnv['fetchPicture'];
 }
 
 /** Reads the words in a picture: small, made for it, and keeps nothing it is sent. */
@@ -53,33 +57,42 @@ async function run(env: EmbedEnv, input: Omit<EmbedInput, 'dimensions'>): Promis
 export const asDocument = (title: string, text: string) => `title: ${title.replace(/\s+/g, ' ').trim() || 'none'} | text: ${text}`;
 export const asQuery = (words: string) => `task: search result | query: ${words}`;
 
-/** Pictures fetched here at once. A Worker opens six connections at a time and the rest wait, and a fetch's time limit runs while it waits. */
-export const FETCH_AT_ONCE = 4;
-let fetching = 0;
-const waiting: (() => void)[] = [];
+/** A stored copy this small is handed to the vision model as it is; a larger one is shrunk first, as a fetched one is. */
+const AS_IS_BYTES = 1_200_000;
+const AS_IS = /^image\/(jpeg|png|webp|gif)$/;
 
-/** Runs `work` when one of the few places is free, so no fetch spends its time limit waiting behind others. */
-async function inTurn<T>(work: () => Promise<T>): Promise<T> {
-	if (fetching >= FETCH_AT_ONCE) await new Promise<void>((free) => waiting.push(free));
-	else fetching++;
-	// A place handed on by the one before stays counted.
-	try { return await work(); } finally { const next = waiting.shift(); if (next) next(); else fetching--; }
-}
+const base64 = (bytes: Uint8Array) => {
+	let binary = '';
+	for (let at = 0; at < bytes.length; at += 0x8000) binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+	return btoa(binary);
+};
 
-async function picture(env: EmbedEnv, url: string): Promise<string> {
+/**
+ * A picture as a `data:` address for a model. With somewhere to keep pictures, the site's own copy
+ * is what is read for a picture one of the saves shows (fetched and stored first when there is none yet), so a picture is fetched from
+ * its address once and still read after that address has gone. `asIs` hands over a small stored
+ * copy without shrinking it.
+ */
+async function picture(env: EmbedEnv, url: string, index?: SourceIndex, { asIs = false } = {}): Promise<string> {
 	try {
 		return await inTurn(async () => {
 			if (env.see) return await env.see(url);
-			const image = await viewImage(url, { origin: 'https://caseyagollan.com/', images: env.IMAGES });
+			let kept: Awaited<ReturnType<typeof keepPicture>> | undefined;
+			if (index && env.PUBLISHING_STATE && index.showsPicture(url)) {
+				// The bucket's own trouble is no reason not to read the picture from its address.
+				kept = await keepPicture(index, env as PictureEnv, url).catch((error) => { if (error instanceof PictureGone) throw error; return undefined; });
+			}
+			if (kept && asIs && AS_IS.test(kept.type) && kept.bytes <= AS_IS_BYTES) return `data:${kept.type};base64,${base64(kept.data)}`;
+			const copy = kept;
+			const image = await viewImage(url, { origin: 'https://caseyagollan.com/', images: env.IMAGES, ...(copy ? { fetcher: async () => new Response(copy.data, { headers: { 'content-type': copy.type } }) } : {}) });
 			return `data:${image.mimeType};base64,${image.data}`;
 		});
 	} catch (error) {
-		throw new PictureGone(String((error as Error)?.message ?? error));
+		throw error instanceof PictureGone ? error : new PictureGone(String((error as Error)?.message ?? error));
 	}
 }
 
-/** A picture that couldn't be fetched: its own trouble (gone, private network, not a picture), not the model's. */
-export class PictureGone extends Error { override name = 'PictureGone'; }
+export { FETCH_AT_ONCE, PictureGone };
 
 /** What the model said, as the words alone: no fence or quotes around them, and nothing at all when it found none. */
 export function readWords(said: string): string {
@@ -233,9 +246,10 @@ export async function imageWords(index: SourceIndex, env: EmbedEnv, url: string,
 		index.setImageText(url, twin.text, twin.model ?? undefined, undefined, twin.about);
 		return index.imageText(url);
 	}
-	// The model fetches a public picture itself, which costs no shrinking; one it can't reach is fetched and shrunk here.
+	// The model fetches a public picture itself, which costs no shrinking; one it can't reach is read from the site's own copy
+	// (fetched and kept first when there is none), shrunk only when it is large.
 	const direct = !data && !env.see && /^https:\/\//.test(url);
-	const { words, about } = direct ? await read(env, url, index).catch(async (reason) => { if (BUSY.test(String((reason as Error)?.message ?? reason))) throw reason; return read(env, await picture(env, url), index); }) : await read(env, data ?? (await picture(env, url)), index);
+	const { words, about } = direct ? await read(env, url, index).catch(async (reason) => { if (BUSY.test(String((reason as Error)?.message ?? reason))) throw reason; return read(env, await picture(env, url, index, { asIs: true }), index); }) : await read(env, data ?? (await picture(env, url, index, { asIs: true })), index);
 	index.setImageText(url, words, (env.SOURCES_READ_MODEL || READ_MODEL) + READ_MARK, undefined, about);
 	return index.imageText(url);
 }
@@ -296,7 +310,7 @@ export async function embedPending(index: SourceIndex, env: EmbedEnv): Promise<{
 		// Marked before it is tried, like a thin link's page: a picture that takes the Worker down is not tried again.
 		index.embedded('image', [document.key], 'failed');
 		try {
-			const data = await picture(env, document.image!);
+			const data = await picture(env, document.image!, index);
 			const [vector] = await run(env, { messages: [[{ role: 'user', content: [{ type: 'image_url', image_url: { url: data } }] }]] });
 			index.saveVector(document.key, 'image', vector);
 			index.embedded('image', [document.key], stamp);
@@ -338,7 +352,7 @@ export async function similar(index: SourceIndex, env: EmbedEnv, options: Simila
 		not = document.key;
 		vector = (options.what === 'image' ? index.vectorOf(document.key, 'image') : undefined) ?? index.vectorOf(document.key, 'text') ?? index.vectorOf(document.key, 'image');
 	} else if (env.AI && options.image) {
-		[vector] = await run(env, { messages: [[{ role: 'user', content: [{ type: 'image_url', image_url: { url: await picture(env, options.image) } }] }]] });
+		[vector] = await run(env, { messages: [[{ role: 'user', content: [{ type: 'image_url', image_url: { url: await picture(env, options.image, index) } }] }]] });
 	} else if (env.AI && options.query?.trim()) {
 		[vector] = await run(env, { input: [asQuery(options.query.trim().slice(0, QUERY_CHARS))] });
 	}

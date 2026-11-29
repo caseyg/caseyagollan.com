@@ -35,6 +35,8 @@ export interface PictureReading {
 	described?: number;
 	/** Pictures that couldn't be fetched or read. */
 	failed: number;
+	/** The site's own copies of the pictures: addresses with a file kept, the files' size in bytes, and addresses that couldn't be fetched. */
+	kept?: { kept: number; bytes: number; failed: number };
 	/** How many more the owner asked to have read; above 0 while a pass is under way. */
 	asked: number;
 	/** What the reading has used, as the model counts it. */
@@ -42,7 +44,7 @@ export interface PictureReading {
 	/** Why the last pass stopped by itself, in the model's own words: it wasn't answering. */
 	error?: string;
 	/** The latest read, newest first, to judge the reading by. */
-	recent: { url: string; text: string; about?: string; at: string; failed: boolean; /** Addresses this picture was found at: resized copies share one reading. */ copies?: number }[];
+	recent: { url: string; text: string; about?: string; at: string; failed: boolean; /** Addresses this picture was found at: resized copies share one reading. */ copies?: number; /** The site has its own copy of it. */ kept?: boolean }[];
 }
 
 export interface SourcesState { available: boolean; sources: SourceStatus[]; error?: string }

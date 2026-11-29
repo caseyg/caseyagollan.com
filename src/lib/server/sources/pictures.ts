@@ -1,0 +1,146 @@
+/**
+ * The site's own copies of the pictures in Casey's saves, so a picture outlives the address it was
+ * saved from. Each file is kept exactly as it was fetched (never resized: nothing here goes through
+ * `IMAGES`) in the private bucket, under the SHA-256 of its contents. A name made from the contents
+ * can't clash however many pictures were called `image.jpg`, and the same picture saved at two
+ * addresses is one file.
+ *
+ * Where a file came from is kept twice: the index has a row per address (`pictures`: the address,
+ * the file's hash, its type, size and when it was fetched), and documents name their picture by
+ * that address, so a file leads back to every save that shows it; and the file carries the first
+ * address it was fetched from and the time in its own metadata, so the bucket explains itself
+ * without the index.
+ *
+ * Everything here is the owner's: the files are under `private/`, and the only way to one from a
+ * browser is `/api/sources?picture=`, which refuses anyone else.
+ */
+import { safePublicImageFetch, type PublicFetcher } from '../publishing/public-fetch';
+import type { SourceIndex } from './index';
+
+/** Where the files are in `PUBLISHING_STATE`: this, then the hash. */
+export const PICTURES_UNDER = 'private/sources/pictures/';
+export const pictureFile = (hash: string) => `${PICTURES_UNDER}${hash}`;
+
+export type PictureBucket = Pick<R2Bucket, 'get' | 'put'>;
+export interface PictureEnv {
+	PUBLISHING_STATE?: PictureBucket;
+	/** How a picture is fetched from its address; tests give their own. */
+	fetchPicture?: PublicFetcher;
+}
+
+/** A stored picture: which file, and what it is. */
+export interface KeptPicture { hash: string; type: string; bytes: number; at: string }
+
+/** A picture that couldn't be fetched: its own trouble (gone, private network, not a picture), not the model's. */
+export class PictureGone extends Error { override name = 'PictureGone'; }
+
+/** Pictures fetched here at once. A Worker opens six connections at a time and the rest wait, and a fetch's time limit runs while it waits. */
+export const FETCH_AT_ONCE = 4;
+let fetching = 0;
+const waiting: (() => void)[] = [];
+
+/** Runs `work` when one of the few places is free, so no fetch spends its time limit waiting behind others. */
+export async function inTurn<T>(work: () => Promise<T>): Promise<T> {
+	if (fetching >= FETCH_AT_ONCE) await new Promise<void>((free) => waiting.push(free));
+	else fetching++;
+	// A place handed on by the one before stays counted.
+	try { return await work(); } finally { const next = waiting.shift(); if (next) next(); else fetching--; }
+}
+
+const hex = (bytes: ArrayBuffer) => [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+
+/** The address as it is fetched: a plain http one is asked for over https, as nearly every host serves it now. */
+function fetched(address: string): URL {
+	let url: URL;
+	try { url = new URL(address); } catch { throw new PictureGone('That isn’t a web address.'); }
+	if (!/^https?:$/.test(url.protocol)) throw new PictureGone('Only web addresses can be kept.');
+	if (url.protocol === 'http:' && !url.port) url.protocol = 'https:';
+	return url;
+}
+
+/**
+ * The stored copy of the picture at an address, with its bytes: read from the bucket when it is
+ * there, else fetched from the address, stored and recorded. A picture that can't be fetched throws
+ * `PictureGone` and the try is recorded. Callers fetching many take a place with `inTurn` first.
+ */
+export async function keepPicture(index: SourceIndex, env: PictureEnv, address: string, now = new Date().toISOString()): Promise<KeptPicture & { data: Uint8Array<ArrayBuffer> }> {
+	const bucket = env.PUBLISHING_STATE;
+	if (!bucket) throw new Error('There is nowhere to keep pictures here.');
+	const had = index.keptPicture(address);
+	if (had) {
+		const file = await bucket.get(pictureFile(had.hash));
+		if (file) return { ...had, data: new Uint8Array(await file.arrayBuffer()) };
+	}
+	let data: Uint8Array<ArrayBuffer>, type: string;
+	try {
+		const url = fetched(address);
+		// Many picture hosts refuse a request that names no browser at all.
+		const response = await (env.fetchPicture ?? safePublicImageFetch)(url.href, { headers: { accept: 'image/avif,image/webp,image/jpeg,image/png,image/gif,image/*;q=0.8', 'user-agent': 'Mozilla/5.0 (compatible; ImageFetcher/1.0)' }, redirect: 'follow' });
+		if (!response.ok) { await response.body?.cancel(); throw new PictureGone(`${url.host} answered ${response.status}.`); }
+		type = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+		if (!type.startsWith('image/')) { await response.body?.cancel(); throw new PictureGone(`${url.host} sent ${type || 'something'} rather than a picture.`); }
+		data = new Uint8Array(await response.arrayBuffer());
+		if (!data.length) throw new PictureGone(`${url.host} sent an empty picture.`);
+	} catch (error) {
+		const gone = error instanceof PictureGone ? error : new PictureGone(String((error as Error)?.message ?? error));
+		index.failKeptPicture(address, gone.message, now);
+		throw gone;
+	}
+	const hash = hex(await crypto.subtle.digest('SHA-256', data));
+	// The same contents from another address are already there; a file the index knew but the bucket had lost is put back.
+	if (had || !index.pictureStored(hash)) {
+		const origin = (() => { try { return new URL(address).href; } catch { return encodeURI(address); } })().slice(0, 1024);
+		await bucket.put(pictureFile(hash), data, { sha256: hash, httpMetadata: { contentType: type }, customMetadata: { url: origin, fetched: now } });
+	}
+	const kept = { hash, type, bytes: data.length, at: now };
+	index.setKeptPicture(address, kept);
+	return { ...kept, data };
+}
+
+/** Pictures asked for from the index at a time. */
+const KEEP_BATCH = 32;
+/** A picture that couldn't be fetched is tried again after this long, a few times in all. */
+export const KEEP_AGAIN_MS = 7 * 24 * 60 * 60 * 1000;
+
+export interface KeepReport { kept: number; failed: number; bytes: number; left: boolean; why?: Record<string, number>; error?: string }
+
+/**
+ * Stores pictures that have no copy yet, newest saves first, for about `ms` and at most `most`
+ * pictures. One that can't be fetched is recorded and passed over. `left` says there are more.
+ */
+export async function keepPending(index: SourceIndex, env: PictureEnv, { ms, most = Infinity }: { ms: number; most?: number }): Promise<KeepReport> {
+	const report: KeepReport = { kept: 0, failed: 0, bytes: 0, left: false };
+	if (!env.PUBLISHING_STATE || most < 1) return report;
+	const began = Date.now();
+	// Why pictures couldn't be fetched, counted by kind: the host's name is left out, so nothing says where one was saved from.
+	const why: Record<string, number> = {};
+	let stopped = false;
+	while (!stopped && Date.now() - began < ms && report.kept < most) {
+		const before = new Date(Date.now() - KEEP_AGAIN_MS).toISOString();
+		const addresses = index.unkeptPictures(Math.min(KEEP_BATCH, most - report.kept), before);
+		if (!addresses.length) break;
+		await Promise.all(addresses.map((address) => inTurn(async () => {
+			// Out of time: the rest are left for the next round.
+			if (stopped || Date.now() - began >= ms) return;
+			try {
+				const kept = await keepPicture(index, env, address);
+				report.kept++;
+				report.bytes += kept.bytes;
+			} catch (error) {
+				if (error instanceof PictureGone) {
+					report.failed++;
+					const kind = error.message.replace(/https?:\/\/\S+/g, '(address)').replace(/^\S+ (answered|sent) /, '(host) $1 ').slice(0, 80);
+					why[kind] = (why[kind] ?? 0) + 1;
+				} else {
+					// The bucket's trouble, not the picture's: nothing is recorded against it, and the round stops here.
+					report.error ??= `${(error as Error)?.name ?? 'Error'}: ${String((error as Error)?.message ?? error).replace(/https?:\/\/\S+/g, '(address)').slice(0, 160)}`;
+					stopped = true;
+				}
+			}
+		})));
+	}
+	if (report.failed) report.why = why;
+	// After the bucket's trouble the next round waits for the next sync rather than trying at once.
+	report.left = !stopped && index.unkeptPictures(1, new Date(Date.now() - KEEP_AGAIN_MS).toISOString()).length > 0;
+	return report;
+}
