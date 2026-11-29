@@ -3,10 +3,6 @@ import { attend, attending, bring, bringLast, cameraOf, setCamera } from './came
 import type { TableCamera } from '$lib/table-camera';
 import {
 	defaultHandleExternalTextContent,
-	DefaultContextMenu,
-	useEditor,
-	useValue,
-	type TLUiContextMenuProps,
 	ArrowShapeArrowheadEndStyle,
 	ArrowShapeArrowheadStartStyle,
 	DefaultColorStyle,
@@ -242,6 +238,8 @@ export interface TableEditorProps {
 	/** Told at each change the person makes; `document` reads the canvas as it then is, when it is wanted (to save it). */
 	onChange?: (document: () => unknown) => void;
 	onReady?: (api: TableApi) => void;
+	/** A finger was held on an editable canvas: where, in the viewport. A right-click reaches the page by itself. */
+	onMenu?: (point: { x: number; y: number }) => void;
 }
 
 const shapeUtils = [SiteBlockShapeUtil, TableTextShapeUtil, TableImageShapeUtil];
@@ -317,17 +315,37 @@ function clippingState(blocks: SiteBlockShape[]): TableState['clipping'] {
 }
 
 /**
- * tldraw's own menu, which a long press opens on a phone, stands down while a block's words are being
- * chosen: the second tap of the double-tap that opens them is held long enough to count as a long
- * press, and the menu would take the place of the chooser. Turning it off also drops a press already
- * being timed.
+ * tldraw's own menu is left out: the table has the site's. tldraw wraps the canvas in its menu to hear
+ * a right-click or a long press, so without it the canvas is drawn bare, a right-click reaches the page
+ * as any other does, and a long press is heard here (`installLongPressMenu`).
  */
-function TableContextMenu(props: TLUiContextMenuProps) {
-	const editor = useEditor();
-	const choosing = useValue('choosing words', () => { const shape = editor.getEditingShape(); return !!shape && editor.isShapeOfType(shape, BLOCK_SHAPE); }, [editor]);
-	return <DefaultContextMenu {...props} disabled={props.disabled || choosing} />;
+const components = { ContextMenu: null };
+
+/**
+ * A finger held still on the canvas asks for the menu, as a right-click does: a phone sends no
+ * right-click of its own (iOS), or sends one tldraw's handling of the touch may swallow. tldraw times
+ * the press and drops it for a drag or a pinch. By the time it is told here the press has begun moving
+ * what was under it, or is waiting on the bare canvas; either is called off, so the finger doesn't drag
+ * things about under the open menu. Whatever was pressed is selected by then.
+ *
+ * Not while a block's words are being chosen: the second tap of the double-tap that opens them is held
+ * long enough to count, and the menu would take the place of the chooser.
+ */
+function installLongPressMenu(editor: Editor, open: (point: { x: number; y: number }) => void) {
+	const heard = (info: TLEventInfo) => {
+		if (info.type !== 'pointer' || info.name !== 'long_press') return;
+		if (!editor.getInstanceState().isCoarsePointer || editor.getIsReadonly()) return;
+		if (!editor.isInAny('select.translating', 'select.pointing_canvas')) return;
+		const editing = editor.getEditingShape();
+		if (editing && editor.isShapeOfType(editing, BLOCK_SHAPE)) return;
+		editor.cancel();
+		// `point` is in the page's viewport, as a right-click's is.
+		open({ x: info.point.x, y: info.point.y });
+	};
+	editor.on('event', heard);
+	return () => { editor.off('event', heard); };
 }
-const components = { ContextMenu: TableContextMenu };
+
 
 /** The words being selected on each canvas (`installClipSelection`), started with it and stopped as it goes. */
 const clipChoices = new WeakMap<Editor, ReturnType<typeof installClipSelection>>();
@@ -1687,7 +1705,10 @@ function keepLaidOut(editor: Editor, api: TableApi) {
 const OPTIONS = { maxShapesPerPage: 20_000 };
 
 /** A table's canvas: tldraw without its own interface, drawn in the site's colours. */
-export function TableEditor({ document, editable, embedded = false, licenseKey, keeper, onChange, onReady }: TableEditorProps) {
+export function TableEditor({ document, editable, embedded = false, licenseKey, keeper, onChange, onReady, onMenu }: TableEditorProps) {
+	// Read when a press is heard, so a new handler doesn't remake the canvas.
+	const menuNow = useRef(onMenu);
+	menuNow.current = onMenu;
 	// The owner may be known only after the canvas is made: the store asks each time.
 	const keeperNow = useRef(keeper);
 	keeperNow.current = keeper;
@@ -1787,6 +1808,7 @@ export function TableEditor({ document, editable, embedded = false, licenseKey, 
 			const offNotes = editable ? joinNotesFromEdges(editor) : undefined;
 			const offStray = editable ? removeStrayArrows(editor) : undefined;
 			const offDrops = editable ? installDropLinks(editor, dropLinks) : undefined;
+			const offPress = editable ? installLongPressMenu(editor, (point) => menuNow.current?.(point)) : undefined;
 			if (embedded) {
 				editor.setCameraOptions({ wheelBehavior: 'none' });
 				editor.setCurrentTool('hand');
@@ -1802,6 +1824,7 @@ export function TableEditor({ document, editable, embedded = false, licenseKey, 
 				offMind?.();
 				offNotes?.();
 				offDrops?.();
+				offPress?.();
 				offStray?.();
 				stopLayout();
 				clipChoices.get(editor)?.stop();

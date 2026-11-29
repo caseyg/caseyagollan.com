@@ -70,6 +70,7 @@
 						keeper: keeper ? { csrf: keeper } : undefined,
 						licenseKey: tldrawLicenseKey(location.hostname),
 						onChange: (next: () => unknown) => onchange?.(next),
+						onMenu: (point: { x: number; y: number }) => menu(point),
 						onReady: (ready: TableApi) => {
 							api = ready;
 							onready?.(ready);
@@ -94,7 +95,16 @@
 		event.preventDefault();
 		const point = { x: event.clientX, y: event.clientY };
 		// tldraw selects what was right-clicked on the same press; the menu reads the selection after that.
-		setTimeout(() => onmenu(point));
+		setTimeout(() => menu(point));
+	}
+
+	// A held finger is heard by the canvas, and on some phones the browser then sends a right-click for
+	// the same press: the menu opens once.
+	let menuAt = 0;
+	function menu(point: { x: number; y: number }) {
+		if (performance.now() - menuAt < 800) return;
+		menuAt = performance.now();
+		onmenu?.(point);
 	}
 
 	const carriesBlocks = (event: DragEvent) => !!event.dataTransfer?.types.includes(BLOCK_DRAG_TYPE);
