@@ -31,6 +31,7 @@
 	let scope = $state('selection');
 	let on = $state(false);
 	let kept = $state('grid');
+	let mode = $state(false);
 </script>
 
 <!-- A split button, its label and a chevron, that opens a menu of things to do under headings. Arrow keys, typeahead and Escape work as in any menu. -->
@@ -55,7 +56,14 @@
 -->
 <Story name="With a switch">
 	{#snippet template(args)}
-		<ActionMenu {...args} toggle={{ label: 'Auto layout', detail: 'Again whenever something is added', checked: on }} ontoggle={(checked) => (on = checked)} current={on ? kept : undefined} onaction={(value) => (kept = value)} pressed={on} />
+		<ActionMenu {...args} toggle={{ label: 'Auto layout', checked: on }} ontoggle={(checked) => (on = checked)} current={on ? kept : undefined} onaction={(value) => (kept = value)} pressed={on} />
+	{/snippet}
+</Story>
+
+<!-- Several switches, one under another: each reports itself by its `value`. -->
+<Story name="With several switches">
+	{#snippet template(args)}
+		<ActionMenu {...args} toggles={[{ value: 'auto', label: 'Auto layout', detail: on ? 'Tree' : undefined, checked: on }, { value: 'mindmap', label: 'Mind map mode', checked: mode }]} ontoggle={(checked, which) => (which === 'mindmap' ? (mode = checked) : (on = checked))} pressed={on || mode} />
 	{/snippet}
 </Story>
 

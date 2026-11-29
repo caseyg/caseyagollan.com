@@ -2,7 +2,7 @@
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import { blocks } from '$lib/storybook/fixtures';
 	import TableCanvas from './TableCanvas.svelte';
-	import TableToolbar from './TableToolbar.svelte';
+	import TableControls from './TableControls.svelte';
 	import MindMapHelp from './MindMapHelp.svelte';
 	import { layoutOp } from '$lib/table-menus';
 	import type { TableApi, TableState, TableTool } from './canvas/TableEditor';
@@ -179,9 +179,7 @@ Each morning starts with a short demo, then people work on their own sites.
 <Story asChild name="Editable">
 	<div class="frame">
 		<TableCanvas document={null} editable {onready} />
-		<div class="dock">
-			<TableToolbar editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} status="Saved" geo={view.geo} ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onmedia={(files) => void api?.addMedia(files)} selection={view.selection} onlayout={(value, scope) => { const op = layoutOp(value, scope, view.selection.map((item) => item.id)); if (op) void api?.perform(op); }} autoLayout={view.autoLayout} onautolayout={(value) => api?.setAutoLayout(value)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()} />
-		</div>
+		<TableControls editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} geo={view.geo} ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onmedia={(files) => void api?.addMedia(files)} selection={view.selection} onlayout={(value, scope) => { const op = layoutOp(value, scope, view.selection.map((item) => item.id)); if (op) void api?.perform(op); }} autoLayout={view.autoLayout} onautolayout={(value) => api?.setAutoLayout(value)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()} />
 	</div>
 </Story>
 
@@ -189,7 +187,7 @@ Each morning starts with a short demo, then people work on their own sites.
 <Story asChild name="Read-only">
 	<div class="frame">
 		<TableCanvas document={null} {onready} />
-		<div class="dock"><TableToolbar onfit={() => api?.zoomToFit()} /></div>
+		<TableControls onfit={() => api?.zoomToFit()} />
 	</div>
 </Story>
 
@@ -202,9 +200,7 @@ Each morning starts with a short demo, then people work on their own sites.
 <Story asChild name="Text blocks">
 	<div class="frame">
 		<TableCanvas document={null} editable onready={ontext} />
-		<div class="dock">
-			<TableToolbar editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} status="Saved" ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()} />
-		</div>
+		<TableControls editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()} />
 	</div>
 </Story>
 
@@ -218,9 +214,7 @@ Each morning starts with a short demo, then people work on their own sites.
 	<div class="frame">
 		<TableCanvas document={null} editable onready={onmindmap} />
 		<div class="keys"><MindMapHelp active={view.mindMap} /></div>
-		<div class="dock">
-			<TableToolbar editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} status="Saved" geo={view.geo} ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} selection={view.selection} onlayout={(value, scope) => { const op = layoutOp(value, scope, view.selection.map((item) => item.id)); if (op) void api?.perform(op); }} autoLayout={view.autoLayout} onautolayout={(value) => api?.setAutoLayout(value)} mindMap={view.mindMap} onmindmap={(on) => api?.setMindMap(on)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()} />
-		</div>
+		<TableControls editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} geo={view.geo} ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} selection={view.selection} onlayout={(value, scope) => { const op = layoutOp(value, scope, view.selection.map((item) => item.id)); if (op) void api?.perform(op); }} autoLayout={view.autoLayout} onautolayout={(value) => api?.setAutoLayout(value)} mindMap={view.mindMap} onmindmap={(on) => api?.setMindMap(on)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()} />
 	</div>
 </Story>
 
@@ -250,14 +244,12 @@ Each morning starts with a short demo, then people work on their own sites.
 <Story asChild name="Voice note">
 	<div class="frame">
 		<TableCanvas document={null} editable onready={onvoiceready} />
-		<div class="dock">
-			<TableToolbar
-				editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} status="Saved"
-				ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()}
-				voice={{ status: voice.status, level: voice.level, notice: voice.notice, correct: voice.correct, arrange: voice.arrange, commands: voice.commands, did: voice.did, thinking: voice.thinking > 0 }}
-				onvoice={voice.toggle} onvoicecorrect={(on) => (voice.correct = on)} onvoicearrange={(on) => (voice.arrange = on)} onvoicecommands={(on) => (voice.commands = on)}
-			/>
-		</div>
+		<TableControls
+			editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo}
+			ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()}
+			voice={{ status: voice.status, level: voice.level, notice: voice.notice, correct: voice.correct, arrange: voice.arrange, commands: voice.commands, did: voice.did, thinking: voice.thinking > 0 }}
+			onvoice={voice.toggle} onvoicecorrect={(on) => (voice.correct = on)} onvoicearrange={(on) => (voice.arrange = on)} onvoicecommands={(on) => (voice.commands = on)}
+		/>
 	</div>
 </Story>
 
@@ -269,14 +261,12 @@ Each morning starts with a short demo, then people work on their own sites.
 <Story asChild name="Voice commands">
 	<div class="frame">
 		<TableCanvas document={null} editable onready={onvoiceready} />
-		<div class="dock">
-			<TableToolbar
-				editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} status="Saved"
-				ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()}
-				voice={{ status: commanding.status, level: commanding.level, notice: commanding.notice, correct: commanding.correct, arrange: commanding.arrange, commands: commanding.commands, did: commanding.did, thinking: commanding.thinking > 0, usage: commanding.usageView, words: commanding.words }}
-				onvoice={commanding.toggle} onvoicecorrect={(on) => (commanding.correct = on)} onvoicearrange={(on) => (commanding.arrange = on)} onvoicecommands={(on) => (commanding.commands = on)} onvoicemeter={(on) => (commanding.meter = on)} onvoicewords={(words) => (commanding.words = words)}
-			/>
-		</div>
+		<TableControls
+			editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo}
+			ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()}
+			voice={{ status: commanding.status, level: commanding.level, notice: commanding.notice, correct: commanding.correct, arrange: commanding.arrange, commands: commanding.commands, did: commanding.did, thinking: commanding.thinking > 0, usage: commanding.usageView, words: commanding.words }}
+			onvoice={commanding.toggle} onvoicecorrect={(on) => (commanding.correct = on)} onvoicearrange={(on) => (commanding.arrange = on)} onvoicecommands={(on) => (commanding.commands = on)} onvoicemeter={(on) => (commanding.meter = on)} onvoicewords={(words) => (commanding.words = words)}
+		/>
 	</div>
 </Story>
 
@@ -288,14 +278,12 @@ Each morning starts with a short demo, then people work on their own sites.
 <Story asChild name="Voice ramble">
 	<div class="frame">
 		<TableCanvas document={null} editable onready={onvoiceready} />
-		<div class="dock">
-			<TableToolbar
-				editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} status="Saved"
-				ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()}
-				voice={{ status: rambling.status, level: rambling.level, notice: rambling.notice, correct: rambling.correct, arrange: rambling.arrange, commands: rambling.commands, did: rambling.did, thinking: rambling.thinking > 0, usage: rambling.usageView, words: rambling.words }}
-				onvoice={rambling.toggle} onvoicecorrect={(on) => (rambling.correct = on)} onvoicearrange={(on) => (rambling.arrange = on)} onvoicecommands={(on) => (rambling.commands = on)} onvoicemeter={(on) => (rambling.meter = on)} onvoicewords={(words) => (rambling.words = words)}
-			/>
-		</div>
+		<TableControls
+			editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo}
+			ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()}
+			voice={{ status: rambling.status, level: rambling.level, notice: rambling.notice, correct: rambling.correct, arrange: rambling.arrange, commands: rambling.commands, did: rambling.did, thinking: rambling.thinking > 0, usage: rambling.usageView, words: rambling.words }}
+			onvoice={rambling.toggle} onvoicecorrect={(on) => (rambling.correct = on)} onvoicearrange={(on) => (rambling.arrange = on)} onvoicecommands={(on) => (rambling.commands = on)} onvoicemeter={(on) => (rambling.meter = on)} onvoicewords={(words) => (rambling.words = words)}
+		/>
 	</div>
 </Story>
 
@@ -307,14 +295,12 @@ Each morning starts with a short demo, then people work on their own sites.
 <Story asChild name="Voice mind map">
 	<div class="frame">
 		<TableCanvas document={null} editable onready={onvoiceready} />
-		<div class="dock">
-			<TableToolbar
-				editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} status="Saved"
-				ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()}
-				voice={{ status: mapping.status, level: mapping.level, notice: mapping.notice, correct: mapping.correct, arrange: mapping.arrange, commands: mapping.commands, did: mapping.did, thinking: mapping.thinking > 0, usage: mapping.usageView, words: mapping.words }}
-				onvoice={mapping.toggle} onvoicecorrect={(on) => (mapping.correct = on)} onvoicearrange={(on) => (mapping.arrange = on)} onvoicecommands={(on) => (mapping.commands = on)} onvoicemeter={(on) => (mapping.meter = on)} onvoicewords={(words) => (mapping.words = words)}
-			/>
-		</div>
+		<TableControls
+			editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo}
+			ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()}
+			voice={{ status: mapping.status, level: mapping.level, notice: mapping.notice, correct: mapping.correct, arrange: mapping.arrange, commands: mapping.commands, did: mapping.did, thinking: mapping.thinking > 0, usage: mapping.usageView, words: mapping.words }}
+			onvoice={mapping.toggle} onvoicecorrect={(on) => (mapping.correct = on)} onvoicearrange={(on) => (mapping.arrange = on)} onvoicecommands={(on) => (mapping.commands = on)} onvoicemeter={(on) => (mapping.meter = on)} onvoicewords={(words) => (mapping.words = words)}
+		/>
 	</div>
 </Story>
 
@@ -325,14 +311,12 @@ Each morning starts with a short demo, then people work on their own sites.
 <Story asChild name="Voice ramble map">
 	<div class="frame tall">
 		<TableCanvas document={null} editable onready={onvoiceready} />
-		<div class="dock">
-			<TableToolbar
-				editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} status="Saved"
-				ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()}
-				voice={{ status: rambleMap.status, level: rambleMap.level, notice: rambleMap.notice, correct: rambleMap.correct, arrange: rambleMap.arrange, commands: rambleMap.commands, did: rambleMap.did, thinking: rambleMap.thinking > 0, usage: rambleMap.usageView, words: rambleMap.words, shape: rambleMap.shape }}
-				onvoice={rambleMap.toggle} onvoicecorrect={(on) => (rambleMap.correct = on)} onvoicearrange={(on) => (rambleMap.arrange = on)} onvoicecommands={(on) => (rambleMap.commands = on)} onvoicemeter={(on) => (rambleMap.meter = on)} onvoicewords={(words) => (rambleMap.words = words)} onvoiceshape={(shape) => (rambleMap.shape = shape)}
-			/>
-		</div>
+		<TableControls
+			editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo}
+			ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()}
+			voice={{ status: rambleMap.status, level: rambleMap.level, notice: rambleMap.notice, correct: rambleMap.correct, arrange: rambleMap.arrange, commands: rambleMap.commands, did: rambleMap.did, thinking: rambleMap.thinking > 0, usage: rambleMap.usageView, words: rambleMap.words, shape: rambleMap.shape }}
+			onvoice={rambleMap.toggle} onvoicecorrect={(on) => (rambleMap.correct = on)} onvoicearrange={(on) => (rambleMap.arrange = on)} onvoicecommands={(on) => (rambleMap.commands = on)} onvoicemeter={(on) => (rambleMap.meter = on)} onvoicewords={(words) => (rambleMap.words = words)} onvoiceshape={(shape) => (rambleMap.shape = shape)}
+		/>
 	</div>
 </Story>
 
@@ -344,14 +328,12 @@ Each morning starts with a short demo, then people work on their own sites.
 <Story asChild name="Voice shapes">
 	<div class="frame tall">
 		<TableCanvas document={null} editable onready={onvoiceready} />
-		<div class="dock">
-			<TableToolbar
-				editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} status="Saved"
-				ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()}
-				voice={{ status: shaping.status, level: shaping.level, notice: shaping.notice, correct: shaping.correct, arrange: shaping.arrange, commands: shaping.commands, did: shaping.did, thinking: shaping.thinking > 0, usage: shaping.usageView, words: shaping.words, shape: shaping.shape }}
-				onvoice={shaping.toggle} onvoicecorrect={(on) => (shaping.correct = on)} onvoicearrange={(on) => (shaping.arrange = on)} onvoicecommands={(on) => (shaping.commands = on)} onvoicemeter={(on) => (shaping.meter = on)} onvoicewords={(words) => (shaping.words = words)} onvoiceshape={(shape) => (shaping.shape = shape)}
-			/>
-		</div>
+		<TableControls
+			editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo}
+			ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()}
+			voice={{ status: shaping.status, level: shaping.level, notice: shaping.notice, correct: shaping.correct, arrange: shaping.arrange, commands: shaping.commands, did: shaping.did, thinking: shaping.thinking > 0, usage: shaping.usageView, words: shaping.words, shape: shaping.shape }}
+			onvoice={shaping.toggle} onvoicecorrect={(on) => (shaping.correct = on)} onvoicearrange={(on) => (shaping.arrange = on)} onvoicecommands={(on) => (shaping.commands = on)} onvoicemeter={(on) => (shaping.meter = on)} onvoicewords={(words) => (shaping.words = words)} onvoiceshape={(shape) => (shaping.shape = shape)}
+		/>
 	</div>
 </Story>
 
@@ -363,14 +345,12 @@ Each morning starts with a short demo, then people work on their own sites.
 <Story asChild name="Voice convert and undo">
 	<div class="frame tall">
 		<TableCanvas document={null} editable onready={onvoiceready} />
-		<div class="dock">
-			<TableToolbar
-				editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} status="Saved"
-				ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()}
-				voice={{ status: converting.status, level: converting.level, notice: converting.notice, correct: converting.correct, arrange: converting.arrange, commands: converting.commands, did: converting.did, thinking: converting.thinking > 0, usage: converting.usageView, words: converting.words, shape: converting.shape }}
-				onvoice={converting.toggle} onvoicecorrect={(on) => (converting.correct = on)} onvoicearrange={(on) => (converting.arrange = on)} onvoicecommands={(on) => (converting.commands = on)} onvoicemeter={(on) => (converting.meter = on)} onvoicewords={(words) => (converting.words = words)} onvoiceshape={(shape) => (converting.shape = shape)}
-			/>
-		</div>
+		<TableControls
+			editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo}
+			ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()}
+			voice={{ status: converting.status, level: converting.level, notice: converting.notice, correct: converting.correct, arrange: converting.arrange, commands: converting.commands, did: converting.did, thinking: converting.thinking > 0, usage: converting.usageView, words: converting.words, shape: converting.shape }}
+			onvoice={converting.toggle} onvoicecorrect={(on) => (converting.correct = on)} onvoicearrange={(on) => (converting.arrange = on)} onvoicecommands={(on) => (converting.commands = on)} onvoicemeter={(on) => (converting.meter = on)} onvoicewords={(words) => (converting.words = words)} onvoiceshape={(shape) => (converting.shape = shape)}
+		/>
 	</div>
 </Story>
 
@@ -383,14 +363,12 @@ Each morning starts with a short demo, then people work on their own sites.
 <Story asChild name="Voice drawer">
 	<div class="frame tall">
 		<TableCanvas document={null} editable onready={ondrawerready} />
-		<div class="dock">
-			<TableToolbar
-				editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} status="Saved" {adding} onadd={() => (adding = !adding)}
-				ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()}
-				voice={{ status: asking.status, level: asking.level, notice: asking.notice, correct: asking.correct, arrange: asking.arrange, commands: asking.commands, did: asking.did, thinking: asking.thinking > 0, usage: asking.usageView, words: asking.words }}
-				onvoice={asking.toggle} onvoicecorrect={(on) => (asking.correct = on)} onvoicearrange={(on) => (asking.arrange = on)} onvoicecommands={(on) => (asking.commands = on)} onvoicemeter={(on) => (asking.meter = on)} onvoicewords={(words) => (asking.words = words)}
-			/>
-		</div>
+		<TableControls
+			editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} {adding} onadd={() => (adding = !adding)}
+			ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()}
+			voice={{ status: asking.status, level: asking.level, notice: asking.notice, correct: asking.correct, arrange: asking.arrange, commands: asking.commands, did: asking.did, thinking: asking.thinking > 0, usage: asking.usageView, words: asking.words }}
+			onvoice={asking.toggle} onvoicecorrect={(on) => (asking.correct = on)} onvoicearrange={(on) => (asking.arrange = on)} onvoicecommands={(on) => (asking.commands = on)} onvoicemeter={(on) => (asking.meter = on)} onvoicewords={(words) => (asking.words = words)}
+		/>
 		{#if adding}
 			<div class="picker">
 				<BlockPicker
@@ -411,16 +389,13 @@ Each morning starts with a short demo, then people work on their own sites.
 <Story asChild name="Markdown tree">
 	<div class="frame tall">
 		<TableCanvas document={null} editable onready={onmarkdown} />
-		<div class="dock">
-			<TableToolbar editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} status="Saved" ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} selection={view.selection} onlayout={(value, scope) => { const op = layoutOp(value, scope, view.selection.map((item) => item.id)); if (op) void api?.perform(op); }} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()} />
-		</div>
+		<TableControls editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} selection={view.selection} onlayout={(value, scope) => { const op = layoutOp(value, scope, view.selection.map((item) => item.id)); if (op) void api?.perform(op); }} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()} />
 	</div>
 </Story>
 
 <style>
 	.frame { position: relative; width: 100%; height: 36rem; }
 	.frame.tall { height: 44rem; }
-	.dock { position: absolute; left: 50%; bottom: var(--space-4); translate: -50% 0; }
 	.keys { position: absolute; left: var(--space-4); bottom: calc(var(--space-4) + 4rem); }
 	.picker { position: absolute; top: var(--space-4); right: var(--space-4); bottom: 5rem; width: 22rem; }
 </style>

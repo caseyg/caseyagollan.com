@@ -16,6 +16,7 @@ export type { ContextMenuItem } from './ContextMenu.svelte';
 export { default as Corner } from './Corner.svelte';
 export { default as CommandPalette } from './CommandPalette.svelte';
 export { default as Count } from './Count.svelte';
+export { default as FloatingBar } from './FloatingBar.svelte';
 export { default as FloatingButton } from './FloatingButton.svelte';
 export type { FloatingCorner } from './FloatingButton.svelte';
 export { default as Heading } from './Heading.svelte';
