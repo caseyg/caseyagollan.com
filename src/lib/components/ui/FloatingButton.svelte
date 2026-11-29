@@ -4,15 +4,18 @@
 </script>
 
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import Button from './Button.svelte';
 	import type { IconName } from './Icon.svelte';
 
 	interface Props {
 		icon: IconName;
-		/** Accessible name and tooltip. */
-		label: string;
+		/** Accessible name and tooltip, for a button showing only its icon. */
+		label?: string;
 		/** Pinned to this corner of the page. Leave out to show the button in place. */
 		corner?: FloatingCorner;
+		/** One place in from the corner, when another floating button has the corner itself. */
+		beside?: boolean;
 		/** For a button that shows or hides something: whether it is showing. */
 		pressed?: boolean;
 		/** A pulsing dot on the button's shoulder, while what it opens is working. */
@@ -20,19 +23,26 @@
 		busyLabel?: string;
 		onclick?: (event: MouseEvent) => void;
 		class?: string;
+		/** Words after the icon, for a button that says something, such as who else is here. */
+		children?: Snippet;
 		[key: string]: unknown;
 	}
 
-	let { icon, label, corner, pressed, busy = false, busyLabel = 'working', onclick, class: className = '', ...rest }: Props = $props();
+	let { icon, label, corner, beside = false, pressed, busy = false, busyLabel = 'working', onclick, class: className = '', children, ...rest }: Props = $props();
 </script>
 
 <!--
-	A round button that floats over a corner of the page, inset like the site navigation: the sound
-	switch at bottom left, the chat at bottom right. One size, one icon weight, one outline, so the
-	corners match. Gray, since it controls the page rather than going somewhere.
+	A button that floats over a corner of the page: the sound switch at bottom left, the chat at
+	bottom right, who else is here beside it. Drawn as a floating bar holding one control (the bar's
+	height, corners, hairline and shadow) and inset like the site navigation, so everything pinned
+	to the page's edges reads as one set. Gray, since it controls the page rather than going somewhere.
 -->
-<span class="floating-button {className}" data-corner={corner}>
-	<Button variant="icon" {icon} {label} {pressed} {onclick} {...rest} />
+<span class="floating-button {className}" class:floating-button--labelled={!!children} data-corner={corner} data-beside={beside ? '' : undefined}>
+	{#if children}
+		<Button {icon} {pressed} {onclick} {...rest}>{@render children()}</Button>
+	{:else}
+		<Button variant="icon" {icon} {label} {pressed} {onclick} {...rest} />
+	{/if}
 	{#if busy}<span class="floating-button-dot" role="status" aria-label={busyLabel}></span>{/if}
 </span>
 
@@ -44,16 +54,36 @@
 		font-size: var(--fs-base);
 	}
 
-	.floating-button :global(.button--icon) {
-		width: 2.75rem;
-		height: 2.75rem;
+	.floating-button :global(.button) {
+		height: var(--floating-bar-height);
+		min-width: var(--floating-bar-height);
 		border-color: var(--border);
+		border-radius: var(--radius-md);
 		background: var(--bg-primary);
-		box-shadow: 0 2px 10px rgb(0 0 0 / 0.14);
+		box-shadow: 0 3px 12px rgb(0 0 0 / 0.14);
+		color: var(--text-secondary);
+	}
+
+	.floating-button :global(.button--icon) {
+		width: var(--floating-bar-height);
+	}
+
+	/* The icon is the same weight with words after it as alone. */
+	.floating-button :global(.button svg) {
+		flex: none;
+		width: 20px;
+		height: 20px;
+	}
+
+	.floating-button--labelled :global(.button) {
+		gap: var(--space-2);
+		padding: 0 var(--space-3);
+		font-size: var(--fs-sm);
 	}
 
 	@media (hover: hover) {
-		.floating-button :global(.button--icon:hover:not([data-disabled])) {
+		.floating-button :global(.button:hover:not([data-disabled])) {
+			color: var(--text-primary);
 			border-color: var(--border-strong);
 			/* The page shows through a surface tint, so the hover colour is laid over the page colour. */
 			background: linear-gradient(var(--surface-2), var(--surface-2)), var(--bg-primary);
@@ -62,8 +92,8 @@
 
 	.floating-button-dot {
 		position: absolute;
-		top: 0.3rem;
-		right: 0.3rem;
+		top: 0.4rem;
+		right: 0.4rem;
 		width: 0.5rem;
 		height: 0.5rem;
 		border-radius: 50%;
@@ -103,6 +133,23 @@
 
 	[data-corner^='top'] {
 		top: calc(var(--nav-lane) + var(--nav-inset));
+	}
+
+	/* Beside the button that has the corner, as far from it as that is from the edge. */
+	:global(body:has(.floating-button[data-corner='bottom-right']:not([data-beside]))) [data-corner='bottom-right'][data-beside],
+	:global(body:has(.floating-button[data-corner='top-right']:not([data-beside]))) [data-corner='top-right'][data-beside] {
+		right: calc(2 * var(--nav-inset) + var(--floating-bar-height) + env(safe-area-inset-right));
+	}
+
+	:global(body:has(.floating-button[data-corner='bottom-left']:not([data-beside]))) [data-corner='bottom-left'][data-beside] {
+		left: calc(2 * var(--nav-inset) + var(--floating-bar-height) + env(safe-area-inset-left));
+	}
+
+	/* Clear of the docked chat's sidebar. */
+	@media (min-width: 900px) {
+		:global(html[data-chat-dock='side']) [data-corner$='right'] {
+			right: calc(var(--chat-dock-width) + 2 * var(--nav-inset));
+		}
 	}
 
 	/* Just above the chat's folded bottom sheet on phones, and under it when it's pulled up. */

@@ -57,16 +57,16 @@
 	<div class="room" bind:clientWidth={width}>
 		<p>Five other visitors: four moving (one off the window, so hidden), two talking, one by the right edge.</p>
 		<CursorLayer cursors={room} {width} still self={{ x: 220, y: 420, color: CURSOR_COLORS[6] }} selfField={field} />
-		<PresenceButton others={5} canChat />
+		<PresenceButton others={5} canChat corner="bottom-right" />
 	</div>
 </Story>
 
 <Story name="Presence button">
 	<div class="stack">
-		<PresenceButton others={1} canChat floating={false} />
-		<PresenceButton others={12} canChat floating={false} />
+		<PresenceButton others={1} canChat />
+		<PresenceButton others={12} canChat />
 		<!-- A touch screen sees others but has no cursor to chat by. -->
-		<PresenceButton others={3} floating={false} />
+		<PresenceButton others={3} />
 	</div>
 </Story>
 
