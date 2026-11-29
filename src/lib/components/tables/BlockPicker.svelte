@@ -94,6 +94,8 @@
 	// opens on the block's pieces when it has any, else on what is like what is selected.
 	let parts = $state<Block[] | null>(null);
 	let alike = $state<Block[] | null>(null);
+	/** The block's page couldn't be read: said in the list's place, with a way to try again. */
+	let unread = $state(false);
 	/** What is like the selection so far, while more is looked for. */
 	let alikeSoFar = $state<Block[]>([]);
 	const sourceKey = $derived(source ? blockKey(source) : '');
@@ -106,6 +108,7 @@
 		const key = `${sourceKey}\n${thingsKey}`;
 		parts = null;
 		alike = null;
+		unread = false;
 		alikeSoFar = [];
 		sift = '';
 		if (!key.trim() || (!cut && !thingsKey && !shot)) {
@@ -119,13 +122,18 @@
 		const settle = () => {
 			if (!live) return;
 			// Leave a list that turned out empty for the next one that has something.
-			if (tab === 'page' && parts?.length === 0 && !shot) tab = thingsKey && alike?.length !== 0 ? 'similar' : undefined;
-			if (tab === 'similar' && alike?.length === 0) tab = parts?.length || shot ? 'page' : undefined;
+			if (tab === 'page' && parts?.length === 0 && !shot && !unread) tab = thingsKey && alike?.length !== 0 ? 'similar' : undefined;
+			if (tab === 'similar' && alike?.length === 0) tab = parts?.length || shot || unread ? 'page' : undefined;
 		};
-		void (cut && from ? cut(from).catch(() => []) : Promise.resolve([])).then((next) => {
-			if (live) parts = next;
-			settle();
-		});
+		read = () => {
+			parts = null;
+			unread = false;
+			void (cut && from ? cut(from).catch(() => { if (live) unread = true; return []; }) : Promise.resolve([])).then((next) => {
+				if (live) parts = next;
+				settle();
+			});
+		};
+		read();
 		void (similar && thingsKey ? similar(likened, (sofar) => { if (live) alikeSoFar = sofar; }).catch(() => []) : Promise.resolve([])).then((next) => {
 			if (live) alike = next;
 			settle();
@@ -134,6 +142,8 @@
 			live = false;
 		};
 	});
+	/** Reads the selected block's page, again when it couldn't be read. */
+	let read = () => {};
 	/** Adding from a list whose things are joined to what they came of. */
 	const linked = (from: string[] | undefined, as: LinkAs) => (onaddlinked && from?.length ? (blocks: Block[]) => onaddlinked(blocks, from, as) : onadd);
 	/** Words typed to narrow the pieces down. */
@@ -153,7 +163,7 @@
 	});
 	const tabs = $derived.by(() => {
 		const all = [
-			...(sourceKey && ((pieces && parts?.length !== 0) || shot) ? [{ label: 'This page', value: 'page', icon: '✂️' }] : []),
+			...(sourceKey && ((pieces && parts?.length !== 0) || shot || unread) ? [{ label: 'This page', value: 'page', icon: '✂️' }] : []),
 			...(thingsKey && alike?.length !== 0 ? [{ label: 'Similar', value: 'similar', icon: '🧲' }] : []),
 			...(recent ? [{ label: 'Recent', value: 'recent', icon: '🗓️' }] : []),
 			{ label: 'Search', value: 'site', icon: '🔎' }
@@ -234,7 +244,7 @@
 
 {#snippet lists()}
 	{#if showing === 'page' && sourceKey}
-		{#if onscreenshot || allParts.length > SIFT_FROM}
+		{#if onscreenshot || unread || allParts.length > SIFT_FROM}
 			<div class="page-actions">
 				{#if allParts.length > SIFT_FROM}<div class="sift"><TextField label="Filter pieces" hideLabel type="search" bind:value={sift} placeholder="Filter" autocomplete="off" autocapitalize="off" /></div>{/if}
 				{#if onscreenshot}
@@ -246,9 +256,10 @@
 						<Button variant="secondary" size="sm" icon="camera" disabled={shooting} aria-busy={shooting} onclick={() => onscreenshot()}>Screenshot</Button>
 					{/if}
 				{/if}
+				{#if unread}<Button variant="secondary" size="sm" icon="redo" onclick={() => read()}>Try again</Button>{/if}
 			</div>
 		{/if}
-		<BlockList groups={[{ rows: partRows }]} onadd={linked(sourceFrom, 'piece')} {ongoto} link={sourceFrom} linkAs="piece" {numbered} naming="kind" busy={parts === null} empty={sift.trim() ? 'Nothing matches.' : undefined} />
+		<BlockList groups={[{ rows: partRows }]} onadd={linked(sourceFrom, 'piece')} {ongoto} link={sourceFrom} linkAs="piece" {numbered} naming="kind" busy={parts === null} empty={unread ? 'That page couldn’t be read.' : sift.trim() ? 'Nothing matches.' : undefined} />
 	{:else if showing === 'similar' && thingsKey}
 		<BlockList groups={[{ rows: alikeRows }]} onadd={linked(linkFrom, 'alike')} {ongoto} link={linkFrom} linkAs="alike" {numbered} busy={alike === null} />
 	{:else if showing === 'recent' && recent}
