@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { AREA_LAYOUTS, type AreaLayout } from '$lib/table-stack';
 	import { PDF_PAGE_CHOICES, selectionMore, type SelectionAction, type SelectionArrange } from '$lib/table-menus';
 	import type { PdfPages } from '$lib/table-render';
 	import ActionMenu from '../ui/ActionMenu.svelte';
@@ -16,6 +17,12 @@
 		/** Whether the one picture selected is being cropped; with `oncrop`, the bar has Crop. Unset when the selection can't be cropped. */
 		crop?: 'off' | 'on';
 		oncrop?: (on: boolean) => void;
+		/**
+		 * How the selected areas (or the area holding what is selected) set out what they hold; with
+		 * `onarea`, the bar leads with the three layouts, the one in effect pressed. Unset when the selection speaks for no area.
+		 */
+		area?: AreaLayout | 'mixed';
+		onarea?: (layout: AreaLayout) => void;
 		/** Whether the tag panel is open; with `ontags`, the bar has Tags, for the selection. */
 		tagging?: boolean;
 		ontags?: () => void;
@@ -33,7 +40,7 @@
 		compact?: boolean;
 	}
 
-	let { details, ondetails, clipping, onclipping, crop, oncrop, tagging = false, ontags, onscreenshot, pdf = false, shooting = false, onaction, arrange, compact = false }: Props = $props();
+	let { details, ondetails, clipping, onclipping, crop, oncrop, area, onarea, tagging = false, ontags, onscreenshot, pdf = false, shooting = false, onaction, arrange, compact = false }: Props = $props();
 
 	const own = $derived(!!((details && ondetails) || (clipping && onclipping) || (crop && oncrop) || ontags || onscreenshot));
 </script>
@@ -51,8 +58,14 @@
 	{/if}
 {/snippet}
 
-{#if own || onaction}
+{#if own || (area && onarea) || onaction}
 	<FloatingBar label="Selection" size="sm" class="table-selection-bar">
+		{#if area && onarea}
+			{#each AREA_LAYOUTS as layout (layout.value)}
+				<Button variant="icon" size="sm" icon={layout.icon} label={layout.label} pressed={area === layout.value} onclick={() => onarea(layout.value)} />
+			{/each}
+			{#if own}<span class="floating-bar-divider" aria-hidden="true"></span>{/if}
+		{/if}
 		{#if details && ondetails}
 			{@render act('properties', 'Details', () => ondetails(details !== 'shown'), { pressed: details === 'shown' })}
 		{/if}
@@ -71,7 +84,7 @@
 			{@render act('hash', 'Tags', ontags, { pressed: tagging, expanded: tagging })}
 		{/if}
 		{#if onaction}
-			{#if own}<span class="floating-bar-divider" aria-hidden="true"></span>{/if}
+			{#if own || (area && onarea)}<span class="floating-bar-divider" aria-hidden="true"></span>{/if}
 			<Button variant="icon" size="sm" icon="duplicate" label="Duplicate" onclick={() => onaction('duplicate')} />
 			<Button variant="icon" size="sm" icon="trash" label="Delete" onclick={() => onaction('delete')} />
 			<ActionMenu label="More" icon="more" iconOnly chevron={false} items={selectionMore(arrange)} side="top" align="end" onaction={(value) => onaction(value as SelectionAction)} />

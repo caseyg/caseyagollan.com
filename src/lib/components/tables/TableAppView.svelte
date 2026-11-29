@@ -185,6 +185,8 @@
 			onclip={() => api?.clipSelection()}
 			crop={view.crop}
 			oncrop={(on) => api?.setCrop(on)}
+			area={view.area}
+			onarea={(layout) => api?.setAreaLayout(layout)}
 			onselection={(action) => api?.selectionAction(action)}
 			arrange={view.arrange}
 			ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)}

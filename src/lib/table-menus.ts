@@ -3,6 +3,7 @@
  * `table_arrange` uses) and tldraw's other tools, kept behind More so the bar stays short.
  */
 import type { IconName } from './components/ui/Icon.svelte';
+import { AREA_LAYOUTS, type AreaLayout } from './table-stack';
 import type { TableArrangement, TableClusterBy, TableOp } from './table-agent';
 import { TABLE_POST_CHOICES } from './table-post';
 
@@ -208,6 +209,8 @@ export interface TableContextState {
 	crop?: 'off' | 'on';
 	/** Whether that picture has a crop to take off. */
 	cropped?: boolean;
+	/** How the selected areas (or the area holding what is selected) set out what they hold; left out, the selection speaks for no area. */
+	area?: AreaLayout | 'mixed';
 	tags?: boolean;
 	/** What is selected can be duplicated, deleted and put in order; with it, which grouping applies. */
 	arrange?: SelectionArrange;
@@ -227,7 +230,7 @@ export interface TableContextState {
  * The canvas's right-click menu: everything the toolbar does, by the same names. What applies to
  * the selection comes first; layouts for the whole table, the tools and the rest follow.
  * Values: `layout:<scope>:<layout>`, `auto`, `tool:<id>`, `more:<More value>`, `voice[:<choice>]`,
- * `post:<as>`, and `add`, `details`, `select:<SelectionAction>`, `screenshot`, `pdf:<first|all>`, `crop`, `crop-reset`, `tags`, `mindmap`, `mindmap-keys`, `undo`, `redo`, `fit`, `publish`.
+ * `post:<as>`, and `area:<layout>`, `add`, `details`, `select:<SelectionAction>`, `screenshot`, `pdf:<first|all>`, `crop`, `crop-reset`, `tags`, `mindmap`, `mindmap-keys`, `undo`, `redo`, `fit`, `publish`.
  */
 export function contextItems(state: TableContextState): TableContextItem[] {
 	const scopes = layoutScopes(state.selection);
@@ -248,6 +251,7 @@ export function contextItems(state: TableContextState): TableContextItem[] {
 	const voice = state.voice;
 	const items: TableContextItem[] = [];
 	if (scopes.selection) items.push({ value: 'layout:selection', label: scopes.label === 'Inside this area' ? 'Lay out inside this area' : 'Lay out the selection', icon: 'layout', items: layouts('selection') });
+	if (state.area) items.push({ value: 'area', label: 'Area layout', icon: 'frame', items: AREA_LAYOUTS.map(({ value, label, icon }) => ({ value: `area:${value}`, label, icon, radio: true, checked: state.area === value })) });
 	if (state.details) items.push({ value: 'details', label: state.details === 'shown' ? 'Hide details' : 'Show details', icon: 'properties' });
 	if (state.screenshot && state.pdf) items.push({ value: 'pdf', label: 'PDF pages', icon: 'camera', disabled: state.screenshot === 'busy', items: PDF_PAGE_CHOICES.map(({ value, label, icon }) => ({ value: `pdf:${value}`, label, icon })) });
 	else if (state.screenshot) items.push({ value: 'screenshot', label: 'Screenshot', icon: 'camera', disabled: state.screenshot === 'busy' });

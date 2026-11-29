@@ -1,11 +1,14 @@
 /**
- * Dropping onto a sticky note joins to it: a picture, a block or another sticky carried over a
- * note and let go there is tied to that note by an arrow (from the note to what was dropped) and
- * set down beside it, in the same step to undo as the drag.
+ * Dropping onto a block. Something carried over a block and let go there makes an area of that
+ * block with the dropped thing inside it (`nestInArea` in `./areaStacks`), in the same step to undo
+ * as the drag. In mind map mode, where arrows are the structure, the older habit holds instead: a
+ * picture, a block or a sticky let go on a sticky note is tied to it by an arrow (from the note to
+ * what was dropped) and set down beside it.
  */
 import { getArrowBindings, type Editor, type TLArrowShape, type TLEventInfo, type TLNoteShape, type TLShape, type TLShapeId } from 'tldraw';
 import { BLOCK_SHAPE } from '$lib/tables';
 import { besideSpot, type Box } from '$lib/table-layout';
+import { nestInArea, stacks } from './areaStacks';
 
 export interface DropLinkDeps {
 	/** Ties two things with an arrow. */
@@ -14,15 +17,43 @@ export interface DropLinkDeps {
 	glide(editor: Editor, from: Map<TLShapeId, { x: number; y: number }>): void;
 	/** After a join: lets a layout that is being kept (mind map mode) set the joined things out. Answers whether it did. */
 	layOut?(editor: Editor, target: TLShapeId): boolean;
+	/** Whether a drop joins by an arrow (mind map mode) instead of making an area. */
+	joins?(editor: Editor): boolean;
+}
+
+/** What can be dropped onto, and what can be dropped, to make an area. */
+const NESTS = (shape: TLShape) => JOINS(shape) || shape.type === 'text' || shape.type === 'geo';
+
+/**
+ * What a drop at a point would land on, topmost first, leaving out what is carried: any block when
+ * drops make areas, a sticky note when they join. Text let go on text is left alone (the two become
+ * one, `./textBlocks`), and so is anything in an area that stacks what it holds, where a drop joins the line.
+ */
+export function dropTarget(editor: Editor, point: { x: number; y: number }, carried: TLShapeId[], deps: DropLinkDeps): TLShape | undefined {
+	if (deps.joins?.(editor)) return carried.every((id) => JOINS(editor.getShape(id)!)) ? noteAt(editor, point, carried) : undefined;
+	const things = carried.map((id) => editor.getShape(id)).filter((shape): shape is TLShape => !!shape);
+	if (!things.every(NESTS)) return undefined;
+	const under = editor.getCurrentPageShapesSorted().findLast((shape) => shape.type !== 'frame' && !['arrow', 'draw', 'line', 'highlight'].includes(shape.type) && !carried.includes(shape.id) && !!editor.getShapePageBounds(shape)?.containsPoint(point));
+	if (!under || !NESTS(under) || stacks(editor.getShape(under.parentId as TLShapeId))) return undefined;
+	return under.type === 'text' && things.every((shape) => shape.type === 'text') ? undefined : under;
+}
+
+/** Things already on the table, let go on a block: an area is made of it with them inside, or, where drops join, they are tied to the note. */
+export function dropOnto(editor: Editor, ids: TLShapeId[], target: TLShapeId, deps: DropLinkDeps): boolean {
+	if (deps.joins?.(editor)) return joinToNote(editor, ids, target, deps);
+	return !!nestInArea(editor, target, ids);
 }
 
 /** What joins a sticky when dropped on it: pictures, the site's blocks, and other stickies. */
 const JOINS = (shape: TLShape) => shape.type === 'note' || shape.type === 'image' || shape.type === BLOCK_SHAPE;
 const short = (id: string) => id.replace(/^shape:/, '');
 
-/** The sticky note under a point, topmost first, leaving out what is being carried. */
+/**
+ * The sticky note under a point, topmost first, leaving out what is being carried. A note in an
+ * area that stacks what it holds takes no drops: something let go there is joining the line.
+ */
 export function noteAt(editor: Editor, point: { x: number; y: number }, carried: TLShapeId[] = []): TLNoteShape | undefined {
-	return editor.getCurrentPageShapesSorted().findLast((shape): shape is TLNoteShape => shape.type === 'note' && !carried.includes(shape.id) && !!editor.getShapePageBounds(shape)?.containsPoint(point));
+	return editor.getCurrentPageShapesSorted().findLast((shape): shape is TLNoteShape => shape.type === 'note' && !carried.includes(shape.id) && !stacks(editor.getShape(shape.parentId as TLShapeId)) && !!editor.getShapePageBounds(shape)?.containsPoint(point));
 }
 
 /** Whether an arrow already runs between two things, either way. */
@@ -64,7 +95,7 @@ export function joinToNote(editor: Editor, ids: TLShapeId[], noteId: TLShapeId, 
 	return true;
 }
 
-/** Joins what is dragged onto a sticky note to it; while it is carried over one, that note is outlined. */
+/** Acts on what is dragged onto a block (`dropOnto`); while it is carried over one, that block is outlined. */
 export function installDropLinks(editor: Editor, deps: DropLinkDeps): () => void {
 	let carried: TLShapeId[] = [], target: TLShapeId | undefined;
 	const clear = () => {
@@ -75,15 +106,15 @@ export function installDropLinks(editor: Editor, deps: DropLinkDeps): () => void
 	const onEvent = (info: TLEventInfo) => {
 		if (info.type === 'pointer' && info.name === 'pointer_move') {
 			const moving = editor.isIn('select.translating') ? editor.getSelectedShapes() : [];
-			if (!moving.length || !moving.every(JOINS)) return clear();
+			if (!moving.length) return clear();
 			carried = moving.map((shape) => shape.id);
-			const over = noteAt(editor, editor.inputs.getCurrentPagePoint(), carried)?.id;
+			const over = dropTarget(editor, editor.inputs.getCurrentPagePoint(), carried, deps)?.id;
 			if (over !== target) editor.setHintingShapes(over ? [over] : []);
 			target = over;
 		} else if (info.type === 'pointer' && info.name === 'pointer_up') {
 			const ids = carried, onto = target;
 			clear();
-			if (ids.length && onto) joinToNote(editor, ids, onto, deps);
+			if (ids.length && onto) dropOnto(editor, ids, onto, deps);
 		} else if (info.type === 'misc' && (info.name === 'cancel' || info.name === 'interrupt')) clear();
 	};
 	editor.on('event', onEvent);

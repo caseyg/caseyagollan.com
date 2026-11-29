@@ -99,7 +99,7 @@ describe('the right-click menu', () => {
 
 	test('leaves out what the table can’t do here', () => {
 		const all = values(base);
-		for (const value of ['auto', 'tags', 'voice', 'more:media', 'post:embed', 'publish', 'details', 'crop', 'crop-reset', 'layout:selection']) expect(all).not.toContain(value);
+		for (const value of ['auto', 'tags', 'voice', 'more:media', 'post:embed', 'publish', 'details', 'crop', 'crop-reset', 'area', 'layout:selection']) expect(all).not.toContain(value);
 		expect(all).toContain('layout:table:grid');
 	});
 
@@ -145,6 +145,16 @@ describe('the right-click menu', () => {
 		expect(picture[1].checked).toBe(true);
 		expect(values({ ...full, selection: [{ id: 'p', type: 'image' }], crop: 'off' })).not.toContain('crop-reset');
 		expect(values({ ...full, selection: [{ id: 'a' }] })).not.toContain('layout:selection');
+	});
+
+	test('an area’s layout is one of three, the one in effect checked', () => {
+		const items = contextItems({ ...full, selection: [{ id: 'f', type: 'frame' }], area: 'row' });
+		const area = items.find((item) => item.value === 'area')!;
+		expect(items.indexOf(area)).toBeLessThan(items.findIndex((item) => item.value === 'add'));
+		expect(area.items?.map((item) => [item.value, item.radio, item.checked])).toEqual([['area:free', true, false], ['area:row', true, true], ['area:column', true, false]]);
+		expect(area.items?.every((item) => item.icon)).toBe(true);
+		expect(contextItems({ ...full, selection: [{ id: 'f', type: 'frame' }], area: 'mixed' }).find((item) => item.value === 'area')?.items?.some((item) => item.checked)).toBe(false);
+		expect(values({ ...full, selection: [{ id: 'a' }] })).not.toContain('area');
 	});
 
 	test('mind map mode is a switch where it can be switched, with its keys listed while it is on', () => {

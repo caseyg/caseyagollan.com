@@ -599,6 +599,7 @@
 					details: view.details,
 					crop: view.crop,
 					cropped: view.cropped,
+					area: view.area,
 					tags: session.mode !== 'pass',
 					arrange: view.arrange,
 					screenshot: canShoot ? (shooting ? 'busy' : 'ready') : undefined,
@@ -618,6 +619,7 @@
 				ondetails={(shown) => api?.setDetails(shown)}
 				oncrop={(on) => api?.setCrop(on)}
 				onresetcrop={() => api?.resetCrop()}
+				onarea={(layout) => api?.setAreaLayout(layout)}
 				ontags={tags}
 				onselection={(action) => api?.selectionAction(action)}
 				onscreenshot={(pages) => void screenshot(pages)}
@@ -645,6 +647,8 @@
 			onclip={() => api?.clipSelection()}
 			crop={view.crop}
 			oncrop={(on) => api?.setCrop(on)}
+			area={view.area}
+			onarea={(layout) => api?.setAreaLayout(layout)}
 			ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)}
 			geo={view.geo}
 			onmedia={(files) => void api?.addMedia(files)}

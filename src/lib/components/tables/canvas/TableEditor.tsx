@@ -42,7 +42,9 @@ import { clipSource, installClipSelection, type ClipChoice } from './clipSelecti
 import { SiteBlockShapeUtil, TableImageShapeUtil, blockOf, blockProps, fitsToPost, openBlock, trimToPicture, uncrop, type SiteBlockShape } from './SiteBlockShapeUtil';
 import { addMarkdownTree, installTextBlocks, reveal, voiceCanvas, type VoiceCanvas } from './textBlocks';
 import { installMindMap, setOutTreeOf } from './mindMap';
-import { installDropLinks, joinToNote, noteAt, type DropLinkDeps } from './dropLinks';
+import { dropOnto, dropTarget, installDropLinks, type DropLinkDeps } from './dropLinks';
+import { AreaDropOverlayUtil, installAreaStacks, selectedAreaLayout, setAreaLayout, stacks } from './areaStacks';
+import type { AreaLayout } from '$lib/table-stack';
 import { TableSelectionOverlayUtil, TableTextShapeUtil } from './TableTextShapeUtil';
 import { isMarkdownFile, looksLikeMarkdown } from '$lib/markdown-tree';
 import { markdownRich, richMarkdown, type RichDoc } from '$lib/voice-notes';
@@ -75,6 +77,8 @@ export interface TableState {
 	crop?: 'off' | 'on';
 	/** Whether that picture has a crop to take off. */
 	cropped?: boolean;
+	/** How the selected areas (or the one area holding everything selected) set out what they hold; unset when the selection speaks for no area. */
+	area?: AreaLayout | 'mixed';
 	/** Which grouping applies to what is selected: Group with two or more things, Ungroup with a group among them. */
 	arrange?: SelectionArrange;
 	/** Everything selected, briefly (id, kind, title or first words), for the chat to act on. */
@@ -134,6 +138,8 @@ export interface TableApi {
 	setCrop(on: boolean): void;
 	/** Shows the selected picture whole again. */
 	resetCrop(): void;
+	/** Sets how the selected areas set out what they hold: freeform, or stacked in a row or a column (`./areaStacks`). */
+	setAreaLayout(layout: AreaLayout): void;
 	/**
 	 * Does one of the things that can be done to any selection: a copy beside it (selected in its
 	 * place), removing it, putting it in front of or behind the rest, grouping or ungrouping it.
@@ -171,7 +177,7 @@ export interface TableEditorProps {
 }
 
 const shapeUtils = [SiteBlockShapeUtil, TableTextShapeUtil, TableImageShapeUtil];
-const overlayUtils = [TableSelectionOverlayUtil];
+const overlayUtils = [TableSelectionOverlayUtil, AreaDropOverlayUtil];
 /** The dot grid's spacing; blocks snap to it, and are set out a grid step apart. */
 export { GRID };
 const GAP = GRID;
@@ -244,12 +250,13 @@ function pushAside(editor: Editor, id: TLShapeId) {
 	if (moves.length) place(editor, moves);
 }
 
-/** How things dropped on a sticky note are joined to it (`./dropLinks`). */
+/** What becomes of things dropped on a block (`./dropLinks`): an area of it, or in mind map mode an arrow from a sticky. */
 const dropLinks: DropLinkDeps = {
 	connect: (editor, from, to) => void connect(editor, [{ from: short(from), to: short(to) }]),
 	glide: (editor, from) => { landing?.(); landing = glide(editor, from); },
 	// Mind map mode sets the tree the note is in out again, with what was dropped in it.
-	layOut: (editor, target) => mindMapOf(editor.getDocumentSettings().meta) && setOutTreeOf(editor, target, layOutTree)
+	layOut: (editor, target) => mindMapOf(editor.getDocumentSettings().meta) && setOutTreeOf(editor, target, layOutTree),
+	joins: (editor) => mindMapOf(editor.getDocumentSettings().meta)
 };
 
 function apiFor(editor: Editor): TableApi {
@@ -261,8 +268,8 @@ function apiFor(editor: Editor): TableApi {
 			editor.markHistoryStoppingPoint('add blocks');
 			// What the new blocks are linked from is settled first (several things get their area), so they are set down clear of it.
 			const anchor = linkFrom?.length ? linkAnchor(editor, linkFrom) : undefined;
-			// Blocks let go over a sticky note are joined to it, as things dragged onto one are.
-			const onto = dropped && !anchor && !editor.getIsReadonly() ? noteAt(editor, dropped)?.id : undefined;
+			// Blocks let go over a block make an area of it (or join a sticky, in mind map mode), as things dragged onto one do.
+			const onto = dropped && !anchor && !editor.getIsReadonly() ? dropTarget(editor, dropped, [], dropLinks)?.id : undefined;
 			const origin = dropped ? { x: onGrid(dropped.x), y: onGrid(dropped.y) } : openSpot(editor, sized(blocks[0], 0), anchor ?? near);
 			const ids: TLShapeId[] = [];
 			let x = origin.x;
@@ -284,7 +291,7 @@ function apiFor(editor: Editor): TableApi {
 				});
 				if (anchor) connect(editor, ids.map((id) => ({ from: short(anchor), to: short(id) })));
 			});
-			if (onto) joinToNote(editor, ids, onto, dropLinks);
+			if (onto) dropOnto(editor, ids, onto, dropLinks);
 			if (select) editor.select(...ids);
 			editor.setCurrentTool('select');
 			// A block set down out of sight is brought into view.
@@ -370,6 +377,7 @@ function apiFor(editor: Editor): TableApi {
 			editor.markHistoryStoppingPoint('reset crop');
 			uncrop(editor, only);
 		},
+		setAreaLayout: (layout) => setAreaLayout(editor, layout),
 		setAutoLayout(layout) {
 			const { [AUTO_LAYOUT]: _was, ...meta } = editor.getDocumentSettings().meta;
 			editor.updateDocumentSettings({ meta: layout ? { ...meta, [AUTO_LAYOUT]: layout } : meta });
@@ -430,6 +438,7 @@ function apiFor(editor: Editor): TableApi {
 					clipping: clippingState(selectedBlocks(editor)),
 					clip: clipChoices.get(editor)?.choice(),
 					...(picture ? { crop: editor.isIn('select.crop') ? ('on' as const) : ('off' as const), cropped: !!(picture.props as { crop?: unknown }).crop } : {}),
+					...(selectedAreaLayout(editor) && !editor.getIsReadonly() ? { area: selectedAreaLayout(editor) } : {}),
 					arrange: { group: editor.getSelectedShapeIds().length > 1, ungroup: editor.getSelectedShapes().some((shape) => shape.type === 'group') },
 					selection: editor.getSelectedShapes().map((shape) => selectionItem(editor, shape)),
 					taggable: taggableBlocks(editor)
@@ -553,6 +562,8 @@ const FRAME_LABEL = 40;
 export function wrapFrames(editor: Editor) {
 	const frames = editor.getCurrentPageShapes().filter((shape) => shape.type === 'frame');
 	const loose = frames.filter((frame) => {
+		// An area that stacks what it holds fits itself.
+		if (stacks(frame)) return false;
 		const { w, h } = frame.props as { w: number; h: number };
 		return editor.getSortedChildIdsForParent(frame.id).some((id) => {
 			const corners = editor.getShapeLocalTransform(id).applyToPoints(editor.getShapeGeometry(id).bounds.corners);
@@ -798,6 +809,7 @@ async function arrangeOp(editor: Editor, op: Extract<TableOp, { op: 'arrange' }>
 	const holder = op.inside ? shapeOf(editor, op.inside) ?? called(op.inside) : named.length === 1 ? named[0] : undefined;
 	const holding = holder?.type === 'frame' ? holder : undefined;
 	if (op.inside && !holding) return { arranged: 0, note: '`inside` takes the id or the name of a frame on the table.' };
+	if (stacks(holding)) return { arranged: 0, note: 'This area keeps what it holds in a line by itself; its layout is set on the table.' };
 	if (!quiet) editor.markHistoryStoppingPoint('arrange');
 	const page = editor.getCurrentPageId();
 	const done: Record<string, unknown> = {};
@@ -1435,8 +1447,10 @@ export function TableEditor({ document, editable, embedded = false, licenseKey, 
 			// Notes and text read in the site's sans, in white.
 			editor.setStyleForNextShapes(DefaultFontStyle, 'sans');
 			editor.setStyleForNextShapes(DefaultColorStyle, 'white');
-			// A table saved with items outside their frame (hidden by it) is put right as it opens.
-			editor.run(() => wrapFrames(editor), { history: 'ignore' });
+			// A table saved with items outside their frame (hidden by it) is put right as it opens,
+			// and areas that stack what they hold are put in order (a table changed while no canvas was open).
+			const areaStacks = installAreaStacks(editor);
+			editor.run(() => { areaStacks.settle(); wrapFrames(editor); }, { history: 'ignore' });
 			if (editor.getCurrentPageShapeIds().size) editor.zoomToFit({ animation: { duration: 0 } });
 			else editor.resetZoom();
 
@@ -1476,12 +1490,12 @@ export function TableEditor({ document, editable, embedded = false, licenseKey, 
 					if (bounds) at = { x: bounds.maxX + GRID * 4, y: bounds.y };
 				}
 				if (!rest.length) return;
-				// Pictures let go over a sticky note are joined to it once they are on the table.
-				const onto = editable && content.point ? noteAt(editor, content.point)?.id : undefined;
+				// Pictures let go over a block make an area of it (or join a sticky, in mind map mode) once they are on the table.
+				const onto = editable && content.point ? dropTarget(editor, content.point, [], dropLinks)?.id : undefined;
 				const before = new Set(editor.getCurrentPageShapeIds());
 				await theirs?.({ ...content, files: rest });
 				const made = onto ? [...editor.getCurrentPageShapeIds()].filter((id) => !before.has(id) && editor.getShape(id)?.type === 'image') : [];
-				if (onto && made.length) joinToNote(editor, made, onto, dropLinks);
+				if (onto && made.length) dropOnto(editor, made, onto, dropLinks);
 			});
 			const stopLayout = editable ? keepLaidOut(editor, api) : () => {};
 			if (editable) clipChoices.set(editor, installClipSelection(editor));
@@ -1509,6 +1523,7 @@ export function TableEditor({ document, editable, embedded = false, licenseKey, 
 			}
 			return () => {
 				stop();
+				areaStacks.off();
 				offText?.();
 				offMind?.();
 				offNotes?.();
