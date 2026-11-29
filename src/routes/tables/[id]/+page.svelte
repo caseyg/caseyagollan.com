@@ -800,7 +800,7 @@
 	{#if missing}
 		<p class="missing">There’s no table at this address. <a href={listHref}>See all tables</a>.</p>
 	{:else if session}
-		<TableCanvas {document} {editable} {onchange} {onready} onmenu={(point) => { if (!history) void contextMenu?.openAt(point); }} />
+		<TableCanvas {document} {editable} keeper={session?.mode === 'owner' ? session.csrf : undefined} {onchange} {onready} onmenu={(point) => { if (!history) void contextMenu?.openAt(point); }} />
 		{#if working}
 			<TableContextMenu
 				bind:this={contextMenu}
