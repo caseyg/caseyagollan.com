@@ -59,7 +59,6 @@
 	endpoint="/api/bluesky/oauth"
 	{view}
 	fallbackName="app password"
-	intro="Connect once with OAuth so posts don’t depend on an app password. Bluesky asks you to approve posting and photo uploads only."
 	{csrf}
 	{result}
 	{message}

@@ -62,7 +62,6 @@
 	endpoint="/api/mastodon/oauth"
 	{view}
 	fallbackName="access token"
-	intro="Connect once with OAuth so posts don’t depend on a pasted access token. Your server asks you to approve posting, photo uploads, and reading your own posts and favourites for the importer."
 	{csrf}
 	{result}
 	{message}

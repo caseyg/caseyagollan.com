@@ -74,7 +74,6 @@
 </script>
 
 {#snippet body()}
-	<p>Services your own chats can ask directly, signed in as you. Visitors’ chats never get them, and what they return stays out of anything a visitor can read.</p>
 	{#if result === 'connected'}<Notice>{connectedName ?? 'The service'} is connected. Your next chat message can use it.</Notice>{/if}
 	{#if result === 'error'}<Notice tone="error">{message || 'That service could not be connected.'}</Notice>{/if}
 	{#if failed}<Notice tone="error">{failed}</Notice>{/if}
@@ -134,7 +133,7 @@
 
 <!-- The MCP servers the site's chat can use as Casey: sign in, see what each offers, and decide whether it may change things. -->
 <div id="connections-chat">
-	{#if bare}{@render body()}{:else}<Section title="Chat connections">{@render body()}</Section>{/if}
+	{#if bare}{@render body()}{:else}<Section title="Connections">{@render body()}</Section>{/if}
 </div>
 
 <style>

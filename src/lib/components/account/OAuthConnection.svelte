@@ -36,8 +36,6 @@
 		view: (state: T) => OAuthConnectionView;
 		/** What posts use without OAuth, such as "app password". */
 		fallbackName: string;
-		/** The case for connecting, shown before the Connect button. */
-		intro: string;
 		/** The owner's CSRF token, sent with each change. */
 		csrf?: string;
 		/** What the sign-in callback reported: `connected`, or `error` with a message. */
@@ -49,7 +47,7 @@
 		disconnect?: () => Promise<T>;
 	}
 
-	let { id, title, endpoint, view, fallbackName, intro, csrf, result, message, load, connect, disconnect }: Props = $props();
+	let { id, title, endpoint, view, fallbackName, csrf, result, message, load, connect, disconnect }: Props = $props();
 
 	let raw = $state<T | null>(null);
 	let busy = $state(false);
@@ -129,8 +127,7 @@
 				<Button variant="quiet" disabled={busy} onclick={onDisconnect}>Disconnect</Button>
 			</div>
 		{:else}
-			<p>{intro}</p>
-			{#if info.hasFallback}<p class="hint">Until you connect, posts use the {fallbackName}.</p>{/if}
+			{#if info.hasFallback}<p class="hint">Posts use the {fallbackName}.</p>{/if}
 			<div class="actions">
 				<Button variant="primary" disabled={busy} onclick={onConnect}>{busy ? `Opening ${title}…` : `Connect ${title}`}</Button>
 			</div>

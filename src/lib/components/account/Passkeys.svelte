@@ -19,7 +19,6 @@
 </script>
 
 <Section title="Passkeys">
-	<p>Keep a second passkey so you can sign in if a device is unavailable.</p>
 	<RowList label="Passkeys">
 		{#each credentials as credential (credential.id)}
 			<Row title="Passkey" detail={`Added ${accountDate(credential.createdAt)}${credential.backedUp ? ' · Backed up' : ''}`}>

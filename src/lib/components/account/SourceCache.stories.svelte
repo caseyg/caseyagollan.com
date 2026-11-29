@@ -34,7 +34,7 @@
 	const { Story } = defineMeta({ title: 'Site/SourceCache', component: SourceCache, parameters: { docs: { story: { height: '360px' } } } });
 </script>
 
-<!-- On /account under Connections, for the signed-in owner: the site's own copy of each source. -->
+<!-- On /account under Saves, for the signed-in owner: the site's own copy of each source. -->
 <Story name="Up to date" args={{ load: later(full), sync: later(full) }} />
 
 <!-- A first copy of Readwise under way, and Raindrop without its token. -->
