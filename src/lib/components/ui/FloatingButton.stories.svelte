@@ -71,6 +71,17 @@
 	{/snippet}
 </Story>
 
+<!-- A menu opened over the corner has it while it is open: the buttons there are put away, so its close button is in reach. -->
+<Story name="Under an open menu">
+	{#snippet template()}
+		<div class="page">The page behind the menu</div>
+		<FloatingButton corner="top-right" icon="chat" label="Open the chat" />
+		<FloatingButton corner="top-right" beside icon="chat">1 other here</FloatingButton>
+		<FloatingButton corner="bottom-left" icon="volume" label="Turn sound off" />
+		<div class="menu" data-covers="top-right"><Button variant="icon" size="sm" icon="close" label="Close" /></div>
+	{/snippet}
+</Story>
+
 <Story name="Both corners on a phone" parameters={{ viewport: { defaultViewport: 'mobile1' } }}>
 	{#snippet template()}
 		<div class="page">The page behind the buttons</div>
@@ -80,6 +91,20 @@
 </Story>
 
 <style>
+	.menu {
+		position: fixed;
+		top: calc(var(--nav-lane) + var(--space-2));
+		right: var(--space-2);
+		left: var(--space-2);
+		display: flex;
+		justify-content: flex-end;
+		height: 10rem;
+		padding: var(--space-3);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-md);
+		background: var(--bg-primary);
+	}
+
 	.row {
 		display: flex;
 		gap: var(--nav-inset);

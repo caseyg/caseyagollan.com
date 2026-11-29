@@ -362,9 +362,13 @@
 		if (item && api) void api.perform({ op: 'select', ids: [item] });
 	});
 
+	/** Where the selection is in the window, for the bar that floats above it. */
+	let selectionBox = $state<{ x: number; y: number; w: number; h: number } | null>(null);
+
 	function onready(ready: TableApi) {
 		api = ready;
 		ready.subscribe((state) => (view = state));
+		ready.subscribeSelectionBox((box) => (selectionBox = box));
 		// The demo's sample table is set out the first time it opens.
 		if (seed?.length && view.empty) {
 			ready.addBlocks(seed, undefined, { columns: 4, select: false });
@@ -673,6 +677,7 @@
 			{shooting}
 			onselection={(action) => api?.selectionAction(action)}
 			arrange={view.arrange}
+			{selectionBox}
 			voice={editable && session.mode !== 'pass' ? { status: voice.status, level: voice.level, notice: voice.notice, correct: voice.correct, arrange: voice.arrange, autoLayout: layoutLabel(view.autoLayout), commands: voice.commands, did: voice.did, thinking: voice.thinking > 0, usage: voice.usageView, words: voice.words, shape: voice.shape } : undefined}
 			onvoice={voice.toggle}
 			onvoicecorrect={(on) => (voice.correct = on)}
@@ -687,7 +692,7 @@
 		{/if}
 		{#if editable && adding}
 			<!-- One picker in two places: a menu over the table, or a sidebar the table makes room for. It keeps what it was showing when it moves. -->
-			<div class={pinned ? 'sidebar' : 'dock dock--picker'}>
+			<div class={pinned ? 'sidebar' : 'dock dock--picker'} data-covers={pinned ? undefined : 'top-right'}>
 				<BlockPicker
 					search={session.mode === 'owner' ? ownerSearch : searchBlocks}
 					owner={session.mode === 'owner'}
@@ -715,7 +720,7 @@
 			</div>
 		{/if}
 		{#if editable && tagging}
-			<div class="dock dock--picker dock--tags">
+			<div class="dock dock--picker dock--tags" data-covers={narrow ? undefined : 'top-right'}>
 				<TagDock taggable={view.taggable} bind:mode={() => tagging ?? "edit", (next) => (tagging = next)} onclose={() => (tagging = null)} />
 			</div>
 		{/if}
@@ -757,6 +762,13 @@
 	@media (min-width: 900px) {
 		.stage.with-sidebar {
 			right: calc(var(--block-picker-width) + 2 * var(--nav-inset));
+		}
+	}
+
+	/* The chat's button and who is here stand beside the sidebar, not on it. (On a phone the sidebar lies along the bottom.) */
+	@media (min-width: 601px) {
+		:global(html:has(.stage.with-sidebar)) {
+			--floating-clear-right: calc(22rem + var(--nav-inset));
 		}
 	}
 

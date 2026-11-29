@@ -64,6 +64,18 @@
 	<div class="table"><TableControls {...owner} {tool} {geo} ontool={pick} selection={[{ id: 'a', type: 'link' }]} details="shown" onscreenshot={noop} shooting /></div>
 </Story>
 
+<!--
+	On a table the page says where the selection is, and its bar floats just above it (under it, or
+	over it at the top, when there is no room), clear of the navigation and of the bars below.
+-->
+<Story name="Bar above the selection" asChild>
+	<div class="table"><TableControls {...owner} {tool} {geo} ontool={pick} selection={[{ id: 'a', type: 'post' }]} details="shown" selectionBox={{ x: 420, y: 180, w: 240, h: 140 }} /></div>
+</Story>
+
+<Story name="Phone, bar above the selection" asChild>
+	<div class="table phone"><TableControls {...owner} {tool} {geo} ontool={pick} selection={[{ id: 'a', type: 'link' }]} details="shown" onscreenshot={noop} crop="off" oncrop={noop} selectionBox={{ x: 60, y: 200, w: 200, h: 120 }} /></div>
+</Story>
+
 <!-- A narrow table, as on a phone: history and view move up above the tools, which keep three as buttons and the rest under More. The bars share edges with each other and with the navigation above. -->
 <Story name="Phone" asChild>
 	<div class="table phone"><TableControls {...owner} {tool} {geo} ontool={pick} /></div>
