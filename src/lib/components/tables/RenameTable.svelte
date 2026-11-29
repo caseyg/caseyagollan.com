@@ -29,7 +29,7 @@
 <Popover label="Rename table" {anchor} bind:open panelClass="rename-table">
 	<form class="form" {onsubmit}>
 		<!-- svelte-ignore a11y_autofocus -->
-		<TextField label="Table name" bind:value={draft} maxlength={120} autofocus required />
+		<TextField label="Table name" bind:value={draft} maxlength={120} autofocus selectOnFocus required />
 		<div class="buttons">
 			<Button variant="quiet" size="sm" onclick={() => (open = false)}>Cancel</Button>
 			<Button type="submit" variant="primary" size="sm" disabled={!draft.trim()}>Rename</Button>

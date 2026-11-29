@@ -13,18 +13,38 @@
 		multiline?: boolean;
 		/** Monospace, for tokens and other literal strings. */
 		mono?: boolean;
+		/** Selects the whole value when the field takes focus, so typing replaces it. For renaming. */
+		selectOnFocus?: boolean;
 		[key: string]: unknown;
 	}
 
-	let { label, value = $bindable(''), hint, hideLabel = false, multiline = false, mono = false, ...rest }: Props = $props();
+	let { label, value = $bindable(''), hint, hideLabel = false, multiline = false, mono = false, selectOnFocus = false, ...rest }: Props = $props();
+
+	function onfocus(event: FocusEvent) {
+		(rest.onfocus as ((event: FocusEvent) => void) | undefined)?.(event);
+		if (!selectOnFocus) return;
+		const control = event.currentTarget as HTMLInputElement | HTMLTextAreaElement;
+		// A range, not select(): iOS Safari ignores select() on a field focused from code.
+		const selectAll = () => {
+			if (document.activeElement !== control) return;
+			try {
+				control.setSelectionRange(0, control.value.length);
+			} catch {
+				control.select();
+			}
+		};
+		selectAll();
+		// Again next frame, for a value that arrives as the field opens.
+		requestAnimationFrame(selectAll);
+	}
 </script>
 
 <Field class="text-field">
 	<FieldLabel class={hideLabel ? 'visually-hidden' : 'text-field-label'}>{label}</FieldLabel>
 	{#if multiline}
-		<Textarea class="text-field-control {mono ? 'mono' : ''}" bind:value autoResize {...rest} />
+		<Textarea class="text-field-control {mono ? 'mono' : ''}" bind:value autoResize {...rest} {onfocus} />
 	{:else}
-		<Input class="text-field-control {mono ? 'mono' : ''}" bind:value {...rest} />
+		<Input class="text-field-control {mono ? 'mono' : ''}" bind:value {...rest} {onfocus} />
 	{/if}
 	{#if hint}<FieldDescription class="text-field-hint">{hint}</FieldDescription>{/if}
 </Field>

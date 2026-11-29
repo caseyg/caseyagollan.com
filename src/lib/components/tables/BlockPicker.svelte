@@ -39,8 +39,10 @@
 		like?: LikeThing[];
 		/** The ids on the table of what `like` lists. Things added from Similar are linked from them: `onaddlinked`, or a drag. */
 		linkFrom?: string[];
-		/** Adds blocks found as like the selection, to be linked from it. Left out, they are added like any others. */
-		onaddlinked?: (blocks: Block[]) => void;
+		/** The id on the table of `source`. Pieces of its page are linked from it: `onaddlinked`, or a drag. */
+		sourceFrom?: string[];
+		/** Adds blocks to be linked from what they came of (`from`, ids on the table): pieces from their block, the like of the selection from the selection. Left out, they are added like any others. */
+		onaddlinked?: (blocks: Block[], from: string[]) => void;
 		/** Saved things like what is selected. With it, the picker also offers what is like the selection. */
 		similar?: (things: LikeThing[]) => Promise<Block[]>;
 		/** Kept open as a sidebar down the right of the page instead of a menu. */
@@ -63,7 +65,7 @@
 		filter?: SourceFilter;
 	}
 
-	let { search, onadd, onclose, placed = [], source, like, linkFrom, onaddlinked, pieces, owner = false, recent, similar, pinned = false, onpin, prefer, onlisted, numbered = false, tab = $bindable(), query = $bindable(''), filter = $bindable('all') }: Props = $props();
+	let { search, onadd, onclose, placed = [], source, like, linkFrom, sourceFrom, onaddlinked, pieces, owner = false, recent, similar, pinned = false, onpin, prefer, onlisted, numbered = false, tab = $bindable(), query = $bindable(''), filter = $bindable('all') }: Props = $props();
 
 	const onTable = $derived(placedTest(placed));
 	/** A list's lines: the same link from several sources as one, and what is on the table in gray. */
@@ -115,6 +117,8 @@
 			live = false;
 		};
 	});
+	/** Adding from a list whose things are joined to what they came of. */
+	const linked = (from?: string[]) => (onaddlinked && from?.length ? (blocks: Block[]) => onaddlinked(blocks, from) : onadd);
 	const partRows = $derived(rows(parts ?? []));
 	const alikeRows = $derived(rows(alike ?? []));
 	const partsLeft = $derived(left(partRows));
@@ -186,10 +190,10 @@
 
 {#snippet lists()}
 	{#if showing === 'page' && sourceKey}
-		<BlockList groups={[{ rows: partRows }]} {onadd} {numbered} naming="kind" busy={parts === null} />
+		<BlockList groups={[{ rows: partRows }]} onadd={linked(sourceFrom)} link={sourceFrom} {numbered} naming="kind" busy={parts === null} />
 		{#if parts === null}<p class="hint" role="status">Reading the page…</p>{/if}
 	{:else if showing === 'similar' && thingsKey}
-		<BlockList groups={[{ rows: alikeRows }]} onadd={onaddlinked ?? onadd} link={linkFrom} {numbered} busy={alike === null} />
+		<BlockList groups={[{ rows: alikeRows }]} onadd={linked(linkFrom)} link={linkFrom} {numbered} busy={alike === null} />
 		{#if alike === null}<p class="hint" role="status">Looking…</p>{/if}
 	{:else if showing === 'recent' && recent}
 		<BlockFeed load={recent} {onadd} {placed} />
