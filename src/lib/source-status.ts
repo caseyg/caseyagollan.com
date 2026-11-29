@@ -55,4 +55,20 @@ export interface PictureReading {
 	recent: { url: string; text: string; about?: string; at: string; failed: boolean; /** Addresses this picture was found at: resized copies share one reading. */ copies?: number; /** The site has its own copy of it. */ kept?: boolean }[];
 }
 
+/** The pictures that couldn't be fetched, as `/api/sources?pictures=failed` tells the owner's settings. Pairs are a name and a count. */
+export interface PictureFailures {
+	/** Addresses that couldn't be fetched and still can't. */
+	total: number;
+	/** Of those, how many have been looked for again. */
+	sought: number;
+	/** Pictures their own host gave on a second asking, and pictures found at another address on the saved page. */
+	back: number;
+	moved: number;
+	why: [string, number][];
+	sources: [string, number][];
+	years: [string, number][];
+	/** The hosts with the most, each with its commonest trouble. */
+	hosts: [string, number, string][];
+}
+
 export interface SourcesState { available: boolean; sources: SourceStatus[]; error?: string }

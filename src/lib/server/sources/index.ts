@@ -28,6 +28,16 @@ const IMAGE_ABOUT_LIMIT = 600;
  * site adds to a resized copy's name (WordPress's `-1080x675` and `-scaled`, `@2x`). Only where
  * the path names a picture file; else there is nothing to match copies by.
  */
+/** Why a picture couldn't be fetched, as a kind: the host's name taken out, so the same trouble on two hosts counts together. */
+export function failureKind(why: string): string {
+	const said = why.replace(/https?:\/\/\S+/g, '(address)').replace(/\.$/, '');
+	const answered = /answered (\d{3})/.exec(said);
+	if (answered) return `Answered ${answered[1]}`;
+	const sent = / sent (.+) rather than a picture/.exec(said);
+	if (sent) return /html/.test(sent[1]) ? 'A web page, not a picture' : `Sent ${sent[1]}`;
+	return said.slice(0, 60) || 'Unknown';
+}
+
 export function pictureKey(url: string): string | undefined {
 	const cut = url.search(/[?#]/), base = cut < 0 ? url : url.slice(0, cut);
 	const file = /^(.*?)((?:-\d{2,5}x\d{2,5}|-scaled|@[23]x)*)\.(jpe?g|png|gif|webp|avif|bmp|tiff?)$/i.exec(base);
@@ -150,6 +160,10 @@ export class SourceIndex {
 		// The site's own copy of each picture (`pictures.ts`): the address it was saved from, and the file kept for it, named by its contents.
 		this.sql.all('CREATE TABLE IF NOT EXISTS pictures (url TEXT PRIMARY KEY, hash TEXT, type TEXT, bytes INTEGER, at TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0, why TEXT)');
 		this.sql.all('CREATE INDEX IF NOT EXISTS pictures_hash ON pictures (hash)');
+		// A picture that couldn't be fetched is looked for once more (`recover.ts`): when that was, and the address found in its place.
+		const pictureColumns = this.sql.all<{ name: string }>('PRAGMA table_info(pictures)').map((column) => column.name);
+		if (!pictureColumns.includes('sought')) this.sql.all('ALTER TABLE pictures ADD COLUMN sought TEXT');
+		if (!pictureColumns.includes('instead')) this.sql.all('ALTER TABLE pictures ADD COLUMN instead TEXT');
 		this.sql.all('CREATE INDEX IF NOT EXISTS docs_image ON docs (image)');
 	}
 
@@ -183,7 +197,8 @@ export class SourceIndex {
 			const hash = `${document.title}\n${document.summary ?? ''}\n${text.length}:${text.slice(0, 2000)}`;
 			const existing = this.sql.all<{ rowid: number; hash: string | null; text_from: string | null; image: string | null }>('SELECT rowid, hash, text_from, image FROM docs WHERE key = ?', key)[0];
 			// A picture found on the page stays when the source itself has none.
-			const image = document.image ?? (existing?.text_from === 'page' ? existing.image : null) ?? null;
+			// A picture found again at another address (`movePicture`) stays there, whatever the source still names.
+			const image = (document.image ? this.movedPicture(document.image) ?? document.image : undefined) ?? (existing?.text_from === 'page' ? existing.image : null) ?? null;
 			// The words in its picture, when they have been read, are searched with the rest.
 			const meta = [document.author, document.site, document.summary, document.note, document.tags.join(' '), document.places.join(' '), document.url, image ? this.imageText(image) : ''].filter(Boolean).join('\n');
 			const fields = [
@@ -408,7 +423,7 @@ export class SourceIndex {
 	}
 
 	setKeptPicture(url: string, kept: { hash: string; type: string; bytes: number; at: string }): void {
-		this.sql.all('INSERT OR REPLACE INTO pictures (url, hash, type, bytes, at, tries, why) VALUES (?, ?, ?, ?, ?, 0, NULL)', url, kept.hash, kept.type, kept.bytes, kept.at);
+		this.sql.all('INSERT INTO pictures (url, hash, type, bytes, at, tries, why) VALUES (?1, ?2, ?3, ?4, ?5, 0, NULL) ON CONFLICT (url) DO UPDATE SET hash = ?2, type = ?3, bytes = ?4, at = ?5, tries = 0, why = NULL', url, kept.hash, kept.type, kept.bytes, kept.at);
 	}
 
 	/** Records a picture that couldn't be fetched; one kept before stays kept. */
@@ -429,6 +444,73 @@ export class SourceIndex {
 		const [row] = this.sql.all<{ kept: number | null; failed: number | null }>('SELECT SUM(hash IS NOT NULL) AS kept, SUM(hash IS NULL) AS failed FROM pictures WHERE url IN (SELECT image FROM docs)');
 		const [{ bytes }] = this.sql.all<{ bytes: number | null }>('SELECT SUM(bytes) AS bytes FROM (SELECT MAX(bytes) AS bytes FROM pictures WHERE hash IS NOT NULL GROUP BY hash)');
 		return { kept: row?.kept ?? 0, bytes: bytes ?? 0, failed: row?.failed ?? 0 };
+	}
+
+	// ------------------------------------------------------------ pictures looked for again
+
+	/** The address a picture was found at after its own stopped answering. */
+	movedPicture(url: string): string | undefined {
+		return this.sql.all<{ instead: string }>('SELECT instead FROM pictures WHERE url = ? AND instead IS NOT NULL', url)[0]?.instead;
+	}
+
+	/** Pictures that couldn't be fetched and haven't been looked for again, newest saves first, each with why and a page that shows it. */
+	lostPictures(limit: number): { url: string; why: string; page: string }[] {
+		return this.sql.all<{ url: string; why: string | null; page: string | null }>(
+			`SELECT p.url, p.why, MAX(d.url) AS page, MAX(d.created) AS newest FROM pictures p JOIN docs d ON d.image = p.url
+			 WHERE p.hash IS NULL AND p.sought IS NULL AND COALESCE(p.why, '') != 'Being kept.' GROUP BY p.url ORDER BY newest DESC LIMIT ?`, limit
+		).map((row) => ({ url: row.url, why: row.why ?? '', page: row.page ?? '' }));
+	}
+
+	/** Whether the picture at an address is known not to be fetchable. */
+	lostPicture(url: string): boolean {
+		return this.sql.all('SELECT 1 AS one FROM pictures WHERE url = ? AND hash IS NULL', url).length > 0;
+	}
+
+	/** Records that a picture was looked for again, so it is only once. */
+	soughtPicture(url: string, now = new Date().toISOString()): void {
+		this.sql.all('UPDATE pictures SET sought = ? WHERE url = ?', now, url);
+	}
+
+	/** A picture answered after all: the saves that show it have it embedded and read again. */
+	backPicture(url: string): void {
+		this.sql.all("UPDATE docs SET image_embedded = NULL WHERE image = ? AND image_embedded = 'failed'", url);
+		this.sql.all("DELETE FROM image_text WHERE url = ? AND model = 'failed'", url);
+	}
+
+	/** A picture found at another address: the saves that showed the old one show the new, and the old remembers where it went. */
+	movePicture(from: string, to: string, now = new Date().toISOString()): void {
+		this.sql.all('UPDATE pictures SET instead = ?, sought = ? WHERE url = ?', to, now, from);
+		this.sql.all('UPDATE docs SET image = ?, image_embedded = NULL WHERE image = ?', to, from);
+	}
+
+	/**
+	 * The pictures that couldn't be fetched, counted by why, by source, by the year they were saved and by host,
+	 * and how many came back. For the owner alone: hosts say where Casey reads.
+	 */
+	pictureFailures(): { total: number; back: number; moved: number; sought: number; why: [string, number][]; sources: [string, number][]; years: [string, number][]; hosts: [string, number, string][] } {
+		const rows = this.sql.all<{ url: string; why: string | null; source: string; created: string | null; sought: string | null }>(
+			'SELECT p.url, p.why, MIN(d.source) AS source, MAX(d.created) AS created, p.sought FROM pictures p JOIN docs d ON d.image = p.url WHERE p.hash IS NULL GROUP BY p.url'
+		);
+		const count = (into: Map<string, number>, key: string) => into.set(key, (into.get(key) ?? 0) + 1);
+		const why = new Map<string, number>(), sources = new Map<string, number>(), years = new Map<string, number>(), hosts = new Map<string, number>(), hostWhy = new Map<string, Map<string, number>>();
+		const top = (from: Map<string, number>, most: number): [string, number][] => [...from].sort((a, b) => b[1] - a[1]).slice(0, most);
+		let sought = 0;
+		for (const row of rows) {
+			const kind = failureKind(row.why ?? '');
+			let host = '';
+			try { host = new URL(row.url).hostname.replace(/^www\./, ''); } catch { host = '(not an address)'; }
+			count(why, kind); count(sources, row.source); count(years, row.created?.slice(0, 4) || 'undated'); count(hosts, host);
+			if (!hostWhy.has(host)) hostWhy.set(host, new Map());
+			count(hostWhy.get(host)!, kind);
+			if (row.sought) sought++;
+		}
+		const [came] = this.sql.all<{ back: number | null }>('SELECT SUM(hash IS NOT NULL AND sought IS NOT NULL) AS back FROM pictures WHERE url IN (SELECT image FROM docs)');
+		const [went] = this.sql.all<{ moved: number }>('SELECT COUNT(*) AS moved FROM pictures WHERE instead IS NOT NULL');
+		return {
+			total: rows.length, back: came?.back ?? 0, moved: went?.moved ?? 0, sought,
+			why: top(why, 12), sources: top(sources, 6), years: [...years].sort((a, b) => b[0].localeCompare(a[0])),
+			hosts: top(hosts, 25).map(([host, number]) => [host, number, top(hostWhy.get(host)!, 1)[0][0]])
+		};
 	}
 
 	// ------------------------------------------------------------ embeddings
