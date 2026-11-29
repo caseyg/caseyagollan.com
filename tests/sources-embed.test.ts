@@ -185,7 +185,7 @@ describe('likeness between saved things', () => {
 				return { answer: input.image === old ? 'Old words' : 'NONE', usage: { input_tokens: 700, output_tokens: 5 } };
 			} }
 		};
-		expect(await readPending(index, env, 10)).toEqual({ read: 3, failed: 1, gone: 1, busy: 0, left: false });
+		expect(await readPending(index, env, 10)).toEqual({ read: 3, failed: 1, gone: 1, busy: 0, left: false, why: { 'DNS destination is not public': 1 } });
 		expect(reads.filter((url) => url.includes('/cat'))).toHaveLength(1);
 		expect(index.recentImageText(5).find((entry) => entry.url.includes('/cat'))?.copies).toBe(2);
 		expect(index.recentImageText(5)).toHaveLength(3);

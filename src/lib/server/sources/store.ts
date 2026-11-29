@@ -31,6 +31,12 @@ const MANUAL = 'sync:manual';
 const FORCED = 'sync:forced';
 /** How many more pictures the owner asked to have read for their words; none are read in bulk without it. */
 const READ_BUDGET = 'read:budget';
+/** A trial's worth of pictures; a larger ask is for them all. */
+const READ_TRIAL = 20;
+/** As many batches running with nothing read as stop a pass. */
+const READ_DEAD = 6;
+/** How many pictures were last read at once. */
+const READ_AT_ONCE = 'read:at-once';
 /** As long as one round spends reading pictures. */
 const READ_MS = 45_000;
 /** Why the last pass over the pictures stopped by itself, for the owner's settings. */
@@ -70,6 +76,8 @@ export class SourceStore extends DurableObject<SourceStoreEnv> {
 	 * itself is done in the alarm, a few batches a round, until the count is used up or none are left.
 	 */
 	async readPictures(count: number): Promise<PictureReading> {
+		// Asked for them all: the ones that couldn't be read before are tried once more with the rest.
+		if (count > READ_TRIAL) { count += this.index.pictureCounts().failed; this.index.forgetFailedPictures(); }
 		this.index.setState(READ_BUDGET, Math.max(0, Math.floor(count)));
 		if (count > 0) this.index.setState(READ_ERROR, '');
 		if (count > 0) await this.ctx.storage.setAlarm(Date.now() + 100);
@@ -132,16 +140,20 @@ export class SourceStore extends DurableObject<SourceStoreEnv> {
 		return reports;
 	}
 
-	/** How many pictures are read at once just now; found again from the start when the object wakes anew. */
-	private atOnce = READ_BATCH;
+	/** How many pictures are read at once just now; kept under `READ_AT_ONCE`, so a new build carries on where the last left off. */
+	private atOnce = 0;
+	/** Batches running in which the model read nothing. */
+	private dead = 0;
 
 	/** Reads pictures for as long as a round allows, out of what the owner asked for. Answers whether there is more to do. */
 	private async readRound(): Promise<boolean> {
 		let budget = this.index.state<number>(READ_BUDGET) ?? 0;
 		if (budget <= 0) return false;
+		this.atOnce ||= Math.min(READ_BATCH_MOST, Math.max(2, this.index.state<number>(READ_AT_ONCE) ?? READ_BATCH));
 		this.index.setState(DOING, 'pictures');
 		const began = Date.now();
 		let read = 0, failed = 0, gone = 0, busy = 0, answered = false, error: string | undefined;
+		const why: Record<string, number> = {};
 		while (budget > 0 && Date.now() - began < READ_MS) {
 			// One picture first: if the model isn't answering, that is found out on one and not on ten at once.
 			const batch = Math.min(budget, answered ? this.atOnce : 1);
@@ -152,28 +164,34 @@ export class SourceStore extends DurableObject<SourceStoreEnv> {
 			gone += result.gone;
 			busy += result.busy;
 			error ??= result.error;
+			for (const [kind, count] of Object.entries(result.why ?? {})) why[kind] = (why[kind] ?? 0) + count;
 			// As many at once as the model takes without saying it has too much to do: a few more after each batch
 			// that went through, half as many after one that didn't.
 			if (result.busy) this.atOnce = Math.max(2, Math.floor(this.atOnce / 2));
-			else if (answered && batch === this.atOnce && result.read) this.atOnce = Math.min(READ_BATCH_MOST, this.atOnce + 4);
+			else if (answered && batch === this.atOnce && result.read) this.atOnce = Math.min(READ_BATCH_MOST, this.atOnce + 8);
 			// Those left for later are still to be read.
 			budget = result.left ? budget - batch + result.busy : 0;
 			// A stop asked for meanwhile wins over the count kept here.
 			if ((this.index.state<number>(READ_BUDGET) ?? 0) <= 0) budget = 0;
 			this.index.setState(READ_BUDGET, budget);
-			// Nothing came back at all, and not because the pictures were gone: the model isn't answering, so stop rather than mark every picture.
 			// Only told to wait: the round ends here and the next one tries again.
 			if (!result.read && !result.failed && result.busy) break;
-			if (!result.read && result.failed > result.gone) {
-				this.index.forgetFailedPictures();
+			if (result.read) this.dead = 0;
+			// Nothing came back, and not because the pictures were gone. One picture the model won't take ("Invalid input")
+			// is that picture's trouble: it stays marked and the pass goes on, one picture at a time until one is read.
+			// Several running is the model not answering, and the pass stops rather than mark every picture.
+			else if (result.failed > result.gone) { this.dead++; answered = false; }
+			if (this.dead >= READ_DEAD) {
+				this.dead = 0;
 				this.index.setState(READ_BUDGET, 0);
 				this.index.setState(READ_ERROR, result.error ?? 'The model didn’t answer.');
 				console.error(JSON.stringify({ event: 'source_pictures_failed', message: result.error }));
 				budget = 0;
 			}
 		}
+		this.index.setState(READ_AT_ONCE, this.atOnce);
 		// Counts, and the first trouble as the model or the fetch said it: never an address or a picture's words.
-		if (read || failed || busy) console.log(JSON.stringify({ event: 'source_pictures_read', read, failed, gone, busy, left: budget, atOnce: this.atOnce, ms: Date.now() - began, ...(error ? { error: error.slice(0, 160) } : {}) }));
+		if (read || failed || busy) console.log(JSON.stringify({ event: 'source_pictures_read', read, failed, gone, busy, left: budget, atOnce: this.atOnce, ms: Date.now() - began, ...(error ? { error: error.slice(0, 160) } : {}), ...(gone ? { why } : {}) }));
 		return budget > 0;
 	}
 
