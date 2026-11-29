@@ -13,7 +13,6 @@ export interface PublishingEnvironment extends IndieAuthEnvironment {
 	/** Cloudflare Images; shrinks photos too large for a social network. */
 	IMAGES?: ImagesBinding;
 	PUBLISHING_STATE?: R2Bucket;
-	PUBLISHING_DELIVERY_ENABLED?: string;
 	PUBLISHING_MASTODON_INSTANCE?: string;
 	PUBLISHING_MASTODON_TOKEN?: string;
 	/** "false" turns Mastodon OAuth off, leaving only the static token. */
@@ -95,5 +94,5 @@ export function publishingConfig(env: PublishingEnvironment = {}): PublishingCon
 		...(masto ? { mastodon: masto } : {}),
 		...(blue ? { bluesky: blue } : {})
 	};
-	return { ...config, ...(store ? { introspect: (token: string) => store.invoke('introspectToken', { token }) } : {}), state: env.PUBLISHING_STATE, syndication, deliveryEnabled: env.PUBLISHING_DELIVERY_ENABLED === 'true', mediaBucket: env.PUBLISHING_MEDIA, mediaEnabled: Boolean(env.PUBLISHING_MEDIA), mediaBaseUrl: env.PUBLISHING_MEDIA_BASE_URL, images: env.IMAGES, introspectionToken: env.PUBLISHING_INTROSPECTION_TOKEN } as PublishingConfig;
+	return { ...config, ...(store ? { introspect: (token: string) => store.invoke('introspectToken', { token }) } : {}), state: env.PUBLISHING_STATE, syndication, mediaBucket: env.PUBLISHING_MEDIA, mediaEnabled: Boolean(env.PUBLISHING_MEDIA), mediaBaseUrl: env.PUBLISHING_MEDIA_BASE_URL, images: env.IMAGES, introspectionToken: env.PUBLISHING_INTROSPECTION_TOKEN } as PublishingConfig;
 }

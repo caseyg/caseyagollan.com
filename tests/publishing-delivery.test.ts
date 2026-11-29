@@ -37,9 +37,9 @@ describe('public delivery', () => {
   await expect(sendWebmention('https://source.com/post','https://example.com',async (_url,init) => {calls++; if (!init?.method) return new Response('<a rel="webmention" href="/send">'); expect(String(init.body)).toContain('source=https%3A%2F%2Fsource.com%2Fpost'); return new Response('',{status:503});})).rejects.toMatchObject({retryable:true});
   expect(calls).toBe(2);
  });
- test('Mastodon sends canonical text with stable idempotency header', async () => {
+ test('Mastodon sends the post as itself, with no link back, under a stable idempotency header', async () => {
   const result = await syndicate('mastodon', {url:'https://source.com/post',text:'Hello',published:'2026-11-06T00:00:00Z',idempotencyKey:'stable'}, {mastodon:{instance:'https://mastodon.social',token:'secret'}},async (url,init) => {
-   expect(url).toBe('https://mastodon.social/api/v1/statuses'); expect(new Headers(init?.headers).get('idempotency-key')).toBe('stable'); expect(String(init?.body)).toContain('https%3A%2F%2Fsource.com%2Fpost'); expect(init?.redirect).toBe('manual'); return Response.json({url:'https://mastodon.social/@casey/123'});
+   expect(url).toBe('https://mastodon.social/api/v1/statuses'); expect(new Headers(init?.headers).get('idempotency-key')).toBe('stable'); expect(new URLSearchParams(String(init?.body)).get('status')).toBe('Hello'); expect(init?.redirect).toBe('manual'); return Response.json({url:'https://mastodon.social/@casey/123'});
   }); expect(result).toBe('https://mastodon.social/@casey/123');
  });
  test('rejects unrelated Mastodon result origins and redirects',async () => {

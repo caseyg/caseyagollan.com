@@ -19,7 +19,7 @@ export type AccountSection = (typeof ACCOUNT_SECTIONS)[number]['value'];
  * here so old links still open something sensible.
  */
 const ANCHORS: Record<string, AccountSection> = {
-	format: 'posting', bluesky: 'posting', mastodon: 'posting', newsletter: 'posting', connections: 'posting', tools: 'posting',
+	format: 'posting', bluesky: 'posting', mastodon: 'posting', sending: 'posting', newsletter: 'posting', connections: 'posting', tools: 'posting',
 	sources: 'saves', pictures: 'saves',
 	skills: 'chat', 'connections-chat': 'chat',
 	passkeys: 'security', tokens: 'security', session: 'security'
