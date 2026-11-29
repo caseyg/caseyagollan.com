@@ -12,7 +12,10 @@
 		icon: IconName;
 		/** Accessible name and tooltip, for a button showing only its icon. */
 		label?: string;
-		/** Pinned to this corner of the page. Leave out to show the button in place. */
+		/**
+		 * Pinned to this corner of the page. Leave out to show the button in place. It is put away while
+		 * anything marked `data-covers="<corner>"` is open over the corner.
+		 */
 		corner?: FloatingCorner;
 		/** One place in from the corner, when another floating button has the corner itself. */
 		beside?: boolean;
@@ -123,8 +126,9 @@
 		left: calc(var(--nav-inset) + env(safe-area-inset-left));
 	}
 
+	/* `--floating-clear-right` is the width of anything a page stands down its right edge, such as a sidebar. */
 	[data-corner$='right'] {
-		right: calc(var(--nav-inset) + env(safe-area-inset-right));
+		right: calc(var(--nav-inset) + var(--floating-clear-right, 0px) + env(safe-area-inset-right));
 	}
 
 	[data-corner^='bottom'] {
@@ -138,7 +142,7 @@
 	/* Beside the button that has the corner, as far from it as that is from the edge. */
 	:global(body:has(.floating-button[data-corner='bottom-right']:not([data-beside]))) [data-corner='bottom-right'][data-beside],
 	:global(body:has(.floating-button[data-corner='top-right']:not([data-beside]))) [data-corner='top-right'][data-beside] {
-		right: calc(2 * var(--nav-inset) + var(--floating-bar-height) + env(safe-area-inset-right));
+		right: calc(2 * var(--nav-inset) + var(--floating-bar-height) + var(--floating-clear-right, 0px) + env(safe-area-inset-right));
 	}
 
 	:global(body:has(.floating-button[data-corner='bottom-left']:not([data-beside]))) [data-corner='bottom-left'][data-beside] {
@@ -148,8 +152,18 @@
 	/* Clear of the docked chat's sidebar. */
 	@media (min-width: 900px) {
 		:global(html[data-chat-dock='side']) [data-corner$='right'] {
-			right: calc(var(--chat-dock-width) + 2 * var(--nav-inset));
+			right: calc(var(--chat-dock-width) + 2 * var(--nav-inset) + var(--floating-clear-right, 0px));
 		}
+	}
+
+	/*
+	 * A menu or sheet opened over a corner (marked `data-covers="top-right"`) has the corner while
+	 * it is open: the buttons there step aside rather than lie over its controls.
+	 */
+	:global(body:has([data-covers~='top-right'])) [data-corner='top-right'],
+	:global(body:has([data-covers~='bottom-right'])) [data-corner='bottom-right'],
+	:global(body:has([data-covers~='bottom-left'])) [data-corner='bottom-left'] {
+		display: none;
 	}
 
 	/* Just above the chat's folded bottom sheet on phones, and under it when it's pulled up. */

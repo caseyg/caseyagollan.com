@@ -32,6 +32,7 @@ import type { ChatSelectionItem } from '$lib/chat';
 import type { LikeThing } from '$lib/table-feed';
 import { TABLE_PICTURE_MAX_SIDE } from '$lib/table-post';
 import { LOOK_MAX_SIDE, type TableItem, type TableLayout, type TableLink, type TableLook, type TableMapCard, type TableMapLink, type TableNote, type TableOp, type TablePlace, type TableStroke } from '$lib/table-agent';
+import type { ScreenBox } from '$lib/anchor-place';
 import { AUTO_LAYOUT, autoLayoutOf, layoutOp, type SelectionAction, type SelectionArrange } from '$lib/table-menus';
 import { MIND_MAP, mindMapOf } from '$lib/table-mindmap';
 import { arrange, clustersBy, labelIssues, routeArrows, usesArrows, type ArrangeResult, type Edge } from '$lib/table-arrange';
@@ -170,6 +171,12 @@ export interface TableApi {
 	/** The whole table as a PNG, as it looks now; null when nothing is on it. */
 	picture(): Promise<Blob | null>;
 	subscribe(listener: (state: TableState) => void): () => void;
+	/**
+	 * Where the selection is in the window, as the view moves and it changes; null with nothing
+	 * selected and while it is being dragged, resized, turned or cropped. Apart from `subscribe`,
+	 * so that panning doesn't redo the whole state.
+	 */
+	subscribeSelectionBox(listener: (box: ScreenBox | null) => void): () => void;
 }
 
 /** Canvases showing an old version (`TableApi.showVersion`): the table each stands in for, and whether it could be changed. */
@@ -451,6 +458,23 @@ function apiFor(editor: Editor): TableApi {
 			context.drawImage(bitmap, 0, 0);
 			bitmap.close();
 			return new Promise<Blob | null>((resolve) => canvas.toBlob((drawn) => resolve(drawn ?? blob), 'image/png'));
+		},
+		subscribeSelectionBox(listener) {
+			let last = '';
+			return react('table selection box', () => {
+				const bounds = editor.getSelectedShapeIds().length ? editor.getSelectionRotatedPageBounds() : undefined;
+				const busy = editor.isInAny('select.translating', 'select.resizing', 'select.rotating', 'select.brushing', 'select.scribble_brushing', 'select.dragging_handle', 'select.crop.cropping', 'select.crop.translating_crop');
+				let box: ScreenBox | null = null;
+				if (bounds && !busy) {
+					const corner = editor.pageToScreen({ x: bounds.x, y: bounds.y });
+					const zoom = editor.getZoomLevel();
+					box = { x: Math.round(corner.x), y: Math.round(corner.y), w: Math.round(bounds.w * zoom), h: Math.round(bounds.h * zoom) };
+				}
+				const key = JSON.stringify(box);
+				if (key === last) return;
+				last = key;
+				listener(box);
+			});
 		},
 		subscribe(listener) {
 			return react('table state', () => {

@@ -105,9 +105,13 @@
 		if (op) void api?.perform(op);
 	}
 
+	/** Where the selection is in the window, for the bar that floats above it. */
+	let selectionBox = $state<{ x: number; y: number; w: number; h: number } | null>(null);
+
 	function onready(ready: TableApi) {
 		api = ready;
 		ready.subscribe((state) => (view = state));
+		ready.subscribeSelectionBox((box) => (selectionBox = box));
 		if (!view.empty) ready.zoomToFit();
 		if (editable) void listen();
 	}
@@ -189,6 +193,7 @@
 			onarea={(layout) => api?.setAreaLayout(layout)}
 			onselection={(action) => api?.selectionAction(action)}
 			arrange={view.arrange}
+			{selectionBox}
 			ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)}
 			geo={view.geo}
 			onmedia={(files) => void api?.addMedia(files)}
@@ -215,6 +220,8 @@
 
 <style>
 	.table-app {
+		/* The floating selection bar stays under the header. */
+		--table-controls-clear: 3rem;
 		position: relative;
 		/* A set height: the host makes the frame as tall as its content, so it can't be a share of the frame. */
 		height: 600px;
