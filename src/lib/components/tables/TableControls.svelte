@@ -156,7 +156,7 @@
 	is put away, that button stays where it was.
 -->
 {#snippet selectionBar()}
-	{#if panel}{@render panel()}{:else}<TableSelectionBar {details} {ondetails} {clipping} {onclipping} {crop} {oncrop} {area} {onarea} {line} {online} {onscreenshot} {pdf} {shooting} onaction={onselection} {arrange} {compact} />{/if}
+	{#if panel}{@render panel()}{:else}<TableSelectionBar onadd={editable ? onadd : undefined} {adding} {details} {ondetails} {clipping} {onclipping} {crop} {oncrop} {area} {onarea} {line} {online} {onscreenshot} {pdf} {shooting} onaction={onselection} {arrange} {compact} />{/if}
 {/snippet}
 
 {#if editable && clip?.words && onclip}

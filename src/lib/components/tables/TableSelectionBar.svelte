@@ -26,6 +26,10 @@
 		/** How the selected lines are drawn; with `online`, the bar leads with their arrowheads and their stroke. Unset when something other than lines is selected. */
 		line?: LineStyle;
 		online?: (change: LineChange) => void;
+		/** With it, the bar leads with Add: the Add menu, on the pieces of what is selected and the like of it. Not for lines, which have neither. */
+		onadd?: () => void;
+		/** The Add menu is open. */
+		adding?: boolean;
 		/** With it, the bar has Screenshot: the selected block's page as a picture beside it. */
 		onscreenshot?: (pages?: PdfPages) => void;
 		/** The selected block is a PDF: in place of Screenshot, a menu of which pages to set down as pictures. */
@@ -40,9 +44,10 @@
 		compact?: boolean;
 	}
 
-	let { details, ondetails, clipping, onclipping, crop, oncrop, area, onarea, line, online, onscreenshot, pdf = false, shooting = false, onaction, arrange, compact = false }: Props = $props();
+	let { onadd, adding = false, details, ondetails, clipping, onclipping, crop, oncrop, area, onarea, line, online, onscreenshot, pdf = false, shooting = false, onaction, arrange, compact = false }: Props = $props();
 
 	const own = $derived(!!((details && ondetails) || (clipping && onclipping) || (crop && oncrop) || onscreenshot));
+	const adds = $derived(!!onadd && !line);
 </script>
 
 <!--
@@ -58,8 +63,12 @@
 	{/if}
 {/snippet}
 
-{#if own || (area && onarea) || (line && online) || onaction}
+{#if own || (area && onarea) || (line && online) || onaction || adds}
 	<FloatingBar label="Selection" size="sm" class="table-selection-bar">
+		{#if adds && onadd}
+			{@render act('plus', 'Add', onadd, { pressed: adding, expanded: adding })}
+			{#if own || (area && onarea)}<span class="floating-bar-divider" aria-hidden="true"></span>{/if}
+		{/if}
 		{#if area && onarea}
 			{#each AREA_LAYOUTS as layout (layout.value)}
 				<Button variant="icon" size="sm" icon={layout.icon} label={layout.label} pressed={area === layout.value} onclick={() => onarea(layout.value)} />
@@ -86,7 +95,7 @@
 			{@render act('camera', 'Screenshot', () => onscreenshot(), { disabled: shooting, busy: shooting })}
 		{/if}
 		{#if onaction}
-			{#if own || (area && onarea) || (line && online)}<span class="floating-bar-divider" aria-hidden="true"></span>{/if}
+			{#if own || (area && onarea) || (line && online) || adds}<span class="floating-bar-divider" aria-hidden="true"></span>{/if}
 			<Button variant="icon" size="sm" icon="duplicate" label="Duplicate" onclick={() => onaction('duplicate')} />
 			<Button variant="icon" size="sm" icon="trash" label="Delete" onclick={() => onaction('delete')} />
 			<ActionMenu label="More" icon="more" iconOnly chevron={false} items={selectionMore(arrange)} side="top" align="end" onaction={(value) => onaction(value as SelectionAction)} />

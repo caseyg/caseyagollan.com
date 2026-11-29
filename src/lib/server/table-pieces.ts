@@ -54,7 +54,9 @@ export async function remotePagePieces(address: string, fetcher: typeof fetch = 
 		redirect: 'follow',
 		signal: AbortSignal.timeout(TIMEOUT)
 	});
-	if (!response.ok || !/html/i.test(response.headers.get('content-type') ?? '')) return [];
+	// A page that refuses to be read (a 403 for anything that isn't a browser, a 404, a server's error) wasn't read: said, not passed off as a page with nothing on it.
+	if (!response.ok) throw new Error(`The page answered ${response.status}`);
+	if (!/html/i.test(response.headers.get('content-type') ?? '')) return [];
 	const html = (await response.text()).slice(0, MAX_HTML);
 	return piecesFromHtml(html, response.url || url.href, passages);
 }

@@ -209,13 +209,14 @@ export function likeSeeds(things: LikeThing[], origin = globalThis.location?.ori
  * (`/api/sources/alike`), for the signed-in owner: a picture finds what looks like it and what
  * reads like the words in it, anything else what reads like it. With several things selected,
  * what is near more of them comes first. `onpart` is told what has been found so far each time more
- * is, the whole list each time, before the answer.
+ * is, the whole list each time, before the answer. `signal` ends the looking: what was asked for is
+ * no longer wanted (the selection moved on), and the answer is an empty list.
  */
-export async function similarBlocks(things: LikeThing[], limit = 24, fetcher: Fetcher = fetch, origin = globalThis.location?.origin, onpart?: (blocks: Block[]) => void): Promise<Block[]> {
+export async function similarBlocks(things: LikeThing[], limit = 24, fetcher: Fetcher = fetch, origin = globalThis.location?.origin, onpart?: (blocks: Block[]) => void, signal?: AbortSignal): Promise<Block[]> {
 	const seeds = likeSeeds(things, origin);
 	if (!seeds.length) return [];
 	try {
-		const response = await fetcher('/api/sources/alike', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', accept: 'application/x-ndjson, application/json' }, body: JSON.stringify({ seeds, limit }) });
+		const response = await fetcher('/api/sources/alike', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', accept: 'application/x-ndjson, application/json' }, body: JSON.stringify({ seeds, limit }), ...(signal ? { signal } : {}) });
 		if (!response.ok) return [];
 		if (!response.headers?.get('content-type')?.includes('ndjson') || !response.body) return ((await response.json()) as { blocks?: Block[] }).blocks ?? [];
 		// A line for each time more was found; the last line is the answer.

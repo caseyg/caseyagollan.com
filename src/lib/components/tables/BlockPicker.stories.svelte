@@ -156,6 +156,11 @@
 	<div class="dock"><BlockPicker {search} pieces={unread} source={blocks.arenaLink} onscreenshot={() => {}} onadd={add} onclose={() => {}} /></div>
 </Story>
 
+<!-- A page that was read and has nothing to take says so beside Screenshot, in place of a blank list. -->
+<Story asChild name="Pieces, nothing on the page">
+	<div class="dock"><BlockPicker {search} pieces={async () => []} source={blocks.arenaLink} onscreenshot={() => {}} onadd={add} onclose={() => {}} /></div>
+</Story>
+
 <!-- Opened with a block selected: its page's pieces come first, and the ones already on the table are gray. -->
 <Story asChild name="Pieces of the selected page">
 	<div class="dock"><BlockPicker {search} {pieces} source={blocks.wiki} placed={[blocks.quote.url]} onadd={add} onclose={() => {}} /></div>

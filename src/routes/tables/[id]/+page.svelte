@@ -40,7 +40,7 @@
 	// The owner's Add menu also finds private Are.na blocks and Raindrop bookmarks.
 	const ownerSearch = withOwnerSources();
 	/** What is like the selection, shown as it is found. */
-	const ownerSimilar = (things: LikeThing[], onpart?: (blocks: Block[]) => void) => similarBlocks(things, 24, fetch, undefined, onpart);
+	const ownerSimilar = (things: LikeThing[], onpart?: (blocks: Block[]) => void, signal?: AbortSignal) => similarBlocks(things, 24, fetch, undefined, onpart, signal);
 	let name = $state('');
 	let published = $state(true);
 	let document: unknown = $state.raw(null);
@@ -92,8 +92,9 @@
 	function goTo(block: Block) {
 		if (!pinned) adding = false;
 		api?.goToBlock(block);
+		hold();
 	}
-	/** The block that was selected when Add opened; the picker offers its page's pieces. */
+	/** The block the picker offers the pieces of: the one selected when Add opened, and after that whichever is selected (`follow`). */
 	/** The Add menu, while it is open. */
 	let picker = $state<{ focusSearch: () => void }>();
 	let source = $state<Block>();
@@ -111,7 +112,57 @@
 	/** Adds from the picker, beside the block it was opened for. A voice note's additions leave the selection where it is. */
 	function addListed(blocks: Block[], select = true, from?: string[], as?: LinkAs) {
 		api?.addBlocks(blocks, undefined, { near: source, select, ...(from?.length ? { linkFrom: from, linkAs: as } : {}), ...(blocks.length > 1 ? { columns: Math.min(blocks.length, 4) } : {}) });
+		hold();
 	}
+
+	/**
+	 * The picker follows the selection while it is open: its pieces and the like of it are those of
+	 * what is selected now. What the picker itself selects (a thing just added from it, or dropped
+	 * from it, or gone to) is `held`: the lists stay on what they were taken from, so more can be.
+	 * With nothing selected the lists stay too.
+	 */
+	const selectedKey = () => (api?.selectedIds() ?? []).join(' ');
+	let held: string | undefined;
+	/** Something from the picker is being set down, which will select it. */
+	let setting = false;
+	const hold = () => (held = selectedKey());
+	function follow() {
+		if (!adding || !api) return;
+		const ids = api.selectedIds();
+		const key = ids.join(' ');
+		if (setting || shooting) return void (held = key);
+		if (key === held) return;
+		held = undefined;
+		if (!ids.length || key === likeIds.join(' ')) return;
+		source = view.selected;
+		like = api.selectedThings();
+		likeIds = ids;
+		sourceIds = source ? ids.slice(0, 1) : [];
+		prefer = undefined;
+	}
+	// A selection being drawn out or walked through changes many times a second: the lists turn once it rests.
+	const selectionKey = $derived(view.selection.map((item) => item.id).join(' '));
+	$effect(() => {
+		void selectionKey;
+		void shooting;
+		if (!adding) return;
+		const timer = setTimeout(follow, 200);
+		return () => clearTimeout(timer);
+	});
+	// Blocks dragged out of the picker are selected where they are dropped.
+	$effect(() => {
+		if (!adding) return;
+		const dropped = (event: DragEvent) => {
+			if (!(event.target as Element | null)?.closest('.table-canvas')) return;
+			setting = true;
+			setTimeout(() => {
+				setting = false;
+				hold();
+			}, 0);
+		};
+		window.addEventListener('drop', dropped, true);
+		return () => window.removeEventListener('drop', dropped, true);
+	});
 
 	/** The picker as a voice note uses it: "show similar items", "get context", then "add the second one". */
 	const drawer: VoiceDrawer = {
@@ -616,15 +667,37 @@
 		}
 	}
 
-	// Pressing anywhere outside the picker (and the toolbar that opens it) closes it.
+	// Pressing anywhere outside the picker (and the toolbar that opens it) closes it, but for a press
+	// on the table that leaves something selected: the picker turns to that (`follow`).
 	$effect(() => {
 		// The sidebar stays until it is closed.
 		if (!adding || pinned) return;
+		let lifted: (() => void) | undefined;
 		const close = (event: PointerEvent) => {
-			if (!(event.target as Element | null)?.closest('.dock--picker, .table-controls')) adding = false;
+			const target = event.target as Element | null;
+			if (target?.closest('.dock--picker, .table-controls')) return;
+			if (!target?.closest('.table-canvas')) return void (adding = false);
+			lifted?.();
+			// Once the press is over, the table has selected what it will.
+			const settle = () => {
+				lifted?.();
+				setTimeout(() => {
+					if (!api?.selectedIds().length) adding = false;
+				}, 0);
+			};
+			window.addEventListener('pointerup', settle, true);
+			window.addEventListener('pointercancel', settle, true);
+			lifted = () => {
+				window.removeEventListener('pointerup', settle, true);
+				window.removeEventListener('pointercancel', settle, true);
+				lifted = undefined;
+			};
 		};
 		window.addEventListener('pointerdown', close, true);
-		return () => window.removeEventListener('pointerdown', close, true);
+		return () => {
+			window.removeEventListener('pointerdown', close, true);
+			lifted?.();
+		};
 	});
 
 	let contextMenu = $state<TableContextMenu>();
@@ -698,6 +771,8 @@
 		} catch (error) {
 			postError = String((error as Error)?.message ?? error).slice(0, 160);
 		} finally {
+			// The picture is selected where it was set down: the picker stays on the page it is of.
+			hold();
 			shooting = false;
 		}
 	}

@@ -26,7 +26,11 @@
 		placed?: string[];
 		/** Goes to a block that is on the table already: what a click on a gray line does. */
 		ongoto?: (block: Block) => void;
-		/** The block selected when the picker opened: its page's pictures, posts and paragraphs are offered first. */
+		/**
+		 * The block selected on the table: its page's pictures, posts and paragraphs are offered first. When
+		 * it changes while the picker is open, the lists turn to the new one, and what was being looked
+		 * for is dropped. A list the person chose (Recent, or a search under way) stays showing.
+		 */
 		source?: Block;
 		/** Reads a block's page into pieces. */
 		pieces?: (block: Block) => Promise<Block[]>;
@@ -38,7 +42,7 @@
 		 */
 		recent?: (since: Date) => Promise<FeedItem[]>;
 		/**
-		 * Everything selected when the picker opened, to find the like of: blocks, and stickies and text
+		 * Everything selected on the table, to find the like of: blocks, and stickies and text
 		 * boxes by their words. Left out, it is `source` alone.
 		 */
 		like?: LikeThing[];
@@ -48,8 +52,8 @@
 		sourceFrom?: string[];
 		/** Adds blocks to be linked from what they came of (`from`, ids on the table): pieces from their block, the like of the selection from the selection. Left out, they are added like any others. */
 		onaddlinked?: (blocks: Block[], from: string[], as: LinkAs) => void;
-		/** Saved things like what is selected. With it, the picker also offers what is like the selection. What is found along the way is shown as it is told to `onpart`. */
-		similar?: (things: LikeThing[], onpart?: (blocks: Block[]) => void) => Promise<Block[]>;
+		/** Saved things like what is selected. With it, the picker also offers what is like the selection. What is found along the way is shown as it is told to `onpart`; `signal` ends the looking when the selection moves on. */
+		similar?: (things: LikeThing[], onpart?: (blocks: Block[]) => void, signal?: AbortSignal) => Promise<Block[]>;
 		/** With it, the selected block's list has Screenshot: its page as a picture beside it. */
 		onscreenshot?: (pages?: PdfPages) => void;
 		/** The selected block is a PDF: its first page or all its pages are offered in place of a screenshot. */
@@ -104,8 +108,12 @@
 	const cut = $derived(pieces && sourceKey ? pieces : undefined);
 	// A page that can be pictured keeps its list, even with nothing to take from it.
 	const shot = $derived(!!onscreenshot && !!sourceKey);
+	/** The lists have been turned to a selection once already: after that, a list the person chose stays. */
+	let turned = false;
 	$effect(() => {
 		const key = `${sourceKey}\n${thingsKey}`;
+		const first = !turned;
+		turned = true;
 		parts = null;
 		alike = null;
 		unread = false;
@@ -117,8 +125,13 @@
 			return;
 		}
 		let live = true;
+		const looking = new AbortController();
 		const from = untrack(() => source), likened = untrack(() => things);
-		tab = (cut || shot) && !(untrack(() => prefer) === 'similar' && thingsKey) ? 'page' : thingsKey ? 'similar' : 'page';
+		// The selection moved while the picker was open: Recent, once chosen, and a search under way stay; Similar stays Similar.
+		const was = untrack(() => tab);
+		const kept = !first && (was === 'recent' || (was === 'site' && !!untrack(() => query).trim()) || (was === undefined && !!untrack(() => query).trim()));
+		const wanted = untrack(() => prefer) === 'similar' || (!first && was === 'similar');
+		if (!kept) tab = (cut || shot) && !(wanted && thingsKey) ? 'page' : thingsKey ? 'similar' : 'page';
 		const settle = () => {
 			if (!live) return;
 			// Leave a list that turned out empty for the next one that has something.
@@ -134,12 +147,14 @@
 			});
 		};
 		read();
-		void (similar && thingsKey ? similar(likened, (sofar) => { if (live) alikeSoFar = sofar; }).catch(() => []) : Promise.resolve([])).then((next) => {
+		void (similar && thingsKey ? similar(likened, (sofar) => { if (live) alikeSoFar = sofar; }, looking.signal).catch(() => []) : Promise.resolve([])).then((next) => {
 			if (live) alike = next;
 			settle();
 		});
 		return () => {
 			live = false;
+			// What was being looked for is no longer wanted.
+			looking.abort();
 		};
 	});
 	/** Reads the selected block's page, again when it couldn't be read. */
@@ -259,7 +274,7 @@
 				{#if unread}<Button variant="secondary" size="sm" icon="redo" onclick={() => read()}>Try again</Button>{/if}
 			</div>
 		{/if}
-		<BlockList groups={[{ rows: partRows }]} onadd={linked(sourceFrom, 'piece')} {ongoto} link={sourceFrom} linkAs="piece" {numbered} naming="kind" busy={parts === null} empty={unread ? 'That page couldn’t be read.' : sift.trim() ? 'Nothing matches.' : undefined} />
+		<BlockList groups={[{ rows: partRows }]} onadd={linked(sourceFrom, 'piece')} {ongoto} link={sourceFrom} linkAs="piece" {numbered} naming="kind" busy={parts === null} empty={unread ? 'That page couldn’t be read.' : sift.trim() ? 'Nothing matches.' : parts?.length === 0 ? 'Nothing to take from that page.' : undefined} />
 	{:else if showing === 'similar' && thingsKey}
 		<BlockList groups={[{ rows: alikeRows }]} onadd={linked(linkFrom, 'alike')} {ongoto} link={linkFrom} linkAs="alike" {numbered} busy={alike === null} />
 	{:else if showing === 'recent' && recent}
