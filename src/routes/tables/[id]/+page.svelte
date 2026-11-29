@@ -706,7 +706,7 @@
 			top: calc(var(--nav-lane) + var(--space-2));
 			left: var(--space-2);
 			right: var(--space-2);
-			bottom: calc(3rem + 3.5rem);
+			bottom: calc(var(--nav-inset) + env(safe-area-inset-bottom, 0px) + var(--floating-bar-height) + var(--space-2));
 			width: auto;
 		}
 

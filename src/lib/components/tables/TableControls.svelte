@@ -154,9 +154,17 @@
 	}
 
 	@media (max-width: 600px) {
-		/* Above tldraw's watermark, which the licence needs to stay visible. */
+		/*
+		 * As close to the bottom as the navigation is to the top. tldraw's watermark, which the
+		 * licence needs to stay visible, stands on end in the bottom right corner there (12px wide,
+		 * 10px in from the edge): the bars end short of it rather than sit above it.
+		 */
 		.table-controls {
-			bottom: 3rem;
+			bottom: calc(var(--nav-inset) + env(safe-area-inset-bottom, 0px));
+		}
+
+		.table-controls.stacked {
+			padding-right: calc(14px + env(safe-area-inset-right, 0px));
 		}
 	}
 </style>
