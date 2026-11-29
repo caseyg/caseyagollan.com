@@ -275,11 +275,14 @@ Each morning starts with a short demo, then people work on their own sites.
 </Story>
 
 <!--
-	Joining by drop: drag a sticky or a picture onto a sticky and let go, and an arrow joins them, the
-	dropped thing set down beside the sticky. Combining the two text blocks leaves one arrow from
-	"Listening", and deleting a sticky takes the arrows tied to it along.
+	Dropping onto a block: drag a sticky, a picture or a card onto another and let go, and the one
+	dropped on becomes an area with the dropped thing inside it, stacked in a column. A sticky or a
+	text block becomes the area itself (its words are the name, its arrows stay tied to the area);
+	a card or a picture stays as the first thing in the new area. In mind map mode a drop on a sticky
+	joins by an arrow instead. Combining the two text blocks leaves one arrow from "Listening", and
+	deleting a sticky takes the arrows tied to it along.
 -->
-<Story asChild name="Joining by drop">
+<Story asChild name="Dropping onto a block">
 	<div class="frame">
 		<TableCanvas document={null} editable onready={ondrops} />
 	</div>

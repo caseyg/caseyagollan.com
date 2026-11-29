@@ -42,7 +42,7 @@ import { clipSource, installClipSelection, type ClipChoice } from './clipSelecti
 import { SiteBlockShapeUtil, TableImageShapeUtil, blockOf, blockProps, fitsToPost, openBlock, trimToPicture, uncrop, type SiteBlockShape } from './SiteBlockShapeUtil';
 import { addMarkdownTree, installTextBlocks, reveal, voiceCanvas, type VoiceCanvas } from './textBlocks';
 import { installMindMap, setOutTreeOf } from './mindMap';
-import { installDropLinks, joinToNote, noteAt, type DropLinkDeps } from './dropLinks';
+import { dropOnto, dropTarget, installDropLinks, type DropLinkDeps } from './dropLinks';
 import { AreaDropOverlayUtil, installAreaStacks, selectedAreaLayout, setAreaLayout, stacks } from './areaStacks';
 import type { AreaLayout } from '$lib/table-stack';
 import { TableSelectionOverlayUtil, TableTextShapeUtil } from './TableTextShapeUtil';
@@ -243,12 +243,13 @@ function pushAside(editor: Editor, id: TLShapeId) {
 	if (moves.length) place(editor, moves);
 }
 
-/** How things dropped on a sticky note are joined to it (`./dropLinks`). */
+/** What becomes of things dropped on a block (`./dropLinks`): an area of it, or in mind map mode an arrow from a sticky. */
 const dropLinks: DropLinkDeps = {
 	connect: (editor, from, to) => void connect(editor, [{ from: short(from), to: short(to) }]),
 	glide: (editor, from) => { landing?.(); landing = glide(editor, from); },
 	// Mind map mode sets the tree the note is in out again, with what was dropped in it.
-	layOut: (editor, target) => mindMapOf(editor.getDocumentSettings().meta) && setOutTreeOf(editor, target, layOutTree)
+	layOut: (editor, target) => mindMapOf(editor.getDocumentSettings().meta) && setOutTreeOf(editor, target, layOutTree),
+	joins: (editor) => mindMapOf(editor.getDocumentSettings().meta)
 };
 
 function apiFor(editor: Editor): TableApi {
@@ -260,8 +261,8 @@ function apiFor(editor: Editor): TableApi {
 			editor.markHistoryStoppingPoint('add blocks');
 			// What the new blocks are linked from is settled first (several things get their area), so they are set down clear of it.
 			const anchor = linkFrom?.length ? linkAnchor(editor, linkFrom) : undefined;
-			// Blocks let go over a sticky note are joined to it, as things dragged onto one are.
-			const onto = dropped && !anchor && !editor.getIsReadonly() ? noteAt(editor, dropped)?.id : undefined;
+			// Blocks let go over a block make an area of it (or join a sticky, in mind map mode), as things dragged onto one do.
+			const onto = dropped && !anchor && !editor.getIsReadonly() ? dropTarget(editor, dropped, [], dropLinks)?.id : undefined;
 			const origin = dropped ? { x: onGrid(dropped.x), y: onGrid(dropped.y) } : openSpot(editor, sized(blocks[0], 0), anchor ?? near);
 			const ids: TLShapeId[] = [];
 			let x = origin.x;
@@ -283,7 +284,7 @@ function apiFor(editor: Editor): TableApi {
 				});
 				if (anchor) connect(editor, ids.map((id) => ({ from: short(anchor), to: short(id) })));
 			});
-			if (onto) joinToNote(editor, ids, onto, dropLinks);
+			if (onto) dropOnto(editor, ids, onto, dropLinks);
 			if (select) editor.select(...ids);
 			editor.setCurrentTool('select');
 			// A block set down out of sight is brought into view.
@@ -1463,12 +1464,12 @@ export function TableEditor({ document, editable, embedded = false, licenseKey, 
 					if (bounds) at = { x: bounds.maxX + GRID * 4, y: bounds.y };
 				}
 				if (!rest.length) return;
-				// Pictures let go over a sticky note are joined to it once they are on the table.
-				const onto = editable && content.point ? noteAt(editor, content.point)?.id : undefined;
+				// Pictures let go over a block make an area of it (or join a sticky, in mind map mode) once they are on the table.
+				const onto = editable && content.point ? dropTarget(editor, content.point, [], dropLinks)?.id : undefined;
 				const before = new Set(editor.getCurrentPageShapeIds());
 				await theirs?.({ ...content, files: rest });
 				const made = onto ? [...editor.getCurrentPageShapeIds()].filter((id) => !before.has(id) && editor.getShape(id)?.type === 'image') : [];
-				if (onto && made.length) joinToNote(editor, made, onto, dropLinks);
+				if (onto && made.length) dropOnto(editor, made, onto, dropLinks);
 			});
 			const stopLayout = editable ? keepLaidOut(editor, api) : () => {};
 			if (editable) clipChoices.set(editor, installClipSelection(editor));

@@ -11,8 +11,8 @@
  * put right after every change rather than from the pointer, so anything that changes a table (a
  * drop, typing that makes a note taller, the chat, undo) leaves it in order.
  */
-import { Box, OverlayUtil, type Editor, type TLEventInfo, type TLOverlay, type TLShape, type TLShapeId, type TLShapePartial } from 'tldraw';
-import { AREA_LAYOUT, areaLayoutOf, settleStacks, sharedAreaLayout, stackMark, type AreaLayout, type StackBox, type StackNode } from '$lib/table-stack';
+import { Box, OverlayUtil, createShapeId, renderPlaintextFromRichText, type Editor, type TLEventInfo, type TLOverlay, type TLShape, type TLShapeId, type TLShapePartial } from 'tldraw';
+import { AREA_LAYOUT, STACK_GAP, STACK_PAD, areaLayoutOf, settleStacks, sharedAreaLayout, stackMark, type AreaLayout, type StackBox, type StackNode } from '$lib/table-stack';
 
 /** What takes a place in a line; arrows and drawings run over things. */
 const SOLID = (shape: TLShape) => !['arrow', 'draw', 'line', 'highlight'].includes(shape.type);
@@ -109,6 +109,45 @@ export class AreaDropOverlayUtil extends OverlayUtil<AreaDropOverlay> {
 		ctx.stroke();
 		ctx.restore();
 	}
+}
+
+/**
+ * Things dropped onto a block make an area of it, with them inside, stacked in a column (Plectica's
+ * way of giving a card parts). A sticky note or a text block becomes the area itself: its words are
+ * the area's name, and arrows tied to it are tied to the area. Anything else (a card, a picture,
+ * words too long for a name) stays, as the first thing in the new area, which takes a card's title. Answers the area's id.
+ */
+export function nestInArea(editor: Editor, targetId: TLShapeId, ids: TLShapeId[]): TLShapeId | undefined {
+	const target = editor.getShape(targetId), bounds = target && editor.getShapePageBounds(target);
+	const things = ids.map((id) => editor.getShape(id)).filter((shape): shape is TLShape => !!shape && shape.id !== targetId);
+	if (!target || !bounds || !things.length) return undefined;
+	const rich = (target.props as { richText?: Parameters<typeof renderPlaintextFromRichText>[1] }).richText;
+	const words = (target.type === 'note' || target.type === 'text') && rich ? renderPlaintextFromRichText(editor, rich).replace(/\s+/g, ' ').trim() : '';
+	const named = !!words && words.length <= 120;
+	// A card stays, and lends the area its title.
+	const title = String((target.props as { title?: unknown }).title ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+	const id = createShapeId();
+	editor.run(() => {
+		editor.createShape({ id, type: 'frame', x: bounds.x, y: bounds.y, props: { w: Math.max(120, bounds.w), h: Math.max(120, bounds.h), name: named ? words : title, color: 'white' }, meta: { [AREA_LAYOUT]: 'column' } });
+		if (editor.getShape(id)!.parentId !== target.parentId) editor.reparentShapes([id], target.parentId);
+		// An area is drawn under what it holds, and under arrows that cross it.
+		editor.sendToBack([id]);
+		if (named) {
+			for (const binding of editor.getBindingsToShape(target.id, 'arrow')) editor.createBinding({ type: 'arrow', fromId: binding.fromId, toId: id, props: binding.props });
+			editor.deleteShapes([target.id]);
+		} else editor.reparentShapes([target], id);
+		editor.reparentShapes(things, id);
+		// Set down in the order they will stand: what was dropped on first, then what was dropped, as they lay.
+		let y = STACK_PAD;
+		const line = [...(named ? [] : [target]), ...things.toSorted((a, b) => (editor.getShapePageBounds(a)?.y ?? 0) - (editor.getShapePageBounds(b)?.y ?? 0))];
+		editor.updateShapes(line.map((shape) => {
+			const now = editor.getShape(shape.id)!, box = localBox(editor, now);
+			const update = { id: now.id, type: now.type, x: now.x + STACK_PAD - box.x, y: now.y + y - box.y };
+			y += box.h + STACK_GAP;
+			return update;
+		}));
+	});
+	return id;
 }
 
 /** How long a thing takes to travel to its place. */

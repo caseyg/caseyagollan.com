@@ -236,6 +236,18 @@
 		color: var(--text-primary) !important;
 	}
 
+	/*
+		tldraw keeps a name tag the same size on screen however far out the view is, so on the table
+		it grows as the view shrinks, and the tag of an area inside another outgrows the room kept
+		above it and is cut off by the area around it. Here a tag stops growing at four thirds of its
+		size on the table: 32, the room a stacking area keeps (`STACK_LABEL` in `$lib/table-stack`).
+		Further out it shrinks with everything else.
+	*/
+	.table-canvas :global(.tl-frame-heading) {
+		--tl-scale: calc(1 / max(var(--tl-zoom), 0.75));
+		max-width: calc(100% * max(var(--tl-zoom), 0.75)) !important;
+	}
+
 	.table-canvas :global(.site-block) {
 		width: 100%;
 		height: 100%;
