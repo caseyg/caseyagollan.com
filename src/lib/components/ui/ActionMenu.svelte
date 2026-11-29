@@ -30,6 +30,8 @@
 		label: string;
 		detail?: string;
 		checked: boolean;
+		/** Tells one switch from another when the menu has several (`toggles`). */
+		value?: string;
 	}
 </script>
 
@@ -54,7 +56,9 @@
 		scope?: ActionScope;
 		onscope?: (value: string) => void;
 		toggle?: ActionToggle;
-		ontoggle?: (checked: boolean) => void;
+		/** Several switches, one under another; `ontoggle` is told which by its `value`. */
+		toggles?: ActionToggle[];
+		ontoggle?: (checked: boolean, value?: string) => void;
 		/**
 		 * The item in effect, which gets a check: the one a mode keeps using, say. While it is given
 		 * (an empty string for none yet) the items are one-of-many choices, and say so to a screen reader.
@@ -71,10 +75,11 @@
 		children?: Snippet;
 	}
 
-	let { label, icon, iconOnly = false, items, onaction, scope, onscope, toggle, ontoggle, current, pressed = false, disabled = false, align = 'start', side = 'bottom', class: className = '', children }: Props = $props();
+	let { label, icon, iconOnly = false, items, onaction, scope, onscope, toggle, toggles, ontoggle, current, pressed = false, disabled = false, align = 'start', side = 'bottom', class: className = '', children }: Props = $props();
 
 	let open = $state(false);
 	const inToolbar = getContext('ui:toolbar') === true;
+	const switches = $derived(toggles ?? (toggle ? [toggle] : []));
 	const hasIcons = $derived(items.some((item) => item.icon));
 	/** The items under their headings, in the order the headings first appear. */
 	const groups = $derived.by(() => {
@@ -174,12 +179,14 @@
 			</MenuRadioGroup>
 			<MenuSeparator class="action-menu-separator" />
 		{/if}
-		{#if toggle}
-			<MenuCheckboxItem class="choice-menu-item" value="toggle" label={toggle.label} checked={toggle.checked} onCheckedChange={(checked) => ontoggle?.(checked)}>
-				<span class="action-menu-label">{toggle.label}</span>
-				{#if toggle.detail}<span class="action-menu-detail">{toggle.detail}</span>{/if}
-				<MenuItemIndicator class="choice-menu-check" keepMounted><Icon name="check" size={16} /></MenuItemIndicator>
-			</MenuCheckboxItem>
+		{#if switches.length}
+			{#each switches as one, index (one.value ?? index)}
+				<MenuCheckboxItem class="choice-menu-item" value={one.value ?? 'toggle'} label={one.label} checked={one.checked} onCheckedChange={(checked) => ontoggle?.(checked, one.value)}>
+					<span class="action-menu-label">{one.label}</span>
+					{#if one.detail}<span class="action-menu-detail">{one.detail}</span>{/if}
+					<MenuItemIndicator class="choice-menu-check" keepMounted><Icon name="check" size={16} /></MenuItemIndicator>
+				</MenuCheckboxItem>
+			{/each}
 			<MenuSeparator class="action-menu-separator" />
 		{/if}
 		{#if current !== undefined}

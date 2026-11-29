@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { TABLE_ARRANGEMENTS } from '../src/lib/table-agent';
-import { AUTO_LAYOUT, autoLayoutOf, contextItems, layoutLabel, TOOLS, type TableContextItem, type TableContextState, layoutOp, layoutScopes, MORE_TOOLS, moreToolFor, TABLE_LAYOUTS, toolChoice } from '../src/lib/table-menus';
+import { AUTO_LAYOUT, autoLayoutOf, contextItems, layoutLabel, TOOLS, type TableContextItem, type TableContextState, layoutOp, layoutScopes, MORE_TOOLS, moreToolFor, TABLE_LAYOUTS, toolbarTools, toolChoice } from '../src/lib/table-menus';
 
 describe('the Layout menu', () => {
 	test('offers every layout the chat can use', () => {
@@ -134,5 +134,42 @@ describe('the right-click menu', () => {
 		expect(by('redo').disabled).toBe(true);
 		expect(by('voice:correct').checked).toBe(true);
 		expect(by('publish').label).toBe('Publish');
+	});
+});
+
+describe('the bar’s tools', () => {
+	const reach = (compact: boolean) => {
+		const { bar, more } = toolbarTools(compact);
+		return { bar: bar.map((tool) => tool.id), more: more.flatMap((item) => item.items ?? [item]).map((item) => item.value) };
+	};
+
+	test('a wide bar shows six tools and keeps the eraser under More', () => {
+		const wide = reach(false);
+		expect(wide.bar).toEqual(['select', 'hand', 'note', 'text', 'draw', 'arrow']);
+		expect(wide.more).toContain('eraser');
+	});
+
+	test('a narrow bar shows three, and every other tool is still under More', () => {
+		const narrow = reach(true);
+		expect(narrow.bar).toEqual(['select', 'hand', 'note']);
+		for (const tool of TOOLS) expect([...narrow.bar, ...narrow.more]).toContain(tool.id);
+		for (const item of MORE_TOOLS.flatMap((one) => one.items ?? [one])) expect(narrow.more).toContain(item.value);
+	});
+
+	test('every tool under More has an icon, and becomes a tldraw tool when picked', () => {
+		for (const item of toolbarTools(true).more) {
+			expect(item.icon).toBeTruthy();
+			if (!item.items && item.value !== 'media') expect(toolChoice(item.value)?.tool).toBe(item.value.startsWith('geo:') ? 'geo' : item.value);
+		}
+	});
+
+	test('the tool in hand is found under More whichever bar it is', () => {
+		expect(moreToolFor('draw', undefined, toolbarTools(true).more)?.label).toBe('Draw');
+		expect(moreToolFor('draw', undefined, toolbarTools(false).more)).toBeUndefined();
+		expect(moreToolFor('eraser', undefined, toolbarTools(false).more)?.label).toBe('Eraser');
+	});
+
+	test('pictures from the device are offered only where they can be taken', () => {
+		expect(toolbarTools(false, false).more.map((item) => item.value)).not.toContain('media');
 	});
 });

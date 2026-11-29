@@ -4,7 +4,8 @@
 	import Notice from '../ui/Notice.svelte';
 	import BlockPicker from './BlockPicker.svelte';
 	import TableCanvas from './TableCanvas.svelte';
-	import TableToolbar from './TableToolbar.svelte';
+	import TableControls from './TableControls.svelte';
+	import TableDocumentMenu from './TableDocumentMenu.svelte';
 	import MindMapHelp from './MindMapHelp.svelte';
 	import type { TableApi, TableState, TableTool } from './canvas/TableEditor';
 	import { isLookupOp, lookupOp } from '$lib/table-page-ops';
@@ -38,7 +39,7 @@
 	let replaced = $state(false);
 	let gone = false;
 
-	const statusText = $derived(replaced ? undefined : status === 'failed' ? 'Couldn’t save' : status === 'saved' ? 'Saved' : 'Saving…');
+	const statusText = $derived(replaced ? undefined : status === 'failed' ? 'Couldn’t save' : status === 'saved' ? undefined : 'Saving…');
 	const ONLY_ON_SITE = 'That only works on the table’s own page on the site, not on a table open in Claude.';
 
 	/** What a table tool asked of the canvas, done here so Casey watches it happen. */
@@ -159,6 +160,7 @@
 	{/key}
 	<header class="bar">
 		<Button variant="secondary" size="sm" onclick={openOnSite} title="Open this table on caseyagollan.com">{name || 'Untitled table'}</Button>
+		{#if editable && statusText}<TableDocumentMenu status={statusText} />{/if}
 		{#if display?.toggle}
 			<Button variant="icon" size="sm" icon={display.full ? 'floating' : 'fullscreen'} label={display.full ? 'Back to the conversation' : 'Full screen'} onclick={display.toggle} />
 		{/if}
@@ -168,31 +170,28 @@
 			<Notice>This table is open again further on in the conversation. That view takes the changes now; this one is a picture of how it was.</Notice>
 		</div>
 	{:else if api}
-		<div class="tools">
-			<TableToolbar
-				{editable}
-				tool={view.tool}
-				canUndo={view.canUndo}
-				canRedo={view.canRedo}
-				{adding}
-				onadd={() => (adding = !adding)}
-				status={editable ? statusText : undefined}
-				details={view.details}
-				ondetails={(shown) => api?.setDetails(shown)}
-				ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)}
-				geo={view.geo}
-				onmedia={(files) => void api?.addMedia(files)}
-				selection={view.selection}
-				onlayout={layout}
-				autoLayout={view.autoLayout}
-				onautolayout={(value) => api?.setAutoLayout(value)}
-				mindMap={view.mindMap}
-				onmindmap={(on) => api?.setMindMap(on)}
-				onundo={() => api?.undo()}
-				onredo={() => api?.redo()}
-				onfit={() => api?.zoomToFit()}
-			/>
-		</div>
+		<TableControls
+			{editable}
+			tool={view.tool}
+			canUndo={view.canUndo}
+			canRedo={view.canRedo}
+			{adding}
+			onadd={() => (adding = !adding)}
+			details={view.details}
+			ondetails={(shown) => api?.setDetails(shown)}
+			ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)}
+			geo={view.geo}
+			onmedia={(files) => void api?.addMedia(files)}
+			selection={view.selection}
+			onlayout={layout}
+			autoLayout={view.autoLayout}
+			onautolayout={(value) => api?.setAutoLayout(value)}
+			mindMap={view.mindMap}
+			onmindmap={(on) => api?.setMindMap(on)}
+			onundo={() => api?.undo()}
+			onredo={() => api?.redo()}
+			onfit={() => api?.zoomToFit()}
+		/>
 		{#if editable}
 			<div class="keys"><MindMapHelp active={view.mindMap} /></div>
 		{/if}
@@ -234,15 +233,6 @@
 		pointer-events: auto;
 	}
 
-	.tools {
-		position: absolute;
-		left: 50%;
-		bottom: var(--space-4);
-		translate: -50% 0;
-		z-index: var(--z-sticky);
-		max-width: calc(100% - 2 * var(--space-2));
-	}
-
 	.keys {
 		position: absolute;
 		z-index: var(--z-sticky);
@@ -270,12 +260,5 @@
 	.replaced :global(.notice) {
 		margin: 0;
 		background: var(--surface-sunken);
-	}
-
-	@media (max-width: 600px) {
-		/* Above tldraw's watermark, which the licence needs to stay visible. */
-		.tools {
-			bottom: 3rem;
-		}
 	}
 </style>

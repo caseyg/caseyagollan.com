@@ -2,7 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import type { PageData } from './$types';
 	import Nav from '$lib/components/Nav.svelte';
-	import { BlockPicker, MindMapHelp, RenameTable, TableCanvas, TableContextMenu, TableToolbar, TableWireframe, TagDock, TABLES_CRUMB, type TableApi, type TableState } from '$lib/components/tables';
+	import { BlockPicker, MindMapHelp, RenameTable, TableCanvas, TableContextMenu, TableControls, TableDocumentMenu, TableWireframe, TagDock, TABLES_CRUMB, type TableApi, type TableState } from '$lib/components/tables';
 	import { enableTags, loadTags, stage, stagedCount, tagsAfter, tagStore } from '$lib/tag-edits.svelte';
 	import { PageHeader } from '$lib/components/ui';
 	import { page } from '$app/state';
@@ -132,9 +132,8 @@
 	/** A draft post being made from the table, or why it couldn't be. */
 	let posting = $state(false);
 	let postError = $state('');
-	const statusText = $derived(
-		!editable ? undefined : posting ? 'Making the post…' : postError ? postError : status === 'failed' ? 'Couldn’t save' : status === 'saving' || status === 'unsaved' ? 'Saving…' : session?.mode === 'demo' ? 'Saved in this browser' : 'Saved'
-	);
+	/** Saving is mentioned only while it is under way or has failed. */
+	const statusText = $derived(!editable ? undefined : posting ? 'Making the post…' : postError ? postError : status === 'failed' ? 'Couldn’t save' : status === 'saving' || status === 'unsaved' ? 'Saving…' : undefined);
 
 	/**
 	 * A finished voice note block, asked of a model: corrected, and placed after the block it follows.
@@ -419,7 +418,7 @@
 		// The sidebar stays until it is closed.
 		if (!adding || pinned) return;
 		const close = (event: PointerEvent) => {
-			if (!(event.target as Element | null)?.closest('.dock--picker, .dock--toolbar')) adding = false;
+			if (!(event.target as Element | null)?.closest('.dock--picker, .table-controls')) adding = false;
 		};
 		window.addEventListener('pointerdown', close, true);
 		return () => window.removeEventListener('pointerdown', close, true);
@@ -510,7 +509,21 @@
 
 <Nav currentPage="tables" />
 
-<PageHeader trail={[{ ...TABLES_CRUMB, href: listHref }, nameSegment]} title={name || 'Table'} />
+{#snippet documentMenu()}
+	{#if editable && session}
+		<TableDocumentMenu
+			{published}
+			onpublish={session.mode === 'pass' ? undefined : publish}
+			onpost={session.mode === 'owner' ? post : undefined}
+			{posting}
+			tags={session.mode !== 'pass' ? { open: !!tagging, count: stagedCount() } : undefined}
+			ontags={tags}
+			status={statusText}
+		/>
+	{/if}
+{/snippet}
+
+<PageHeader trail={[{ ...TABLES_CRUMB, href: listHref }, nameSegment]} title={name || 'Table'} pinned={documentMenu} />
 
 <!-- Casey's docked chat takes the right side or, folded on a phone, the bottom: the canvas ends beside or above it (see .stage). -->
 <main class="stage" class:with-sidebar={editable && adding && pinned}>
@@ -559,45 +572,38 @@
 				onpublish={publish}
 			/>
 		{/if}
-		<div class="dock dock--toolbar">
-			<TableToolbar
-				{editable}
-				tool={view.tool}
-				canUndo={view.canUndo}
-				canRedo={view.canRedo}
-				{adding}
-				status={statusText}
-				{published}
-				onpublish={session.mode === 'pass' ? undefined : publish}
-				details={view.details}
-				ondetails={(shown) => api?.setDetails(shown)}
-				ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)}
-				geo={view.geo}
-				onmedia={(files) => void api?.addMedia(files)}
-				selection={view.selection}
-				onlayout={layout}
-				autoLayout={view.autoLayout}
-				onautolayout={(value) => api?.setAutoLayout(value)}
-				mindMap={view.mindMap}
-				onmindmap={(on) => api?.setMindMap(on)}
-				onundo={() => api?.undo()}
-				onredo={() => api?.redo()}
-				onfit={() => api?.zoomToFit()}
-				onadd={add}
-				tags={editable && session.mode !== 'pass' ? { open: !!tagging, count: stagedCount() } : undefined}
-				onpost={session.mode === 'owner' ? post : undefined}
-				{posting}
-				ontags={tags}
-				voice={editable && session.mode !== 'pass' ? { status: voice.status, level: voice.level, notice: voice.notice, correct: voice.correct, arrange: voice.arrange, autoLayout: layoutLabel(view.autoLayout), commands: voice.commands, did: voice.did, thinking: voice.thinking > 0, usage: voice.usageView, words: voice.words, shape: voice.shape } : undefined}
-				onvoice={voice.toggle}
-				onvoicecorrect={(on) => (voice.correct = on)}
-				onvoicearrange={(on) => (voice.arrange = on)}
-				onvoicecommands={(on) => (voice.commands = on)}
-				onvoicemeter={(on) => (voice.meter = on)}
-				onvoiceshape={(shape) => (voice.shape = shape)}
-				onvoicewords={(words) => (voice.words = words)}
-			/>
-		</div>
+		<TableControls
+			{editable}
+			tool={view.tool}
+			canUndo={view.canUndo}
+			canRedo={view.canRedo}
+			{adding}
+			details={view.details}
+			ondetails={(shown) => api?.setDetails(shown)}
+			ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)}
+			geo={view.geo}
+			onmedia={(files) => void api?.addMedia(files)}
+			selection={view.selection}
+			onlayout={layout}
+			autoLayout={view.autoLayout}
+			onautolayout={(value) => api?.setAutoLayout(value)}
+			mindMap={view.mindMap}
+			onmindmap={(on) => api?.setMindMap(on)}
+			onundo={() => api?.undo()}
+			onredo={() => api?.redo()}
+			onfit={() => api?.zoomToFit()}
+			onadd={add}
+			tagging={!!tagging}
+			ontags={editable && session.mode !== 'pass' ? tags : undefined}
+			voice={editable && session.mode !== 'pass' ? { status: voice.status, level: voice.level, notice: voice.notice, correct: voice.correct, arrange: voice.arrange, autoLayout: layoutLabel(view.autoLayout), commands: voice.commands, did: voice.did, thinking: voice.thinking > 0, usage: voice.usageView, words: voice.words, shape: voice.shape } : undefined}
+			onvoice={voice.toggle}
+			onvoicecorrect={(on) => (voice.correct = on)}
+			onvoicearrange={(on) => (voice.arrange = on)}
+			onvoicecommands={(on) => (voice.commands = on)}
+			onvoicemeter={(on) => (voice.meter = on)}
+			onvoiceshape={(shape) => (voice.shape = shape)}
+			onvoicewords={(words) => (voice.words = words)}
+		/>
 		{#if editable}
 			<div class="dock dock--keys"><MindMapHelp active={view.mindMap} bind:open={mindKeys} /></div>
 		{/if}
@@ -649,12 +655,6 @@
 		z-index: var(--z-sticky);
 	}
 
-	.dock--toolbar {
-		left: 50%;
-		bottom: var(--space-4);
-		translate: -50% 0;
-	}
-
 	/* Mind map mode's list of keys, in the corner the Add menu and the chat leave free. */
 	.dock--keys {
 		left: var(--space-4);
@@ -686,11 +686,6 @@
 	}
 
 	@media (max-width: 600px) {
-		/* Above tldraw's watermark, which the licence needs to stay visible. */
-		.dock--toolbar {
-			bottom: 3rem;
-		}
-
 		.dock--picker {
 			top: auto;
 			left: var(--space-2);

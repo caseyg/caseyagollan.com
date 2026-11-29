@@ -68,8 +68,8 @@ const shape = (geo: string, label: string, icon?: IconName): TableMenuItem => ({
 
 /** The tools of tldraw's own toolbar that the bar doesn't show: under More. */
 export const MORE_TOOLS: TableMenuItem[] = [
-	{ value: 'frame', label: 'Area', icon: 'frame', shortcut: 'F', detail: 'Holds things' },
-	{ value: 'media', label: 'Picture or video…', icon: 'image', detail: 'From this device' },
+	{ value: 'frame', label: 'Area', icon: 'frame', shortcut: 'F' },
+	{ value: 'media', label: 'Picture or video…', icon: 'image' },
 	{ ...shape('rectangle', 'Rectangle', 'square'), shortcut: 'R', group: 'Shapes' },
 	{ ...shape('ellipse', 'Ellipse', 'circle'), shortcut: 'O', group: 'Shapes' },
 	{ ...shape('triangle', 'Triangle', 'triangle'), group: 'Shapes' },
@@ -106,9 +106,9 @@ export function toolChoice(value: string): { tool: string; geo?: string } | unde
 }
 
 /** The More item for the tool in hand, if it is one of them, so the button can show it. */
-export function moreToolFor(tool: string, geo?: string): TableMenuItem | undefined {
+export function moreToolFor(tool: string, geo?: string, items: TableMenuItem[] = MORE_TOOLS): TableMenuItem | undefined {
 	const value = tool === 'geo' ? `geo:${geo ?? 'rectangle'}` : tool;
-	return MORE_TOOLS.flatMap((item) => [item, ...(item.items ?? [])]).find((item) => item.value === value && !item.items);
+	return items.flatMap((item) => [item, ...(item.items ?? [])]).find((item) => item.value === value && !item.items);
 }
 
 /** Where a table keeps its auto layout, in its document's `meta`: the Layout menu value to lay out again as, or nothing when off. */
@@ -134,6 +134,20 @@ export const TOOLS: { id: ToolId; label: string; icon: IconName; key: string }[]
 	{ id: 'arrow', label: 'Arrow', icon: 'arrow', key: 'A' },
 	{ id: 'eraser', label: 'Eraser', icon: 'eraser', key: 'E' }
 ];
+
+/** The tools a wide bar shows as buttons, and the fewer a narrow one (a phone) has room for. */
+const BAR_TOOLS: ToolId[] = ['select', 'hand', 'note', 'text', 'draw', 'arrow'];
+const COMPACT_BAR_TOOLS: ToolId[] = ['select', 'hand', 'note'];
+
+/**
+ * How the bar divides the tools: the ones it shows as buttons, and what More holds, which is
+ * every other tool, so nothing is out of reach on a narrow bar.
+ */
+export function toolbarTools(compact = false, media = true): { bar: typeof TOOLS; more: TableMenuItem[] } {
+	const shown = compact ? COMPACT_BAR_TOOLS : BAR_TOOLS;
+	const rest = TOOLS.filter((tool) => !shown.includes(tool.id)).map((tool): TableMenuItem => ({ value: tool.id, label: tool.label, icon: tool.icon, shortcut: tool.key }));
+	return { bar: TOOLS.filter((tool) => shown.includes(tool.id)), more: [...rest, ...MORE_TOOLS.filter((item) => media || item.value !== 'media')] };
+}
 
 /** A row of the canvas's right-click menu (`ui/ContextMenu` takes these as they are). */
 export interface TableContextItem {
