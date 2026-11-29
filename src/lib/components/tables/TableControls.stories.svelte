@@ -64,6 +64,15 @@
 	<div class="table"><TableControls {...owner} {tool} {geo} ontool={pick} selection={[{ id: 'a', type: 'link' }]} details="shown" onscreenshot={noop} shooting /></div>
 </Story>
 
+<!-- While a PDF's pages are drawn, a bar above the tools says how many are on the table, and can stop the rest. -->
+<Story name="Drawing pages" asChild>
+	<div class="table"><TableControls {...owner} {tool} {geo} ontool={pick} progress={{ done: 5, of: 14 }} onstop={noop} /></div>
+</Story>
+
+<Story name="Drawing pages, phone" asChild>
+	<div class="table" style="width: 390px"><TableControls {...owner} {tool} {geo} ontool={pick} compact progress={{ done: 5, of: 14 }} onstop={noop} /></div>
+</Story>
+
 <!--
 	On a table the page says where the selection is, and its bar floats just above it (under it, or
 	over it at the top, when there is no room), clear of the navigation and of the bars below.

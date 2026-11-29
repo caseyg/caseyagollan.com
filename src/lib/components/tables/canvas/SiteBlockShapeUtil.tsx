@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { mount, unmount } from 'svelte';
-import { BaseBoxShapeUtil, HTMLContainer, ImageShapeUtil, T, Vec, getCropBox, useEditor, useIsEditing, useValue, type Editor, type TLCropInfo, type TLImageShape, type TLShapeId, createShapePropsMigrationIds, createShapePropsMigrationSequence, type RecordProps, type TLShape } from 'tldraw';
+import { atom, BaseBoxShapeUtil, HTMLContainer, ImageShapeUtil, T, Vec, getCropBox, useEditor, useIsEditing, useValue, type Editor, type TLCropInfo, type TLImageShape, type TLShapeId, createShapePropsMigrationIds, createShapePropsMigrationSequence, type RecordProps, type TLShape } from 'tldraw';
 import TableBlock from '../TableBlock.svelte';
 import { blockState } from './blockState.svelte';
 import { cleanCrop, containedPicture, cropPlacement, croppedHeight, cropsAsPicture, uncropped, type PictureCrop } from '$lib/table-crop';
@@ -10,7 +10,7 @@ import { arrivalMeta, blockProps, blockSize, fitsToPost, type SiteBlockProps } f
 export { arrivalMeta, blockProps, blockSize, fitsToPost, type SiteBlockProps };
 import { wikiHref } from '$lib/wiki/links';
 import { quoteSize } from '$lib/table-pieces';
-import { isFullScreenshot, SCREENSHOT_COPIES, screenshotWidth, sizedPicture } from '$lib/table-render';
+import { copyWidthFor, hasCopies, SCREENSHOT_COPIES, sizedPicture } from '$lib/table-render';
 import { canClip, CLIP_SCALE, isClipping } from '$lib/table-clipping';
 import { cardSize, isCard } from '$lib/table-card';
 import { isSocialPiece, isSourcePost, socialSize } from '$lib/table-post-source';
@@ -22,6 +22,13 @@ declare module 'tldraw' {
 }
 
 export type SiteBlockShape = TLShape<typeof BLOCK_SHAPE>;
+
+/**
+ * The picture blocks (by id, without `shape:`) whose pictures are being made right now: a PDF's
+ * pages, set down before they are drawn. Kept here and not in the table, so a page that never
+ * arrives (the tab was closed) isn't left shimmering for good.
+ */
+export const picturesArriving = atom('pictures arriving', new Set<string>());
 
 export function blockOf(props: SiteBlockProps): Block {
 	return {
@@ -352,13 +359,13 @@ const SHARPEN_AFTER = 300;
  */
 function usePictureWidth(shape: SiteBlockShape): number | undefined {
 	const editor = useEditor();
-	const sized = isFullScreenshot(shape.props.image);
+	const sized = hasCopies(shape.props.image);
 	const needed = useValue('picture width', () => {
 		if (!sized) return undefined;
 		const current = editor.getShape<SiteBlockShape>(shape.id) ?? shape;
 		const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 		const drawn = current.props.w * editor.getZoomLevel() * (typeof devicePixelRatio === 'number' ? devicePixelRatio : 1);
-		return screenshotWidth(drawn, current.props.h / current.props.w, touch);
+		return copyWidthFor(current.props.image, drawn, current.props.h / current.props.w, touch);
 	}, [editor, shape.id, sized]);
 	const [shown, setShown] = useState<number>(SCREENSHOT_COPIES[0]);
 	useEffect(() => {
@@ -380,9 +387,10 @@ function BlockCardView({ shape }: { shape: SiteBlockShape }) {
 	const { kind, url, title, meta, excerpt, image, icon, hideMeta, ref, form, quote, marked, crop } = props;
 	const live = useRef<ReturnType<typeof blockState> | null>(null);
 	const pictureWidth = usePictureWidth(shape);
+	const arriving = useValue('picture arriving', () => picturesArriving.get().has(shape.id.replace(/^shape:/, '')), [shape.id]);
 	useEffect(() => {
 		if (!target.current) return;
-		const state = blockState({ block: blockOf({ ...props }), details: !hideMeta, crop, pictureWidth });
+		const state = blockState({ block: blockOf({ ...props }), details: !hideMeta, crop, pictureWidth, arriving });
 		live.current = state;
 		const component = mount(TableBlock, { target: target.current, props: state });
 		return () => {
@@ -399,6 +407,9 @@ function BlockCardView({ shape }: { shape: SiteBlockShape }) {
 	useEffect(() => {
 		if (live.current) live.current.pictureWidth = pictureWidth;
 	}, [pictureWidth]);
+	useEffect(() => {
+		if (live.current) live.current.arriving = arriving;
+	}, [arriving]);
 	const cropping = useValue('cropping', () => editor.getCroppingShapeId() === shape.id && editor.isIn('select.crop'), [editor, shape.id]);
 	// Between drags the block is as tall as the part kept plus what sits under it: a title that wraps
 	// differently as the block narrows changes that, and the picture must not be squeezed for it.

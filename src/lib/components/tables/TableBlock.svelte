@@ -14,9 +14,11 @@
 		crop?: PictureCrop | null;
 		/** The width of the copy of a whole-page screenshot to show, for how large the block is drawn. */
 		pictureWidth?: number;
+		/** The block's picture is being made: it is drawn as an empty page until it arrives. */
+		arriving?: boolean;
 	}
 
-	let { block, details = true, crop = null, pictureWidth }: Props = $props();
+	let { block, details = true, crop = null, pictureWidth, arriving = false }: Props = $props();
 
 	// Tags are read by whoever can change them (the owner); everyone else sees the card alone.
 	const ref = $derived(details && tagStore.enabled ? tagRef(block) : null);
@@ -27,7 +29,7 @@
 <!-- A block as it sits on a table: its card, and along its bottom edge the tags it has where it lives
      (a post's categories, a bookmark's tags), with staged changes marked. -->
 <div class="table-block" class:staged>
-	<BlockCard {block} {details} {crop} {pictureWidth} />
+	<BlockCard {block} {details} {crop} {pictureWidth} {arriving} />
 	{#if tags.length}
 		<div class="tags"><TagChips {tags} clip label="Tags{staged ? ', with changes not saved yet' : ''}" /></div>
 	{/if}

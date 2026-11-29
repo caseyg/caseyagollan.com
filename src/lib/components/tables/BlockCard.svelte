@@ -8,6 +8,7 @@
 	import Clipping from './Clipping.svelte';
 	import SocialBlock from './SocialBlock.svelte';
 	import SourceCard from './SourceCard.svelte';
+	import Skeleton from '../ui/Skeleton.svelte';
 
 	interface Props {
 		block: Block;
@@ -34,10 +35,15 @@
 		 * how large the block is drawn. Without one, the lightest copy. Other pictures have one size.
 		 */
 		pictureWidth?: number;
+		/**
+		 * The block's picture is being made (a PDF's page, set down before it is drawn): until it has
+		 * one, the tile is an empty page that breathes, the size its picture will be.
+		 */
+		arriving?: boolean;
 		class?: string;
 	}
 
-	let { block, layout = 'tile', bare = false, details = true, source, clipSrc, crop = null, pictureWidth, class: className = '' }: Props = $props();
+	let { block, layout = 'tile', bare = false, details = true, source, clipSrc, crop = null, pictureWidth, arriving = false, class: className = '' }: Props = $props();
 
 	// A tile draws a block like its source where it has one: a Bluesky or Mastodon post as that post, the site's
 	// notes as they read on the site, Are.na as Are.na. Rows (the picker) and bare thumbnails stay plain.
@@ -65,7 +71,9 @@
 		if (img.complete && img.naturalWidth) loaded = true;
 	}
 	const image = $derived(failed ? undefined : sizedPicture(block.image, pictureWidth));
-	const tone = $derived(image ? 'picture' : 'text');
+	/** Waiting for its picture: only a tile, and only while it has none. */
+	const waiting = $derived(arriving && !image && layout === 'tile');
+	const tone = $derived(image || waiting ? 'picture' : 'text');
 	// The whole picture, set behind the window its crop leaves.
 	const placed = $derived(crop && image && layout === 'tile' ? cropPlacement(crop) : null);
 	// A quote leads with its words and names the page they come from underneath.
@@ -80,9 +88,11 @@
 		<div class="media" class:cropped={!!placed}>
 			<img src={image} alt="" loading="lazy" decoding="async" draggable="false" class:loaded style:width={placed?.width} style:height={placed?.height} style:left={placed?.left} style:top={placed?.top} use:arrive onload={() => (loaded = true)} onerror={() => (failed = true)} />
 		</div>
+	{:else if waiting}
+		<div class="media"><Skeleton label="{block.title}, on its way" /></div>
 	{/if}
 	<!-- With details hidden a picture is only itself; text blocks keep their words. -->
-	{#if !bare && !(image && !details && layout === 'tile')}
+	{#if !bare && !waiting && !(image && !details && layout === 'tile')}
 		<div class="body">
 			<h3 class="title">{heading}</h3>
 			{#if line && details}<p class="meta">{line}</p>{/if}

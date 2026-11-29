@@ -45,7 +45,7 @@ import { tagRef } from '$lib/tag-edits';
 import { canClip, clippingOf, reclipped, isClipping } from '$lib/table-clipping';
 import { quoteSize } from '$lib/table-pieces';
 import { clipSource, installClipSelection, type ClipChoice } from './clipSelection';
-import { SiteBlockShapeUtil, TableImageShapeUtil, arrivalMeta, blockOf, blockProps, openBlock, trimToPicture, uncrop, type SiteBlockShape } from './SiteBlockShapeUtil';
+import { SiteBlockShapeUtil, TableImageShapeUtil, arrivalMeta, blockOf, blockProps, growShape, openBlock, picturesArriving, trimToPicture, uncrop, type SiteBlockShape } from './SiteBlockShapeUtil';
 import { addMarkdownTree, installTextBlocks, reveal, voiceCanvas, writeOver, type VoiceCanvas } from './textBlocks';
 import { installMindMap, setOutTreeOf } from './mindMap';
 import { dropOnto, dropTarget, installDropLinks, type DropLinkDeps } from './dropLinks';
@@ -162,6 +162,18 @@ export interface TableApi {
 	selectedIds(): string[];
 	/** Clears the selection. */
 	deselect(): void;
+	/**
+	 * Says which picture blocks are waiting for pictures being made (a PDF's pages as they are drawn):
+	 * they are drawn as empty pages that shimmer until `setPicture` or `arriving(ids, false)`.
+	 */
+	arriving(ids: string[], on: boolean): void;
+	/**
+	 * Gives a picture block its picture once made. With the picture's `size`, the block keeps its
+	 * width and takes the picture's proportions, moving what is under it down if it grows.
+	 */
+	setPicture(id: string, image: string, size?: { w: number; h: number }): void;
+	/** Takes away places whose pictures never came (the drawing was stopped, or failed); an area left larger than what it still holds is fitted to it. */
+	dropPlaces(ids: string[]): void;
 	/**
 	 * Goes to a block that is on the table already: selects it and brings it to the middle of the
 	 * view, zooming only as far as it takes to see it whole. On the table more than once, it is the
@@ -447,6 +459,35 @@ function apiFor(editor: Editor): TableApi {
 		},
 		selectedThings: () => editor.getSelectedShapes().flatMap((shape) => likeThing(editor, shape) ?? []),
 		selectedIds: () => editor.getSelectedShapes().filter((shape) => likeThing(editor, shape)).map((shape) => short(shape.id)),
+		arriving(ids, on) {
+			picturesArriving.update((waiting) => {
+				const next = new Set(waiting);
+				for (const id of ids) on ? next.add(short(id)) : next.delete(short(id));
+				return next;
+			});
+		},
+		setPicture(id, image, size) {
+			const shape = shapeOf(editor, id);
+			if (shape && editor.isShapeOfType<SiteBlockShape>(shape, BLOCK_SHAPE)) {
+				// No stopping point: the picture belongs to the step that set its block down, so one undo takes both.
+				const h = size && size.w > 0 ? Math.max(40, Math.round((shape.props.w * size.h) / size.w)) : shape.props.h;
+				editor.run(() => {
+					editor.updateShape<SiteBlockShape>({ id: shape.id, type: BLOCK_SHAPE, props: { image, ...(h < shape.props.h ? { h } : {}) } });
+					if (h > shape.props.h + 1) growShape(editor, shape.id, h - shape.props.h);
+				});
+			}
+			api.arriving([id], false);
+		},
+		dropPlaces(ids) {
+			const shapes = ids.map((id) => shapeOf(editor, id)).filter((shape): shape is TLShape => !!shape);
+			api.arriving(ids, false);
+			if (!shapes.length) return;
+			const areas = [...new Set(shapes.map((shape) => shape.parentId))].map((id) => editor.getShape(id as TLShapeId)).filter((shape): shape is TLShape => shape?.type === 'frame' && !stacks(shape));
+			editor.run(() => {
+				editor.deleteShapes(shapes.map((shape) => shape.id));
+				for (const area of areas) if (editor.getSortedChildIdsForParent(area.id).length) fitFrameToContent(editor, area.id, { padding: FRAME_PAD });
+			});
+		},
 		deselect: () => editor.selectNone(),
 		goToBlock(block) {
 			const same = placedTest(placedKeys(block));
