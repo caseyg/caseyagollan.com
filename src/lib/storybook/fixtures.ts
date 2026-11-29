@@ -56,6 +56,8 @@ export const blocks = {
 	link: { kind: 'link', url: 'https://tabletop.grantcuster.com/', title: 'tabletop.grantcuster.com', meta: 'tabletop.grantcuster.com', image: '/library/img/0321918622.jpg' },
 	image: { kind: 'image', url: '/2025/11/29/changelog/', title: 'Dark Matters, on the shelf', meta: 'From 2025-11-29 Changelog', image: '/library/img/0822359383.jpg' },
 	quote: { kind: 'quote', url: '/wiki/aesthetic-crisis#:~:text=What%20is%20the%20nature', title: 'Aesthetic Crisis', excerpt: 'What is the nature of the crisis? It is hard to say. Architects dressed up as their own buildings, and the city went on without them.' },
+	clipping: { kind: 'quote', url: '/2026/11/06/changelog/#:~:text=Likes%20and%20reposts%20of%20Bluesky%2FMastodon,are%20copied%20into%20R2.', title: 'Changelog', excerpt: 'Likes and reposts of Bluesky/Mastodon posts now show saved cards with the author, text, timestamp, and images. Snapshots are captured when publishing; avatars and images are copied into R2.', form: 'clip' },
+	clippingLine: { kind: 'quote', url: '/2026/11/06/changelog/#:~:text=No%20live%20embed%20widget%20or,to%20read%20the%20page.', title: 'Changelog', excerpt: 'No live embed widget or social API request needed to read the page.', form: 'clip' },
 	repost: { kind: 'post', url: '/2026/11/24/storybook-repost/', title: 'Post by Nick Seaver', meta: 'repost · 2026-11-24', icon: '🔁', excerpt: 'stumbled on a set of incredible 1970s illustrations in some government reports' },
 	like: { kind: 'post', url: '/2026/11/24/storybook-like/', title: 'Post by A Friend', meta: 'like · 2026-11-24', icon: '⭐', excerpt: 'Calm technology is mostly about what a tool chooses not to tell you.' },
 	socialPost: { kind: 'post', url: 'https://bsky.app/profile/shannonmattern.bsky.social/post/3abc', title: 'Shannon Mattern', meta: '@shannonmattern.bsky.social', icon: '🦋', excerpt: 'Small, weird, local: a torch worth carrying.' },
@@ -155,3 +157,9 @@ export function feedItems(now = new Date()): import('$lib/table-feed').FeedItem[
 		{ at: ago(150), source: 'arena', block: blocks.arenaChannel }
 	];
 }
+
+/** Pictures for the clipping fixtures, taken from the site's own changelog with `CLIP_IN_PAGE` (stories have no site to take them). */
+import clippingPicture from './clipping.png';
+import clippingLinePicture from './clipping-line.png';
+export const clippingPictures = (block: Pick<Block, 'excerpt'>): string | undefined =>
+	block.excerpt === blocks.clipping.excerpt ? clippingPicture : block.excerpt === blocks.clippingLine.excerpt ? clippingLinePicture : undefined;

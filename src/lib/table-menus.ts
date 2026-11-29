@@ -150,6 +150,12 @@ export function toolbarTools(compact = false, media = true): { bar: typeof TOOLS
 	return { bar: TOOLS.filter((tool) => shown.includes(tool.id)), more: [...rest, ...MORE_TOOLS.filter((item) => media || item.value !== 'media')] };
 }
 
+/** What a selected PDF offers in place of Screenshot: how many of its pages to set down as pictures. */
+export const PDF_PAGE_CHOICES: TableMenuItem[] = [
+	{ value: 'first', label: 'First page', icon: 'image' },
+	{ value: 'all', label: 'All pages', icon: 'layers' }
+];
+
 /** A row of the canvas's right-click menu (`ui/ContextMenu` takes these as they are). */
 export interface TableContextItem {
 	value: string;
@@ -186,6 +192,10 @@ export interface TableContextState {
 	/** How the selected areas (or the area holding what is selected) set out what they hold; left out, the selection speaks for no area. */
 	area?: AreaLayout | 'mixed';
 	tags?: boolean;
+	/** Whether the selected block's page can be pictured, and whether one is being taken; left out, it isn't offered. */
+	screenshot?: 'ready' | 'busy';
+	/** The selected block is a PDF: its pages are offered in place of a screenshot. */
+	pdf?: boolean;
 	/** Pictures and videos can be added from this device. */
 	media?: boolean;
 	voice?: { status: 'off' | 'starting' | 'listening'; correct: boolean; arrange: boolean; commands?: boolean };
@@ -198,7 +208,7 @@ export interface TableContextState {
  * The canvas's right-click menu: everything the toolbar does, by the same names. What applies to
  * the selection comes first; layouts for the whole table, the tools and the rest follow.
  * Values: `layout:<scope>:<layout>`, `auto`, `tool:<id>`, `more:<More value>`, `voice[:<choice>]`,
- * `post:<as>`, and `area:<layout>`, `add`, `details`, `crop`, `crop-reset`, `tags`, `mindmap`, `mindmap-keys`, `undo`, `redo`, `fit`, `publish`.
+ * `post:<as>`, and `area:<layout>`, `add`, `details`, `screenshot`, `pdf:<first|all>`, `crop`, `crop-reset`, `tags`, `mindmap`, `mindmap-keys`, `undo`, `redo`, `fit`, `publish`.
  */
 export function contextItems(state: TableContextState): TableContextItem[] {
 	const scopes = layoutScopes(state.selection);
@@ -221,6 +231,8 @@ export function contextItems(state: TableContextState): TableContextItem[] {
 	if (scopes.selection) items.push({ value: 'layout:selection', label: scopes.label === 'Inside this area' ? 'Lay out inside this area' : 'Lay out the selection', icon: 'layout', items: layouts('selection') });
 	if (state.area) items.push({ value: 'area', label: 'Area layout', icon: 'frame', items: AREA_LAYOUTS.map(({ value, label, icon }) => ({ value: `area:${value}`, label, icon, radio: true, checked: state.area === value })) });
 	if (state.details) items.push({ value: 'details', label: state.details === 'shown' ? 'Hide details' : 'Show details', icon: 'properties' });
+	if (state.screenshot && state.pdf) items.push({ value: 'pdf', label: 'PDF pages', icon: 'camera', disabled: state.screenshot === 'busy', items: PDF_PAGE_CHOICES.map(({ value, label, icon }) => ({ value: `pdf:${value}`, label, icon })) });
+	else if (state.screenshot) items.push({ value: 'screenshot', label: 'Screenshot', icon: 'camera', disabled: state.screenshot === 'busy' });
 	if (state.crop) items.push({ value: 'crop', label: 'Crop', icon: 'crop', checked: state.crop === 'on' });
 	if (state.crop && state.cropped) items.push({ value: 'crop-reset', label: 'Reset crop', icon: 'image' });
 	if (state.tags && state.selection.length) items.push({ value: 'tags', label: 'Tags…', icon: 'hash' });

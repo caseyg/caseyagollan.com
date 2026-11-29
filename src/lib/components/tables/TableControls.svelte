@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount, type ComponentProps } from 'svelte';
 	import { keepBars, keptBars, nextBars, type TableBars } from '$lib/table-bars';
+	import ClipOffer from './ClipOffer.svelte';
+	import type { PdfPages } from '$lib/table-render';
 	import type { AreaLayout } from '$lib/table-stack';
 	import TableSelectionBar from './TableSelectionBar.svelte';
 	import TableToolbar from './TableToolbar.svelte';
@@ -19,6 +21,12 @@
 		/** Whether the selected blocks show their details; with `ondetails`, a Details switch shows while blocks are selected. */
 		details?: 'shown' | 'hidden' | 'mixed';
 		ondetails?: (shown: boolean) => void;
+		/** Whether the selected quotes are drawn as clippings; with `onclipping`, a Clipping switch shows while quotes are selected. */
+		clipping?: 'on' | 'off' | 'mixed';
+		onclipping?: (on: boolean) => void;
+		/** Words selected inside a quote and where their block is in the window; with `onclip`, Clip is offered under it. */
+		clip?: { x: number; y: number; top?: number };
+		onclip?: () => void;
 		/** Whether the one picture selected is being cropped; with `oncrop`, Crop shows while a picture is selected. */
 		crop?: 'off' | 'on';
 		oncrop?: (on: boolean) => void;
@@ -28,6 +36,11 @@
 		/** Whether the tag panel is open. With `ontags`, Tags shows while something is selected. */
 		tagging?: boolean;
 		ontags?: () => void;
+		/** With it, Screenshot shows while a block with a page is selected. */
+		onscreenshot?: (pages?: PdfPages) => void;
+		/** The selected block is a PDF: its pages are offered in place of a screenshot. */
+		pdf?: boolean;
+		shooting?: boolean;
 		/**
 		 * Which bars show: all of them, the tools alone, or none (zen). The button leading the corner
 		 * bar goes round them, as does ⌘. (Ctrl+.), and the choice is kept on the device. Left out,
@@ -38,7 +51,7 @@
 		compact?: boolean;
 	}
 
-	let { editable = false, canUndo, canRedo, onundo, onredo, onfit, details, ondetails, crop, oncrop, area, onarea, tagging, ontags, bars = $bindable(), compact: forced, selection = [], ...tools }: Props = $props();
+	let { editable = false, canUndo, canRedo, onundo, onredo, onfit, details, ondetails, clipping, onclipping, clip, onclip, crop, oncrop, area, onarea, tagging, ontags, onscreenshot, pdf, shooting, bars = $bindable(), compact: forced, selection = [], ...tools }: Props = $props();
 
 	let width = $state(0);
 	/** Below this the tools take the whole row, so history and view move up above them. */
@@ -75,11 +88,12 @@
 	The corner bar leads with the switch for zen: all the bars, the tools alone, or none. Whatever
 	is put away, that button stays where it was.
 -->
+{#if editable && clip && onclip}<ClipOffer x={clip.x} y={clip.y} top={clip.top} {onclip} />{/if}
 <div class="table-controls" class:stacked class:compact class:zen={showing === 'none'} bind:clientWidth={width}>
 	<div class="view"><TableViewBar {canUndo} {canRedo} onundo={editable ? onundo : undefined} onredo={editable ? onredo : undefined} {onfit} bars={showing} onbars={turn} /></div>
 	{#if editable && showing !== 'none'}
 		{#if selection.length && showing === 'all'}
-			<div class="selection"><TableSelectionBar {details} {ondetails} {crop} {oncrop} {area} {onarea} {tagging} {ontags} /></div>
+			<div class="selection"><TableSelectionBar {details} {ondetails} {clipping} {onclipping} {crop} {oncrop} {area} {onarea} {tagging} {ontags} {onscreenshot} {pdf} {shooting} /></div>
 		{/if}
 		<div class="tools"><TableToolbar {...tools} {selection} {compact} fill={stacked} /></div>
 	{/if}
@@ -158,9 +172,17 @@
 	}
 
 	@media (max-width: 600px) {
-		/* Above tldraw's watermark, which the licence needs to stay visible. */
+		/*
+		 * As close to the bottom as the navigation is to the top. tldraw's watermark, which the
+		 * licence needs to stay visible, stands on end in the bottom right corner there (12px wide,
+		 * 10px in from the edge): the bars end short of it rather than sit above it.
+		 */
 		.table-controls {
-			bottom: 3rem;
+			bottom: calc(var(--nav-inset) + env(safe-area-inset-bottom, 0px));
+		}
+
+		.table-controls.stacked {
+			padding-right: calc(14px + env(safe-area-inset-right, 0px));
 		}
 	}
 </style>

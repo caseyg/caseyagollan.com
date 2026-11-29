@@ -36,6 +36,9 @@ import { MIND_MAP, mindMapOf } from '$lib/table-mindmap';
 import { arrange, clustersBy, labelIssues, routeArrows, usesArrows, type ArrangeResult, type Edge } from '$lib/table-arrange';
 import { GRID, onGrid, arrowCrossings, columnLayout, columnsLayout, gridLayout, layoutIssues, rowLayout, tidyLayout, type Box, type Placement } from '$lib/table-layout';
 import { tagRef } from '$lib/tag-edits';
+import { canClip, clippingOf, isClipping } from '$lib/table-clipping';
+import { quoteSize } from '$lib/table-pieces';
+import { clipSource, installClipSelection, type ClipChoice } from './clipSelection';
 import { SiteBlockShapeUtil, TableImageShapeUtil, blockOf, blockProps, fitsToPost, openBlock, trimToPicture, uncrop, type SiteBlockShape } from './SiteBlockShapeUtil';
 import { addMarkdownTree, installTextBlocks, reveal, voiceCanvas, type VoiceCanvas } from './textBlocks';
 import { installMindMap, setOutTreeOf } from './mindMap';
@@ -66,6 +69,10 @@ export interface TableState {
 	selected?: Block;
 	/** Whether the selected blocks show their details (source line and kind tile); unset when none are selected. */
 	details?: 'shown' | 'hidden' | 'mixed';
+	/** Whether the selected quotes are drawn as clippings (their words as their page prints them); unset when no quote is selected. */
+	clipping?: 'on' | 'off' | 'mixed';
+	/** Words selected inside a quote, which can be clipped on their own, and where on the screen they are. */
+	clip?: ClipChoice;
 	/** Whether the one picture selected is being cropped; unset when what is selected can't be cropped. */
 	crop?: 'off' | 'on';
 	/** Whether that picture has a crop to take off. */
@@ -121,6 +128,10 @@ export interface TableApi {
 	setMindMap(on: boolean): void;
 	/** Shows or hides the selected blocks' details, for everyone who sees the table. */
 	setDetails(shown: boolean): void;
+	/** Draws the selected quotes as clippings, or as plain text again, for everyone who sees the table. */
+	setClipping(on: boolean): void;
+	/** Sets the words selected inside a quote (`TableState.clip`) down beside it as a clipping of their own, joined to it by an arrow. */
+	clipSelection(): string[];
 	/** Starts or ends cropping the one picture selected, with tldraw's crop tool (`select.crop`). */
 	setCrop(on: boolean): void;
 	/** Shows the selected picture whole again. */
@@ -204,6 +215,16 @@ function taggableBlocks(editor: Editor): TaggableBlock[] {
 	return blocks;
 }
 
+function clippingState(blocks: SiteBlockShape[]): TableState['clipping'] {
+	const quotes = blocks.filter((shape) => canClip(blockOf(shape.props)));
+	if (!quotes.length) return undefined;
+	const clipped = quotes.filter((shape) => shape.props.form === 'clip').length;
+	return clipped === quotes.length ? 'on' : clipped === 0 ? 'off' : 'mixed';
+}
+
+/** The words being selected on each canvas (`installClipSelection`), started with it and stopped as it goes. */
+const clipChoices = new WeakMap<Editor, ReturnType<typeof installClipSelection>>();
+
 /** The one thing selected, when it is a picture that can be cropped here. */
 function croppable(editor: Editor): TLShape | undefined {
 	const only = editor.getOnlySelectedShape();
@@ -255,7 +276,7 @@ function apiFor(editor: Editor): TableApi {
 					}
 					const id = createShapeId();
 					const props = sized(block, index);
-					editor.createShape<SiteBlockShape>({ id, type: BLOCK_SHAPE, x, y, props, meta: fitsToPost(block) ? { fit: true } : {} });
+					editor.createShape<SiteBlockShape>({ id, type: BLOCK_SHAPE, x, y, props, meta: fitsToPost(block) ? { fit: true } : isClipping(block) ? { fitClip: true } : {} });
 					ids.push(id);
 					x += props.w + GAP;
 					rowHeight = Math.max(rowHeight, props.h);
@@ -292,6 +313,22 @@ function apiFor(editor: Editor): TableApi {
 			if (!blocks.length) return;
 			editor.markHistoryStoppingPoint('toggle details');
 			editor.updateShapes(blocks.map((shape) => ({ id: shape.id, type: BLOCK_SHAPE, props: { hideMeta: !shown } })));
+		},
+		setClipping(on) {
+			const quotes = selectedBlocks(editor).filter((shape) => canClip(blockOf(shape.props)) && (shape.props.form === 'clip') !== on);
+			if (!quotes.length) return;
+			editor.markHistoryStoppingPoint('toggle clipping');
+			// A clipping takes its picture's shape as it arrives; plain again, a quote is the size its words need.
+			editor.updateShapes(quotes.map((shape) => (on ? { id: shape.id, type: BLOCK_SHAPE, props: { form: 'clip' }, meta: { ...shape.meta, fitClip: true } } : { id: shape.id, type: BLOCK_SHAPE, props: { form: '', ...quoteSize(shape.props.excerpt) }, meta: { ...shape.meta, fitClip: false } })));
+		},
+		clipSelection() {
+			const choice = clipChoices.get(editor)?.choice();
+			const from = editor.getEditingShape();
+			const source = clipSource(editor, from);
+			if (!choice || !from || !source) return [];
+			editor.getContainer().ownerDocument.getSelection()?.removeAllRanges();
+			editor.setEditingShape(null);
+			return api.addBlocks([clippingOf(source.block, choice.text)], undefined, { linkFrom: [short(from.id)] });
 		},
 		setCrop(on) {
 			if (!on) {
@@ -372,6 +409,8 @@ function apiFor(editor: Editor): TableApi {
 						.flatMap((shape) => placedKeys(blockOf((shape as SiteBlockShape).props))),
 					selected: only && editor.isShapeOfType(only, BLOCK_SHAPE) ? blockOf((only as SiteBlockShape).props) : undefined,
 					details: detailsOf(selectedBlocks(editor)),
+					clipping: clippingState(selectedBlocks(editor)),
+					clip: clipChoices.get(editor)?.choice(),
 					...(picture ? { crop: editor.isIn('select.crop') ? ('on' as const) : ('off' as const), cropped: !!(picture.props as { crop?: unknown }).crop } : {}),
 					...(selectedAreaLayout(editor) && !editor.getIsReadonly() ? { area: selectedAreaLayout(editor) } : {}),
 					selection: editor.getSelectedShapes().map((shape) => selectionItem(editor, shape)),
@@ -1432,6 +1471,7 @@ export function TableEditor({ document, editable, embedded = false, licenseKey, 
 				if (onto && made.length) joinToNote(editor, made, onto, dropLinks);
 			});
 			const stopLayout = editable ? keepLaidOut(editor, api) : () => {};
+			if (editable) clipChoices.set(editor, installClipSelection(editor));
 			onReady?.(api);
 			// Read-only once the page has set anything out, so a seeded table can still be shown to visitors.
 			editor.updateInstanceState({ isReadonly: !editable });
@@ -1463,6 +1503,8 @@ export function TableEditor({ document, editable, embedded = false, licenseKey, 
 				offDrops?.();
 				offStray?.();
 				stopLayout();
+				clipChoices.get(editor)?.stop();
+				clipChoices.delete(editor);
 				editor.off('event', offEvent);
 			};
 		},

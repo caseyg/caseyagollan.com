@@ -29,6 +29,35 @@
 	<div class="table"><TableControls {...owner} {tool} {geo} ontool={pick} selection={[{ id: 'a', type: 'post' }, { id: 'b', type: 'book' }]} details="shown" /></div>
 </Story>
 
+<!-- With a quote selected the bar has Clipping: its words as their page prints them, or as plain text. -->
+<Story name="Quote selected" asChild>
+	<div class="table"><TableControls {...owner} {tool} {geo} ontool={pick} selection={[{ id: 'a', type: 'quote' }]} details="shown" clipping="off" onclipping={noop} /></div>
+</Story>
+
+<Story name="Clipping selected" asChild>
+	<div class="table"><TableControls {...owner} {tool} {geo} ontool={pick} selection={[{ id: 'a', type: 'quote' }]} details="shown" clipping="on" onclipping={noop} /></div>
+</Story>
+
+<!-- Words selected inside a quote: Clip is offered just under them, and sets them down as a clipping of their own. -->
+<Story name="Words selected" asChild>
+	<div class="table"><TableControls {...owner} {tool} {geo} ontool={pick} clip={{ x: 320, y: 180, top: 150 }} onclip={noop} /></div>
+</Story>
+
+<!-- One block with a page selected, for Casey: Screenshot sets a picture of the whole page beside it, joined by an arrow. -->
+<Story name="A link selected" asChild>
+	<div class="table"><TableControls {...owner} {tool} {geo} ontool={pick} selection={[{ id: 'a', type: 'link' }]} details="shown" onscreenshot={noop} /></div>
+</Story>
+
+<!-- A PDF selected: in place of Screenshot, a menu of its first page or all its pages, set down as pictures. -->
+<Story name="A PDF selected" asChild>
+	<div class="table"><TableControls {...owner} {tool} {geo} ontool={pick} selection={[{ id: 'a', type: 'link' }]} details="shown" onscreenshot={noop} pdf /></div>
+</Story>
+
+<!-- While the screenshot is being taken the button waits. -->
+<Story name="Taking a screenshot" asChild>
+	<div class="table"><TableControls {...owner} {tool} {geo} ontool={pick} selection={[{ id: 'a', type: 'link' }]} details="shown" onscreenshot={noop} shooting /></div>
+</Story>
+
 <!-- A narrow table, as on a phone: history and view move up above the tools, which keep three as buttons and the rest under More. The bars share edges with each other and with the navigation above. -->
 <Story name="Phone" asChild>
 	<div class="table phone"><TableControls {...owner} {tool} {geo} ontool={pick} /></div>
@@ -36,6 +65,10 @@
 
 <Story name="Phone, blocks selected" asChild>
 	<div class="table phone"><TableControls {...owner} {tool} {geo} ontool={pick} selection={[{ id: 'a', type: 'post' }]} details="hidden" /></div>
+</Story>
+
+<Story name="Phone, a link selected" asChild>
+	<div class="table phone"><TableControls {...owner} {tool} {geo} ontool={pick} selection={[{ id: 'a', type: 'link' }]} details="hidden" onscreenshot={noop} /></div>
 </Story>
 
 <!-- One picture selected: Crop joins what can be done to it. -->
