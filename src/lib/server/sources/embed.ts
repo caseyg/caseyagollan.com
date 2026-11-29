@@ -18,7 +18,10 @@ import { READ_MARK, pictureKey, type SourceHit, type SourceIndex } from './index
 export const EMBED_MODEL = '@cf/google/embeddinggemma-2';
 /** Shorter vectors than the model's 768: a third of the storage for a small cost in quality. */
 export const EMBED_DIMENSIONS = 256;
+/** Documents sent to the embedding model in one call. */
 const TEXT_BATCH = 16;
+/** Documents embedded in one round, as several calls at once: reading pictures queues documents far faster than one call a round clears them. */
+export const TEXT_ROUND = 96;
 const IMAGE_BATCH = 2;
 /** Characters of a document that are embedded: its title, summary, highlights and opening. */
 const TEXT_CHARS = 6000;
@@ -282,13 +285,18 @@ export async function readPending(index: SourceIndex, env: EmbedEnv, count: numb
 export async function embedPending(index: SourceIndex, env: EmbedEnv): Promise<{ text: number; images: number; left: boolean }> {
 	if (!env.AI) return { text: 0, images: 0, left: false };
 	const stamp = new Date().toISOString();
-	const documents = index.unembedded('text', TEXT_BATCH);
-	if (documents.length) {
-		const inputs = documents.map((document) => asDocument(document.title, [document.summary, document.highlights, document.seen, document.text].filter(Boolean).join('\n\n').slice(0, TEXT_CHARS)));
+	const documents = index.unembedded('text', TEXT_ROUND);
+	const calls: (typeof documents)[] = [];
+	for (let at = 0; at < documents.length; at += TEXT_BATCH) calls.push(documents.slice(at, at + TEXT_BATCH));
+	// Each call's documents are kept as soon as it answers, so one call failing doesn't lose the others' work.
+	const sent = await Promise.allSettled(calls.map(async (batch) => {
+		const inputs = batch.map((document) => asDocument(document.title, [document.summary, document.highlights, document.seen, document.text].filter(Boolean).join('\n\n').slice(0, TEXT_CHARS)));
 		const vectors = await run(env, { input: inputs });
-		documents.forEach((document, at) => { if (vectors[at]) index.saveVector(document.key, 'text', vectors[at]); });
-		index.embedded('text', documents.map((document) => document.key), stamp);
-	}
+		batch.forEach((document, at) => { if (vectors[at]) index.saveVector(document.key, 'text', vectors[at]); });
+		index.embedded('text', batch.map((document) => document.key), stamp);
+	}));
+	const failed = sent.find((call): call is PromiseRejectedResult => call.status === 'rejected');
+	if (failed) throw failed.reason;
 	const pictured = index.unembedded('image', IMAGE_BATCH);
 	let images = 0;
 	// One at a time: a picture that can't be fetched or read is marked and not tried again.
@@ -307,7 +315,7 @@ export async function embedPending(index: SourceIndex, env: EmbedEnv): Promise<{
 			index.embedded('image', [document.key], 'failed');
 		}
 	}
-	return { text: documents.length, images, left: documents.length === TEXT_BATCH || pictured.length === IMAGE_BATCH };
+	return { text: documents.length, images, left: documents.length === TEXT_ROUND || pictured.length === IMAGE_BATCH };
 }
 
 /** Characters of a question that are embedded: enough for a long sticky. */

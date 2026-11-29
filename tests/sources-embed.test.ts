@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { pictureKey } from '../src/lib/server/sources/index';
-import { EMBED_DIMENSIONS, EMBED_MODEL, FETCH_AT_ONCE, READ_MODEL, READ_USAGE, alike, embedPending, gathered, imageWords, readAbout, readPending, readWords, saidIn, shapeOf, similar, unlooped } from '../src/lib/server/sources/embed';
+import { EMBED_DIMENSIONS, EMBED_MODEL, FETCH_AT_ONCE, READ_MODEL, READ_USAGE, TEXT_ROUND, alike, embedPending, gathered, imageWords, readAbout, readPending, readWords, saidIn, shapeOf, similar, unlooped } from '../src/lib/server/sources/embed';
 import { document, memoryIndex } from './helpers/sources';
 
 /** A stand-in for the embedding model: one direction for tea, one for boats, so likeness can be told. */
@@ -31,6 +31,18 @@ describe('likeness between saved things', () => {
 		// A changed document is embedded again.
 		index.upsert([document({ id: 'boat', title: 'Sailing', text: 'A boat, rewritten.' })], '2026-11-27T13:00:00.000Z');
 		expect((await embedPending(index, env)).text).toBe(1);
+	});
+
+	test('a round embeds many documents as several calls, and keeps what answered when one call fails', async () => {
+		const index = memoryIndex(), calls: { model: string; texts: number; dimensions: number }[] = [];
+		index.upsert(Array.from({ length: 120 }, (_, at) => document({ id: `m${at}`, title: `Note ${at}`, text: `tea ${at}` })), '2026-11-27T12:00:00.000Z');
+		expect(await embedPending(index, { AI: fakeAI(calls) })).toEqual({ text: TEXT_ROUND, images: 0, left: true });
+		expect(calls.map((call) => call.texts)).toEqual([16, 16, 16, 16, 16, 16]);
+		// The 24 left: the model fails one of the two calls, and the other's 16 stay embedded.
+		const model = fakeAI();
+		let asked = 0;
+		await expect(embedPending(index, { AI: { run: async (name: string, input: never) => { if (asked++ === 1) throw new Error('3040: Capacity temporarily exceeded'); return model.run(name, input); } } })).rejects.toThrow('3040');
+		expect(index.unembedded('text', 200)).toHaveLength(8);
 	});
 
 	test('without the model nothing is embedded and nothing breaks', async () => {
