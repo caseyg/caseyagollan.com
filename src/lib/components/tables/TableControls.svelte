@@ -20,11 +20,14 @@
 		/** Whether the tag panel is open. With `ontags`, Tags shows while something is selected. */
 		tagging?: boolean;
 		ontags?: () => void;
+		/** With it, Screenshot shows while a block with a page is selected. */
+		onscreenshot?: () => void;
+		shooting?: boolean;
 		/** Draws the narrow arrangement whatever the width, for a story. */
 		compact?: boolean;
 	}
 
-	let { editable = false, canUndo, canRedo, onundo, onredo, onfit, details, ondetails, tagging, ontags, compact: forced, selection = [], ...tools }: Props = $props();
+	let { editable = false, canUndo, canRedo, onundo, onredo, onfit, details, ondetails, tagging, ontags, onscreenshot, shooting, compact: forced, selection = [], ...tools }: Props = $props();
 
 	let width = $state(0);
 	/** Below this the tools take the whole row, so history and view move up above them. */
@@ -42,7 +45,7 @@
 	<div class="view"><TableViewBar {canUndo} {canRedo} onundo={editable ? onundo : undefined} onredo={editable ? onredo : undefined} {onfit} /></div>
 	{#if editable}
 		{#if selection.length}
-			<div class="selection"><TableSelectionBar {details} {ondetails} {tagging} {ontags} /></div>
+			<div class="selection"><TableSelectionBar {details} {ondetails} {tagging} {ontags} {onscreenshot} {shooting} /></div>
 		{/if}
 		<div class="tools"><TableToolbar {...tools} {selection} {compact} /></div>
 	{/if}

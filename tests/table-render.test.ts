@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { pageRange, pdfName, pdfPageBlock, pdfPages, renderSize, screenshotBlock, type PdfReader, type PdfStore, type RenderedPage } from '../src/lib/table-render';
-import { keepPdfPage, keptPdfPage, pageNumber, renderAddress, renderKind } from '../src/lib/server/table-render';
+import { canRender, pageRange, pdfName, pdfPageBlock, pdfPages, renderAsk, renderBlock, renderSize, screenshotBlock, type RenderAnswer, type PdfReader, type PdfStore, type RenderedPage } from '../src/lib/table-render';
+import { keepPdfPage, keptPdfPage, pageNumber, renderAddress, renderKind, renderTarget } from '../src/lib/server/table-render';
 import { jpegSize } from '../src/lib/server/screenshot';
 import { tableOpTimeout } from '../src/lib/server/chat/canvas';
+import type { TableOp } from '../src/lib/table-agent';
 
 const jpeg = (width: number, height: number) => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc2, 0, 17, 8, height >> 8, height & 255, width >> 8, width & 255, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1, 0xff, 0xd9]);
 
@@ -100,5 +101,45 @@ describe('rendering onto a table', () => {
 		expect(tableOpTimeout('add_pdf_pages', false)).toBe(90_000);
 		expect(tableOpTimeout('arrange', false)).toBe(30_000);
 		expect(tableOpTimeout('add_pdf_pages', true)).toBe(12_000);
+	});
+
+	test('Screenshot is offered for a block with a page, not for a picture or a quote taken from one', () => {
+		expect(canRender({ kind: 'link', url: 'https://indieweb.org/Micropub' })).toBe(true);
+		expect(canRender({ kind: 'post', url: '/2026/a-post/' })).toBe(true);
+		expect(canRender({ kind: 'image', url: 'https://indieweb.org/Micropub' })).toBe(false);
+		expect(canRender({ kind: 'quote', url: '/wiki/calm#:~:text=x' })).toBe(false);
+		expect(canRender({ kind: 'link', url: 'http://example.com/' })).toBe(false);
+		expect(canRender(undefined)).toBe(false);
+	});
+
+	const link = { id: 'b1', x: 100, y: 200, w: 240, h: 120, url: 'https://indieweb.org/Micropub', title: 'Micropub' };
+	const table = (ran: TableOp[]) => async (op: TableOp) => { ran.push(op); return op.op === 'add_blocks' ? { added: ['s1'] } : op.op === 'frame' ? { added: [{ id: 'f1' }] } : {}; };
+
+	test('the Screenshot button sets the whole page beside its block and joins them', async () => {
+		const ran: TableOp[] = [], asked: string[] = [];
+		const ask = async (address: string, title: string): Promise<RenderAnswer> => { asked.push(renderAsk(address, title)); return { kind: 'page', address, title, src: '/api/screenshot?url=x&full=1', w: 1280, h: 5400 }; };
+		expect(await renderBlock(table(ran), link, ask, async () => ({}))).toEqual(['s1']);
+		expect(asked).toEqual(['/api/tables/render?shot=https%3A%2F%2Findieweb.org%2FMicropub&title=Micropub']);
+		expect(ran.map((op) => op.op)).toEqual(['add_blocks', 'tidy', 'connect']);
+		expect(ran[0]).toMatchObject({ blocks: [{ kind: 'image', url: link.url, title: 'Screenshot of Micropub', image: '/api/screenshot?url=x&full=1' }], sizes: [{ w: 480, h: 2025 }], plain: true, at: { x: 440, y: 200 } });
+		expect(ran[2]).toEqual({ op: 'connect', links: [{ from: 'b1', to: 's1' }] });
+	});
+
+	test('the Screenshot button on a PDF sets its pages in a frame, and passes on what the site says', async () => {
+		const ran: TableOp[] = [], drew: TableOp[] = [];
+		const ask = async (address: string): Promise<RenderAnswer> => ({ kind: 'pdf', address, title: '' });
+		const pdf = { ...link, url: 'https://example.com/calm_tech.pdf', title: 'https://example.com/calm_tech.pdf' };
+		expect(await renderBlock(table(ran), pdf, ask, async (op) => { drew.push(op); return { added: [{ id: 'p1', page: 1 }, { id: 'p2', page: 2 }] }; })).toEqual(['p1', 'p2']);
+		expect(drew).toEqual([{ op: 'add_pdf_pages', url: pdf.url, title: 'calm tech', block: 'b1' }]);
+		expect(ran.map((op) => op.op)).toEqual(['arrange', 'frame', 'tidy', 'connect']);
+		expect(ran[1]).toMatchObject({ name: 'Pages of calm tech', ids: ['p1', 'p2'] });
+		expect(ran[3]).toEqual({ op: 'connect', links: [{ from: 'b1', to: 'f1' }] });
+		const refused = async (): Promise<RenderAnswer> => { throw new Error('Screenshots aren’t set up here.'); };
+		expect(renderBlock(table([]), link, refused, async () => ({}))).rejects.toThrow('Screenshots aren’t set up here.');
+	});
+
+	test('what to render: this site’s pages in full, and only public https addresses', async () => {
+		expect(await renderTarget({ env: {} }, 'https://caseyagollan.com', '/2026/a-post/', 'A post')).toEqual({ address: 'https://caseyagollan.com/2026/a-post/', title: 'A post', pdf: undefined });
+		expect(await renderTarget({ env: {} }, 'https://caseyagollan.com', 'http://localhost:8787/')).toEqual({ error: 'Only public https addresses can be rendered.' });
 	});
 });

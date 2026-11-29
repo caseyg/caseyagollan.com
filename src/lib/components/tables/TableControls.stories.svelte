@@ -28,6 +28,16 @@
 	<div class="table"><TableControls {...owner} {tool} {geo} ontool={pick} selection={[{ id: 'a', type: 'post' }, { id: 'b', type: 'book' }]} details="shown" /></div>
 </Story>
 
+<!-- One block with a page selected, for Casey: Screenshot sets a picture of the whole page beside it, joined by an arrow. -->
+<Story name="A link selected" asChild>
+	<div class="table"><TableControls {...owner} {tool} {geo} ontool={pick} selection={[{ id: 'a', type: 'link' }]} details="shown" onscreenshot={noop} /></div>
+</Story>
+
+<!-- While the screenshot is being taken the button waits. -->
+<Story name="Taking a screenshot" asChild>
+	<div class="table"><TableControls {...owner} {tool} {geo} ontool={pick} selection={[{ id: 'a', type: 'link' }]} details="shown" onscreenshot={noop} shooting /></div>
+</Story>
+
 <!-- A narrow table, as on a phone: history and view move up above the tools, which keep three as buttons and the rest under More. -->
 <Story name="Phone" asChild>
 	<div class="table phone"><TableControls {...owner} {tool} {geo} ontool={pick} /></div>
@@ -35,6 +45,10 @@
 
 <Story name="Phone, blocks selected" asChild>
 	<div class="table phone"><TableControls {...owner} {tool} {geo} ontool={pick} selection={[{ id: 'a', type: 'post' }]} details="hidden" /></div>
+</Story>
+
+<Story name="Phone, a link selected" asChild>
+	<div class="table phone"><TableControls {...owner} {tool} {geo} ontool={pick} selection={[{ id: 'a', type: 'link' }]} details="hidden" onscreenshot={noop} /></div>
 </Story>
 
 <!-- Visitors can only fit the view. -->

@@ -2,7 +2,9 @@ import type { RequestHandler } from './$types';
 import { isOwner, ownerBucket, PRIVATE } from '$lib/server/tables-api';
 import { safePublicStream } from '$lib/server/publishing/public-fetch';
 import { PICTURE_HASH, pictureKey } from '$lib/server/maps/images';
-import { keepPdfPage, keptPdfPage, MAX_PAGE_BYTES, MAX_PDF_BYTES, pageNumber, pdfPageKey, renderAddress } from '$lib/server/table-render';
+import { keepPdfPage, keptPdfPage, MAX_PAGE_BYTES, MAX_PDF_BYTES, pageNumber, pdfPageKey, renderAddress, renderKind, renderTarget } from '$lib/server/table-render';
+import { fullScreenshot, ScreenshotError } from '$lib/server/screenshot';
+import { fullScreenshotSrc, type RenderAnswer } from '$lib/table-render';
 
 export const prerender = false;
 
@@ -16,6 +18,10 @@ const refuse = (error: string, status: number) => Response.json({ error }, { sta
  * - `?pdf=<address>` alone hands Casey's table page the PDF itself, to draw with pdf.js: other
  *   sites rarely allow a browser to read their files. Only public https addresses are fetched, and
  *   on caseyagollan.com only for the signed-in owner; previews allow the `?owner=demo` table.
+ * - `?shot=<address>&title=` is the table's Screenshot button, for the signed-in owner: the address
+ *   is found as the chat's `table_render` finds it (a site path, an Are.na block's file or link),
+ *   and a web page's whole-page screenshot is taken and kept. It answers with where the picture is
+ *   served and its size, or that the address is a PDF, whose pages the table page draws itself.
  */
 export const GET: RequestHandler = async ({ url, request, platform }) => {
 	// A map's mirrored picture (`table_map`, `$lib/server/maps/images`), by the hash it was kept under: for anyone, like the table it is on.
@@ -25,6 +31,22 @@ export const GET: RequestHandler = async ({ url, request, platform }) => {
 		// One the look-over hasn't cleared (a person, or never checked) is not served, whatever a table says.
 		if (!stored || stored.customMetadata?.people !== 'ok') return refuse('No such picture.', 404);
 		return new Response(stored.body, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=2592000, immutable', 'x-content-type-options': 'nosniff' } });
+	}
+	const shot = url.searchParams.get('shot');
+	if (shot !== null) {
+		const env = platform?.env;
+		if (!env || !(await isOwner(request, env))) return refuse('Only the owner can do that.', 403);
+		const target = await renderTarget({ env }, url.origin, shot.slice(0, 2000), url.searchParams.get('title')?.slice(0, 300) || undefined);
+		if ('error' in target) return refuse(target.error, 400);
+		const title = target.title ?? '';
+		if (target.pdf ?? (await renderKind(target.address)) === 'pdf') return Response.json({ kind: 'pdf', address: target.address, title } satisfies RenderAnswer, { headers: PRIVATE });
+		try {
+			const taken = await fullScreenshot(env, target.address);
+			return Response.json({ kind: 'page', address: target.address, title, src: fullScreenshotSrc(target.address), w: taken.width, h: taken.height } satisfies RenderAnswer, { headers: PRIVATE });
+		} catch (error) {
+			if (!(error instanceof ScreenshotError)) console.error('Table screenshot failed:', target.address, String((error as Error)?.message ?? error).slice(0, 200));
+			return refuse(error instanceof ScreenshotError ? error.message : 'That page couldn’t be captured.', 502);
+		}
 	}
 	const address = renderAddress(url.searchParams.get('pdf'));
 	if (!address) return refuse('That isn’t a public https address.', 400);

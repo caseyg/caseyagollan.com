@@ -16,6 +16,7 @@
 		onadd?: () => void;
 		ondetails?: (shown: boolean) => void;
 		ontags?: () => void;
+		onscreenshot?: () => void;
 		onundo?: () => void;
 		onredo?: () => void;
 		onfit?: () => void;
@@ -25,7 +26,7 @@
 		onpublish?: (published: boolean) => void;
 	}
 
-	let { state: table, ontool, onmedia, onlayout, onautolayout, onmindmap, onmindmapkeys, onadd, ondetails, ontags, onundo, onredo, onfit, onvoice, onvoicechoice, onpost, onpublish }: Props = $props();
+	let { state: table, ontool, onmedia, onlayout, onautolayout, onmindmap, onmindmapkeys, onadd, ondetails, ontags, onscreenshot, onundo, onredo, onfit, onvoice, onvoicechoice, onpost, onpublish }: Props = $props();
 
 	let menu = $state<ContextMenu>();
 	let picker = $state<HTMLInputElement>();
@@ -64,6 +65,7 @@
 		else if (kind === 'details') ondetails?.(table.details !== 'shown');
 		else if (kind === 'add') onadd?.();
 		else if (kind === 'tags') ontags?.();
+		else if (kind === 'screenshot') onscreenshot?.();
 		else if (kind === 'undo') onundo?.();
 		else if (kind === 'redo') onredo?.();
 		else if (kind === 'fit') onfit?.();

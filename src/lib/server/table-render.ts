@@ -5,6 +5,7 @@
  */
 import { addressHash } from './screenshot';
 import { publicUrl, safePublicStream } from './publishing/public-fetch';
+import { arenaFile, type SavesDeps } from './saves';
 import { MAX_PDF_BYTES, MAX_PDF_PAGE, pdfPageSrc, type RenderedPage } from '../table-render';
 
 export { MAX_PDF_BYTES };
@@ -61,4 +62,27 @@ export async function renderKind(address: string, fetcher: typeof fetch = fetch)
 	} catch {
 		return 'page';
 	}
+}
+
+const ARENA_BLOCK = /^https?:\/\/(www\.)?are\.na\/block\/\d+/i;
+
+/**
+ * The address to render for a block's address or one given: this site's pages in full, an Are.na
+ * block's own file or the link it saved. `pdf` is set when that is already known. Shared by the
+ * chat's `table_render` and the table's Screenshot button.
+ */
+export async function renderTarget(saves: SavesDeps, origin: string, given: string, title?: string): Promise<{ address: string; title?: string; pdf?: boolean } | { error: string }> {
+	let address = given.trim();
+	let name = title;
+	let pdf: boolean | undefined;
+	if (address.startsWith('/')) address = new URL(address, origin).href;
+	if (ARENA_BLOCK.test(address)) {
+		const file = await arenaFile(saves, address).catch(() => null);
+		if (file?.file) { address = file.file; pdf = /pdf/i.test(file.type ?? '') || /\.pdf($|\?)/i.test(file.file); if (!pdf) return { error: `That Are.na block is a file of type ${file.type ?? 'unknown'}, which can’t be rendered: only PDFs and web pages can.` }; }
+		else if (file?.source) address = file.source;
+		name ??= file?.title;
+	}
+	const safe = renderAddress(address);
+	if (!safe) return { error: 'Only public https addresses can be rendered.' };
+	return { address: safe, title: name, pdf };
 }

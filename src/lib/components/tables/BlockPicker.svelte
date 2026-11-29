@@ -43,6 +43,10 @@
 		onaddlinked?: (blocks: Block[]) => void;
 		/** Saved things like what is selected. With it, the picker also offers what is like the selection. */
 		similar?: (things: LikeThing[]) => Promise<Block[]>;
+		/** With it, the selected block's list has Screenshot: its page as a picture beside it. */
+		onscreenshot?: () => void;
+		/** A screenshot is being taken. */
+		shooting?: boolean;
 		/** Kept open as a sidebar down the right of the page instead of a menu. */
 		pinned?: boolean;
 		/** With it, the picker has a button that moves it between the menu and the sidebar. */
@@ -63,7 +67,7 @@
 		filter?: SourceFilter;
 	}
 
-	let { search, onadd, onclose, placed = [], source, like, linkFrom, onaddlinked, pieces, owner = false, recent, similar, pinned = false, onpin, prefer, onlisted, numbered = false, tab = $bindable(), query = $bindable(''), filter = $bindable('all') }: Props = $props();
+	let { search, onadd, onclose, placed = [], source, like, linkFrom, onaddlinked, pieces, onscreenshot, shooting = false, owner = false, recent, similar, pinned = false, onpin, prefer, onlisted, numbered = false, tab = $bindable(), query = $bindable(''), filter = $bindable('all') }: Props = $props();
 
 	const onTable = $derived(new Set(placed));
 	let found = $state<Block[]>([]);
@@ -81,23 +85,25 @@
 	const things = $derived<LikeThing[]>(like ?? (source ? [{ block: source }] : []));
 	const thingsKey = $derived(similar ? things.map(likeKey).join('\n') : '');
 	const cut = $derived(pieces && sourceKey ? pieces : undefined);
+	// A page that can be pictured keeps its list, even with nothing to take from it.
+	const shot = $derived(!!onscreenshot && !!sourceKey);
 	$effect(() => {
 		const key = `${sourceKey}\n${thingsKey}`;
 		parts = null;
 		alike = null;
-		if (!key.trim() || (!cut && !thingsKey)) {
+		if (!key.trim() || (!cut && !thingsKey && !shot)) {
 			// Nothing selected any more: back to the list the picker rests on.
 			if (untrack(() => tab === 'page' || tab === 'similar')) tab = undefined;
 			return;
 		}
 		let live = true;
 		const from = untrack(() => source), likened = untrack(() => things);
-		tab = cut && !(untrack(() => prefer) === 'similar' && thingsKey) ? 'page' : thingsKey ? 'similar' : 'page';
+		tab = (cut || shot) && !(untrack(() => prefer) === 'similar' && thingsKey) ? 'page' : thingsKey ? 'similar' : 'page';
 		const settle = () => {
 			if (!live) return;
 			// Leave a list that turned out empty for the next one that has something.
-			if (tab === 'page' && parts?.length === 0) tab = thingsKey && alike?.length !== 0 ? 'similar' : undefined;
-			if (tab === 'similar' && alike?.length === 0) tab = parts?.length ? 'page' : undefined;
+			if (tab === 'page' && parts?.length === 0 && !shot) tab = thingsKey && alike?.length !== 0 ? 'similar' : undefined;
+			if (tab === 'similar' && alike?.length === 0) tab = parts?.length || shot ? 'page' : undefined;
 		};
 		void (cut && from ? cut(from).catch(() => []) : Promise.resolve([])).then((next) => {
 			if (live) parts = next;
@@ -123,7 +129,7 @@
 	});
 	const tabs = $derived.by(() => {
 		const all = [
-			...(sourceKey && pieces && parts?.length !== 0 ? [{ label: 'This page', value: 'page', icon: '✂️' }] : []),
+			...(sourceKey && ((pieces && parts?.length !== 0) || shot) ? [{ label: 'This page', value: 'page', icon: '✂️' }] : []),
 			...(thingsKey && alike?.length !== 0 ? [{ label: 'Similar', value: 'similar', icon: '🧲' }] : []),
 			...(recent ? [{ label: 'Recent', value: 'recent', icon: '🗓️' }] : []),
 			{ label: 'Search', value: 'site', icon: '🔎' }
@@ -180,6 +186,9 @@
 
 {#snippet lists()}
 	{#if showing === 'page' && sourceKey}
+		{#if onscreenshot}
+			<div class="page-actions"><Button variant="secondary" size="sm" icon="camera" disabled={shooting} aria-busy={shooting} onclick={onscreenshot}>Screenshot</Button></div>
+		{/if}
 		<BlockList groups={[{ rows: partsLeft.map((block) => ({ block })) }]} {onadd} {numbered} naming="kind" busy={parts === null} />
 		{#if parts === null}<p class="hint" role="status">Reading the page…</p>{/if}
 	{:else if showing === 'similar' && thingsKey}
@@ -309,6 +318,11 @@
 
 	.search :global(.button) {
 		flex: none;
+	}
+
+	.page-actions {
+		display: flex;
+		margin-top: var(--space-2);
 	}
 
 	.filters {
