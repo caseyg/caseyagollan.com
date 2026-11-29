@@ -21,9 +21,9 @@
 	<div style={frame}><BlockList groups={[{ rows }]} onadd={add} selected={rows.slice(1, 4).map((row) => blockKey(row.block))} /></div>
 </Story>
 
-<!-- Lines already on the table stay where they are in the list, gray, and can't be added twice. -->
+<!-- Lines already on the table stay where they are in the list, gray, and can't be added twice. A click on one goes to it on the table. -->
 <Story asChild name="Some on the table">
-	<div style={frame}><BlockList groups={[{ rows: rows.map((row, at) => ({ ...row, placed: at % 2 === 1 })) }]} onadd={add} /></div>
+	<div style={frame}><BlockList groups={[{ rows: rows.map((row, at) => ({ ...row, placed: at % 2 === 1 })) }]} onadd={add} ongoto={(block) => console.log('go to', block)} /></div>
 </Story>
 
 <!-- Under headings, with a note at the end of each line: the feed's days and times. -->

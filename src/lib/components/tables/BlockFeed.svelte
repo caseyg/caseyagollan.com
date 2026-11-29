@@ -11,6 +11,8 @@
 		onadd: (blocks: Block[]) => void;
 		/** Blocks already on the table, by `placedKeys`; they stay listed, in gray. */
 		placed?: string[];
+		/** Goes to a block that is on the table already: what a click on a gray line does. */
+		ongoto?: (block: Block) => void;
 		/** How far back to list. */
 		range?: FeedRange;
 		/** The sources switched off. */
@@ -20,7 +22,7 @@
 		timeZone?: string;
 	}
 
-	let { load, onadd, placed = [], range = $bindable('7'), off = $bindable([]), now, timeZone }: Props = $props();
+	let { load, onadd, ongoto, placed = [], range = $bindable('7'), off = $bindable([]), now, timeZone }: Props = $props();
 
 	let items = $state.raw<FeedItem[]>([]);
 	let phase = $state<'loading' | 'done' | 'failed'>('loading');
@@ -76,7 +78,7 @@
 		{/if}
 	</div>
 	{#if phase === 'loading' && !items.length}<p class="hint" role="status">Reading…</p>{/if}
-	<BlockList {groups} {onadd} {empty} busy={phase === 'loading'} />
+	<BlockList {groups} {onadd} {ongoto} {empty} busy={phase === 'loading'} />
 </div>
 
 <style>

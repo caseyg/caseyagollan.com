@@ -115,6 +115,25 @@ export function placedTest(placed: Iterable<string>): (block: Pick<Block, 'kind'
 	return (block) => there.has(blockKey(block)) || there.has(sameKey(block));
 }
 
+/** Somewhere a block stands on a table: its id, and its middle on the page. */
+export interface PlacedSpot {
+	id: string;
+	x: number;
+	y: number;
+}
+
+/**
+ * Which of a block's places on a table to go to: the one nearest the middle of the view, or, when
+ * one of them is what is selected, the next after it (in the order given), so that going again
+ * walks through them all.
+ */
+export function nextPlaced<Spot extends PlacedSpot>(spots: Spot[], selected: string | undefined, middle: { x: number; y: number }): Spot | undefined {
+	const at = spots.findIndex((spot) => spot.id === selected);
+	if (at >= 0) return spots[(at + 1) % spots.length];
+	const far = (spot: Spot) => Math.hypot(spot.x - middle.x, spot.y - middle.y);
+	return spots.toSorted((a, b) => far(a) - far(b))[0];
+}
+
 /** The names a saved thing's line starts with: where it was saved. */
 const SOURCE_NAMES = ['Are.na', 'Raindrop', 'Readwise'];
 const SEP = ' · ';
