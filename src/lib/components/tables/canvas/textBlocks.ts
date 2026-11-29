@@ -407,6 +407,28 @@ export function mergeTextBlocks(editor: Editor, fromId: TLShapeId, intoId: TLSha
 	return true;
 }
 
+/**
+ * A sticky note opened for writing with all it says selected, so that typing replaces it. Called
+ * from the tap or key that asked: a phone only raises its keyboard for a focus begun there.
+ */
+export function writeOver(editor: Editor, id: TLShapeId): void {
+	const shape = editor.getShape(id);
+	if (!shape || shape.type !== 'note' || !editor.canEditShape(shape)) return;
+	startEditingShapeWithRichText(editor, shape, { selectAll: true });
+	// tldraw's own select-all is heard only by a note already drawn; one made this instant is not, so
+	// its words are selected once its writing surface is there. It is asked again then too: tldraw
+	// puts the caret at the end a moment after a note opens, unless it was asked to select.
+	let tries = 0;
+	const select = () => {
+		if (editor.getEditingShapeId() !== id) return;
+		const writing = editor.getRichTextEditor();
+		if (!writing || writing.isDestroyed) { if (++tries < 30) editor.timers.requestAnimationFrame(select); return; }
+		editor.emit('select-all-text', { shapeId: id });
+		writing.chain().focus().selectAll().run();
+	};
+	editor.timers.requestAnimationFrame(select);
+}
+
 /** The text block under a point other than the one being carried, topmost first. */
 function textBlockAt(editor: Editor, point: { x: number; y: number }, carried: TLShapeId): TLTextShape | undefined {
 	return editor.getCurrentPageShapesSorted().findLast((shape): shape is TLTextShape => isText(shape) && shape.id !== carried && !!editor.getShapePageBounds(shape)?.containsPoint(point));

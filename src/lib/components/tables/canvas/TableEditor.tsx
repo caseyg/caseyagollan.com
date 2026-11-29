@@ -42,7 +42,7 @@ import { canClip, clippingOf, reclipped, isClipping } from '$lib/table-clipping'
 import { quoteSize } from '$lib/table-pieces';
 import { clipSource, installClipSelection, type ClipChoice } from './clipSelection';
 import { SiteBlockShapeUtil, TableImageShapeUtil, blockOf, blockProps, fitsToPost, openBlock, trimToPicture, uncrop, type SiteBlockShape } from './SiteBlockShapeUtil';
-import { addMarkdownTree, installTextBlocks, reveal, voiceCanvas, type VoiceCanvas } from './textBlocks';
+import { addMarkdownTree, installTextBlocks, reveal, voiceCanvas, writeOver, type VoiceCanvas } from './textBlocks';
 import { installMindMap, setOutTreeOf } from './mindMap';
 import { dropOnto, dropTarget, installDropLinks, type DropLinkDeps } from './dropLinks';
 import { AreaDropOverlayUtil, installAreaStacks, selectedAreaLayout, setAreaLayout, stacks } from './areaStacks';
@@ -399,6 +399,9 @@ function apiFor(editor: Editor): TableApi {
 				// The copy lands beside what it copies, a grid step away, and takes the selection.
 				const bounds = editor.getSelectionPageBounds();
 				editor.duplicateShapes(ids, { x: (bounds?.width ?? 0) + GAP, y: 0 });
+				// A sticky note's copy is there to say something else: it opens with its words selected.
+				const made = editor.getOnlySelectedShape();
+				if (made?.type === 'note' && !ids.includes(made.id)) writeOver(editor, made.id);
 			}
 		},
 		resetCrop() {
@@ -1478,6 +1481,24 @@ export async function upgradeLinkBlocks(editor: Editor, richer: typeof richerBlo
 	return count;
 }
 
+
+/** ⌘D copies what is selected, as the Duplicate button does (tldraw's own keys go with its hidden menus). */
+function installDuplicateKey(editor: Editor, api: TableApi): () => void {
+	const container = editor.getContainer();
+	const onKey = (event: KeyboardEvent) => {
+		if (event.key.toLowerCase() !== 'd' || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.isComposing) return;
+		const target = event.target as HTMLElement | null;
+		// The canvas, or nothing in particular: never a field or a menu elsewhere, nor a block being written in.
+		if (target && !container.contains(target) && target !== document.body && target !== document.documentElement) return;
+		if (editor.getEditingShapeId() || editor.getIsReadonly() || !editor.getSelectedShapeIds().length) return;
+		event.preventDefault();
+		event.stopPropagation();
+		api.selectionAction('duplicate');
+	};
+	window.addEventListener('keydown', onKey, true);
+	return () => window.removeEventListener('keydown', onKey, true);
+}
+
 /**
  * Auto layout: while the table's document asks for one (`autoLayoutOf`), the whole table is laid
  * out again after anything that takes up room is added, by a person or the chat. It waits for a
@@ -1586,6 +1607,7 @@ export function TableEditor({ document, editable, embedded = false, licenseKey, 
 						reveal
 					})
 				: undefined;
+			const offCopyKey = editable ? installDuplicateKey(editor, api) : undefined;
 			const offNotes = editable ? joinNotesFromEdges(editor) : undefined;
 			const offStray = editable ? removeStrayArrows(editor) : undefined;
 			const offDrops = editable ? installDropLinks(editor, dropLinks) : undefined;
@@ -1594,6 +1616,7 @@ export function TableEditor({ document, editable, embedded = false, licenseKey, 
 				editor.setCurrentTool('hand');
 			}
 			return () => {
+				offCopyKey?.();
 				stop();
 				areaStacks.off();
 				offText?.();
