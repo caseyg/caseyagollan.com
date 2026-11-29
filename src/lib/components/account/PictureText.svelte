@@ -79,6 +79,10 @@
 		const each = (usage.input * price.input + usage.output * price.output) / 1_000_000 / usage.pictures;
 		return { spent: each * usage.pictures, rest: each * left, tokens: Math.round((usage.input + usage.output) / usage.pictures) };
 	});
+	const size = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(Math.round(bytes / 1e6), bytes ? 1 : 0).toLocaleString()} MB`);
+	const kept = $derived(info?.kept && (info.kept.kept || info.kept.failed) ? `${info.kept.kept.toLocaleString()} of ${info.total.toLocaleString()} pictures kept, ${size(info.kept.bytes)}${info.kept.failed ? `, ${info.kept.failed.toLocaleString()} that couldn’t be fetched` : ''}.` : '');
+	/** The site's own copy where there is one, so a picture still shows after its address has gone. */
+	const shown = (picture: PictureReading['recent'][number]) => (picture.kept && !load ? `${ENDPOINT}?picture=${encodeURIComponent(picture.url)}` : picture.url);
 	const counts = $derived(info ? `${info.read.toLocaleString()} of ${info.total.toLocaleString()} pictures read, ${info.withWords.toLocaleString()} with words in them${info.described ? `, ${info.described.toLocaleString()} described` : ''}${info.failed ? `, ${info.failed.toLocaleString()} that couldn’t be read` : ''}.` : '');
 </script>
 
@@ -93,6 +97,7 @@
 		<Notice>The copy needs the site’s Worker, which isn’t running here.</Notice>
 	{:else}
 		<p class="count" aria-live="polite">{counts}</p>
+		{#if kept}<p class="count">{kept}</p>{/if}
 		{#if info.error && !info.asked}<Notice tone="error">The last reading stopped because the model didn’t answer: {info.error}</Notice>{/if}
 		{#if info.asked > 0}
 			<span class="progress">
@@ -118,7 +123,7 @@
 					{#each info.recent as picture (picture.url)}
 						<Row title={picture.failed ? 'Couldn’t be read' : ''}>
 							<span class="reading">
-								<a class="picture" href={picture.url} target="_blank" rel="noreferrer"><img src={picture.url} alt="" loading="lazy" decoding="async" /></a>
+								<a class="picture" href={picture.url} target="_blank" rel="noreferrer"><img src={shown(picture)} alt="" loading="lazy" decoding="async" /></a>
 								{#if !picture.failed}
 									<span class="said">
 										<span class="label">Words in it</span>

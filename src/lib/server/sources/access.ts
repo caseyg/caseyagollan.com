@@ -13,6 +13,7 @@
 import type { Block } from '../../tables';
 import { alike, readPending, similar, READ_USAGE, type AlikeOptions, type EmbedEnv, type ReadUsage, type SimilarOptions } from './embed';
 import type { SearchOptions, SearchResult, SourceHit, SourceIndex, StoredDocument } from './index';
+import type { KeptPicture } from './pictures';
 import { SOURCE_PLUGINS, sourcePlugin } from './registry';
 import { syncStatus, type SyncReport } from './sync';
 import type { PictureReading, SourceStatus } from '../../source-status';
@@ -27,6 +28,8 @@ export interface SourceBackend {
 	status(): Promise<SourceStatus[]> | SourceStatus[];
 	/** How far reading the words in pictures has got. */
 	pictures(): Promise<PictureReading> | PictureReading;
+	/** The file kept for the picture at an address, for the owner alone. */
+	keptPicture?(url: string): Promise<KeptPicture | null> | KeptPicture | null;
 	/** Has up to `count` more stored pictures read (0 stops). */
 	readPictures(count: number): Promise<PictureReading>;
 	tick(options?: { force?: boolean }): Promise<SyncReport[]>;
@@ -53,14 +56,14 @@ export function sourceBackend(env: SourcesEnv | undefined): SourceBackend | null
 	return namespace ? (namespace.get(namespace.idFromName('main') as never) as SourceBackend) : null;
 }
 
-const picturesOf = (index: SourceIndex): PictureReading => ({ ...index.pictureCounts(), asked: 0, usage: index.state<ReadUsage>(READ_USAGE) ?? { pictures: 0, input: 0, output: 0 }, recent: index.recentImageText(20) });
+const picturesOf = (index: SourceIndex): PictureReading => ({ ...index.pictureCounts(), kept: index.keptCounts(), asked: 0, usage: index.state<ReadUsage>(READ_USAGE) ?? { pictures: 0, input: 0, output: 0 }, recent: index.recentImageText(20) });
 
 /** A database in this process as a backend: for tests and the chat replay. */
 export function localBackend(index: SourceIndex, env: EmbedEnv & Record<string, unknown> = {}): SourceBackend {
 	return {
 		search: (options) => index.search(options), get: (wanted, options) => index.get(wanted, options), places: (options) => index.places(options),
 		similar: (options) => similar(index, env, options), alike: (options) => alike(index, env, options), status: () => syncStatus(index, SOURCE_PLUGINS, env), tick: async () => [],
-		pictures: () => picturesOf(index), readPictures: async (count) => { await readPending(index, env, count); return picturesOf(index); }
+		pictures: () => picturesOf(index), keptPicture: (url) => index.keptPicture(url) ?? null, readPictures: async (count) => { await readPending(index, env, count); return picturesOf(index); }
 	};
 }
 

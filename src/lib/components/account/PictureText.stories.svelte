@@ -14,7 +14,7 @@
 			{ url: cover('0000000000'), text: '', at: '2026-11-28T18:30:00Z', failed: true }
 		]
 	};
-	const done: PictureReading = { ...tried, read: 6890, withWords: 3120, described: 6890, failed: 22, usage: { pictures: 6890, input: 8_950_000, output: 830_000 } };
+	const done: PictureReading = { ...tried, kept: { kept: 6871, bytes: 842_000_000, failed: 41 }, read: 6890, withWords: 3120, described: 6890, failed: 22, usage: { pictures: 6890, input: 8_950_000, output: 830_000 } };
 
 	/** A pass that gets ten pictures further each time it is asked, as the real one does. */
 	const live = () => {
@@ -39,6 +39,7 @@
 <!-- Press Read all: the bar fills as the pictures are read, ten at a time. -->
 <Story name="Reading" args={{ load: running.load, read: running.read }} />
 
+<!-- With the site's own copies: how many pictures are kept, and how much room they take. -->
 <Story name="All read" args={{ load: later(done), read: later(done) }} />
 
 <!-- The model isn't answering: the pass stops itself on the first picture and says why. -->

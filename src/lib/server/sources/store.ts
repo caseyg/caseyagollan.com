@@ -10,6 +10,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { readableMarkdown } from '../chat/fetch-page';
 import { alike, embedPending, readPending, similar, READ_BATCH, READ_BATCH_MOST, READ_USAGE, type AlikeOptions, type EmbedEnv, type ReadUsage, type SimilarOptions } from './embed';
+import { keepPending, type KeptPicture } from './pictures';
 import { SourceIndex, type SearchOptions, type SearchResult, type SourceHit, type StoredDocument } from './index';
 import { readPageText } from './page';
 import { SOURCE_PLUGINS } from './registry';
@@ -41,6 +42,11 @@ const READ_AT_ONCE = 'read:at-once';
 const READ_MS = 45_000;
 /** Why the last pass over the pictures stopped by itself, for the owner's settings. */
 const READ_ERROR = 'read:error';
+/** As long as one round spends keeping copies of pictures: less while pictures are also being read, so reading keeps its pace. */
+const KEEP_MS = 40_000;
+const KEEP_MS_READING = 10_000;
+/** Where nothing syncs by itself (a preview), as many pictures as are kept in all: enough to try it, not a second copy of everything. */
+const KEEP_TRIAL = 200;
 /** Seconds between rounds of a pass that has more to fetch and isn't being asked to wait. */
 const NEXT_AFTER = 1;
 /** What the round under way is doing, so a round that never finished (out of memory, most likely) says where it stopped. */
@@ -86,8 +92,11 @@ export class SourceStore extends DurableObject<SourceStoreEnv> {
 
 	/** How far reading the words in pictures has got, what it has cost in tokens, and the latest read. */
 	pictures(): PictureReading {
-		return { ...this.index.pictureCounts(), asked: this.index.state<number>(READ_BUDGET) ?? 0, usage: this.index.state<ReadUsage>(READ_USAGE) ?? { pictures: 0, input: 0, output: 0 }, recent: this.index.recentImageText(20), ...(this.index.state<string>(READ_ERROR) ? { error: this.index.state<string>(READ_ERROR) } : {}) };
+		return { ...this.index.pictureCounts(), kept: this.index.keptCounts(), asked: this.index.state<number>(READ_BUDGET) ?? 0, usage: this.index.state<ReadUsage>(READ_USAGE) ?? { pictures: 0, input: 0, output: 0 }, recent: this.index.recentImageText(20), ...(this.index.state<string>(READ_ERROR) ? { error: this.index.state<string>(READ_ERROR) } : {}) };
 	}
+
+	/** The file kept for the picture at an address (its key in the bucket is `pictureFile(hash)`), for the owner's own pages. */
+	keptPicture(url: string): KeptPicture | null { return this.index.keptPicture(url) ?? null; }
 
 	/**
 	 * Asks for syncing to carry on. The work itself is done in the object's alarm, never in this
@@ -130,14 +139,30 @@ export class SourceStore extends DurableObject<SourceStoreEnv> {
 		const embedded = fetching ? { text: 0, images: 0, left: true } : await embedPending(this.index, this.env).catch(() => ({ text: 0, images: 0, left: false }));
 		if (filled.read || embedded.text || embedded.images) console.log(JSON.stringify({ event: 'source_enrich', pages: filled.read, filled: filled.filled, embedded: embedded.text, images: embedded.images }));
 		const reading = fetching ? false : await this.readRound();
+		const keeping = fetching ? false : await this.keepRound(reading);
 		// Carry on at once while any source has more to fetch and isn't waiting on its service; otherwise when the shortest wait is over.
-		const enriching = filled.read > 0 || embedded.left || reading;
+		const enriching = filled.read > 0 || embedded.left || reading || keeping;
 		const waits = reports.filter((report) => !report.done).map((report) => report.busy ?? (report.failed ? 60 : 0)).filter((seconds) => seconds > 0);
 		if (fetching) await this.ctx.storage.setAlarm(Date.now() + NEXT_AFTER * 1000);
 		else if (enriching) await this.ctx.storage.setAlarm(Date.now() + ENRICH_AFTER * 1000);
 		else if (waits.length) await this.ctx.storage.setAlarm(Date.now() + Math.max(Math.min(...waits), CONTINUE_AFTER) * 1000);
 		else this.index.setState(MANUAL, false);
 		return reports;
+	}
+
+	/**
+	 * Keeps copies of pictures that have none yet, for a part of the round. Unasked: a copy costs a fetch and a
+	 * little storage, and nothing is resized. Answers whether there are more.
+	 */
+	private async keepRound(reading: boolean): Promise<boolean> {
+		const most = this.env.SOURCES_SYNC === 'true' ? Infinity : KEEP_TRIAL - this.index.keptCounts().kept;
+		if (!this.env.PUBLISHING_STATE || most < 1) return false;
+		this.index.setState(DOING, 'keeping');
+		const began = Date.now();
+		const kept = await keepPending(this.index, this.env, { ms: reading ? KEEP_MS_READING : KEEP_MS, most }).catch((error) => ({ kept: 0, failed: 0, bytes: 0, left: false, error: String((error as Error)?.message ?? error).slice(0, 160) }));
+		// Counts only: never an address.
+		if (kept.kept || kept.failed || kept.error) console.log(JSON.stringify({ event: 'source_pictures_kept', ...kept, ms: Date.now() - began }));
+		return kept.left && kept.kept + kept.failed > 0 && kept.kept < most;
 	}
 
 	/** How many pictures are read at once just now; kept under `READ_AT_ONCE`, so a new build carries on where the last left off. */
