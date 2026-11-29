@@ -10,6 +10,7 @@ import { blockProps, blockSize, fitsToPost, type SiteBlockProps } from '$lib/tab
 export { blockProps, blockSize, fitsToPost, type SiteBlockProps };
 import { wikiHref } from '$lib/wiki/links';
 import { quoteSize } from '$lib/table-pieces';
+import { isFullScreenshot, SCREENSHOT_COPIES, screenshotWidth, sizedPicture } from '$lib/table-render';
 import { canClip, CLIP_SCALE, isClipping } from '$lib/table-clipping';
 import { cardSize, isCard } from '$lib/table-card';
 import { isSocialPiece, isSourcePost, socialSize } from '$lib/table-post-source';
@@ -302,7 +303,7 @@ export function uncrop(editor: Editor, shape: TLShape) {
 }
 
 /** While a block is being cropped, the whole picture shows faintly behind it, as tldraw draws its own images then. */
-function CropGhost({ shape, target }: { shape: SiteBlockShape; target: React.RefObject<HTMLDivElement | null> }) {
+function CropGhost({ shape, target, pictureWidth }: { shape: SiteBlockShape; target: React.RefObject<HTMLDivElement | null>; pictureWidth?: number }) {
 	const [rest, setRest] = useState(0);
 	useLayoutEffect(() => {
 		const measured = restHeight(target.current);
@@ -312,7 +313,37 @@ function CropGhost({ shape, target }: { shape: SiteBlockShape; target: React.Ref
 	if (!crop) return null;
 	const placed = cropPlacement(crop);
 	const tall = `(100% - ${rest}px)`;
-	return <img className="site-block-ghost" src={shape.props.image} alt="" draggable={false} style={{ width: placed.width, left: placed.left, height: `calc(${tall} * ${parseFloat(placed.height) / 100})`, top: `calc(${tall} * ${parseFloat(placed.top) / 100})` }} />;
+	return <img className="site-block-ghost" src={sizedPicture(shape.props.image, pictureWidth)} alt="" draggable={false} style={{ width: placed.width, left: placed.left, height: `calc(${tall} * ${parseFloat(placed.height) / 100})`, top: `calc(${tall} * ${parseFloat(placed.top) / 100})` }} />;
+}
+
+/** How long the zoom rests before a sharper copy is fetched: a zoom passes through sizes it doesn't stay at. */
+const SHARPEN_AFTER = 300;
+
+/**
+ * The width of the copy of a whole-page screenshot a block shows: enough for how large it is drawn
+ * (its width on the table, the zoom, the screen's density), and less on a touch screen, where the
+ * whole capture is more than the browser will hold. It starts at the lightest copy (a table opens
+ * at full size for a moment before it is fitted to the screen) and only steps up, once the zoom
+ * has come to rest, so zooming out and in again doesn't fetch a picture twice. Other blocks have
+ * no copies to choose from.
+ */
+function usePictureWidth(shape: SiteBlockShape): number | undefined {
+	const editor = useEditor();
+	const sized = isFullScreenshot(shape.props.image);
+	const needed = useValue('picture width', () => {
+		if (!sized) return undefined;
+		const current = editor.getShape<SiteBlockShape>(shape.id) ?? shape;
+		const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+		const drawn = current.props.w * editor.getZoomLevel() * (typeof devicePixelRatio === 'number' ? devicePixelRatio : 1);
+		return screenshotWidth(drawn, current.props.h / current.props.w, touch);
+	}, [editor, shape.id, sized]);
+	const [shown, setShown] = useState<number>(SCREENSHOT_COPIES[0]);
+	useEffect(() => {
+		if (!needed || needed <= shown) return;
+		const rested = setTimeout(() => setShown(needed), SHARPEN_AFTER);
+		return () => clearTimeout(rested);
+	}, [needed, shown]);
+	return sized ? shown : undefined;
 }
 
 /** Renders the design system's `BlockCard` (Svelte, inside `TableBlock`, which adds its tags) in the canvas, so a block looks the same everywhere. */
@@ -325,9 +356,10 @@ function BlockCardView({ shape }: { shape: SiteBlockShape }) {
 	const selecting = useIsEditing(shape.id);
 	const { kind, url, title, meta, excerpt, image, icon, hideMeta, ref, form, quote, marked, crop } = props;
 	const live = useRef<ReturnType<typeof blockState> | null>(null);
+	const pictureWidth = usePictureWidth(shape);
 	useEffect(() => {
 		if (!target.current) return;
-		const state = blockState({ block: blockOf({ ...props }), details: !hideMeta, crop });
+		const state = blockState({ block: blockOf({ ...props }), details: !hideMeta, crop, pictureWidth });
 		live.current = state;
 		const component = mount(TableBlock, { target: target.current, props: state });
 		return () => {
@@ -341,6 +373,9 @@ function BlockCardView({ shape }: { shape: SiteBlockShape }) {
 	useEffect(() => {
 		if (live.current) live.current.crop = crop;
 	}, [crop]);
+	useEffect(() => {
+		if (live.current) live.current.pictureWidth = pictureWidth;
+	}, [pictureWidth]);
 	const cropping = useValue('cropping', () => editor.getCroppingShapeId() === shape.id && editor.isIn('select.crop'), [editor, shape.id]);
 	// Between drags the block is as tall as the part kept plus what sits under it: a title that wraps
 	// differently as the block narrows changes that, and the picture must not be squeezed for it.
@@ -362,7 +397,7 @@ function BlockCardView({ shape }: { shape: SiteBlockShape }) {
 	}, [editor, resting, shape.id]);
 	return (
 		<>
-			{cropping && <CropGhost shape={shape} target={target} />}
+			{cropping && <CropGhost shape={shape} target={target} pictureWidth={pictureWidth} />}
 			<div ref={target} className={selecting ? 'site-block site-block--selecting' : 'site-block'} />
 		</>
 	);

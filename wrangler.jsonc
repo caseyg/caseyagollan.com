@@ -117,6 +117,8 @@
 	"previews": {
 		"durable_objects": { "bindings": [{ "name": "AUTH_STORE", "class_name": "IndieAuthStore" }, { "name": "ChatThread", "class_name": "ChatThread" }, { "name": "CURSORS", "class_name": "CursorRoom" }, { "name": "SOURCES", "class_name": "SourceStore" }] },
 		"ai": { "binding": "AI" },
+		/** Makes the lighter copies of whole-page screenshots, so tables open in a preview as they do on the site. */
+		"images": { "binding": "IMAGES" },
 		/** AUTH_ISSUER is production itself: a preview redeems sign-in codes through it, since fetching caseyagollan.com from this script never reaches it. */
 		"services": [{ "binding": "STORYBOOK", "service": "caseyagollan-storybook" }, { "binding": "AUTH_ISSUER", "service": "caseyagollan" }],
 		"vars": {
