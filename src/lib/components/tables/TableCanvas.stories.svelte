@@ -99,6 +99,18 @@
 		pieceIds = ready.selectedIds();
 	}
 
+	// Three ways things are joined: a page the block links to, something like it, and two notes joined by hand.
+	async function onlinesready(ready: TableApi) {
+		api = ready;
+		ready.subscribe((state) => (view = state));
+		const [page] = ready.addBlocks([blocks.wiki], { x: 0, y: 0 }, { page: true, select: false });
+		ready.addBlocks([blocks.arenaLink], { x: 420, y: -160 }, { page: true, select: false, linkFrom: [page.replace(/^shape:/, '')], linkAs: 'piece' });
+		ready.addBlocks([blocks.raindrop], { x: 420, y: 200 }, { page: true, select: false, linkFrom: [page.replace(/^shape:/, '')], linkAs: 'alike' });
+		const notes = (await ready.perform({ op: 'add_notes', notes: [{ text: 'Kettles' }, { text: 'Steam' }], at: { x: 0, y: 520 }, layout: 'row' })) as { added: string[] };
+		await ready.perform({ op: 'connect', links: [{ from: notes.added[0], to: notes.added[1] }] });
+		ready.zoomToFit();
+	}
+
 	// A table with one block on it twice, far apart: the Add menu's gray lines go to them.
 	let going = $state(true);
 	function ongoingready(ready: TableApi) {
@@ -555,7 +567,7 @@ Each morning starts with a short demo, then people work on their own sites.
 
 <!--
 	Pieces from a block: Add with a block selected lists its page in pieces (pictures, posts, passages).
-	Each one added, by a tap or dragged out to a place, is joined to the block it came from by an arrow.
+	Each one added, by a tap or dragged out to a place, is joined to the block it came from by a line (🔗 on it for a page the block links to).
 -->
 <Story asChild name="Pieces joined to their block">
 	<div class="frame tall">
@@ -564,9 +576,21 @@ Each morning starts with a short demo, then people work on their own sites.
 			<BlockPicker
 				search={async () => []} {pieces} {source} sourceFrom={pieceIds} placed={view.placed}
 				onadd={(added) => api?.addBlocks(added, undefined, { near: source })}
-				onaddlinked={(added, from) => api?.addBlocks(added, undefined, { near: source, linkFrom: from })}
+				onaddlinked={(added, from, as) => api?.addBlocks(added, undefined, { near: source, linkFrom: from, linkAs: as })}
 			/>
 		</div>
+	</div>
+</Story>
+
+<!--
+	Lines: things are joined by plain lines. A page the block links to (added from its pieces) gets a
+	solid line with 🔗 on it; something like it (added from Similar) gets a dashed line. With a line
+	selected, the bar above it sets its arrowheads and whether it is solid, dashed or dotted.
+-->
+<Story asChild name="Lines and their settings">
+	<div class="frame tall">
+		<TableCanvas document={null} editable onready={onlinesready} />
+		<TableControls editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} geo={view.geo} ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} selection={view.selection} line={view.line} online={(change) => api?.setLine(change)} arrange={view.arrange} onselection={(action) => api?.selectionAction(action)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()} />
 	</div>
 </Story>
 

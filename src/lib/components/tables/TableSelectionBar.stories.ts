@@ -31,6 +31,11 @@ export const TagsOnly: Story = { args: { details: undefined } };
 export const DetailsOnly: Story = { args: { ontags: undefined } };
 /** A sticky, a drawing or an arrow on a table opened with a pass: only what any selection offers. */
 export const AnythingSelected: Story = { args: { details: undefined, ontags: undefined } };
+/** A line selected: its arrowheads (none to begin with) and its stroke, each a menu with the one in effect checked. */
+export const LineSelected: Story = { args: { details: undefined, ontags: undefined, line: { heads: 'none', dash: 'solid' }, online: () => {} } };
+export const DashedArrowSelected: Story = { args: { details: undefined, ontags: undefined, line: { heads: 'end', dash: 'dashed' }, online: () => {} } };
+/** Lines that differ selected together: nothing is checked. */
+export const LinesMixed: Story = { args: { details: undefined, ontags: undefined, line: { heads: 'mixed', dash: 'mixed' }, online: () => {} } };
 /** Two or more things: ⋯ also offers Group. A group among them: Ungroup. */
 export const SeveralSelected: Story = { args: { arrange: { group: true, ungroup: true } } };
 /** On a phone the bar shares a row with history and view, so every button is its icon alone. */

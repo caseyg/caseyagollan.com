@@ -138,7 +138,7 @@ describe('table chat drawing', () => {
 	});
 
 	test('drawing steps read plainly', () => {
-		expect(toolLabel('table_connect', { links: [{}, {}] })).toBe('Drew 2 arrows');
+		expect(toolLabel('table_connect', { links: [{}, {}] })).toBe('Drew 2 lines');
 		expect(toolLabel('table_draw', { strokes: [{ around: 'x' }] })).toBe('Circled something');
 		expect(toolLabel('table_frame', { name: 'Sources', ids: ['a', 'b'] })).toBe('Framed 2 items as “Sources”');
 		expect(isOwnerTool('table_connect')).toBe(true);

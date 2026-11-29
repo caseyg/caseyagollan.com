@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { AreaLayout } from '$lib/table-stack';
-	import { contextItems, toolChoice, type LayoutScope, type SelectionAction, type TableContextState } from '$lib/table-menus';
+	import { contextItems, toolChoice, type LayoutScope, type LineChange, type LineDash, type LineHeads, type SelectionAction, type TableContextState } from '$lib/table-menus';
 	import type { TablePostAs } from '$lib/table-post';
 	import type { PdfPages } from '$lib/table-render';
 	import ContextMenu from '../ui/ContextMenu.svelte';
@@ -19,6 +19,7 @@
 		ondetails?: (shown: boolean) => void;
 		oncrop?: (on: boolean) => void;
 		onarea?: (layout: AreaLayout) => void;
+		online?: (change: LineChange) => void;
 		onresetcrop?: () => void;
 		ontags?: () => void;
 		/** Duplicate, Delete, order and grouping, for whatever is selected. */
@@ -35,7 +36,7 @@
 		onhistory?: () => void;
 	}
 
-	let { state: table, ontool, onmedia, onlayout, onautolayout, onmindmap, onmindmapkeys, onadd, ondetails, oncrop, onresetcrop, onarea, ontags, onselection, onscreenshot, onundo, onredo, onfit, onvoice, onvoicechoice, onpost, onpublish, onhistory }: Props = $props();
+	let { state: table, ontool, onmedia, onlayout, onautolayout, onmindmap, onmindmapkeys, onadd, ondetails, oncrop, onresetcrop, onarea, online, ontags, onselection, onscreenshot, onundo, onredo, onfit, onvoice, onvoicechoice, onpost, onpublish, onhistory }: Props = $props();
 
 	let menu = $state<ContextMenu>();
 	let picker = $state<HTMLInputElement>();
@@ -76,6 +77,8 @@
 		else if (kind === 'crop') oncrop?.(table.crop !== 'on');
 		else if (kind === 'crop-reset') onresetcrop?.();
 		else if (kind === 'area') onarea?.(arg as AreaLayout);
+		else if (kind === 'heads' && arg) online?.({ heads: arg as LineHeads });
+		else if (kind === 'dash' && arg) online?.({ dash: arg as LineDash });
 		else if (kind === 'add') onadd?.();
 		else if (kind === 'tags') ontags?.();
 		else if (kind === 'select') onselection?.(arg as SelectionAction);

@@ -46,6 +46,17 @@ describe('a table changed where it is saved', () => {
 		expect(store[`shape:${frame.added[0]}`].index < store[`shape:${notes.added[0]}`].index).toBe(true);
 	});
 
+	test('a connection is a plain line unless an arrowhead is asked for', () => {
+		const table = fresh();
+		const notes = table.perform({ op: 'add_notes', notes: [{ text: 'One' }, { text: 'Two' }, { text: 'Three' }] }) as { added: string[] };
+		const [plain, pointed, both] = (table.perform({ op: 'connect', links: [{ from: notes.added[0], to: notes.added[1] }, { from: notes.added[1], to: notes.added[2], arrow: true }, { from: notes.added[0], to: notes.added[2], both_ends: true }] }) as { added: string[] }).added;
+		const store = (table.document() as { store: Record<string, { props: { arrowheadStart: string; arrowheadEnd: string } }> }).store;
+		const heads = (id: string) => [store[`shape:${id}`].props.arrowheadStart, store[`shape:${id}`].props.arrowheadEnd];
+		expect(heads(plain)).toEqual(['none', 'none']);
+		expect(heads(pointed)).toEqual(['none', 'arrow']);
+		expect(heads(both)).toEqual(['arrow', 'arrow']);
+	});
+
 	test('a table saved by another version of the canvas moves, but takes nothing new', () => {
 		const made = fresh();
 		const [id] = (made.perform({ op: 'add_notes', notes: [{ text: 'Old' }] }) as { added: string[] }).added;

@@ -5,6 +5,8 @@ import {
 	useEditor,
 	useValue,
 	type TLUiContextMenuProps,
+	ArrowShapeArrowheadEndStyle,
+	ArrowShapeArrowheadStartStyle,
 	DefaultColorStyle,
 	DefaultFontStyle,
 	GeoShapeGeoStyle,
@@ -31,14 +33,14 @@ import {
 	type TLShapeId
 } from 'tldraw';
 import 'tldraw/tldraw.css';
-import { BLOCK_SHAPE, blockKey, nextPlaced, placedKeys, placedTest, type Block } from '$lib/tables';
+import { BLOCK_SHAPE, LINK_MARK, blockKey, linksOut, nextPlaced, placedKeys, placedTest, type Block, type LinkAs } from '$lib/tables';
 import { linkedBlock, richerBlock } from '$lib/table-sources';
 import type { ChatSelectionItem } from '$lib/chat';
 import type { LikeThing } from '$lib/table-feed';
 import { TABLE_PICTURE_MAX_SIDE } from '$lib/table-post';
 import { LOOK_MAX_SIDE, type TableItem, type TableLayout, type TableLink, type TableLook, type TableMapCard, type TableMapLink, type TableNote, type TableOp, type TablePlace, type TableStroke } from '$lib/table-agent';
 import type { ScreenBox } from '$lib/anchor-place';
-import { AUTO_LAYOUT, autoLayoutOf, layoutOp, type SelectionAction, type SelectionArrange } from '$lib/table-menus';
+import { AUTO_LAYOUT, autoLayoutOf, layoutOp, type LineChange, type LineStyle, type SelectionAction, type SelectionArrange } from '$lib/table-menus';
 import { MIND_MAP, mindMapOf } from '$lib/table-mindmap';
 import { arrange, clustersBy, labelIssues, routeArrows, usesArrows, type ArrangeResult, type Edge } from '$lib/table-arrange';
 import { GRID, onGrid, arrowCrossings, columnLayout, columnsLayout, gridLayout, layoutIssues, rowLayout, tidyLayout, type Box, type Placement } from '$lib/table-layout';
@@ -86,6 +88,8 @@ export interface TableState {
 	cropped?: boolean;
 	/** How the selected areas (or the one area holding everything selected) set out what they hold; unset when the selection speaks for no area. */
 	area?: AreaLayout | 'mixed';
+	/** How the selected lines are drawn (arrowheads, solid or dashed); unset unless lines alone are selected. */
+	line?: LineStyle;
 	/** Which grouping applies to what is selected: Group with two or more things, Ungroup with a group among them. */
 	arrange?: SelectionArrange;
 	/** Everything selected, briefly (id, kind, title or first words), for the chat to act on. */
@@ -111,10 +115,11 @@ export interface TableApi {
 	 * Adds blocks with their top-left at a screen point, or around the middle of the view (or beside
 	 * the block they were taken from, `near`), in a row or wrapped into `columns`. `sizes` gives a block
 	 * its own size (a rendered page is as tall as its picture); `plain` sets them down with details hidden.
-	 * `linkFrom` (ids of things on the table) draws an arrow to each new block from what it was found by:
-	 * from the one thing, or from an area put around several.
+	 * `linkFrom` (ids of things on the table) draws a line to each new block from what it was found by:
+	 * from the one thing, or from an area put around several. `linkAs` says how they are joined: a
+	 * `piece` by a solid line (🔗 on it when the piece is a page linked to), something `alike` by a dashed one.
 	 */
-	addBlocks(blocks: Block[], at?: { x: number; y: number }, options?: { columns?: number; select?: boolean; near?: Block; page?: boolean; sizes?: ({ w: number; h: number } | null | undefined)[]; plain?: boolean; linkFrom?: string[] }): string[];
+	addBlocks(blocks: Block[], at?: { x: number; y: number }, options?: { columns?: number; select?: boolean; near?: Block; page?: boolean; sizes?: ({ w: number; h: number } | null | undefined)[]; plain?: boolean; linkFrom?: string[]; linkAs?: LinkAs }): string[];
 	/** What the chat assistant asks of the canvas (`TableOp`s the canvas itself handles); returns what it reports back. */
 	perform(op: Exclude<TableOp, { op: 'add_from_search' | 'add_links' | 'add_pieces' | 'add_pdf_pages' | 'relink' | 'rename' | 'tag' }>): Promise<unknown>;
 	/** What a voice note writes with: blocks whose words arrive as they are heard (`$lib/voice-session.svelte`). */
@@ -149,6 +154,8 @@ export interface TableApi {
 	resetCrop(): void;
 	/** Sets how the selected areas set out what they hold: freeform, or stacked in a row or a column (`./areaStacks`). */
 	setAreaLayout(layout: AreaLayout): void;
+	/** Sets the selected lines' arrowheads, or how they are drawn (solid, dashed, dotted). */
+	setLine(change: LineChange): void;
 	/**
 	 * Does one of the things that can be done to any selection: a copy beside it (selected in its
 	 * place), removing it, putting it in front of or behind the rest, grouping or ungrouping it.
@@ -318,7 +325,7 @@ const dropLinks: DropLinkDeps = {
 
 function apiFor(editor: Editor): TableApi {
 	const api: TableApi = {
-		addBlocks(blocks, at, { columns = blocks.length, select = true, near, page = false, sizes, plain = false, linkFrom } = {}) {
+		addBlocks(blocks, at, { columns = blocks.length, select = true, near, page = false, sizes, plain = false, linkFrom, linkAs } = {}) {
 			if (!blocks.length) return [];
 			const dropped = at && (page ? at : editor.screenToPage(at));
 			const sized = (block: Block, index: number) => ({ ...blockProps(block), ...(sizes?.[index] ? { w: Math.max(40, Math.round(sizes[index]!.w)), h: Math.max(40, Math.round(sizes[index]!.h)) } : {}), ...(plain ? { hideMeta: true } : {}) });
@@ -346,7 +353,7 @@ function apiFor(editor: Editor): TableApi {
 					x += props.w + GAP;
 					rowHeight = Math.max(rowHeight, props.h);
 				});
-				if (anchor) connect(editor, ids.map((id) => ({ from: short(anchor), to: short(id) })));
+				if (anchor) connect(editor, ids.map((id, index) => ({ from: short(anchor), to: short(id), ...(linkAs === 'alike' ? { dash: 'dashed' as const } : linkAs === 'piece' && linksOut(blocks[index]) ? { label: LINK_MARK } : {}) })));
 			});
 			if (onto) dropOnto(editor, ids, onto, dropLinks);
 			if (select) editor.select(...ids);
@@ -419,6 +426,16 @@ function apiFor(editor: Editor): TableApi {
 			if (editor.isShapeOfType<SiteBlockShape>(only, BLOCK_SHAPE)) trimToPicture(editor, only);
 			editor.setCurrentTool('select.crop.idle');
 			editor.focus();
+		},
+		setLine(change) {
+			const lines = editor.getSelectedShapes().filter((shape): shape is TLArrowShape => shape.type === 'arrow');
+			if (!lines.length) return;
+			editor.markHistoryStoppingPoint('line style');
+			// Solid is the table's own hand-drawn stroke, as every line is drawn unless it is dashed or dotted.
+			const props = 'dash' in change
+				? { dash: change.dash === 'solid' ? ('draw' as const) : change.dash }
+				: { arrowheadStart: change.heads === 'start' || change.heads === 'both' ? ('arrow' as const) : ('none' as const), arrowheadEnd: change.heads === 'end' || change.heads === 'both' ? ('arrow' as const) : ('none' as const) };
+			editor.updateShapes(lines.map((line) => ({ id: line.id, type: 'arrow' as const, props })));
 		},
 		selectionAction(action) {
 			const ids = editor.getSelectedShapeIds();
@@ -596,6 +613,7 @@ function apiFor(editor: Editor): TableApi {
 					clip: clipChoices.get(editor)?.choice(),
 					...(picture ? { crop: editor.isIn('select.crop') ? ('on' as const) : ('off' as const), cropped: !!(picture.props as { crop?: unknown }).crop } : {}),
 					...(selectedAreaLayout(editor) && !editor.getIsReadonly() ? { area: selectedAreaLayout(editor) } : {}),
+					...(lineStyle(editor) && !editor.getIsReadonly() ? { line: lineStyle(editor) } : {}),
 					arrange: { group: editor.getSelectedShapeIds().length > 1, ungroup: editor.getSelectedShapes().some((shape) => shape.type === 'group') },
 					selection: editor.getSelectedShapes().map((shape) => selectionItem(editor, shape)),
 					taggable: taggableBlocks(editor)
@@ -654,6 +672,18 @@ function likeThing(editor: Editor, shape: TLShape): LikeThing | undefined {
 }
 
 /** A selected shape as the chat is told of it: enough to name it, not its whole text. */
+/** How the selected lines are drawn, when lines are all that is selected. */
+function lineStyle(editor: Editor): LineStyle | undefined {
+	const shapes = editor.getSelectedShapes();
+	if (!shapes.length || shapes.some((shape) => shape.type !== 'arrow')) return undefined;
+	const lines = shapes as TLArrowShape[];
+	const same = <T,>(values: T[]) => (values.every((value) => value === values[0]) ? values[0] : ('mixed' as const));
+	return {
+		heads: same(lines.map((line) => { const start = line.props.arrowheadStart !== 'none', end = line.props.arrowheadEnd !== 'none'; return start && end ? ('both' as const) : end ? ('end' as const) : start ? ('start' as const) : ('none' as const); })),
+		dash: same(lines.map((line) => (line.props.dash === 'dashed' || line.props.dash === 'dotted' ? line.props.dash : ('solid' as const))))
+	};
+}
+
 function selectionItem(editor: Editor, shape: TLShape): ChatSelectionItem {
 	const id = shape.id.replace(/^shape:/, '');
 	if (editor.isShapeOfType(shape, BLOCK_SHAPE)) {
@@ -1209,7 +1239,7 @@ async function look(editor: Editor, ids?: string[]): Promise<TableLook | { empty
 const shapeOf = (editor: Editor, id: string) => editor.getShape(`shape:${id.replace(/^shape:/, '')}` as TLShapeId);
 const short = (id: string) => id.replace(/^shape:/, '');
 
-/** Arrows tied to the items at each end (tldraw arrow bindings), so they follow when things move. */
+/** Lines tied to the items at each end (tldraw arrow bindings), so they follow when things move. Plain unless a link asks for an arrowhead. */
 function connect(editor: Editor, links: TableLink[]) {
 	const added: string[] = [];
 	const missing: string[] = [];
@@ -1223,7 +1253,7 @@ function connect(editor: Editor, links: TableLink[]) {
 				id, type: 'arrow', x: a.x, y: a.y,
 				props: {
 					start: { x: 0, y: 0 }, end: { x: b.x - a.x, y: b.y - a.y }, kind: link.kind ?? 'arc', bend: Math.max(-300, Math.min(300, link.bend ?? 0)),
-					color: link.color ?? 'white', dash: link.dash ?? 'draw', arrowheadStart: link.both_ends ? 'arrow' : 'none', arrowheadEnd: 'arrow',
+					color: link.color ?? 'white', dash: link.dash ?? 'draw', arrowheadStart: link.both_ends ? 'arrow' : 'none', arrowheadEnd: link.arrow || link.both_ends ? 'arrow' : 'none',
 					richText: toRichText((link.label ?? '').slice(0, 200))
 				}
 			});
@@ -1644,6 +1674,9 @@ export function TableEditor({ document, editable, embedded = false, licenseKey, 
 			// Notes and text read in the site's sans, in white.
 			editor.setStyleForNextShapes(DefaultFontStyle, 'sans');
 			editor.setStyleForNextShapes(DefaultColorStyle, 'white');
+			// A line drawn with the arrow tool joins things without pointing; arrowheads are set on a selected line.
+			editor.setStyleForNextShapes(ArrowShapeArrowheadStartStyle, 'none');
+			editor.setStyleForNextShapes(ArrowShapeArrowheadEndStyle, 'none');
 			// A table saved with items outside their frame (hidden by it) is put right as it opens,
 			// and areas that stack what they hold are put in order (a table changed while no canvas was open).
 			const areaStacks = installAreaStacks(editor);

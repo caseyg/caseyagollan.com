@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import type { Block } from '$lib/tables';
+	import type { Block, LinkAs } from '$lib/tables';
 
 	/** One line of the list. */
 	export interface BlockRow {
@@ -43,10 +43,12 @@
 		selected?: string[];
 		/** Ids of things on the table that blocks dragged from this list are linked from where they land. */
 		link?: string[];
+		/** How they are linked: as pieces of what they came of, or as things like it. */
+		linkAs?: LinkAs;
 		class?: string;
 	}
 
-	let { groups, onadd, ongoto, empty, busy = false, naming = 'title', numbered = false, selected = $bindable([]), link, class: className = '' }: Props = $props();
+	let { groups, onadd, ongoto, empty, busy = false, naming = 'title', numbered = false, selected = $bindable([]), link, linkAs, class: className = '' }: Props = $props();
 
 	// Every line that can still be added, top to bottom: the order a range and a drag keep.
 	const open = $derived(groups.flatMap((group) => group.rows).filter((row) => !row.placed));
@@ -90,7 +92,7 @@
 		// A selected line takes the whole selection with it, in the list's order.
 		const blocks = chosen.has(blockKey(row.block)) && picked.length > 1 ? picked : [row.block];
 		transfer.setData(BLOCK_DRAG_TYPE, JSON.stringify(blocks.length === 1 ? blocks[0] : blocks));
-		if (link?.length) transfer.setData(BLOCK_LINK_TYPE, JSON.stringify(link));
+		if (link?.length) transfer.setData(BLOCK_LINK_TYPE, JSON.stringify(linkAs ? { from: link, as: linkAs } : link));
 		transfer.setData('text/uri-list', blocks.map((block) => new URL(block.url, location.origin).href).join('\r\n'));
 		transfer.effectAllowed = 'copy';
 		if (blocks.length > 1 && badge) transfer.setDragImage(badge, 16, 16);

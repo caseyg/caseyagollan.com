@@ -38,7 +38,7 @@ const STILL_WRITTEN: Record<string, number[]> = { 'com.tldraw.shape.site-block':
 /** A table as boxes and lines, for drawing a picture of it without a canvas. */
 export interface TablePlan {
 	cards: { n: number; id: string; type: string; kind: string; x: number; y: number; w: number; h: number; text: string; color: string; font: number }[];
-	lines: { id: string; a: { x: number; y: number }; b: { x: number; y: number }; from: Box; to: Box; bend: number; label: string; labelPosition: number; dash: string; color: string; both: boolean }[];
+	lines: { id: string; a: { x: number; y: number }; b: { x: number; y: number }; from: Box; to: Box; bend: number; label: string; labelPosition: number; dash: string; color: string; both: boolean; head: boolean }[];
 	issues: ReturnType<typeof layoutIssues> & { crossings?: [string, string][]; labels_covered?: [string, string][]; labels_colliding?: [string, string][] };
 }
 
@@ -314,7 +314,7 @@ export function documentTable(source: unknown, options: DocumentTableOptions = {
 			const arrow = create('arrow', a, {
 				kind: link.kind ?? 'arc', elbowMidPoint: 0.5, dash: link.dash ?? 'draw', size: 'm', fill: 'none', color: link.color ?? 'white', labelColor: 'black',
 				bend: Math.max(-300, Math.min(300, link.bend ?? 0)), start: { x: 0, y: 0 }, end: { x: b.x - a.x, y: b.y - a.y },
-				arrowheadStart: link.both_ends ? 'arrow' : 'none', arrowheadEnd: 'arrow', richText: toRichText((link.label ?? '').slice(0, 200)), labelPosition: 0.5, font: 'sans', scale: 1
+				arrowheadStart: link.both_ends ? 'arrow' : 'none', arrowheadEnd: link.arrow || link.both_ends ? 'arrow' : 'none', richText: toRichText((link.label ?? '').slice(0, 200)), labelPosition: 0.5, font: 'sans', scale: 1
 			});
 			for (const [terminal, target] of [['start', from], ['end', to]] as const) {
 				const binding: Binding = { meta: {}, id: `binding:${newId()}`, type: 'arrow', fromId: arrow.id, toId: target.id, props: { isPrecise: false, isExact: false, normalizedAnchor: { x: 0.5, y: 0.5 }, snap: 'none', terminal }, typeName: 'binding' };
@@ -543,7 +543,7 @@ export function documentTable(source: unknown, options: DocumentTableOptions = {
 		const shown = ids?.length ? new Set(shapesFor(ids).flatMap((shape) => [shape, ...held(shape.id)]).map((shape) => shape.id)) : undefined;
 		const solid = sorted().filter(SOLID).filter((shape) => !shown || shown.has(shape.id));
 		const cards = solid.map((shape, index) => { const item = itemOf(shape); return { n: index + 1, id: item.id, type: shape.type, kind: item.type, x: item.x, y: item.y, w: item.w, h: item.h, text: shape.type === BLOCK_SHAPE ? [item.title, item.text].filter(Boolean).join('\n') : item.text ?? '', color: String(shape.props.color ?? ''), font: (FONT[shape.props.size ?? 'm'] ?? 24) * (Number(shape.props.scale) || 1) }; });
-		const lines = drawn().filter((line) => !shown || (shown.has(long(line.from.id)) && shown.has(long(line.to.id)))).map(({ arrow, ...line }) => ({ ...line, label: line.label ?? '', labelPosition: line.labelPosition ?? 0.5, dash: String(arrow.props.dash ?? ''), color: String(arrow.props.color ?? ''), both: arrow.props.arrowheadStart !== 'none' }));
+		const lines = drawn().filter((line) => !shown || (shown.has(long(line.from.id)) && shown.has(long(line.to.id)))).map(({ arrow, ...line }) => ({ ...line, label: line.label ?? '', labelPosition: line.labelPosition ?? 0.5, dash: String(arrow.props.dash ?? ''), color: String(arrow.props.color ?? ''), both: arrow.props.arrowheadStart !== 'none', head: arrow.props.arrowheadEnd !== 'none' }));
 		return { cards, lines, issues: issues() };
 	};
 

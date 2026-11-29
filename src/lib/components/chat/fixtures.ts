@@ -96,5 +96,5 @@ export const voiceNote: ChatMessage[] = [
 	{ id: 'v-n-2', role: 'user', author: casey, content: 'um the ambient orb thing and the dangling string those are the classic examples', status: 'done', createdAt: at + 320_000 },
 	{ id: 'r-v-n-2', role: 'assistant', status: 'done', createdAt: at + 320_001, content: '', tools: [{ tool: VOICE_TOOL, label: 'Wrote 2 notes', status: 'done', at: 0, response: 'Classic examples: the Ambient Orb' }] },
 	{ id: 'v-n-3', role: 'user', author: casey, content: 'Connect those two with an arrow.', status: 'done', createdAt: at + 340_000 },
-	{ id: 'r-v-n-3', role: 'assistant', status: 'done', createdAt: at + 340_001, content: '', tools: [{ tool: VOICE_TOOL, label: 'Drew 1 arrow', status: 'done', at: 0 }] }
+	{ id: 'r-v-n-3', role: 'assistant', status: 'done', createdAt: at + 340_001, content: '', tools: [{ tool: VOICE_TOOL, label: 'Drew 1 line', status: 'done', at: 0 }] }
 ];

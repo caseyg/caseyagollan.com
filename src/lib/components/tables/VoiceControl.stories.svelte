@@ -36,7 +36,7 @@
 <Story asChild name="Options">{@render control({ ...off, arrange: true }, true)}</Story>
 
 <!-- A spoken command was carried out: what it did shows over the microphone for a few seconds. -->
-<Story asChild name="Command done">{@render control({ ...off, status: 'listening', level: 0.2, did: { text: 'Drew 1 arrow' } })}</Story>
+<Story asChild name="Command done">{@render control({ ...off, status: 'listening', level: 0.2, did: { text: 'Drew 1 line' } })}</Story>
 
 <!-- A model is considering what was just said; the block it is about is drawn faint on the table meanwhile. -->
 <Story asChild name="Thinking">{@render control({ ...off, status: 'listening', level: 0.1, thinking: true })}</Story>

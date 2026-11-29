@@ -22,7 +22,7 @@
 	import { useClipContext } from '$lib/table-clipping';
 	import { PDF_PAGE_COPY, PDF_PAGES_ALL, PDF_PAGES_AT_ONCE, askKind, askRender, canRender, namesPdf, type DrawPdf, type PdfPages, pdfName, pdfPageBlock, pdfPageSrc, pdfPages, pdfSource, renderBlock, renderSize, type PdfStore, type RenderedPage } from '$lib/table-render';
 	import { wikiHref } from '$lib/wiki/links';
-	import { blockKey, isBlockKind, type Block, type TableSummary } from '$lib/tables';
+	import { blockKey, isBlockKind, type Block, type LinkAs, type TableSummary } from '$lib/tables';
 	import { offerTable } from '$lib/site-chat.svelte';
 	import { VoiceNotes, type VoiceDrawer } from '$lib/voice-session.svelte';
 	import { browserSource, voiceLogger, voiceRefiner, voiceThread, voiceWords, workerSource } from '$lib/voice-source';
@@ -101,8 +101,8 @@
 	let listed: { blocks: Block[]; busy: boolean } = { blocks: [], busy: false };
 
 	/** Adds from the picker, beside the block it was opened for. A voice note's additions leave the selection where it is. */
-	function addListed(blocks: Block[], select = true, from?: string[]) {
-		api?.addBlocks(blocks, undefined, { near: source, select, ...(from?.length ? { linkFrom: from } : {}), ...(blocks.length > 1 ? { columns: Math.min(blocks.length, 4) } : {}) });
+	function addListed(blocks: Block[], select = true, from?: string[], as?: LinkAs) {
+		api?.addBlocks(blocks, undefined, { near: source, select, ...(from?.length ? { linkFrom: from, linkAs: as } : {}), ...(blocks.length > 1 ? { columns: Math.min(blocks.length, 4) } : {}) });
 	}
 
 	/** The picker as a voice note uses it: "show similar items", "get context", then "add the second one". */
@@ -135,7 +135,7 @@
 		loaded: () => (adding && !listed.busy ? listed.blocks.map((block) => block.title || block.excerpt || '') : undefined),
 		add(places) {
 			const blocks = places.map((at) => listed.blocks[at]).filter(Boolean);
-			if (blocks.length) addListed(blocks, false, pickerTab === 'similar' ? likeIds : pickerTab === 'page' ? sourceIds : undefined);
+			if (blocks.length) addListed(blocks, false, pickerTab === 'similar' ? likeIds : pickerTab === 'page' ? sourceIds : undefined, pickerTab === 'similar' ? 'alike' : 'piece');
 			return blocks.length;
 		},
 		close: () => showAdding(false)
@@ -799,6 +799,7 @@
 					crop: view.crop,
 					cropped: view.cropped,
 					area: view.area,
+					line: view.line,
 					tags: session.mode !== 'pass',
 					arrange: view.arrange,
 					screenshot: canShoot ? (shooting ? 'busy' : 'ready') : undefined,
@@ -820,6 +821,7 @@
 				oncrop={(on) => api?.setCrop(on)}
 				onresetcrop={() => api?.resetCrop()}
 				onarea={(layout) => api?.setAreaLayout(layout)}
+				online={(change) => api?.setLine(change)}
 				ontags={tags}
 				onselection={(action) => api?.selectionAction(action)}
 				onscreenshot={(pages) => void screenshot(pages)}
@@ -863,7 +865,9 @@
 			crop={view.crop}
 			oncrop={(on) => api?.setCrop(on)}
 			area={view.area}
+			line={view.line}
 			onarea={(layout) => api?.setAreaLayout(layout)}
+			online={(change) => api?.setLine(change)}
 			ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)}
 			geo={view.geo}
 			onmedia={(files) => void api?.addMedia(files)}
@@ -912,7 +916,7 @@
 					{like}
 					linkFrom={likeIds}
 					sourceFrom={sourceIds}
-					onaddlinked={(blocks, from) => addListed(blocks, true, from)}
+					onaddlinked={(blocks, from, as) => addListed(blocks, true, from, as)}
 					pieces={(block) => blockPieces(block, wikiHref)}
 					onscreenshot={session.mode === 'owner' && canRender(source) && sourceIds.length === 1 ? (pages) => void screenshot(pages, sourceIds[0]) : undefined}
 					pdf={isPdf(source)}

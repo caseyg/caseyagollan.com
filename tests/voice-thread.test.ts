@@ -14,7 +14,7 @@ describe('a voice note passage as a turn', () => {
 
 	test('a ramble counts its notes, and a command says what it did', () => {
 		expect(voiceTurn({ kind: 'passage', note: 'n', n: 1, heard: 'one two three', was: 'note', text: 'One', more: 2 })!.steps[0].label).toBe('Wrote 3 notes');
-		expect(voiceTurn({ kind: 'passage', note: 'n', n: 2, heard: 'connect those', was: 'command', text: '', did: 'Drew 1 arrow' })!.steps).toEqual([{ label: 'Drew 1 arrow' }]);
+		expect(voiceTurn({ kind: 'passage', note: 'n', n: 2, heard: 'connect those', was: 'command', text: '', did: 'Drew 1 line' })!.steps).toEqual([{ label: 'Drew 1 line' }]);
 		expect(voiceTurn({ kind: 'passage', note: 'n', n: 3, heard: 'pricing, and frame it', was: 'note and command', text: 'Pricing', did: 'Made the area “Money”' })!.steps.map((step) => step.label)).toEqual(['Wrote a note', 'Made the area “Money”']);
 		expect(voiceTurn({ kind: 'passage', note: 'n', n: 4, heard: 'undo', was: 'undo, without a model', did: 'Undid 1 step' })!.steps).toEqual([{ label: 'Undid 1 step' }]);
 	});
@@ -36,13 +36,13 @@ describe('a voice note passage as a turn', () => {
 });
 
 describe('a voice note as a chat', () => {
-	const turn = { id: 'n-1', at: 2000, heard: 'Connect those two.', steps: [{ label: 'Drew 1 arrow' }, { label: 'Couldn’t take that down', failed: true }] };
+	const turn = { id: 'n-1', at: 2000, heard: 'Connect those two.', steps: [{ label: 'Drew 1 line' }, { label: 'Couldn’t take that down', failed: true }] };
 
 	test('each turn is Casey’s message and a reply of steps', () => {
 		const [said, reply] = voiceMessages(turn, casey);
 		expect(said).toMatchObject({ id: 'v-n-1', role: 'user', content: 'Connect those two.', author: casey, createdAt: 2000 });
 		expect(reply).toMatchObject({ id: 'r-v-n-1', role: 'assistant', content: '', status: 'done' });
-		expect(reply.tools!.map((use) => [use.tool, use.label, use.status])).toEqual([[VOICE_TOOL, 'Drew 1 arrow', 'done'], [VOICE_TOOL, 'Couldn’t take that down', 'failed']]);
+		expect(reply.tools!.map((use) => [use.tool, use.label, use.status])).toEqual([[VOICE_TOOL, 'Drew 1 line', 'done'], [VOICE_TOOL, 'Couldn’t take that down', 'failed']]);
 		// The reply is drawn as one group of steps and no text.
 		expect(messageParts(reply).map((part) => part.type)).toEqual(['steps']);
 		expect(voiceMessages({ ...turn, steps: [] }, casey)).toHaveLength(1);
@@ -63,7 +63,7 @@ describe('a voice note as a chat', () => {
 		const brief = voiceBrief([{ id: 'n-1', at: 1, heard: 'calm tech', steps: [{ label: 'Wrote a note', wrote: 'Calm technology.' }] }, turn], 'https://caseyagollan.com/tables/calm');
 		expect(brief).toContain('https://caseyagollan.com/tables/calm');
 		expect(brief).toContain('“calm tech” → Wrote a note: “Calm technology.”');
-		expect(brief).toContain('“Connect those two.” → Drew 1 arrow; Couldn’t take that down');
+		expect(brief).toContain('“Connect those two.” → Drew 1 line; Couldn’t take that down');
 		expect(voiceBrief([])).toBe('');
 		const many = Array.from({ length: 45 }, (_, n) => ({ id: `n-${n}`, at: n, heard: `passage ${n}`, steps: [] }));
 		expect(voiceBrief(many)).toContain('the last 30 of 45 passages');
@@ -134,7 +134,7 @@ describe('keeping a voice note as it is spoken', () => {
 		const { sent, made, keep, done } = recorder();
 		keep({ kind: 'start', note: 'abc' });
 		keep({ kind: 'passage', note: 'abc', n: 1, heard: 'one', was: 'note', text: 'One.' });
-		keep({ kind: 'passage', note: 'abc', n: 1, heard: 'two', was: 'command', did: 'Drew 1 arrow' });
+		keep({ kind: 'passage', note: 'abc', n: 1, heard: 'two', was: 'command', did: 'Drew 1 line' });
 		await new Promise((resolve) => setTimeout(resolve, 25));
 		keep({ kind: 'passage', note: 'abc', n: 2, heard: 'three', was: 'note', text: 'three' });
 		keep({ kind: 'stop', note: 'abc' });

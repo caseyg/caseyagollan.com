@@ -47,7 +47,7 @@ export const TABLE_SHAPES = ['rectangle', 'ellipse', 'triangle', 'diamond', 'pen
 export type TableShape = (typeof TABLE_SHAPES)[number];
 
 /** An arrow between two items, bound to both so it follows them when they move. */
-export interface TableLink { from: string; to: string; label?: string; color?: TableColor; bend?: number; kind?: 'arc' | 'elbow'; dash?: 'draw' | 'solid' | 'dashed' | 'dotted'; both_ends?: boolean }
+export interface TableLink { from: string; to: string; label?: string; color?: TableColor; bend?: number; kind?: 'arc' | 'elbow'; dash?: 'draw' | 'solid' | 'dashed' | 'dotted'; /** An arrowhead at the `to` end; without it the line is plain. */ arrow?: boolean; both_ends?: boolean }
 
 /** A card of a map: its block, and its box relative to the map's corner. */
 export interface TableMapCard { block: Block; x: number; y: number; w: number; h: number }
