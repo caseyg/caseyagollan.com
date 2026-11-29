@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { flushSync, tick, untrack } from 'svelte';
 	import { blockKey, mergeBlocks, placedTest, typedLink, type Block } from '$lib/tables';
 	import { likeKey, type FeedItem, type LikeThing } from '$lib/table-feed';
 	import { linkedBlock } from '$lib/table-sources';
@@ -182,6 +182,27 @@
 		return () => clearTimeout(timer);
 	});
 
+	let searchForm = $state<HTMLFormElement>();
+	/**
+	 * Puts the cursor in the search box, when that is the list showing: opening the menu to search
+	 * shouldn't take a second tap. Called from the tap that opened it, so a phone raises its keyboard:
+	 * the box is drawn at once (`flushSync`), since iOS only does so for a focus made during the tap.
+	 */
+	export function focusSearch() {
+		const focus = () => searchForm?.querySelector('input')?.focus({ preventScroll: true });
+		try {
+			flushSync();
+			focus();
+		} catch {
+			void tick().then(focus);
+		}
+	}
+	/** Choosing a list; Search takes the cursor. */
+	function choose(value: Tab) {
+		tab = value;
+		if (value === 'site') focusSearch();
+	}
+
 	/** Enter in the search box: an address typed there goes on the table as a link. */
 	async function addLink(event: SubmitEvent) {
 		event.preventDefault();
@@ -197,7 +218,7 @@
 </script>
 
 {#snippet tabList()}
-	<SegmentedPill segments={tabs} size="sm" label="Add from" value={showing} onValueChange={(value) => (tab = value as Tab)} />
+	<SegmentedPill segments={tabs} size="sm" label="Add from" value={showing} onValueChange={(value) => choose(value as Tab)} />
 {/snippet}
 
 {#snippet lists()}
@@ -222,7 +243,7 @@
 		<BlockFeed load={recent} {onadd} {ongoto} {placed} />
 	{:else}
 		<!-- One box for both: words search, and an address is added as a link. -->
-		<form class="search" onsubmit={addLink}>
+		<form class="search" bind:this={searchForm} onsubmit={addLink}>
 			<TextField label={owner ? 'Search posts, books, wiki, Are.na, Raindrop and Readwise, or paste a link' : 'Search posts, books, wiki and Are.na, or paste a link'} hideLabel type="search" bind:value={query} placeholder="Search or paste a link" autocomplete="off" autocapitalize="off" />
 			{#if linking}<Button type="submit" variant="secondary" size="sm" icon="link">Add link</Button>{/if}
 		</form>

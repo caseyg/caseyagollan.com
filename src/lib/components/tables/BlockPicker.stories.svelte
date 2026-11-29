@@ -121,6 +121,11 @@
 	<div class="dock"><BlockPicker {search} pieces={clippingPieces} source={clipping} placed={[clipping.url]} onadd={add} onclose={() => {}} /></div>
 </Story>
 
+<!-- An Are.na channel selected: its pieces are the blocks it holds, in its order. One is on the table already. -->
+<Story asChild name="Blocks of an Are.na channel">
+	<div class="dock"><BlockPicker {search} pieces={async () => [blocks.arenaImage, blocks.arenaLink, blocks.arenaText]} source={blocks.arenaChannel} placed={[blocks.arenaLink.url]} onscreenshot={() => {}} onadd={add} onclose={() => {}} /></div>
+</Story>
+
 <!-- Blocks already on the table are gray in the results. -->
 <Story asChild name="Placed blocks in gray">
 	<div class="dock"><BlockPicker {search} onadd={add} placed={[blocks.article.url]} query="a" /></div>

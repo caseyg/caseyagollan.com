@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { blockKey, blockUrl, nextPlaced, cleanBlock, isPublished, cleanName, emptyTable, linkBlock, summarizeDocument, typedLink, validDocument, validId, BLOCK_SHAPE, type Table } from '../src/lib/tables';
 import { blockFromSearch } from '../src/lib/table-sources';
-import { passageUrl, pickPieces, piecesFrom, piecesPath, quoteLinks, quoteScore, quoteSize, remotePiecesUrl, type Passage } from '../src/lib/table-pieces';
+import { arenaChannelSlug, passageUrl, pickPieces, piecesFrom, piecesPath, quoteLinks, quoteScore, quoteSize, remotePiecesUrl, type Passage } from '../src/lib/table-pieces';
 import { parseHTML } from 'linkedom';
-import { piecesFromHtml, remotePagePieces, socialPostPieces } from '../src/lib/server/table-pieces';
+import { arenaChannelPieces, piecesFromHtml, remotePagePieces, socialPostPieces } from '../src/lib/server/table-pieces';
 import { renderSocialSnapshotBody, type SocialSnapshot } from '../src/lib/social-snapshots';
 import { connectorPath, straightPath, tableLayout, tableWireframe } from '../src/lib/table-wireframe';
 import { listPublishedTables, listTables, readTable, writeTable } from '../src/lib/server/tables';
@@ -307,6 +307,48 @@ describe('a clipping’s links as pieces', () => {
 		const passages: Passage[] = [];
 		const pieces = piecesFrom(document as unknown as Document, '/wiki/gardens', 'https://caseyagollan.com', passages);
 		expect(quoteLinks(pieces[0], passages).map((link) => `${link.icon ?? ''} ${link.url}`)).toEqual(['🏠 /wiki/commons', ' https://example.org/a']);
+	});
+});
+
+describe('an Are.na channel’s blocks as pieces', () => {
+	test('a channel’s address is read for pieces; a block’s, or any other are.na page, is not', () => {
+		expect(arenaChannelSlug('https://www.are.na/casey-gollan/calm-analytics')).toBe('calm-analytics');
+		expect(arenaChannelSlug('https://are.na/someone-else/a-channel/')).toBe('a-channel');
+		expect(arenaChannelSlug('https://www.are.na/block/2247255')).toBeNull();
+		expect(arenaChannelSlug('https://www.are.na/casey-gollan')).toBeNull();
+		expect(arenaChannelSlug('https://example.com/casey-gollan/calm-analytics')).toBeNull();
+		expect(remotePiecesUrl({ kind: 'arena', url: 'https://www.are.na/casey-gollan/calm-analytics#x' })).toBe('https://www.are.na/casey-gollan/calm-analytics');
+		expect(remotePiecesUrl({ kind: 'arena', url: 'https://www.are.na/block/2247255' })).toBeNull();
+	});
+
+	test('its blocks come from Are.na in the channel’s order, private ones marked, and only with the token', async () => {
+		const asked: { url: string; authorization: string | null }[] = [];
+		const item = (id: number, type: string, more: Record<string, unknown> = {}) => ({ id, type, title: `Block ${id}`, visibility: 'public', created_at: '2026-11-01T00:00:00Z', ...more });
+		const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
+			const url = String(input);
+			asked.push({ url, authorization: new Headers(init?.headers).get('authorization') });
+			if (/\/channels\/calm-analytics$/.test(url)) return Response.json({ id: 9, type: 'Channel', slug: 'calm-analytics', title: 'Calm Analytics', visibility: 'public', owner: { slug: 'casey-gollan' }, counts: { contents: 3 } });
+			return Response.json({
+				data: [
+					item(1, 'Link', { source: { url: 'https://spoonbill.io', provider: { name: 'spoonbill.io' } }, image: { src: 'https://images.are.na/1.jpg' } }),
+					item(2, 'Text', { content: { plain: 'Words kept in a text block.' }, visibility: 'private' }),
+					item(3, 'Channel', { slug: 'inner', owner: { slug: 'casey-gollan' }, counts: { contents: 4 } })
+				],
+				meta: { total_count: 3, has_more_pages: false }
+			});
+		}) as typeof fetch;
+		const pieces = await arenaChannelPieces('https://www.are.na/casey-gollan/calm-analytics', { env: { ARENA_PAT: 'token' }, fetcher });
+		expect(pieces.map((piece) => `${piece.kind} ${piece.url} ${piece.meta}`)).toEqual([
+			'arena https://www.are.na/block/1 Link · spoonbill.io',
+			'arena https://www.are.na/block/2 Private · Text',
+			'arena https://www.are.na/casey-gollan/inner Channel · 4 blocks'
+		]);
+		expect(pieces[0].image).toBe('https://images.are.na/1.jpg');
+		expect(asked.every((one) => one.authorization === 'Bearer token')).toBe(true);
+		asked.length = 0;
+		await arenaChannelPieces('https://www.are.na/casey-gollan/calm-analytics', { env: {}, fetcher });
+		expect(asked.length).toBeGreaterThan(0);
+		expect(asked.every((one) => one.authorization === null)).toBe(true);
 	});
 });
 
