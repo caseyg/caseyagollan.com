@@ -15,10 +15,6 @@
 	<div class="one"><NewTableCard onclick={() => {}} busy /></div>
 </Story>
 
-<Story asChild name="Phone" globals={{ viewport: { value: 'mobile1' } }}>
-	<NewTableCard onclick={() => {}} />
-</Story>
-
 <style>
 	.one { width: 18rem; }
 </style>

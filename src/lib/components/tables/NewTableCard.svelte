@@ -64,15 +64,6 @@
 		scale: 0.99;
 	}
 
-	/* One card to a row (phones): a short strip, so the tables themselves stay in view. */
-	@media (max-width: 34rem) {
-		.surface {
-			aspect-ratio: auto;
-			height: 4.5rem;
-			padding: 0;
-		}
-	}
-
 	@media (hover: hover) {
 		.new-table-card:hover:not(:disabled) {
 			color: var(--text-primary);

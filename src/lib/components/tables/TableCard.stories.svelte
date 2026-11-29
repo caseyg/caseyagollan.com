@@ -67,6 +67,22 @@
 	/>
 </Story>
 
+<!-- On a phone: two to a row, the cards and their words still easy to read. -->
+<Story asChild name="Grid, phone" globals={{ viewport: { value: 'mobile1' } }}>
+	<TableGrid
+		tables={[
+			tableSummary,
+			{ ...tableSummary, id: 'b', name: 'Library of Babel, but small', count: 2, preview: [blocks.book, blocks.bookNoCover], published: false },
+			{ ...tableSummary, id: 'c', name: 'Untitled table', count: 0, preview: [] },
+			{ ...tableSummary, id: 'd', name: 'A table with a long name that wraps onto a second line', count: 1, preview: [blocks.wiki] },
+			{ ...tableSummary, id: 'e', name: 'Reading map' }
+		]}
+		href={(id) => `#${id}`}
+		thumbnail={(table) => (table.id === 'e' ? picture : undefined)}
+		onNew={() => {}}
+	/>
+</Story>
+
 <!-- The owner's first visit: only the place to start one. -->
 <Story asChild name="Grid, New table only">
 	<TableGrid tables={[]} href={(id) => `#${id}`} onNew={() => {}} />

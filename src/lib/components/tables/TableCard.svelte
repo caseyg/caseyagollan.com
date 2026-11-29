@@ -108,7 +108,9 @@
 	.meta {
 		display: flex;
 		align-items: center;
-		gap: var(--space-2);
+		/* In a narrow card (two to a row on phones) the count goes under the chip instead of running off. */
+		flex-wrap: wrap;
+		gap: var(--space-1) var(--space-2);
 		margin: 0;
 		color: var(--text-muted);
 		font-size: var(--fs-xs);
