@@ -48,7 +48,7 @@ describe('likeness between saved things', () => {
 		const env = { AI: AI as never, see: async () => 'data:image/jpeg;base64,AAAA' };
 		expect(await embedPending(index, env)).toMatchObject({ images: IMAGE_BATCH, left: true });
 		expect(most).toBeGreaterThan(1);
-		expect(most).toBeLessThanOrEqual(4);
+		expect(most).toBeLessThanOrEqual(2);
 		expect(index.vectorCounts().images).toEqual({ total: 60, done: IMAGE_BATCH, failed: 0 });
 		expect(index.state<{ images: unknown }>(EMBED_USAGE)?.images).toEqual({ count: IMAGE_BATCH, tokens: 260 * IMAGE_BATCH, shrunk: 0 });
 		turnAway = true;
