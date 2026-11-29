@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { blockKey, blockUrl, nextPlaced, cleanBlock, isPublished, cleanName, emptyTable, linkBlock, summarizeDocument, typedLink, validDocument, validId, BLOCK_SHAPE, type Table } from '../src/lib/tables';
 import { blockFromSearch } from '../src/lib/table-sources';
-import { passageUrl, pickPieces, piecesFrom, piecesPath, quoteScore, quoteSize, remotePiecesUrl } from '../src/lib/table-pieces';
+import { passageUrl, pickPieces, piecesFrom, piecesPath, quoteLinks, quoteScore, quoteSize, remotePiecesUrl, type Passage } from '../src/lib/table-pieces';
 import { parseHTML } from 'linkedom';
 import { piecesFromHtml, remotePagePieces, socialPostPieces } from '../src/lib/server/table-pieces';
 import { renderSocialSnapshotBody, type SocialSnapshot } from '../src/lib/social-snapshots';
@@ -270,6 +270,43 @@ describe('a social post’s links as pieces', () => {
 		await remotePagePieces('https://mastodon.social/@someone/112233445566', never, read);
 		expect(asked[1]).toBe('https://mastodon.social/@someone/112233445566');
 		expect(socialPostPieces({ ...quote, html: '<p>No links here.</p>' })).toEqual([]);
+	});
+});
+
+describe('a clipping’s links as pieces', () => {
+	const html = `<html><head><title>Discomfort with Gold OA</title></head><body><article><h1>Discomfort with Gold OA</h1>
+		<p id="one">If you are someone like me, who keeps an eye on open access, you noticed that the University of California and Elsevier <a href="https://example.edu/uc-elsevier">announced a pretty big deal</a>, though not a Big Deal<sup><a href="https://example.com/essay#fn1">1</a></sup>. It is a <a href="/glossary/transformative">transformative agreement</a>, as <a href="#later">argued below</a> and <a href="mailto:a@example.com">by mail</a>.</p>
+		<p>A second paragraph with no links in it at all, long enough to be a passage of its own.</p></article></body></html>`;
+
+	test('a page’s passages keep the links in their words, for the quotes cut from them', () => {
+		const passages: Passage[] = [];
+		const pieces = piecesFromHtml(html, 'https://example.com/essay', passages);
+		expect(pieces.map((piece) => piece.kind)).toEqual(['quote', 'quote']);
+		expect(passages).toHaveLength(1);
+		// Other pages only: not the footnote mark, the place further down this page, or the mail address.
+		expect(quoteLinks(pieces[0], passages)).toEqual([
+			{ kind: 'link', url: 'https://example.edu/uc-elsevier', title: 'announced a pretty big deal', meta: 'example.edu', image: expect.stringContaining('/api/screenshot?url=') },
+			{ kind: 'link', url: 'https://example.com/glossary/transformative', title: 'transformative agreement', meta: 'example.com', image: expect.stringContaining('/api/screenshot?url=') }
+		]);
+		expect(quoteLinks(pieces[1], passages)).toEqual([]);
+		// Without being asked for them, a page is read as before.
+		expect(piecesFromHtml(html, 'https://example.com/essay')).toEqual(pieces);
+	});
+
+	test('a clipping cut down to some of its passage keeps only the links it still shows', () => {
+		const passages: Passage[] = [];
+		piecesFromHtml(html, 'https://example.com/essay', passages);
+		const cut = (excerpt: string) => quoteLinks({ url: 'https://example.com/essay#:~:text=other', excerpt }, passages).map((link) => link.title);
+		expect(cut('you noticed that the University of California and Elsevier announced a pretty big deal, though')).toEqual(['announced a pretty big deal']);
+		expect(cut('who keeps an eye on open access, you noticed')).toEqual([]);
+		expect(cut('Words from some other page entirely.')).toEqual([]);
+	});
+
+	test('one of the site’s own pages lists its links as site paths', () => {
+		const { document } = parseHTML(`<html><body><article><h1>Gardens</h1><div class="wiki-body"><p>A paragraph about gardens, which leans on <a href="/wiki/commons">the commons</a> and <a href="https://example.org/a">a page elsewhere</a>.</p></div></article></body></html>`);
+		const passages: Passage[] = [];
+		const pieces = piecesFrom(document as unknown as Document, '/wiki/gardens', 'https://caseyagollan.com', passages);
+		expect(quoteLinks(pieces[0], passages).map((link) => `${link.icon ?? ''} ${link.url}`)).toEqual(['🏠 /wiki/commons', ' https://example.org/a']);
 	});
 });
 

@@ -133,20 +133,63 @@ export function socialLinks(body: Element, origin: string, local = true): Block[
 	return found;
 }
 
-/** Reads the pieces out of a rendered page of this site. */
-export function piecesFrom(document: Document, path: string, origin: string): Block[] {
+/** A passage of a page (by the address its quote has) and the links in its words, each with the words that carry it. */
+export interface Passage {
+	url: string;
+	text: string;
+	links: { words: string; block: Block }[];
+}
+
+/** The links in a passage's words: other pages, not places in this one, footnote marks or mail. */
+function passageLinks(element: Element, path: string, origin: string, local: boolean): Passage['links'] {
+	const here = linkKey(path.split('#')[0]);
+	const links: Passage['links'] = [];
+	const seen = new Set<string>();
+	for (const anchor of Array.from(element.querySelectorAll('a[href]'))) {
+		const words = squash(anchor.textContent);
+		let url: URL;
+		try {
+			url = new URL(anchor.getAttribute('href') ?? '', new URL(path, origin));
+		} catch {
+			continue;
+		}
+		if ((url.protocol !== 'https:' && url.protocol !== 'http:') || !words || anchor.closest('sup')) continue;
+		const link = linkBlock(url.href, local ? origin : undefined);
+		const key = linkKey(link?.url ?? '');
+		if (!link || key === here || seen.has(key)) continue;
+		seen.add(key);
+		links.push({ words, block: { ...link, title: linkWords(words) || link.title } });
+	}
+	return links;
+}
+
+/**
+ * The links in the words of a quote taken from a page, given the page's `passages`: those of the
+ * passage it was cut from, and of them the ones its own words still hold when it keeps only part.
+ */
+export function quoteLinks(quote: Pick<Block, 'url' | 'excerpt'>, passages: Passage[]): Block[] {
+	const words = squash(quote.excerpt).replace(/(…|\.\.\.)$/, '');
+	const passage = passages.find((one) => one.url === quote.url) ?? (words ? passages.find((one) => one.text.includes(words.slice(0, 80))) : undefined);
+	if (!passage) return [];
+	// A quote cut short at the list's length keeps its whole passage's links; one cut down by hand keeps what it shows.
+	const whole = !words || words.length >= MAX_EXCERPT - 1 || words.length >= passage.text.length;
+	return passage.links.filter((link) => whole || words.includes(link.words)).map((link) => link.block);
+}
+
+/** Reads the pieces out of a rendered page of this site. With `passages`, also lists each passage's links into it. */
+export function piecesFrom(document: Document, path: string, origin: string, passages?: Passage[]): Block[] {
 	const title = squash(document.querySelector('h1')?.textContent) || squash(document.title.split(' - ')[0]) || path;
 	const root = document.querySelector('.e-content, .wiki-body') ?? document.querySelector('article');
 	const scope = root?.closest('article.h-entry') ?? root?.closest('article') ?? root;
 	if (!root || !scope) return [];
-	return piecesIn(root, scope, { path, origin, title });
+	return piecesIn(root, scope, { path, origin, title, passages });
 }
 
 /**
  * The pieces inside `root` (and social posts anywhere in `scope`). `path` is where a piece opens;
  * another site's pieces keep whole addresses (`local` false).
  */
-export function piecesIn(root: Element, scope: Element, { path, origin, title, local = true }: { path: string; origin: string; title: string; local?: boolean }): Block[] {
+export function piecesIn(root: Element, scope: Element, { path, origin, title, local = true, passages }: { path: string; origin: string; title: string; local?: boolean; passages?: Passage[] }): Block[] {
 	const from = `From ${title}`;
 	const pieces: Block[] = [];
 	const seen = new Set<string>();
@@ -199,47 +242,72 @@ export function piecesIn(root: Element, scope: Element, { path, origin, title, l
 		if (element.closest('figcaption')) continue;
 		const words = squash(element.textContent);
 		if (words.length < MIN_PARAGRAPH) continue;
-		add({ kind: 'quote', url: passageUrl(path, words), title, excerpt: words.slice(0, MAX_EXCERPT) });
+		const quote: Block = { kind: 'quote', url: passageUrl(path, words), title, excerpt: words.slice(0, MAX_EXCERPT) };
+		add(quote);
+		const links = passages ? passageLinks(element, path, origin, local) : [];
+		if (links.length) passages!.push({ url: quote.url, text: words, links });
 	}
 	if (ownBody) for (const link of socialLinks(ownBody, origin, local)) add(link);
 	return pieces;
 }
 
-const cache = new Map<string, Promise<Block[]>>();
+/** A page as it was read: its pieces, and the links in each of its passages. */
+interface PageRead {
+	pieces: Block[];
+	passages: Passage[];
+}
 
-/**
- * The pieces of the page a block shows, or an empty list when it has none to take apart. `wikiHref`
- * finds a cag.wiki page's place in the wiki browser (from `$lib/wiki/links`).
- */
-export function pagePieces(block: Pick<Block, 'kind' | 'url'>, wikiHref: (url: string) => string | null): Promise<Block[]> {
+const cache = new Map<string, Promise<PageRead>>();
+const NOTHING: PageRead = { pieces: [], passages: [] };
+
+function readPage(block: Pick<Block, 'kind' | 'url'>, wikiHref: (url: string) => string | null): Promise<PageRead> {
 	const path = piecesPath(block, wikiHref);
-	if (!path) return remotePieces(block);
+	if (!path) return readRemote(block);
 	let found = cache.get(path);
 	if (!found) {
 		found = fetch(path, { credentials: 'same-origin', headers: { accept: 'text/html' } })
 			.then((response) => (response.ok ? response.text() : ''))
-			.then((html) => (html ? piecesFrom(new DOMParser().parseFromString(html, 'text/html'), path, location.origin) : []))
-			.catch(() => []);
-		found.then((pieces) => pieces.length || cache.delete(path));
+			.then((html) => {
+				const passages: Passage[] = [];
+				return html ? { pieces: piecesFrom(new DOMParser().parseFromString(html, 'text/html'), path, location.origin, passages), passages } : NOTHING;
+			})
+			.catch(() => NOTHING);
+		found.then((page) => page.pieces.length || cache.delete(path));
 		cache.set(path, found);
 	}
 	return found;
 }
 
 /** Another site's page, read on the server; empty when it can't be read. */
-function remotePieces(block: Pick<Block, 'kind' | 'url'>): Promise<Block[]> {
+function readRemote(block: Pick<Block, 'kind' | 'url'>): Promise<PageRead> {
 	const url = remotePiecesUrl(block);
-	if (!url) return Promise.resolve([]);
+	if (!url) return Promise.resolve(NOTHING);
 	let found = cache.get(url);
 	if (!found) {
 		found = fetch(`/api/tables/pieces?url=${encodeURIComponent(url)}`, { credentials: 'same-origin' })
-			.then((response): Promise<{ pieces?: Block[] }> | object => (response.ok ? response.json() : {}))
-			.then((data: { pieces?: Block[] }) => (Array.isArray(data.pieces) ? data.pieces : []))
-			.catch(() => []);
-		found.then((pieces) => pieces.length || cache.delete(url));
+			.then((response): Promise<Partial<PageRead>> | object => (response.ok ? response.json() : {}))
+			.then((data: Partial<PageRead>) => ({ pieces: Array.isArray(data.pieces) ? data.pieces : [], passages: Array.isArray(data.passages) ? data.passages : [] }))
+			.catch(() => NOTHING);
+		found.then((page) => page.pieces.length || cache.delete(url));
 		cache.set(url, found);
 	}
 	return found;
+}
+
+/**
+ * The pieces of the page a block shows, or an empty list when it has none to take apart. `wikiHref`
+ * finds a cag.wiki page's place in the wiki browser (from `$lib/wiki/links`).
+ */
+export function pagePieces(block: Pick<Block, 'kind' | 'url'>, wikiHref: (url: string) => string | null): Promise<Block[]> {
+	return readPage(block, wikiHref).then((page) => page.pieces);
+}
+
+/**
+ * What the Add menu offers of a selected block: its page's pieces, and for a quote the links in its
+ * own words first, as further pieces of it.
+ */
+export function blockPieces(block: Pick<Block, 'kind' | 'url' | 'excerpt'>, wikiHref: (url: string) => string | null): Promise<Block[]> {
+	return readPage(block, wikiHref).then((page) => (block.kind === 'quote' ? [...quoteLinks(block, page.passages), ...page.pieces] : page.pieces));
 }
 
 /** What the chat asks to pull out of a block's page. */

@@ -1,6 +1,6 @@
 import Defuddle from 'defuddle';
 import { parseHTML } from 'linkedom';
-import { piecesIn, socialLinks } from '$lib/table-pieces';
+import { piecesIn, socialLinks, type Passage } from '$lib/table-pieces';
 import { renderSocialSnapshotBody, type SocialSnapshot } from '$lib/social-snapshots';
 import type { Block } from '$lib/tables';
 import { safePublicFetch } from './publishing/public-fetch';
@@ -23,7 +23,8 @@ export function socialPostPieces(post: SocialSnapshot): Block[] {
 	return body ? socialLinks(body as unknown as Element, new URL(post.url).origin, false) : [];
 }
 
-export async function remotePagePieces(address: string, fetcher: typeof fetch = publicPage, social: typeof readSocialPost = readSocialPost): Promise<Block[]> {
+/** With `passages`, each passage's links are listed into it (see `piecesFrom`). */
+export async function remotePagePieces(address: string, fetcher: typeof fetch = publicPage, social: typeof readSocialPost = readSocialPost, passages?: Passage[]): Promise<Block[]> {
 	const url = new URL(address);
 	if (SOCIAL_POST.test(url.origin + url.pathname)) {
 		const post = await social(url.origin + url.pathname.replace(/\/$/, ''));
@@ -36,11 +37,11 @@ export async function remotePagePieces(address: string, fetcher: typeof fetch = 
 	});
 	if (!response.ok || !/html/i.test(response.headers.get('content-type') ?? '')) return [];
 	const html = (await response.text()).slice(0, MAX_HTML);
-	return piecesFromHtml(html, response.url || url.href);
+	return piecesFromHtml(html, response.url || url.href, passages);
 }
 
 /** The pieces of a page's HTML, as defuddle reads its article. */
-export function piecesFromHtml(html: string, address: string): Block[] {
+export function piecesFromHtml(html: string, address: string, passages?: Passage[]): Block[] {
 	const { document } = parseHTML(html);
 	const article = new Defuddle(document as unknown as Document, { url: address }).parse();
 	const { document: body } = parseHTML(`<!doctype html><html><body><article>${article.content}</article></body></html>`);
@@ -49,5 +50,5 @@ export function piecesFromHtml(html: string, address: string): Block[] {
 	const url = new URL(address);
 	url.hash = '';
 	const title = (article.title || url.hostname.replace(/^www\./, '')).replace(/\s+/g, ' ').trim();
-	return piecesIn(root as unknown as Element, root as unknown as Element, { path: url.href, origin: url.origin, title, local: false });
+	return piecesIn(root as unknown as Element, root as unknown as Element, { path: url.href, origin: url.origin, title, local: false, passages });
 }

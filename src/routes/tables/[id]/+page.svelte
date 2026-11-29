@@ -18,7 +18,7 @@
 	import type { TableBars } from '$lib/table-bars';
 	import { layoutLabel, layoutOp, type LayoutScope } from '$lib/table-menus';
 	import type { TableTool } from '$lib/components/tables/canvas/TableEditor';
-	import { pagePieces, pickPieces } from '$lib/table-pieces';
+	import { blockPieces, pagePieces, pickPieces } from '$lib/table-pieces';
 	import { useClipContext } from '$lib/table-clipping';
 	import { PDF_PAGES_ALL, PDF_PAGES_AT_ONCE, askKind, askRender, canRender, namesPdf, type PdfPages, pdfName, pdfPageBlock, pdfPageSrc, pdfPages, renderBlock, renderSize, type PdfStore, type RenderedPage } from '$lib/table-render';
 	import { wikiHref } from '$lib/wiki/links';
@@ -830,7 +830,7 @@
 					linkFrom={likeIds}
 					sourceFrom={sourceIds}
 					onaddlinked={(blocks, from) => addListed(blocks, true, from)}
-					pieces={(block) => pagePieces(block, wikiHref)}
+					pieces={(block) => blockPieces(block, wikiHref)}
 					onscreenshot={session.mode === 'owner' && canRender(source) && sourceIds.length === 1 ? (pages) => void screenshot(pages, sourceIds[0]) : undefined}
 					pdf={isPdf(source)}
 					{shooting}
