@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, type ComponentProps } from 'svelte';
 	import { keepBars, keptBars, nextBars, type TableBars } from '$lib/table-bars';
+	import type { SelectionAction, SelectionArrange } from '$lib/table-menus';
 	import type { PdfPages } from '$lib/table-render';
 	import TableSelectionBar from './TableSelectionBar.svelte';
 	import TableToolbar from './TableToolbar.svelte';
@@ -30,6 +31,9 @@
 		/** The selected block is a PDF: its pages are offered in place of a screenshot. */
 		pdf?: boolean;
 		shooting?: boolean;
+		/** With it, Duplicate, Delete and a ⋯ menu show while anything is selected; `arrange` says which grouping applies. */
+		onselection?: (action: SelectionAction) => void;
+		arrange?: SelectionArrange;
 		/**
 		 * Which bars show: all of them, the tools alone, or none (zen). The button leading the corner
 		 * bar goes round them, as does ⌘. (Ctrl+.), and the choice is kept on the device. Left out,
@@ -40,7 +44,7 @@
 		compact?: boolean;
 	}
 
-	let { editable = false, canUndo, canRedo, onundo, onredo, onfit, details, ondetails, crop, oncrop, tagging, ontags, onscreenshot, pdf, shooting, bars = $bindable(), compact: forced, selection = [], ...tools }: Props = $props();
+	let { editable = false, canUndo, canRedo, onundo, onredo, onfit, details, ondetails, crop, oncrop, tagging, ontags, onscreenshot, pdf, shooting, onselection, arrange, bars = $bindable(), compact: forced, selection = [], ...tools }: Props = $props();
 
 	let width = $state(0);
 	/** Below this the tools take the whole row, so history and view move up above them. */
@@ -81,7 +85,7 @@
 	<div class="view"><TableViewBar {canUndo} {canRedo} onundo={editable ? onundo : undefined} onredo={editable ? onredo : undefined} {onfit} bars={showing} onbars={turn} /></div>
 	{#if editable && showing !== 'none'}
 		{#if selection.length && showing === 'all'}
-			<div class="selection"><TableSelectionBar {details} {ondetails} {crop} {oncrop} {tagging} {ontags} {onscreenshot} {pdf} {shooting} /></div>
+			<div class="selection"><TableSelectionBar {details} {ondetails} {crop} {oncrop} {tagging} {ontags} {onscreenshot} {pdf} {shooting} onaction={onselection} {arrange} {compact} /></div>
 		{/if}
 		<div class="tools"><TableToolbar {...tools} {selection} {compact} fill={stacked} /></div>
 	{/if}

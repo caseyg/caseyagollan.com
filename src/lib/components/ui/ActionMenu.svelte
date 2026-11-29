@@ -51,6 +51,8 @@
 		icon?: IconName;
 		/** The button shows its icon and a chevron, no words. */
 		iconOnly?: boolean;
+		/** Leave the chevron off, for an icon that already says menu, such as ⋯. */
+		chevron?: boolean;
 		items: ActionItem[];
 		onaction?: (value: string) => void;
 		scope?: ActionScope;
@@ -75,7 +77,7 @@
 		children?: Snippet;
 	}
 
-	let { label, icon, iconOnly = false, items, onaction, scope, onscope, toggle, toggles, ontoggle, current, pressed = false, disabled = false, align = 'start', side = 'bottom', class: className = '', children }: Props = $props();
+	let { label, icon, iconOnly = false, chevron = true, items, onaction, scope, onscope, toggle, toggles, ontoggle, current, pressed = false, disabled = false, align = 'start', side = 'bottom', class: className = '', children }: Props = $props();
 
 	let open = $state(false);
 	const inToolbar = getContext('ui:toolbar') === true;
@@ -100,7 +102,8 @@
 		onaction?.(value);
 	}
 	const again = (value: string) => { if (!picked && value === current) onaction?.(value); };
-	const triggerClass = $derived(`button button--quiet button--sm action-menu-trigger ${className}`);
+	// Alone, the icon is a round button like the ones beside it.
+	const triggerClass = $derived(`button ${iconOnly && !chevron ? 'button--icon' : 'button--quiet'} button--sm action-menu-trigger ${className}`);
 </script>
 
 {#snippet face(item: ActionItem)}
@@ -148,7 +151,7 @@
 {#snippet trigger()}
 	{#if icon}<Icon name={icon} size={16} />{/if}
 	{#if !iconOnly}{#if children}{@render children()}{:else}{label}{/if}{/if}
-	<MenuChevron split={!iconOnly} />
+	{#if chevron}<MenuChevron split={!iconOnly} />{/if}
 {/snippet}
 
 <!--
