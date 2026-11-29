@@ -53,11 +53,26 @@ async function run(env: EmbedEnv, input: Omit<EmbedInput, 'dimensions'>): Promis
 export const asDocument = (title: string, text: string) => `title: ${title.replace(/\s+/g, ' ').trim() || 'none'} | text: ${text}`;
 export const asQuery = (words: string) => `task: search result | query: ${words}`;
 
+/** Pictures fetched here at once. A Worker opens six connections at a time and the rest wait, and a fetch's time limit runs while it waits. */
+export const FETCH_AT_ONCE = 4;
+let fetching = 0;
+const waiting: (() => void)[] = [];
+
+/** Runs `work` when one of the few places is free, so no fetch spends its time limit waiting behind others. */
+async function inTurn<T>(work: () => Promise<T>): Promise<T> {
+	if (fetching >= FETCH_AT_ONCE) await new Promise<void>((free) => waiting.push(free));
+	else fetching++;
+	// A place handed on by the one before stays counted.
+	try { return await work(); } finally { const next = waiting.shift(); if (next) next(); else fetching--; }
+}
+
 async function picture(env: EmbedEnv, url: string): Promise<string> {
 	try {
-		if (env.see) return await env.see(url);
-		const image = await viewImage(url, { origin: 'https://caseyagollan.com/', images: env.IMAGES });
-		return `data:${image.mimeType};base64,${image.data}`;
+		return await inTurn(async () => {
+			if (env.see) return await env.see(url);
+			const image = await viewImage(url, { origin: 'https://caseyagollan.com/', images: env.IMAGES });
+			return `data:${image.mimeType};base64,${image.data}`;
+		});
 	} catch (error) {
 		throw new PictureGone(String((error as Error)?.message ?? error));
 	}
