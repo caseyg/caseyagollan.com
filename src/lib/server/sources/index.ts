@@ -416,11 +416,11 @@ export class SourceIndex {
 		this.sql.all('INSERT INTO pictures (url, at, tries, why) VALUES (?1, ?2, 1, ?3) ON CONFLICT (url) DO UPDATE SET at = ?2, tries = tries + 1, why = ?3 WHERE hash IS NULL', url, now, why.slice(0, 120));
 	}
 
-	/** Pictures with no file kept yet, newest saves first: never tried, or last tried before `again` and not yet three times. */
+	/** Pictures with no file kept yet, newest saves first: never tried, or last tried before `again` and not yet three times (one passed over as too large is tried again at once, now that large ones are kept). */
 	unkeptPictures(limit: number, again: string): string[] {
 		return this.sql.all<{ image: string }>(
 			`SELECT d.image, MAX(d.created) AS newest FROM docs d LEFT JOIN pictures p ON p.url = d.image
-			 WHERE d.image LIKE 'http%' AND (p.url IS NULL OR (p.hash IS NULL AND p.tries < 3 AND p.at < ?)) GROUP BY d.image ORDER BY newest DESC LIMIT ?`, again, limit
+			 WHERE d.image LIKE 'http%' AND (p.url IS NULL OR (p.hash IS NULL AND p.tries < 3 AND (p.at < ? OR p.why LIKE '%exceeds body limit%'))) GROUP BY d.image ORDER BY newest DESC LIMIT ?`, again, limit
 		).map((row) => row.image);
 	}
 

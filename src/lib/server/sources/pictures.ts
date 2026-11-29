@@ -14,18 +14,20 @@
  * Everything here is the owner's: the files are under `private/`, and the only way to one from a
  * browser is `/api/sources?picture=`, which refuses anyone else.
  */
-import { safePublicFetch, type PublicFetcher } from '../publishing/public-fetch';
+import { safePublicFetch, safePublicStream, type PublicFetcher } from '../publishing/public-fetch';
 import type { SourceIndex } from './index';
 
 /** Where the files are in `PUBLISHING_STATE`: this, then the hash. */
 export const PICTURES_UNDER = 'private/sources/pictures/';
 export const pictureFile = (hash: string) => `${PICTURES_UNDER}${hash}`;
 
-export type PictureBucket = Pick<R2Bucket, 'get' | 'put'>;
+export type PictureBucket = Pick<R2Bucket, 'get' | 'put' | 'delete'>;
 export interface PictureEnv {
 	PUBLISHING_STATE?: PictureBucket;
 	/** How a picture is fetched from its address; tests give their own. */
 	fetchPicture?: PublicFetcher;
+	/** How a picture too large to hold is fetched, as a stream of declared length. */
+	streamPicture?: PublicFetcher;
 }
 
 /** A stored picture: which file, and what it is. */
@@ -40,6 +42,13 @@ export const FETCH_AT_ONCE = 3;
 export const FETCH_MAX_BYTES = 5 * 1024 * 1024;
 /** Fetches a public picture no larger than `FETCH_MAX_BYTES`. */
 export const fetchPictureBytes: PublicFetcher = (url, init) => safePublicFetch(url, init, fetch, FETCH_MAX_BYTES);
+/** The largest picture kept at all: one over `FETCH_MAX_BYTES` is passed straight through to the bucket and never held. */
+export const STREAM_MAX_BYTES = 100 * 1024 * 1024;
+/** As long as a large picture may take to arrive. */
+const STREAM_MS = 90_000;
+const streamPictureBytes: PublicFetcher = (url, init) => safePublicStream(url, init, fetch, STREAM_MAX_BYTES);
+const TOO_LARGE = /exceeds body limit/i;
+const ASKING = { accept: 'image/avif,image/webp,image/jpeg,image/png,image/gif,image/*;q=0.8', 'user-agent': 'Mozilla/5.0 (compatible; ImageFetcher/1.0)' };
 let fetching = 0;
 const waiting: (() => void)[] = [];
 
@@ -62,15 +71,50 @@ function fetched(address: string): URL {
 	return url;
 }
 
+const origin = (address: string) => (() => { try { return new URL(address).href; } catch { return encodeURI(address); } })().slice(0, 1024);
+
 /**
- * The stored copy of the picture at an address, with its bytes: read from the bucket when it is
+ * Keeps a picture too large to hold: it is passed from its address into the bucket under a name for
+ * the time being while its hash is worked out alongside, then put under its hash and the first name
+ * removed. No more than a piece of it is here at once.
+ */
+async function keepLarge(index: SourceIndex, env: PictureEnv, bucket: PictureBucket, address: string, url: URL, now: string): Promise<KeptPicture> {
+	const response = await (env.streamPicture ?? streamPictureBytes)(url.href, { headers: ASKING, redirect: 'follow', signal: AbortSignal.timeout(STREAM_MS) });
+	if (!response.ok || !response.body) { await response.body?.cancel(); throw new PictureGone(`${url.host} answered ${response.status}.`); }
+	const type = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+	if (!type.startsWith('image/')) { await response.body.cancel(); throw new PictureGone(`${url.host} sent ${type || 'something'} rather than a picture.`); }
+	const bytes = Number(response.headers.get('content-length'));
+	const arriving = `${PICTURES_UNDER}arriving/${crypto.randomUUID()}`;
+	// The Workers runtime's own: a stream that works out a hash of what is written to it.
+	const sum = new (crypto as unknown as { DigestStream: new (algorithm: string) => WritableStream<Uint8Array> & { digest: Promise<ArrayBuffer> } }).DigestStream('SHA-256');
+	const [stored, summed] = response.body.tee();
+	try {
+		await Promise.all([bucket.put(arriving, stored.pipeThrough(new FixedLengthStream(bytes))), summed.pipeTo(sum)]);
+		const hash = hex(await sum.digest);
+		if (!index.pictureStored(hash)) {
+			const file = await bucket.get(arriving);
+			if (!file) throw new Error('The picture didn’t arrive in the bucket.');
+			await bucket.put(pictureFile(hash), file.body, { sha256: hash, httpMetadata: { contentType: type }, customMetadata: { url: origin(address), fetched: now } });
+		}
+		const kept = { hash, type, bytes, at: now };
+		index.setKeptPicture(address, kept);
+		return kept;
+	} finally {
+		await bucket.delete(arriving).catch(() => undefined);
+	}
+}
+
+/**
+ * The stored copy of the picture at an address, with its bytes (a picture over `FETCH_MAX_BYTES` is
+ * kept too, but comes without them): read from the bucket when it is
  * there, else fetched from the address, stored and recorded. A picture that can't be fetched throws
  * `PictureGone` and the try is recorded. Callers fetching many take a place with `inTurn` first.
  */
-export async function keepPicture(index: SourceIndex, env: PictureEnv, address: string, now = new Date().toISOString()): Promise<KeptPicture & { data: Uint8Array<ArrayBuffer> }> {
+export async function keepPicture(index: SourceIndex, env: PictureEnv, address: string, now = new Date().toISOString()): Promise<KeptPicture & { data?: Uint8Array<ArrayBuffer> }> {
 	const bucket = env.PUBLISHING_STATE;
 	if (!bucket) throw new Error('There is nowhere to keep pictures here.');
 	const had = index.keptPicture(address);
+	if (had && had.bytes > FETCH_MAX_BYTES) return had;
 	if (had) {
 		const file = await bucket.get(pictureFile(had.hash));
 		if (file) return { ...had, data: new Uint8Array(await file.arrayBuffer()) };
@@ -79,22 +123,26 @@ export async function keepPicture(index: SourceIndex, env: PictureEnv, address: 
 	try {
 		const url = fetched(address);
 		// Many picture hosts refuse a request that names no browser at all.
-		const response = await (env.fetchPicture ?? fetchPictureBytes)(url.href, { headers: { accept: 'image/avif,image/webp,image/jpeg,image/png,image/gif,image/*;q=0.8', 'user-agent': 'Mozilla/5.0 (compatible; ImageFetcher/1.0)' }, redirect: 'follow' });
+		const response = await (env.fetchPicture ?? fetchPictureBytes)(url.href, { headers: ASKING, redirect: 'follow' });
 		if (!response.ok) { await response.body?.cancel(); throw new PictureGone(`${url.host} answered ${response.status}.`); }
 		type = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
 		if (!type.startsWith('image/')) { await response.body?.cancel(); throw new PictureGone(`${url.host} sent ${type || 'something'} rather than a picture.`); }
 		data = new Uint8Array(await response.arrayBuffer());
 		if (!data.length) throw new PictureGone(`${url.host} sent an empty picture.`);
 	} catch (error) {
-		const gone = error instanceof PictureGone ? error : new PictureGone(String((error as Error)?.message ?? error));
+		// Too large to hold here: kept all the same, passed straight through.
+		const large = !(error instanceof PictureGone) && TOO_LARGE.test(String((error as Error)?.message ?? error)) ? await keepLarge(index, env, bucket, address, fetched(address), now).catch((trouble) => trouble as Error) : undefined;
+		if (large && !(large instanceof Error)) return large;
+		// Worded apart from the first refusal, which is tried again at once.
+		const reason = large && TOO_LARGE.test(large.message) ? new PictureGone('That picture is too large to keep.') : large ?? error;
+		const gone = reason instanceof PictureGone ? reason : new PictureGone(String((reason as Error)?.message ?? reason));
 		index.failKeptPicture(address, gone.message, now);
 		throw gone;
 	}
 	const hash = hex(await crypto.subtle.digest('SHA-256', data));
 	// The same contents from another address are already there; a file the index knew but the bucket had lost is put back.
 	if (had || !index.pictureStored(hash)) {
-		const origin = (() => { try { return new URL(address).href; } catch { return encodeURI(address); } })().slice(0, 1024);
-		await bucket.put(pictureFile(hash), data, { sha256: hash, httpMetadata: { contentType: type }, customMetadata: { url: origin, fetched: now } });
+		await bucket.put(pictureFile(hash), data, { sha256: hash, httpMetadata: { contentType: type }, customMetadata: { url: origin(address), fetched: now } });
 	}
 	const kept = { hash, type, bytes: data.length, at: now };
 	index.setKeptPicture(address, kept);

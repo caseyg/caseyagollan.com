@@ -12,8 +12,9 @@ function bucket() {
 	const files = new Map<string, { data: Uint8Array; options: R2PutOptions }>();
 	const store = {
 		files, puts: 0,
-		get: async (key: string) => { const file = files.get(key); return file ? ({ arrayBuffer: async () => file.data.slice().buffer, body: new Blob([file.data as BlobPart]).stream() } as never) : null; },
-		put: async (key: string, data: Uint8Array, options: R2PutOptions) => { store.puts++; files.set(key, { data, options }); return {} as never; }
+		get: async (key: string) => { const file = files.get(key); return file ? ({ arrayBuffer: async () => file.data.slice().buffer, body: new Blob([file.data as never]).stream() } as never) : null; },
+		put: async (key: string, data: Uint8Array | ReadableStream | null, options: R2PutOptions = {}) => { store.puts++; files.set(key, { data: data instanceof Uint8Array ? data : new Uint8Array(await new Response(data).arrayBuffer()), options }); return {} as never; },
+		delete: async (key: string) => { files.delete(key); }
 	};
 	return store as typeof store & PictureBucket;
 }
@@ -82,6 +83,36 @@ describe('keeping copies of saved pictures', () => {
 		expect(report).toMatchObject({ kept: 0, failed: 0, left: false, error: 'Error: The bucket is away' });
 		expect(index.keptCounts()).toEqual({ kept: 2, bytes: 18, failed: 0 });
 		expect(await keepPending(index, {}, { ms: 5000 })).toEqual({ kept: 0, failed: 0, bytes: 0, left: false });
+	});
+
+	test('a picture too large to hold is passed straight into the bucket, under its hash like any other', async () => {
+		// The Workers runtime's own streams, stood in for here.
+		const scope = globalThis as unknown as { FixedLengthStream?: unknown };
+		scope.FixedLengthStream ??= class extends TransformStream<Uint8Array, Uint8Array> { constructor() { super({}); } };
+		(crypto as unknown as { DigestStream?: unknown }).DigestStream ??= class extends WritableStream<Uint8Array> {
+			digest: Promise<ArrayBuffer>;
+			constructor() { const parts: Uint8Array[] = []; let done: (sum: ArrayBuffer) => void; super({ write(part) { parts.push(part); }, async close() { done(await crypto.subtle.digest('SHA-256', await new Blob(parts as never[]).arrayBuffer())); } }); this.digest = new Promise((resolve) => { done = resolve; }); }
+		};
+		const index = memoryIndex(), store = bucket();
+		const big = 'https://images.example/big.png', same = 'https://mirror.example/big-copy.png', huge = 'https://images.example/huge.png';
+		pictured(index, [big, same, huge]);
+		const body = 'a very large picture';
+		let streams = 0;
+		const env = {
+			PUBLISHING_STATE: store,
+			fetchPicture: async () => { throw new Error('Response exceeds body limit'); },
+			streamPicture: async (url: string) => { streams++; if (url === huge) throw new Error('Response exceeds body limit'); return new Response(bytes(body), { headers: { 'content-type': 'image/png', 'content-length': String(body.length) } }); }
+		};
+		expect(await keepPending(index, env, { ms: 5000 })).toEqual({ kept: 2, failed: 1, bytes: 40, left: false, why: { 'That picture is too large to keep.': 1 } });
+		expect(streams).toBe(3);
+		const kept = index.keptPicture(big)!;
+		expect(kept).toMatchObject({ type: 'image/png', bytes: 20 });
+		expect(index.keptPicture(same)!.hash).toBe(kept.hash);
+		// One file, under its hash, and nothing left under the name it arrived by.
+		expect([...store.files.keys()]).toEqual([pictureFile(kept.hash)]);
+		expect(new TextDecoder().decode(store.files.get(pictureFile(kept.hash))!.data)).toBe(body);
+		expect(store.files.get(pictureFile(kept.hash))!.options).toMatchObject({ sha256: kept.hash, httpMetadata: { contentType: 'image/png' }, customMetadata: { url: expect.stringMatching(/big/) } });
+		expect(kept.hash).toBe([...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes(body)))].map((byte) => byte.toString(16).padStart(2, '0')).join(''));
 	});
 
 	test('a picture the model can’t fetch is read from the copy, and still read after its address has gone', async () => {

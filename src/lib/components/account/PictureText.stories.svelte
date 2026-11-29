@@ -30,7 +30,7 @@
 	const { Story } = defineMeta({ title: 'Site/PictureText', component: PictureText, parameters: { docs: { story: { height: '420px' } } } });
 </script>
 
-<!-- On /account under Connections, beneath Saved copies: nothing read yet, a trial of 20 offered first. -->
+<!-- On /account under Saves, beneath Saved copies: nothing read yet, a trial of 20 offered first. -->
 <Story name="Nothing read yet" args={{ load: later(none), read: later(none) }} />
 
 <!-- After the trial: what it cost, what the rest would, and the words to judge the reading by. -->

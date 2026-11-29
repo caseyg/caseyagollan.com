@@ -32,7 +32,6 @@
 </script>
 
 <Section title="Apps and access tokens">
-	<p>Tokens let apps act with the permissions you grant. Revoke one to stop its access.</p>
 	{#if tokens.length}
 		<RowList label="Access tokens">
 			{#each tokens as token (token.id)}
