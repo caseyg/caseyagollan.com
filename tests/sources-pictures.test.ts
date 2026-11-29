@@ -112,6 +112,12 @@ describe('keeping copies of saved pictures', () => {
 		expect([...store.files.keys()]).toEqual([pictureFile(kept.hash)]);
 		expect(new TextDecoder().decode(store.files.get(pictureFile(kept.hash))!.data)).toBe(body);
 		expect(store.files.get(pictureFile(kept.hash))!.options).toMatchObject({ sha256: kept.hash, httpMetadata: { contentType: 'image/png' }, customMetadata: { url: expect.stringMatching(/big/) } });
+		// Asked for to look at, a large picture is left alone: nothing is streamed and nothing recorded against it.
+		const other = memoryIndex();
+		pictured(other, [big]);
+		await expect(keepPicture(other, env, big, undefined, { large: false })).rejects.toBeInstanceOf(PictureGone);
+		expect(streams).toBe(3);
+		expect(other.unkeptPictures(5, new Date().toISOString())).toEqual([big]);
 		expect(kept.hash).toBe([...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes(body)))].map((byte) => byte.toString(16).padStart(2, '0')).join(''));
 	});
 

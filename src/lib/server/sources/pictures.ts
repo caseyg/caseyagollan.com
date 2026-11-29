@@ -79,6 +79,8 @@ const origin = (address: string) => (() => { try { return new URL(address).href;
  * removed. No more than a piece of it is here at once.
  */
 async function keepLarge(index: SourceIndex, env: PictureEnv, bucket: PictureBucket, address: string, url: URL, now: string): Promise<KeptPicture> {
+	// Marked as tried before it is: if this one takes the store down, the next round passes it over rather than meeting it again.
+	index.failKeptPicture(address, 'Being kept.', now);
 	const response = await (env.streamPicture ?? streamPictureBytes)(url.href, { headers: ASKING, redirect: 'follow', signal: AbortSignal.timeout(STREAM_MS) });
 	if (!response.ok || !response.body) { await response.body?.cancel(); throw new PictureGone(`${url.host} answered ${response.status}.`); }
 	const type = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
@@ -87,9 +89,16 @@ async function keepLarge(index: SourceIndex, env: PictureEnv, bucket: PictureBuc
 	const arriving = `${PICTURES_UNDER}arriving/${crypto.randomUUID()}`;
 	// The Workers runtime's own: a stream that works out a hash of what is written to it.
 	const sum = new (crypto as unknown as { DigestStream: new (algorithm: string) => WritableStream<Uint8Array> & { digest: Promise<ArrayBuffer> } }).DigestStream('SHA-256');
-	const [stored, summed] = response.body.tee();
+	// One pass, a piece at a time: each piece is summed and then handed on, and the next isn't read until the bucket
+	// has taken it. (Two readers of one stream, a `tee`, hold whatever the slower hasn't read yet, which for a large
+	// file is most of it, and that ran the store out of memory.)
+	const summing = sum.getWriter();
+	const summed = new TransformStream<Uint8Array, Uint8Array>({
+		async transform(piece, onward) { await summing.write(piece); onward.enqueue(piece); },
+		async flush() { await summing.close(); }
+	});
 	try {
-		await Promise.all([bucket.put(arriving, stored.pipeThrough(new FixedLengthStream(bytes))), summed.pipeTo(sum)]);
+		await bucket.put(arriving, response.body.pipeThrough(summed).pipeThrough(new FixedLengthStream(bytes)));
 		const hash = hex(await sum.digest);
 		if (!index.pictureStored(hash)) {
 			const file = await bucket.get(arriving);
@@ -110,7 +119,7 @@ async function keepLarge(index: SourceIndex, env: PictureEnv, bucket: PictureBuc
  * there, else fetched from the address, stored and recorded. A picture that can't be fetched throws
  * `PictureGone` and the try is recorded. Callers fetching many take a place with `inTurn` first.
  */
-export async function keepPicture(index: SourceIndex, env: PictureEnv, address: string, now = new Date().toISOString()): Promise<KeptPicture & { data?: Uint8Array<ArrayBuffer> }> {
+export async function keepPicture(index: SourceIndex, env: PictureEnv, address: string, now = new Date().toISOString(), { large = true }: { large?: boolean } = {}): Promise<KeptPicture & { data?: Uint8Array<ArrayBuffer> }> {
 	const bucket = env.PUBLISHING_STATE;
 	if (!bucket) throw new Error('There is nowhere to keep pictures here.');
 	const had = index.keptPicture(address);
@@ -131,10 +140,13 @@ export async function keepPicture(index: SourceIndex, env: PictureEnv, address: 
 		if (!data.length) throw new PictureGone(`${url.host} sent an empty picture.`);
 	} catch (error) {
 		// Too large to hold here: kept all the same, passed straight through.
-		const large = !(error instanceof PictureGone) && TOO_LARGE.test(String((error as Error)?.message ?? error)) ? await keepLarge(index, env, bucket, address, fetched(address), now).catch((trouble) => trouble as Error) : undefined;
-		if (large && !(large instanceof Error)) return large;
-		// Worded apart from the first refusal, which is tried again at once.
-		const reason = large && TOO_LARGE.test(large.message) ? new PictureGone('That picture is too large to keep.') : large ?? error;
+		const tooLarge = !(error instanceof PictureGone) && TOO_LARGE.test(String((error as Error)?.message ?? error));
+		// A caller that wants the picture to look at has no use for one this size: it is left for the round that keeps pictures.
+		if (tooLarge && !large) throw new PictureGone('That picture is too large to look at here.');
+		const kept = tooLarge ? await keepLarge(index, env, bucket, address, fetched(address), now).catch((trouble) => trouble as Error) : undefined;
+		if (kept && !(kept instanceof Error)) return kept;
+		// Worded apart from the first refusal.
+		const reason = kept && TOO_LARGE.test(kept.message) ? new PictureGone('That picture is too large to keep.') : kept ?? error;
 		const gone = reason instanceof PictureGone ? reason : new PictureGone(String((reason as Error)?.message ?? reason));
 		index.failKeptPicture(address, gone.message, now);
 		throw gone;

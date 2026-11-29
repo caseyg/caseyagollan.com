@@ -98,7 +98,7 @@ async function picture(env: EmbedEnv, url: string, index?: SourceIndex, { asIs =
 			let kept: Awaited<ReturnType<typeof keepPicture>> | undefined;
 			if (index && env.PUBLISHING_STATE && index.showsPicture(url)) {
 				// The bucket's own trouble is no reason not to read the picture from its address.
-				kept = await keepPicture(index, env as PictureEnv, url).catch((error) => { if (error instanceof PictureGone) throw error; return undefined; });
+				kept = await keepPicture(index, env as PictureEnv, url, undefined, { large: false }).catch((error) => { if (error instanceof PictureGone) throw error; return undefined; });
 			}
 			// One too large to hold is kept without its bytes coming here, and is too large to read too.
 			if (kept && !kept.data) throw new PictureGone('That picture is too large to look at here.');
