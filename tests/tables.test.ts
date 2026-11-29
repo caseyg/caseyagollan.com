@@ -311,14 +311,15 @@ describe('a clipping’s links as pieces', () => {
 });
 
 describe('an Are.na channel’s blocks as pieces', () => {
-	test('a channel’s address is read for pieces; a block’s, or any other are.na page, is not', () => {
+	test('a channel’s address and a block’s are read for pieces; any other are.na page is not', () => {
 		expect(arenaChannelSlug('https://www.are.na/casey-gollan/calm-analytics')).toBe('calm-analytics');
 		expect(arenaChannelSlug('https://are.na/someone-else/a-channel/')).toBe('a-channel');
 		expect(arenaChannelSlug('https://www.are.na/block/2247255')).toBeNull();
 		expect(arenaChannelSlug('https://www.are.na/casey-gollan')).toBeNull();
 		expect(arenaChannelSlug('https://example.com/casey-gollan/calm-analytics')).toBeNull();
 		expect(remotePiecesUrl({ kind: 'arena', url: 'https://www.are.na/casey-gollan/calm-analytics#x' })).toBe('https://www.are.na/casey-gollan/calm-analytics');
-		expect(remotePiecesUrl({ kind: 'arena', url: 'https://www.are.na/block/2247255' })).toBeNull();
+		expect(remotePiecesUrl({ kind: 'arena', url: 'https://www.are.na/block/2247255' })).toBe('https://www.are.na/block/2247255');
+		expect(remotePiecesUrl({ kind: 'arena', url: 'https://www.are.na/casey-gollan' })).toBeNull();
 	});
 
 	test('its blocks come from Are.na in the channel’s order, private ones marked, and only with the token', async () => {

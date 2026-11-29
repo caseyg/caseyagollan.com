@@ -257,6 +257,19 @@ export async function arenaFile(deps: SavesDeps, wanted: string): Promise<{ titl
 	};
 }
 
+/** An Are.na block as its pieces need it: the page a link or embed block saved, or a text block's own words. */
+export async function arenaBlock(deps: SavesDeps, wanted: string): Promise<{ title: string; source?: string; content?: string }> {
+	const id = /(\d+)\s*$/.exec(wanted.trim().replace(/[?#].*$/, ''))?.[1];
+	if (!id) throw new SavesError('That isn’t an Are.na block.');
+	const block = await arenaGet<ArenaItem & { content?: { plain?: string | null; markdown?: string | null } | null }>(deps, `/blocks/${id}`);
+	const content = block.type === 'Text' ? (block.content?.markdown ?? block.content?.plain ?? '').trim() : '';
+	return {
+		title: arenaItem(block).title,
+		...((block.type === 'Link' || block.type === 'Embed') && block.source?.url ? { source: block.source.url } : {}),
+		...(content ? { content } : {})
+	};
+}
+
 // ---------------------------------------------------------------- Raindrop
 
 const RAINDROP = 'https://api.raindrop.io/rest/v1';

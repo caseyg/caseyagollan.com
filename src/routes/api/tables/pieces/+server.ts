@@ -1,7 +1,7 @@
 import type { RequestHandler } from './$types';
-import { arenaChannelSlug, remotePiecesUrl } from '$lib/table-pieces';
+import { arenaBlockId, arenaChannelSlug, remotePiecesUrl } from '$lib/table-pieces';
 import { isOwner } from '$lib/server/tables-api';
-import { arenaChannelPieces, cachedChannelPieces, keptPagePieces, remotePagePieces, type PieceBucket } from '$lib/server/table-pieces';
+import { arenaBlockLead, arenaChannelPieces, cachedChannelPieces, keptPagePieces, remotePagePieces, type PieceBucket } from '$lib/server/table-pieces';
 import { sourceBackend, sourcesFor } from '$lib/server/sources/access';
 import { PRIVATE } from '$lib/server/tables-api';
 
@@ -9,7 +9,7 @@ export const prerender = false;
 
 /**
  * Another site's paragraphs and pictures (and the links in each paragraph), for the Add menu when a link is selected:
- * `?url=https://…`. An Are.na channel's address gives its blocks instead. In production only the signed-in owner may ask, so the site doesn't
+ * `?url=https://…`. An Are.na channel's address gives its blocks instead, and an Are.na block's the pieces of the page it saved (or its own paragraphs). In production only the signed-in owner may ask, so the site doesn't
  * fetch pages for anyone; previews allow the `?owner=demo` table, as they do everything else.
  *
  * What the site already holds is used before anything is asked for: its copy of Casey's saves (read as
@@ -35,12 +35,26 @@ export const GET: RequestHandler = async ({ url, request, platform }) => {
 			return Response.json({ pieces: [], error: 'Are.na couldn’t be reached.' }, { status: 502, headers: PRIVATE });
 		}
 	}
+	let page = address;
+	if (arenaBlockId(address)) {
+		// A block leads to the page it saved, read below like any other, or to its own words.
+		const env = platform?.env ?? {};
+		try {
+			const lead = await arenaBlockLead(address, { sources, deps: { env: owner ? env : { ...env, ARENA_PAT: undefined } } });
+			const next = lead.page ? remotePiecesUrl({ kind: 'link', url: lead.page }) : null;
+			if (!next || arenaBlockId(next) || arenaChannelSlug(next)) return Response.json({ pieces: lead.pieces ?? [], passages: lead.passages ?? [] }, { headers: PRIVATE });
+			page = next;
+		} catch (error) {
+			console.error('Table pieces: Are.na block failed:', address, error);
+			return Response.json({ pieces: [], error: 'Are.na couldn’t be reached.' }, { status: 502, headers: PRIVATE });
+		}
+	}
 	try {
 		const bucket = platform?.env?.PUBLISHING_STATE as PieceBucket | undefined;
-		const { pieces, passages } = await keptPagePieces(address, { sources, bucket, read: (found) => remotePagePieces(address, undefined, undefined, found) });
+		const { pieces, passages } = await keptPagePieces(page, { sources, bucket, read: (found) => remotePagePieces(page, undefined, undefined, found) });
 		return Response.json({ pieces, passages }, { headers: PRIVATE });
 	} catch (error) {
-		console.error('Table pieces fetch failed:', address, error);
+		console.error('Table pieces fetch failed:', page, error);
 		return Response.json({ pieces: [], error: 'That page couldn’t be read.' }, { status: 502 });
 	}
 };
