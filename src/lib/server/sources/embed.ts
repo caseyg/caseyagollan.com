@@ -236,17 +236,19 @@ const BUSY = /\b(429|rate.?limit|too many|capacity|overloaded|temporarily|timed?
  * Reads the words in up to `count` pictures no one has tried yet, several at once. One that can't
  * be read is marked, so the pass doesn't come back to it. `left` says there are more.
  */
-export async function readPending(index: SourceIndex, env: EmbedEnv, count: number): Promise<{ read: number; failed: number; gone: number; busy: number; left: boolean; error?: string }> {
+export async function readPending(index: SourceIndex, env: EmbedEnv, count: number): Promise<{ read: number; failed: number; gone: number; busy: number; left: boolean; error?: string; why?: Record<string, number> }> {
 	if (!env.AI || count < 1) return { read: 0, failed: 0, gone: 0, busy: 0, left: false };
 	const pictures = index.unreadPictures(Math.min(count, READ_BATCH_MOST));
 	let error: string | undefined, gone = 0, busy = 0;
+	// Why pictures couldn't be fetched, counted by kind: the host's name is left out, so nothing says where one was saved from.
+	const why: Record<string, number> = {};
 	// One address of each picture first; its other addresses then take that reading without a call.
 	const bases = new Set<string>(), first: string[] = [], twins: string[] = [];
 	for (const url of pictures) { const base = pictureKey(url) ?? url; (bases.has(base) ? twins : first).push(url); bases.add(base); }
 	const reading = (url: string) => imageWords(index, env, url).then(() => true, (reason) => {
 		// What went wrong, as the model or the fetch said it: never a picture's address or words.
 		// A picture that can't be fetched is marked and passed over; only the model failing is worth stopping for.
-		if (reason instanceof PictureGone) gone++;
+		if (reason instanceof PictureGone) { gone++; const kind = reason.message.replace(/https?:\/\/\S+/g, '(address)').replace(/^\S+ (answered|sent) /, '(host) $1 ').slice(0, 80); why[kind] = (why[kind] ?? 0) + 1; }
 		else {
 			const said = `${(reason as Error)?.name ?? 'Error'}: ${String((reason as Error)?.message ?? reason).replace(/https?:\/\/\S+/g, '(address)').slice(0, 240)}`;
 			error ??= said;
@@ -258,7 +260,7 @@ export async function readPending(index: SourceIndex, env: EmbedEnv, count: numb
 	});
 	const done = [...(await Promise.all(first.map(reading))), ...(await Promise.all(twins.map(reading)))];
 	const read = done.filter((one) => one === true).length;
-	return { read, failed: done.length - read - busy, gone, busy, left: pictures.length > 0 && index.unreadPictures(1).length > 0, ...(error ? { error } : {}) };
+	return { read, failed: done.length - read - busy, gone, busy, left: pictures.length > 0 && index.unreadPictures(1).length > 0, ...(error ? { error } : {}), ...(gone ? { why } : {}) };
 }
 
 /** Embeds a batch of what has no vector yet. `left` says there is more to do. */
