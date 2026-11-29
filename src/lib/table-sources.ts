@@ -1,4 +1,4 @@
-import { searchPrivateArena, searchRaindrop } from './arena-client';
+import { searchPrivateArena, searchRaindrop, searchReadwise } from './arena-client';
 import { loadPagefind, plainExcerpt, type PagefindData } from './pagefind';
 import { blockFromPost, fetchSourcePost, isSitePostLink, SOURCE_POST_TYPES } from './table-post-source';
 import { ARENA_ICON, linkBlock, POST_ICON, type Block, type BlockKind } from './tables';
@@ -32,7 +32,11 @@ export function blockFromSearch(data: PagefindData): Block {
 	return { kind: 'post', url, title, meta: [type, date].filter(Boolean).join(' · ') || undefined, excerpt, image, icon: POST_ICON[type] };
 }
 
-export type SourceFilter = 'all' | Extract<BlockKind, 'post' | 'book' | 'wiki' | 'arena' | 'raindrop'>;
+export type SourceFilter = 'all' | Extract<BlockKind, 'post' | 'book' | 'wiki' | 'arena' | 'raindrop'> | 'readwise';
+/** What only the signed-in owner's search reaches, and nothing of the site's own index. */
+const OWNER_ONLY: readonly SourceFilter[] = ['raindrop', 'readwise'];
+const OWNER_SOURCES = ['arena', 'raindrop', 'readwise'] as const;
+type OwnerSource = (typeof OWNER_SOURCES)[number];
 
 /**
  * Site content matching a query, best first: posts, books, wiki pages and Casey's Are.na. An empty query lists a
@@ -42,7 +46,7 @@ export async function searchBlocks(query: string, filter: SourceFilter = 'all', 
 	const pagefind = await loadPagefind();
 	if (!pagefind) return null;
 	const term = query.trim() || null;
-	if ((!term && filter === 'all') || filter === 'raindrop') return [];
+	if ((!term && filter === 'all') || OWNER_ONLY.includes(filter)) return [];
 	const filters = filter === 'book' || filter === 'wiki' || filter === 'arena' ? { Type: filter } : undefined;
 	const response = await pagefind.search(term, filters ? { filters } : undefined);
 	const results = response?.results ?? [];
@@ -60,16 +64,17 @@ export async function searchBlocks(query: string, filter: SourceFilter = 'all', 
 }
 
 /**
- * Site search plus what only the signed-in owner sees: private Are.na blocks and Raindrop bookmarks.
- * They follow the public results: a few each in a search of everything, all of them under their own filter.
+ * Site search plus what only the signed-in owner sees: private Are.na blocks, Raindrop bookmarks and what
+ * was saved to Readwise. They follow the public results: a few each in a search of everything, all of them under their own filter.
  */
-export function withOwnerSources(search: typeof searchBlocks = searchBlocks, sources = { arena: searchPrivateArena, raindrop: searchRaindrop }) {
+export function withOwnerSources(search: typeof searchBlocks = searchBlocks, sources: Partial<Record<OwnerSource, typeof searchRaindrop>> = { arena: searchPrivateArena, raindrop: searchRaindrop, readwise: searchReadwise }) {
 	return async (query: string, filter: SourceFilter = 'all'): Promise<Block[] | null> => {
 		const everything = filter === 'all' && !!query.trim();
-		const extra = (source: 'arena' | 'raindrop') => (filter === source ? sources[source](query, PAGE_SIZE) : everything ? sources[source](query, 6) : Promise.resolve([]));
-		const [found, arena, raindrop] = await Promise.all([filter === 'raindrop' ? Promise.resolve([]) : search(query, filter), extra('arena'), extra('raindrop')]);
-		if (found === null && !arena.length && !raindrop.length) return null;
-		return [...(found ?? []), ...arena, ...raindrop];
+		const extra = (source: OwnerSource) => (filter === source ? sources[source]?.(query, PAGE_SIZE) ?? [] : everything ? sources[source]?.(query, 6) ?? [] : []);
+		const [found, ...owned] = await Promise.all([OWNER_ONLY.includes(filter) ? [] : search(query, filter), ...OWNER_SOURCES.map(extra)]);
+		const more = owned.flat();
+		if (found === null && !more.length) return null;
+		return [...(found ?? []), ...more];
 	};
 }
 
