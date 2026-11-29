@@ -1,6 +1,6 @@
 import type { RequestHandler } from './$types';
-import { cleanName, isPublished, summarizeDocument, validDocument, type Table } from '$lib/tables';
-import { readTable, writeTable } from '$lib/server/tables';
+import { cleanName, isPublished, summarizeDocument, toSummary, validDocument, type Table } from '$lib/tables';
+import { readTable, writeTable, writeTableDocument } from '$lib/server/tables';
 import { isOwner, ownerBucket, PRIVATE } from '$lib/server/tables-api';
 import { passFor, passMayEdit } from '$lib/server/table-pass';
 
@@ -16,7 +16,8 @@ export const GET: RequestHandler = async ({ params, platform, request }) => {
 
 /**
  * Saves a rename (`name`), a canvas (`document`), publishing or unpublishing (`published`), or
- * any of them together.
+ * any of them together. A canvas saved over another leaves the old one in the table's history now
+ * and then; `keep` leaves it there whatever the time (an old version brought back).
  */
 export const PUT: RequestHandler = async ({ params, request, platform }) => {
 	// A browser holding an editing pass (a table opened from the Claude connector) saves that one table, and can't publish it.
@@ -27,7 +28,7 @@ export const PUT: RequestHandler = async ({ params, request, platform }) => {
 	const table = await readTable(bucket, params.id);
 	if (!table) return Response.json({ error: 'No such table.' }, { status: 404, headers: PRIVATE });
 
-	const body = (await request.json().catch(() => null)) as { name?: unknown; document?: unknown; published?: unknown } | null;
+	const body = (await request.json().catch(() => null)) as { name?: unknown; document?: unknown; published?: unknown; keep?: unknown } | null;
 	if (onPass && body?.published !== undefined) return Response.json({ error: 'Sign in to publish or unpublish a table.' }, { status: 403, headers: PRIVATE });
 	const next: Table = { ...table };
 	if (body?.name !== undefined) {
@@ -45,7 +46,7 @@ export const PUT: RequestHandler = async ({ params, request, platform }) => {
 		Object.assign(next, summarizeDocument(body.document));
 	}
 	next.updated = new Date().toISOString();
-	await writeTable(bucket, next);
-	const { document: _document, ...summary } = next;
-	return Response.json({ table: summary }, { headers: PRIVATE });
+	if (body?.document !== undefined) await writeTableDocument(bucket, next, table, { keep: body.keep === true });
+	else await writeTable(bucket, next);
+	return Response.json({ table: toSummary(next) }, { headers: PRIVATE });
 };

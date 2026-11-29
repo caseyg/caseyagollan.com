@@ -1,5 +1,5 @@
 import type { RequestHandler } from './$types';
-import { cleanName, emptyTable, MAX_TABLES } from '$lib/tables';
+import { cleanName, emptyTable, MAX_TABLES, summarizeDocument, validDocument } from '$lib/tables';
 import { listPublishedTables, listTables, searchTables, writeTable } from '$lib/server/tables';
 import { ownerBucket, PRIVATE } from '$lib/server/tables-api';
 import { editorSession } from '$lib/server/publishing/syndication-editor';
@@ -25,14 +25,18 @@ export const GET: RequestHandler = async ({ request, platform, url }) => {
 	);
 };
 
-/** Creates an empty table, as a draft: `{ name }`. */
+/** Creates a table, as a draft: `{ name }`, empty, or with a canvas to start from (`document`: an old version made a table of its own). */
 export const POST: RequestHandler = async ({ request, platform }) => {
 	const bucket = await ownerBucket(request, platform?.env);
 	if (bucket instanceof Response) return bucket;
-	const body = (await request.json().catch(() => null)) as { name?: unknown } | null;
+	const body = (await request.json().catch(() => null)) as { name?: unknown; document?: unknown } | null;
 	const name = cleanName(body?.name) ?? 'Untitled table';
 	if ((await listTables(bucket)).length >= MAX_TABLES) return Response.json({ error: 'There are too many tables.' }, { status: 409, headers: PRIVATE });
 	const table = emptyTable(name);
+	if (body?.document !== undefined && body.document !== null) {
+		if (!validDocument(body.document)) return Response.json({ error: 'That canvas can’t be saved.' }, { status: 400, headers: PRIVATE });
+		Object.assign(table, { document: body.document }, summarizeDocument(body.document));
+	}
 	await writeTable(bucket, table);
 	return Response.json({ table }, { status: 201, headers: PRIVATE });
 };

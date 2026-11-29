@@ -8,7 +8,7 @@ import TableDocumentMenu from './TableDocumentMenu.svelte';
 const meta = {
 	title: 'Tables/TableDocumentMenu',
 	component: TableDocumentMenu,
-	args: { published: false, onpublish: () => {}, onpost: () => {}, tags: { open: false, count: 0 }, ontags: () => {} },
+	args: { published: false, onpublish: () => {}, onpost: () => {}, tags: { open: false, count: 0 }, ontags: () => {}, onhistory: () => {} },
 	parameters: { docs: { story: { height: '260px' } } }
 } satisfies Meta<typeof TableDocumentMenu>;
 export default meta;
@@ -23,5 +23,5 @@ export const SaveFailed: Story = { args: { status: 'Couldn’t save' } };
 export const Posting: Story = { args: { published: true, posting: true, status: 'Making the post…' } };
 /** Tag changes staged and not saved yet are counted on the button and beside Tags. */
 export const TagChangesWaiting: Story = { args: { published: true, tags: { open: false, count: 3 } } };
-/** Opened with a pass: no publishing, posts or tags, so only what saving has to say. */
-export const StatusOnly: Story = { args: { onpublish: undefined, onpost: undefined, tags: undefined, status: 'Saving…' } };
+/** Opened with a pass: no publishing, posts, tags or history, so only what saving has to say. */
+export const StatusOnly: Story = { args: { onpublish: undefined, onpost: undefined, tags: undefined, onhistory: undefined, status: 'Saving…' } };

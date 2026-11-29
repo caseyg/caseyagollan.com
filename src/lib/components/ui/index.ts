@@ -51,6 +51,7 @@ export { default as TextField } from './TextField.svelte';
 export { default as SubscribeForm } from './SubscribeForm.svelte';
 export { default as SubscribePanel } from './SubscribePanel.svelte';
 export { takeSubscribeStatus, type SubscribeStatus } from './subscribeStatus';
+export { default as Slider } from './Slider.svelte';
 export { default as Switch } from './Switch.svelte';
 export { default as ToggleChip } from './ToggleChip.svelte';
 export { default as VoiceMenu } from './VoiceMenu.svelte';

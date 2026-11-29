@@ -10,6 +10,7 @@ import {
 	fitFrameToContent,
 	getArrowBindings,
 	getSnapshot,
+	loadSnapshot,
 	react,
 	renderPlaintextFromRichText,
 	toRichText,
@@ -158,8 +159,15 @@ export interface TableApi {
 	undo(): void;
 	redo(): void;
 	zoomToFit(): void;
-	/** The canvas's document, as saved. */
+	/** The canvas's document, as saved. While an old version is shown, the document it stands in for. */
 	document(): unknown;
+	/**
+	 * History: shows an old version of the canvas in place of the table, to be looked at and not
+	 * changed, and nothing of it is saved. `null` puts the table back as it was.
+	 */
+	showVersion(document: unknown | null): void;
+	/** Makes a version the table: it takes the canvas's place, and is saved as any change is. */
+	adoptVersion(document: unknown): void;
 	/** The whole table as a PNG, as it looks now; null when nothing is on it. */
 	picture(): Promise<Blob | null>;
 	subscribe(listener: (state: TableState) => void): () => void;
@@ -170,6 +178,9 @@ export interface TableApi {
 	 */
 	subscribeSelectionBox(listener: (box: ScreenBox | null) => void): () => void;
 }
+
+/** Canvases showing an old version (`TableApi.showVersion`): the table each stands in for, and whether it could be changed. */
+const versionViews = new WeakMap<Editor, { live: unknown; readonly: boolean }>();
 
 export interface TableEditorProps {
 	/** A saved document (`{ store, schema }`), or null for a new table. */
@@ -401,7 +412,31 @@ function apiFor(editor: Editor): TableApi {
 		undo: () => editor.undo(),
 		redo: () => editor.redo(),
 		zoomToFit: () => editor.zoomToFit({ animation: { duration: 220 } }),
-		document: () => getSnapshot(editor.store).document,
+		document: () => versionViews.get(editor)?.live ?? getSnapshot(editor.store).document,
+		showVersion(document) {
+			let view = versionViews.get(editor);
+			if (!view) {
+				if (document === null) return;
+				view = { live: getSnapshot(editor.store).document, readonly: editor.getIsReadonly() };
+				versionViews.set(editor, view);
+				editor.selectNone();
+				editor.setCurrentTool('hand');
+			}
+			// As a change from outside: nothing here is the person's own, so nothing listens to it as one.
+			editor.store.mergeRemoteChanges(() => loadSnapshot(editor.store, { document: (document ?? view.live) as TLEditorSnapshot['document'] }));
+			if (document === null) {
+				versionViews.delete(editor);
+				editor.setCurrentTool('select');
+			}
+			editor.updateInstanceState({ isReadonly: document === null ? view.readonly : true });
+		},
+		adoptVersion(document) {
+			const view = versionViews.get(editor);
+			versionViews.delete(editor);
+			loadSnapshot(editor.store, { document: document as TLEditorSnapshot['document'] });
+			editor.updateInstanceState({ isReadonly: view?.readonly ?? editor.getIsReadonly() });
+			editor.setCurrentTool('select');
+		},
 		async picture() {
 			const shapes = editor.getCurrentPageShapesSorted();
 			const bounds = shapes.length ? editor.getShapesPageBounds(shapes.map((shape) => shape.id)) : undefined;
@@ -1494,7 +1529,8 @@ export function TableEditor({ document, editable, embedded = false, licenseKey, 
 				if (block) apiFor(editor).addBlocks([block], point ? editor.pageToScreen(point) : undefined);
 			});
 
-			const stop = editor.store.listen(() => onChange?.(getSnapshot(editor.store).document), { scope: 'document', source: 'user' });
+			// While an old version is shown, the canvas isn't the table: whatever tidies it then is not a change to save.
+			const stop = editor.store.listen(() => { if (!versionViews.has(editor)) onChange?.(getSnapshot(editor.store).document); }, { scope: 'document', source: 'user' });
 			const api = apiFor(editor);
 			// Pasted or dropped Markdown, as text or as .md files, becomes a tree: a block per heading and
 			// list item, arrows from each to what it sits under. Other text and files go tldraw's own way.

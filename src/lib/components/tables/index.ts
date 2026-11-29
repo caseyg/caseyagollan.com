@@ -18,6 +18,7 @@ export { default as TableContextMenu } from './TableContextMenu.svelte';
 export { default as MindMapHelp } from './MindMapHelp.svelte';
 export { default as TableControls } from './TableControls.svelte';
 export { default as TableDocumentMenu } from './TableDocumentMenu.svelte';
+export { default as TableHistoryBar, type HistoryMoment } from './TableHistoryBar.svelte';
 export { default as TableSelectionBar } from './TableSelectionBar.svelte';
 export { default as TableToolbar } from './TableToolbar.svelte';
 export { default as TableViewBar } from './TableViewBar.svelte';

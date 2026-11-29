@@ -59,6 +59,8 @@ export interface TableSummary {
 /** A table with its canvas: a tldraw store snapshot's document (`{ store, schema }`). */
 export interface Table extends TableSummary {
 	document: unknown;
+	/** ISO time the canvas was last looked at for its history (`$lib/table-history`): versions are kept a little apart. */
+	versioned?: string;
 }
 
 export const BLOCK_SHAPE = 'site-block';
@@ -233,7 +235,7 @@ export function emptyTable(name: string, id = newTableId(), now = new Date().toI
 /** Whether visitors may see a table: every table but a draft. */
 export const isPublished = (table: Pick<TableSummary, 'published'>) => table.published !== false;
 
-export function toSummary({ document: _document, ...summary }: Table): TableSummary {
+export function toSummary({ document: _document, versioned: _versioned, ...summary }: Table): TableSummary {
 	return summary;
 }
 

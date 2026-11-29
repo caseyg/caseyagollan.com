@@ -32,9 +32,10 @@
 		onvoicechoice?: (choice: 'correct' | 'arrange' | 'commands', on: boolean) => void;
 		onpost?: (as: TablePostAs) => void;
 		onpublish?: (published: boolean) => void;
+		onhistory?: () => void;
 	}
 
-	let { state: table, ontool, onmedia, onlayout, onautolayout, onmindmap, onmindmapkeys, onadd, ondetails, oncrop, onresetcrop, onarea, ontags, onselection, onscreenshot, onundo, onredo, onfit, onvoice, onvoicechoice, onpost, onpublish }: Props = $props();
+	let { state: table, ontool, onmedia, onlayout, onautolayout, onmindmap, onmindmapkeys, onadd, ondetails, oncrop, onresetcrop, onarea, ontags, onselection, onscreenshot, onundo, onredo, onfit, onvoice, onvoicechoice, onpost, onpublish, onhistory }: Props = $props();
 
 	let menu = $state<ContextMenu>();
 	let picker = $state<HTMLInputElement>();
@@ -70,6 +71,7 @@
 			else if (table.voice) onvoicechoice?.(arg as 'correct' | 'arrange' | 'commands', !table.voice[arg as 'correct' | 'arrange' | 'commands']);
 		} else if (kind === 'post') onpost?.(arg as TablePostAs);
 		else if (kind === 'publish') onpublish?.(!table.published);
+		else if (kind === 'history') onhistory?.();
 		else if (kind === 'details') ondetails?.(table.details !== 'shown');
 		else if (kind === 'crop') oncrop?.(table.crop !== 'on');
 		else if (kind === 'crop-reset') onresetcrop?.();

@@ -2,11 +2,13 @@
 	import { onMount, untrack } from 'svelte';
 	import type { PageData } from './$types';
 	import Nav from '$lib/components/Nav.svelte';
-	import { BlockPicker, MindMapHelp, RenameTable, TableCanvas, TableContextMenu, TableControls, TableDocumentMenu, TableWireframe, TagDock, TABLES_CRUMB, type TableApi, type TableState } from '$lib/components/tables';
+	import { BlockPicker, MindMapHelp, RenameTable, TableCanvas, TableContextMenu, TableControls, TableDocumentMenu, TableHistoryBar, TableWireframe, TagDock, TABLES_CRUMB, type HistoryMoment, type TableApi, type TableState } from '$lib/components/tables';
 	import { enableTags, loadTags, stage, stagedCount, tagsAfter, tagStore } from '$lib/tag-edits.svelte';
 	import { PageHeader } from '$lib/components/ui';
 	import { page } from '$app/state';
-	import { listTables, nameOnLeave, postTable, readDemoTable, saveTable, tablesSession, type TablesSession } from '$lib/tables-client';
+	import { goto } from '$app/navigation';
+	import { createTable, listTables, nameOnLeave, postTable, readDemoTable, saveTable, tableHistory, tableHref, tablesSession, type TablesSession } from '$lib/tables-client';
+	import { versionLabel, type HistoryReader } from '$lib/table-history';
 	import { isUntitled, UNTITLED } from '$lib/table-names';
 	import { useTablesCommands } from '$lib/tables-commands.svelte';
 	import { hashItem } from '$lib/table-search';
@@ -248,6 +250,7 @@
 
 	async function tableOp(event: TableOpEvent): Promise<TableOpResult> {
 		if (!api || !editable) return { ok: false, error: 'The table isn’t ready to edit yet.' };
+		if (history) return { ok: false, error: 'Casey is looking through the table’s history; it can be changed once that is closed.' };
 		const { type: _type, id: _id, ...op } = event;
 		// Search results, links and relinking are found the same way in the table view inside Claude.
 		if (isLookupOp(op)) return lookupOp(op, { api, placed: () => view.placed, search: ownerSearch, origin: location.origin });
@@ -396,7 +399,9 @@
 		const next = pending;
 		pending = undefined;
 		status = 'saving';
-		saving = saveTable(session, id, { document: next })
+		const keep = keepReplaced;
+		keepReplaced = false;
+		saving = saveTable(session, id, { document: next, ...(keep ? { keep } : {}) })
 			.then((saved) => {
 				// The site may have named the table while it sat open.
 				if (isUntitled({ name }) && !isUntitled(saved)) name = saved.name;
@@ -405,9 +410,109 @@
 			.catch((error) => {
 				console.error(error);
 				pending ??= next;
+				keepReplaced ||= keep;
 				status = 'failed';
 			});
 		await saving;
+	}
+
+	/*
+	 * History: the table's past versions, played back along the bottom in place of its tools. The
+	 * canvas shows a version without it being the table (`TableApi.showVersion`), so nothing is saved
+	 * until one is brought back. The last moment on the line is the table as it is.
+	 */
+	let history = $state<{ moments: HistoryMoment[]; index: number; playing: boolean; loading: boolean; restoring: boolean; error: string } | null>(null);
+	let versions: HistoryReader | undefined;
+	/** The next save replaces the whole canvas with an old one: what it replaces is kept in the history whatever the time. */
+	let keepReplaced = false;
+	/** Which version was last asked for: one that is read slowly doesn't land over a later one. */
+	let asked = 0;
+	const working = $derived(editable && !history);
+
+	async function openHistory() {
+		if (!session || !api || history) return;
+		voice.stop();
+		tagging = null;
+		history = { moments: [{ at: new Date().toISOString(), now: true }], index: 0, playing: false, loading: true, restoring: false, error: '' };
+		try {
+			// What's waiting is saved first, so the line ends with the table as it is.
+			await flush();
+			versions = await tableHistory(session, id);
+			if (!history) return;
+			history.moments = [...versions.versions.map((version) => ({ at: version.at })), ...history.moments];
+			history.index = history.moments.length - 1;
+		} catch (error) {
+			if (history) history.error = String((error as Error)?.message ?? error).slice(0, 160);
+		}
+		if (history) history.loading = false;
+	}
+
+	async function showMoment(next: number) {
+		if (!history || !api || !history.moments[next]) return;
+		history.index = next;
+		history.error = '';
+		const turn = ++asked;
+		const document = history.moments[next].now ? null : await versions?.document(next);
+		if (turn !== asked || !history) return;
+		if (document === undefined) history.error = 'That version couldn’t be read.';
+		else api.showVersion(document);
+	}
+
+	async function playHistory(on: boolean) {
+		if (!history) return;
+		history.playing = on;
+		if (!on) return;
+		const last = history.moments.length - 1;
+		if (history.index >= last) await showMoment(0);
+		while (history?.playing && history.index < last) {
+			const from = history.index;
+			await new Promise((resolve) => setTimeout(resolve, 320));
+			// Paused, closed or dragged elsewhere meanwhile.
+			if (!history?.playing) return;
+			if (history.index !== from) continue;
+			await showMoment(from + 1);
+			if (history?.error) break;
+		}
+		if (history) history.playing = false;
+	}
+
+	function closeHistory() {
+		asked += 1;
+		history = null;
+		versions = undefined;
+		api?.showVersion(null);
+	}
+
+	/** Brings the version shown back: over this table, which is saved as it then is, or as a table of its own. */
+	async function restoreVersion(to: 'here' | 'new') {
+		if (!history || !session || !api || history.restoring) return;
+		const moment = history.moments[history.index];
+		if (!moment || moment.now) return;
+		history.playing = false;
+		history.restoring = true;
+		history.error = '';
+		try {
+			const document = await versions?.document(history.index);
+			if (!document) throw new Error('That version couldn’t be read.');
+			if (to === 'new') {
+				const made = await createTable(session, `${name || UNTITLED} (${versionLabel(moment.at)})`, document);
+				closeHistory();
+				await goto(tableHref(made.id, session.mode));
+				return;
+			}
+			asked += 1;
+			history = null;
+			versions = undefined;
+			keepReplaced = true;
+			api.adoptVersion(document);
+			onchange(api.document());
+			await flush();
+		} catch (error) {
+			if (history) {
+				history.error = String((error as Error)?.message ?? error).slice(0, 160);
+				history.restoring = false;
+			}
+		}
 	}
 
 	async function rename(next: string) {
@@ -571,6 +676,7 @@
 			{posting}
 			tags={session.mode !== 'pass' ? { open: !!tagging, count: stagedCount() } : undefined}
 			ontags={tags}
+			onhistory={session.mode === 'pass' ? undefined : () => (history ? closeHistory() : void openHistory())}
 			status={statusText}
 		/>
 	{/if}
@@ -579,7 +685,7 @@
 <PageHeader trail={[{ ...TABLES_CRUMB, href: listHref }, nameSegment]} title={name || 'Table'} pinned={documentMenu} />
 
 <!-- Casey's docked chat takes the right side or, folded on a phone, the bottom: the canvas ends beside or above it (see .stage). -->
-<main class="stage" class:with-sidebar={editable && adding && pinned}>
+<main class="stage" class:with-sidebar={working && adding && pinned}>
 	{#if !session && !missing}
 		<!-- Sent with the page, so the table's outline is there from the first paint. -->
 		<TableWireframe {document} />
@@ -587,8 +693,8 @@
 	{#if missing}
 		<p class="missing">There’s no table at this address. <a href={listHref}>See all tables</a>.</p>
 	{:else if session}
-		<TableCanvas {document} {editable} {onchange} {onready} onmenu={(point) => void contextMenu?.openAt(point)} />
-		{#if editable}
+		<TableCanvas {document} {editable} {onchange} {onready} onmenu={(point) => { if (!history) void contextMenu?.openAt(point); }} />
+		{#if working}
 			<TableContextMenu
 				bind:this={contextMenu}
 				state={{
@@ -611,7 +717,8 @@
 					media: true,
 					voice: session.mode !== 'pass' ? { status: voice.status, correct: voice.correct, arrange: voice.arrange, commands: voice.commands } : undefined,
 					published: session.mode === 'pass' ? undefined : published,
-					post: session.mode === 'owner'
+					post: session.mode === 'owner',
+					history: session.mode !== 'pass'
 				}}
 				ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)}
 				onmedia={(files) => void api?.addMedia(files)}
@@ -634,8 +741,22 @@
 				onvoicechoice={(choice, on) => (voice[choice] = on)}
 				onpost={post}
 				onpublish={publish}
+				onhistory={() => void openHistory()}
 			/>
 		{/if}
+		{#if history}
+			<TableHistoryBar
+				moments={history.moments}
+				bind:index={() => history?.index ?? 0, (next) => void showMoment(next)}
+				playing={history.playing}
+				onplay={(on) => void playHistory(on)}
+				loading={history.loading}
+				restoring={history.restoring}
+				error={history.error}
+				onrestore={(to) => void restoreVersion(to)}
+				onclose={closeHistory}
+			/>
+		{:else}
 		<TableControls
 			bind:bars
 			{editable}
@@ -683,10 +804,11 @@
 			onvoiceshape={(shape) => (voice.shape = shape)}
 			onvoicewords={(words) => (voice.words = words)}
 		/>
-		{#if editable && bars !== 'none'}
+		{/if}
+		{#if working && bars !== 'none'}
 			<div class="dock dock--keys"><MindMapHelp active={view.mindMap} bind:open={mindKeys} /></div>
 		{/if}
-		{#if editable && adding}
+		{#if working && adding}
 			<!-- One picker in two places: a menu over the table, or a sidebar the table makes room for. It keeps what it was showing when it moves. -->
 			<div class={pinned ? 'sidebar' : 'dock dock--picker'} data-covers={pinned ? undefined : 'top-right'}>
 				<BlockPicker
@@ -715,7 +837,7 @@
 				/>
 			</div>
 		{/if}
-		{#if editable && tagging}
+		{#if working && tagging}
 			<div class="dock dock--picker dock--tags" data-covers={narrow ? undefined : 'top-right'}>
 				<TagDock taggable={view.taggable} bind:mode={() => tagging ?? "edit", (next) => (tagging = next)} onclose={() => (tagging = null)} />
 			</div>
