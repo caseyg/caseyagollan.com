@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { onMount, type ComponentProps } from 'svelte';
+	import type { AnchorBounds, ScreenBox } from '$lib/anchor-place';
+	import Anchored from '../ui/Anchored.svelte';
 	import { keepBars, keptBars, nextBars, type TableBars } from '$lib/table-bars';
 	import type { SelectionAction, SelectionArrange } from '$lib/table-menus';
 	import ClipOffer from './ClipOffer.svelte';
@@ -46,6 +48,13 @@
 		onselection?: (action: SelectionAction) => void;
 		arrange?: SelectionArrange;
 		/**
+		 * Where the selection is in the window (`TableApi.subscribeSelectionBox`). With it, the
+		 * selection's bar floats just above what is selected, clear of the navigation and of the bars
+		 * along the bottom; null (the selection is being moved) puts it away. Left out, the bar sits
+		 * above the tools.
+		 */
+		selectionBox?: ScreenBox | null;
+		/**
 		 * Which bars show: all of them, the tools alone, or none (zen). The button leading the corner
 		 * bar goes round them, as does ⌘. (Ctrl+.), and the choice is kept on the device. Left out,
 		 * the bars start as they were last left.
@@ -55,7 +64,7 @@
 		compact?: boolean;
 	}
 
-	let { editable = false, canUndo, canRedo, onundo, onredo, onfit, details, ondetails, clipping, onclipping, clip, onclip, crop, oncrop, area, onarea, tagging, ontags, onscreenshot, pdf, shooting, onselection, arrange, bars = $bindable(), compact: forced, selection = [], ...tools }: Props = $props();
+	let { editable = false, canUndo, canRedo, onundo, onredo, onfit, details, ondetails, clipping, onclipping, clip, onclip, crop, oncrop, area, onarea, tagging, ontags, onscreenshot, pdf, shooting, onselection, arrange, selectionBox, bars = $bindable(), compact: forced, selection = [], ...tools }: Props = $props();
 
 	let width = $state(0);
 	/** Below this the tools take the whole row, so history and view move up above them. */
@@ -63,9 +72,35 @@
 	/** Below this the bar keeps fewer tools as buttons, and the bars run from edge to edge. */
 	const compact = $derived(forced || (width > 0 && width < 560));
 
+	let root = $state<HTMLDivElement>();
+	let lane = $state(0);
+	let bounds = $state<AnchorBounds>();
+	/** Clear of the bars: a little more above a selection on a touch screen, where tldraw's turning handle stands. */
+	let gap = $state(12);
+
+	/** The space the floating bar may use: the table, under the navigation and above the bars along the bottom. */
+	function measure() {
+		const stage = root?.offsetParent?.getBoundingClientRect();
+		const bars = root?.getBoundingClientRect();
+		if (!stage || !bars) return;
+		const pad = compact ? 5 : 16;
+		bounds = { top: stage.top + lane + 8, right: stage.right - pad, bottom: (showing === 'none' ? stage.bottom : bars.top) - 8, left: stage.left + pad };
+	}
+
 	onMount(() => {
 		bars ??= keptBars();
+		gap = matchMedia('(pointer: coarse)').matches ? 40 : 12;
+		const watch = new ResizeObserver(measure);
+		if (root) watch.observe(root);
+		if (root?.offsetParent) watch.observe(root.offsetParent);
+		return () => watch.disconnect();
 	});
+	$effect(() => {
+		// Again whenever the bars along the bottom change: the selection's own bar leaving them, zen, the width.
+		void [lane, compact, stacked, showing, selection.length, selectionBox === undefined];
+		measure();
+	});
+	const floating = $derived(selectionBox !== undefined);
 	/** A visitor has no tools to be left with. */
 	const showing = $derived<TableBars>(!bars || (bars === 'tools' && !editable) ? 'all' : bars);
 
@@ -92,18 +127,35 @@
 	The corner bar leads with the switch for zen: all the bars, the tools alone, or none. Whatever
 	is put away, that button stays where it was.
 -->
+{#snippet selectionBar()}
+	<TableSelectionBar {details} {ondetails} {clipping} {onclipping} {crop} {oncrop} {area} {onarea} {tagging} {ontags} {onscreenshot} {pdf} {shooting} onaction={onselection} {arrange} {compact} />
+{/snippet}
+
 {#if editable && clip && onclip}<ClipOffer x={clip.x} y={clip.y} top={clip.top} {onclip} />{/if}
-<div class="table-controls" class:stacked class:compact class:zen={showing === 'none'} bind:clientWidth={width}>
+{#if editable && showing === 'all' && selection.length && selectionBox && bounds}
+	<Anchored box={selectionBox} {bounds} {gap}>{@render selectionBar()}</Anchored>
+{/if}
+<span class="lane" aria-hidden="true" bind:offsetHeight={lane}></span>
+<div class="table-controls" class:stacked class:compact class:zen={showing === 'none'} bind:clientWidth={width} bind:this={root}>
 	<div class="view"><TableViewBar {canUndo} {canRedo} onundo={editable ? onundo : undefined} onredo={editable ? onredo : undefined} {onfit} bars={showing} onbars={turn} /></div>
 	{#if editable && showing !== 'none'}
-		{#if selection.length && showing === 'all'}
-			<div class="selection"><TableSelectionBar {details} {ondetails} {clipping} {onclipping} {crop} {oncrop} {area} {onarea} {tagging} {ontags} {onscreenshot} {pdf} {shooting} onaction={onselection} {arrange} {compact} /></div>
+		{#if selection.length && showing === 'all' && !floating}
+			<div class="selection">{@render selectionBar()}</div>
 		{/if}
 		<div class="tools"><TableToolbar {...tools} {selection} {compact} fill={stacked} /></div>
 	{/if}
 </div>
 
 <style>
+	/* As tall as the navigation's lane, to be measured: the floating bar stays under it. */
+	.lane {
+		position: absolute;
+		visibility: hidden;
+		pointer-events: none;
+		width: 0;
+		height: var(--table-controls-clear, var(--nav-lane));
+	}
+
 	.table-controls {
 		position: absolute;
 		z-index: var(--z-sticky);
@@ -156,8 +208,11 @@
 		padding: 0 var(--space-2);
 	}
 
+	/* The selection's bar takes what the corner bar leaves and scrolls inside it: the two never overlap. */
 	.stacked .selection {
-		justify-self: end;
+		display: flex;
+		justify-content: flex-end;
+		justify-self: stretch;
 	}
 
 	.stacked .tools {

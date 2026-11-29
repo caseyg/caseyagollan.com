@@ -359,9 +359,13 @@
 		if (item && api) void api.perform({ op: 'select', ids: [item] });
 	});
 
+	/** Where the selection is in the window, for the bar that floats above it. */
+	let selectionBox = $state<{ x: number; y: number; w: number; h: number } | null>(null);
+
 	function onready(ready: TableApi) {
 		api = ready;
 		ready.subscribe((state) => (view = state));
+		ready.subscribeSelectionBox((box) => (selectionBox = box));
 		// The demo's sample table is set out the first time it opens.
 		if (seed?.length && view.empty) {
 			ready.addBlocks(seed, undefined, { columns: 4, select: false });
@@ -669,6 +673,7 @@
 			{shooting}
 			onselection={(action) => api?.selectionAction(action)}
 			arrange={view.arrange}
+			{selectionBox}
 			voice={editable && session.mode !== 'pass' ? { status: voice.status, level: voice.level, notice: voice.notice, correct: voice.correct, arrange: voice.arrange, autoLayout: layoutLabel(view.autoLayout), commands: voice.commands, did: voice.did, thinking: voice.thinking > 0, usage: voice.usageView, words: voice.words, shape: voice.shape } : undefined}
 			onvoice={voice.toggle}
 			onvoicecorrect={(on) => (voice.correct = on)}
