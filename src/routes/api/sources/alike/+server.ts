@@ -1,10 +1,12 @@
 import type { RequestHandler } from './$types';
 import { ownerRequest } from '$lib/server/owner-request';
 import { sourceBackend, sourceBlock, sourcesFor } from '$lib/server/sources/access';
+import type { SourceHit } from '$lib/server/sources/index';
 import { LIKE_SEEDS_MAX, LIKE_WORDS_MAX, type LikeSeed } from '$lib/table-feed';
 
 export const prerender = false;
 
+const NDJSON = 'application/x-ndjson';
 const PRIVATE = { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow' };
 
 const text = (value: unknown, max: number) => (typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : undefined);
@@ -17,6 +19,10 @@ const text = (value: unknown, max: number) => (typeof value === 'string' && valu
  * Takes `{ seeds: [{ url?, words?, picture? }], limit? }`: a block by its address (and its picture's
  * when it is a picture), a sticky or text box by its words. Answers `{ blocks }`, what is near
  * more of them first. A picture's words are read by a vision model the first time and kept.
+ *
+ * Asked with `accept: application/x-ndjson`, it answers a line at a time: `{ blocks }` for what has been
+ * found so far each time more is (one thing's likes before another's, what looks like a picture before
+ * what reads like it), each line the whole list, then the last with `done`.
  */
 export const POST: RequestHandler = async ({ request, platform }) => {
 	const session = await ownerRequest(request, platform?.env);
@@ -30,6 +36,23 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 		.filter((seed: LikeSeed) => seed.url || seed.words || seed.picture);
 	if (!seeds.length) return Response.json({ blocks: [] }, { headers: PRIVATE });
 	const limit = Math.min(Math.max(Number(body?.limit) || 24, 1), 50);
-	const hits = await sources.alike({ seeds, limit }).catch(() => []);
-	return Response.json({ blocks: hits.map(sourceBlock) }, { headers: PRIVATE });
+	if (!request.headers.get('accept')?.includes(NDJSON)) {
+		const hits = await sources.alike({ seeds, limit }).catch(() => []);
+		return Response.json({ blocks: hits.map(sourceBlock) }, { headers: PRIVATE });
+	}
+	const encoder = new TextEncoder();
+	const stream = new ReadableStream<Uint8Array>({
+		async start(controller) {
+			let done = false;
+			const line = (hits: SourceHit[], last = false) => {
+				if (done) return;
+				done = last;
+				controller.enqueue(encoder.encode(`${JSON.stringify({ blocks: hits.map(sourceBlock), ...(last ? { done: true } : {}) })}\n`));
+			};
+			// Asked again plainly if passing what is found along the way fails: the answer matters more than its parts.
+			line(await sources.alike({ seeds, limit }, (hits) => line(hits)).catch(() => sources.alike({ seeds, limit })).catch(() => []), true);
+			controller.close();
+		}
+	});
+	return new Response(stream, { headers: { ...PRIVATE, 'content-type': `${NDJSON}; charset=utf-8` } });
 };

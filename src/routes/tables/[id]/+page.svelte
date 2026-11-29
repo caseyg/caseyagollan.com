@@ -37,6 +37,8 @@
 	let session = $state<TablesSession | null>(null);
 	// The owner's Add menu also finds private Are.na blocks and Raindrop bookmarks.
 	const ownerSearch = withOwnerSources();
+	/** What is like the selection, shown as it is found. */
+	const ownerSimilar = (things: LikeThing[], onpart?: (blocks: Block[]) => void) => similarBlocks(things, 24, fetch, undefined, onpart);
 	let name = $state('');
 	let published = $state(true);
 	let document: unknown = $state.raw(null);
@@ -903,7 +905,7 @@
 					pdf={isPdf(source)}
 					{shooting}
 					{recent}
-					similar={session.mode === 'owner' ? similarBlocks : undefined}
+					similar={session.mode === 'owner' ? ownerSimilar : undefined}
 					{pinned}
 					onpin={pin}
 					{prefer}

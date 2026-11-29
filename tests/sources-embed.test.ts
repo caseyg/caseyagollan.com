@@ -178,6 +178,15 @@ describe('likeness between saved things', () => {
 		// A visitor still only ever gets what is public.
 		expect((await alike(index, env, { owner: false, seeds: [{ words: 'tea' }, { words: 'moss' }] })).map((hit) => hit.key)).toEqual(['arena:moss']);
 		expect(await alike(index, env, { owner: true, seeds: [] })).toEqual([]);
+		// What one thing's likes are is told before the other's are in; the answer itself isn't told, only returned.
+		const parts: string[][] = [];
+		const whole = await alike(index, env, { owner: true, seeds: [{ url: 'https://example.com/tea', words: 'On kettles' }, { words: 'a boat under sail' }], limit: 3 }, (hits) => void parts.push(hits.map((hit) => hit.key)));
+		expect(parts).toHaveLength(1);
+		expect(parts[0]).not.toContain('readwise:tea');
+		expect(whole.map((hit) => hit.key)).toEqual(both.map((hit) => hit.key));
+		const one: unknown[] = [];
+		await alike(index, env, { owner: true, seeds: [{ words: 'gardens' }] }, (hits) => void one.push(hits));
+		expect(one).toEqual([]);
 	});
 
 	test('a picture finds what reads like the words in it, as well as what looks like it', async () => {

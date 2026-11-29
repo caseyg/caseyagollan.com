@@ -18,8 +18,10 @@
 </script>
 
 <script lang="ts">
+	import { flip } from 'svelte/animate';
 	import { blockKey, KIND_LABEL } from '$lib/tables';
 	import Button from '../ui/Button.svelte';
+	import Skeleton from '../ui/Skeleton.svelte';
 	import BlockCard from './BlockCard.svelte';
 	import { BLOCK_DRAG_TYPE, BLOCK_LINK_TYPE } from './TableCanvas.svelte';
 
@@ -31,7 +33,7 @@
 		ongoto?: (block: Block) => void;
 		/** What to say when there is nothing to list. */
 		empty?: string;
-		/** More is on its way. */
+		/** More is on its way: gray lines hold its place, a list's worth when there is nothing yet and a couple under what has come. */
 		busy?: boolean;
 		/** Names a line's block in its tooltip: `title` for a thing with a name, `kind` for a piece of a page. */
 		naming?: 'title' | 'kind';
@@ -55,6 +57,12 @@
 	/** Where a shift-click's range starts: the line last clicked. */
 	let anchor = $state<string>();
 	let badge = $state<HTMLElement>();
+
+	// The lines still to come, each a little different so they read as a list and not a grid.
+	const GHOSTS = [72, 54, 86, 61, 78, 48];
+	const ghosts = $derived(busy ? GHOSTS.slice(0, open.length || groups.some((group) => group.rows.length) ? 2 : GHOSTS.length) : []);
+	// Lines glide to their new places when a fuller answer reorders them.
+	const glide = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 220;
 
 	function onclick(event: MouseEvent, row: BlockRow) {
 		if (row.placed) return ongoto?.(row.block);
@@ -120,7 +128,7 @@
 					<ul>
 						{#each group.rows as row (blockKey(row.block))}
 							{@const key = blockKey(row.block)}
-							<li>
+							<li animate:flip={{ duration: glide }}>
 								<button
 									class="row"
 									class:placed={row.placed}
@@ -144,6 +152,20 @@
 				</section>
 			{/if}
 		{/each}
+		{#if ghosts.length}
+			<ul class="ghosts" aria-hidden="true">
+				{#each ghosts as width, at (at)}
+					<li class="ghost">
+						<span class="ghost-tile"><Skeleton label="" style="animation-delay: {at * 120}ms" /></span>
+						<span class="ghost-words">
+							<span class="ghost-line" style:width="{width}%"><Skeleton label="" style="animation-delay: {at * 120}ms" /></span>
+							<span class="ghost-line ghost-meta" style:width="{Math.round(width * 0.45)}%"><Skeleton label="" style="animation-delay: {at * 120}ms" /></span>
+						</span>
+					</li>
+				{/each}
+			</ul>
+			<span class="visually-hidden" role="status">Loading</span>
+		{/if}
 		{#if !groups.some((group) => group.rows.length) && !busy && empty}<p class="empty">{empty}</p>{/if}
 	</div>
 	{#if picked.length}
@@ -177,6 +199,55 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
+	}
+
+	/* A line that has just been found fades in where it lands. */
+	li {
+		transition: opacity 200ms var(--ease-out);
+
+		@starting-style {
+			opacity: 0;
+		}
+	}
+
+	/* The shape of a line, for one still to come: its tile and its two lines of words. They wait a moment, so an answer that is quick never flashes them. */
+	.ghosts {
+		animation: ghosts-in 200ms 180ms var(--ease-out) backwards;
+	}
+
+	.ghost {
+		display: grid;
+		grid-template-columns: 2.75rem 1fr;
+		align-items: center;
+		gap: var(--space-3);
+		padding: var(--space-2);
+	}
+
+	.ghost-tile {
+		width: 2.75rem;
+		height: 2.75rem;
+		border-radius: var(--radius-sm);
+		overflow: hidden;
+	}
+
+	.ghost-words {
+		display: grid;
+		gap: var(--space-2);
+	}
+
+	.ghost-line {
+		display: block;
+		height: 0.75rem;
+		border-radius: var(--radius-sm);
+		overflow: hidden;
+	}
+
+	.ghost-meta {
+		height: 0.625rem;
+	}
+
+	@keyframes ghosts-in {
+		from { opacity: 0; }
 	}
 
 	/* A day's heading stays in view while its lines scroll under it. */
@@ -313,6 +384,10 @@
 	@media (prefers-reduced-motion: reduce) {
 		.row:active:not(.placed) {
 			scale: none;
+		}
+
+		li {
+			transition: none;
 		}
 	}
 </style>

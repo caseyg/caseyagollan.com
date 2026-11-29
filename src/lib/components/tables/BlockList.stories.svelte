@@ -43,3 +43,13 @@
 <Story asChild name="Empty">
 	<div style={frame}><BlockList groups={[{ rows: [] }]} onadd={add} empty="Nothing matches." /></div>
 </Story>
+
+<!-- Nothing has come yet: gray lines in the shape of the list hold its place, breathing one after another. -->
+<Story asChild name="Loading">
+	<div style={frame}><BlockList groups={[{ rows: [] }]} onadd={add} busy /></div>
+</Story>
+
+<!-- Some have come and more are on their way: a couple of gray lines under them. -->
+<Story asChild name="More on the way">
+	<div style={frame}><BlockList groups={[{ rows: rows.slice(0, 2) }]} onadd={add} busy /></div>
+</Story>

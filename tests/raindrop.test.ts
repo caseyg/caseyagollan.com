@@ -58,4 +58,12 @@ describe('the owner’s Add menu sources', () => {
 		expect((await withOwnerSources(site, withReadwise)('', 'readwise'))?.map((b) => b.title)).toEqual(['readwise']);
 		expect((await withOwnerSources(site, withReadwise)('web', 'raindrop'))?.map((b) => b.title)).toEqual(['raindrop']);
 	});
+
+	test('each source is told as it answers, under the site\'s and in the order they came', async () => {
+		const after = (ms: number, title: string) => async () => { await new Promise((resolve) => setTimeout(resolve, ms)); return [block('link', title)]; };
+		const parts: string[][] = [];
+		const found = await withOwnerSources(site, { arena: after(30, 'arena'), raindrop: after(1, 'raindrop'), readwise: after(15, 'readwise') })('web', 'all', undefined, (blocks) => parts.push(blocks.map((b) => b.title)));
+		expect(parts).toEqual([['site'], ['site', 'raindrop'], ['site', 'raindrop', 'readwise']]);
+		expect(found?.map((b) => b.title)).toEqual(['site', 'raindrop', 'readwise', 'arena']);
+	});
 });
