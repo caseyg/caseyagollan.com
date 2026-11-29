@@ -31,6 +31,7 @@
 
 <script lang="ts">
 	import { createMenuController, Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuItemIcon, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger } from '@ui-sdk/svelte/menu';
+	import { closeOnOutsideTap } from '$lib/outside-tap';
 	import Icon from './Icon.svelte';
 
 	interface Props {
@@ -71,7 +72,9 @@
 
 	/** Opens the menu at a point in the viewport, such as a right-click's `clientX`/`clientY`. */
 	export function openAt(point: ContextMenuPoint) {
-		return menu.open({ anchor: { x: point.x, y: point.y }, focus: 'first' });
+		// A tap outside closes it even on a surface that cancels touches, where no click follows.
+		const stop = closeOnOutsideTap('.context-menu', () => menu.close());
+		return menu.open({ anchor: { x: point.x, y: point.y }, focus: 'first' }).finally(stop);
 	}
 
 	export function close() {

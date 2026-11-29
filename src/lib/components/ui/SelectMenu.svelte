@@ -85,6 +85,7 @@
 	import { onMount, type Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuTrigger } from '@ui-sdk/svelte/menu';
+	import { closeOnOutsideTap } from '$lib/outside-tap';
 	import Count from './Count.svelte';
 	import Icon from './Icon.svelte';
 	import MenuChevron from './MenuChevron.svelte';
@@ -133,6 +134,10 @@
 			open = true;
 			restoreScroll();
 		}
+	});
+	// A tap outside closes it even on a surface that cancels touches, where no click follows.
+	$effect(() => {
+		if (open) return closeOnOutsideTap('.select-menu, .select-menu-trigger', () => (open = false));
 	});
 	// Closing the menu, by any means, ends it.
 	$effect(() => {

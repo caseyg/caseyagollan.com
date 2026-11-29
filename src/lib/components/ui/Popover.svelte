@@ -2,6 +2,7 @@
 	import { getContext, type Snippet } from 'svelte';
 	import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/svelte/popover';
 	import { ToolbarButton } from '@ui-sdk/svelte/toolbar';
+	import { closeOnOutsideTap } from '$lib/outside-tap';
 
 	interface Props {
 		/** Content of the trigger button. Leave it out and pass `anchor` to open the panel from code with `open`. */
@@ -25,6 +26,11 @@
 
 	// In a toolbar the trigger is one of its buttons: the same tab stop, reached with the arrow keys.
 	const inToolbar = getContext('ui:toolbar') === true;
+
+	// A tap outside closes it even on a surface that cancels touches, where no click follows.
+	$effect(() => {
+		if (open) return closeOnOutsideTap('.popover-panel, .popover-trigger', () => (open = false));
+	});
 
 	// Following a link inside the panel closes it, as leaving the page would.
 	function onPanelClick(event: MouseEvent) {

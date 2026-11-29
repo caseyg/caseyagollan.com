@@ -32,6 +32,13 @@
 	let on = $state(false);
 	let kept = $state('grid');
 	let mode = $state(false);
+
+	/** Cancels its touches, as a canvas that handles its own gestures does, so a tap on it sends no click. */
+	function swallowsTouches(node: HTMLElement) {
+		const cancel = (event: TouchEvent) => event.preventDefault();
+		node.addEventListener('touchstart', cancel, { passive: false });
+		return () => node.removeEventListener('touchstart', cancel);
+	}
 </script>
 
 <!-- A split button, its label and a chevron, that opens a menu of things to do under headings. Arrow keys, typeahead and Escape work as in any menu. -->
@@ -76,3 +83,24 @@
 
 <!-- Icon only, for a row of tools: icons, key hints, and a second menu beside an item. -->
 <Story name="Icon button with a second menu" args={{ label: 'More tools', icon: 'shapes', iconOnly: true, items: tools }} />
+
+<!--
+	A tap outside closes the menu even on a surface that cancels its touches (the gray one here, as
+	the tables canvas does), where the tap sends no click. Dragging there leaves it open.
+-->
+<Story name="Beside a surface that takes its own touches">
+	{#snippet template(args)}
+		<ActionMenu {...args} onaction={(value) => (last = value)} />
+		<div class="surface" {@attach swallowsTouches}></div>
+	{/snippet}
+</Story>
+
+<style>
+	.surface {
+		height: 16rem;
+		margin-top: 12rem;
+		border-radius: var(--radius-md);
+		background: var(--surface-2);
+		touch-action: none;
+	}
+</style>

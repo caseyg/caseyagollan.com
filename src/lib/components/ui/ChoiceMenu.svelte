@@ -16,6 +16,7 @@
 
 <script lang="ts">
 	import { Menu, MenuContent, MenuGroupLabel, MenuItemIndicator, MenuRadioGroup, MenuRadioItem, MenuTrigger } from '@ui-sdk/svelte/menu';
+	import { closeOnOutsideTap } from '$lib/outside-tap';
 	import Icon from './Icon.svelte';
 	// The trigger is drawn as the round icon button, whose styles live with Button.
 	import './Button.svelte';
@@ -38,6 +39,10 @@
 	let { label, choices, value = $bindable(), onchange, align = 'end', side = 'bottom', text = false, class: className = '' }: Props = $props();
 
 	let open = $state(false);
+	// A tap outside closes it even on a surface that cancels touches, where no click follows.
+	$effect(() => {
+		if (open) return closeOnOutsideTap('.choice-menu, .choice-menu-trigger', () => (open = false));
+	});
 	const current = $derived(choices.find((choice) => choice.value === value) ?? choices[0]);
 	/** The choices under their headings, in the order the headings first appear; ungrouped ones share a group with no heading. */
 	const groups = $derived.by(() => {
