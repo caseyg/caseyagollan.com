@@ -12,6 +12,7 @@
  * Without the `AI` binding none of this runs, and the rest of the cache works as before.
  */
 import { viewImage } from '../chat/view-image';
+import { safePublicFetch } from '../publishing/public-fetch';
 import { LIKE_SEEDS_MAX, type LikeSeed } from '../../table-feed';
 import { READ_MARK, pictureKey, type SourceHit, type SourceIndex } from './index';
 
@@ -57,7 +58,9 @@ export const asDocument = (title: string, text: string) => `title: ${title.repla
 export const asQuery = (words: string) => `task: search result | query: ${words}`;
 
 /** Pictures fetched here at once. A Worker opens six connections at a time and the rest wait, and a fetch's time limit runs while it waits. */
-export const FETCH_AT_ONCE = 4;
+export const FETCH_AT_ONCE = 3;
+/** The largest picture fetched here. Each is held several times over while it is shrunk, and a few 10 MB pictures at once ran the store out of memory. */
+export const FETCH_MAX_BYTES = 5 * 1024 * 1024;
 let fetching = 0;
 const waiting: (() => void)[] = [];
 
@@ -73,7 +76,7 @@ async function picture(env: EmbedEnv, url: string): Promise<string> {
 	try {
 		return await inTurn(async () => {
 			if (env.see) return await env.see(url);
-			const image = await viewImage(url, { origin: 'https://caseyagollan.com/', images: env.IMAGES });
+			const image = await viewImage(url, { origin: 'https://caseyagollan.com/', images: env.IMAGES, fetcher: (address, init) => safePublicFetch(address, init, fetch, FETCH_MAX_BYTES) });
 			return `data:${image.mimeType};base64,${image.data}`;
 		});
 	} catch (error) {
