@@ -224,13 +224,15 @@ export interface TableContextState {
 	/** Whether visitors can see the table; left out, it can't be published from here. */
 	published?: boolean;
 	post?: boolean;
+	/** The table's history can be opened. */
+	history?: boolean;
 }
 
 /**
  * The canvas's right-click menu: everything the toolbar does, by the same names. What applies to
  * the selection comes first; layouts for the whole table, the tools and the rest follow.
  * Values: `layout:<scope>:<layout>`, `auto`, `tool:<id>`, `more:<More value>`, `voice[:<choice>]`,
- * `post:<as>`, and `area:<layout>`, `add`, `details`, `select:<SelectionAction>`, `screenshot`, `pdf:<first|all>`, `crop`, `crop-reset`, `tags`, `mindmap`, `mindmap-keys`, `undo`, `redo`, `fit`, `publish`.
+ * `post:<as>`, and `area:<layout>`, `add`, `details`, `select:<SelectionAction>`, `screenshot`, `pdf:<first|all>`, `crop`, `crop-reset`, `tags`, `mindmap`, `mindmap-keys`, `undo`, `redo`, `fit`, `history`, `publish`.
  */
 export function contextItems(state: TableContextState): TableContextItem[] {
 	const scopes = layoutScopes(state.selection);
@@ -293,6 +295,7 @@ export function contextItems(state: TableContextState): TableContextItem[] {
 		{ value: 'redo', label: 'Redo', icon: 'redo', disabled: !state.canRedo, group: 'view' },
 		{ value: 'fit', label: 'Fit to screen', icon: 'fit', group: 'view' }
 	);
+	if (state.history) items.push({ value: 'history', label: 'History', icon: 'history', group: 'publish' });
 	if (state.post) items.push({ value: 'post', label: 'Post', icon: 'drafts', group: 'publish', items: TABLE_POST_CHOICES.map((choice) => ({ value: `post:${choice.value}`, label: choice.label, hint: choice.value === 'embed' && state.published === false ? 'Readers see it once the table is published' : choice.hint })) });
 	if (state.published !== undefined) items.push({ value: 'publish', label: state.published ? 'Unpublish' : 'Publish', icon: 'globe', hint: state.published ? 'Make this a draft only you can see' : 'Let anyone see this table', group: 'publish' });
 	return items;

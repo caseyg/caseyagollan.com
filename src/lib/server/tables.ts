@@ -1,5 +1,6 @@
 import { byUpdated, isPublished, toSummary, validId, type Table, type TableSummary } from '../tables';
 import { isUntitled } from '../table-names';
+import { keepVersion, versionDue, type HistorySegment, type HistoryStore, type HistoryVersion, historySegmentKey, listVersions } from '../table-history';
 import { searchTableTexts, tableTexts, type TableSearchResult, type TableText } from '../table-search';
 
 /*
@@ -47,6 +48,48 @@ export async function writeTable(bucket: R2Bucket, table: Table): Promise<TableS
 	const next = [toSummary(table), ...list].sort(byUpdated);
 	await bucket.put(INDEX, JSON.stringify(next), JSON_TYPE);
 	return next;
+}
+
+/** A table's history, kept in the bucket beside it (`tables/history/<id>/`). */
+export function historyStore(bucket: R2Bucket): HistoryStore {
+	return {
+		get: async (key) => (await bucket.get(key))?.json() ?? null,
+		put: async (key, value) => void (await bucket.put(key, JSON.stringify(value), JSON_TYPE)),
+		remove: async (keys) => void (await bucket.delete(keys))
+	};
+}
+
+/**
+ * Writes a table whose canvas changed, first keeping the canvas it replaces as a version of its
+ * history. While a table is being changed a version is kept every little while, not at every save;
+ * `keep` keeps one whatever the time, for a change that replaces the whole canvas (bringing an old
+ * version back). History never stands in the way of a save.
+ */
+export async function writeTableDocument(bucket: R2Bucket, table: Table, prior: Table | null, options: { keep?: boolean; now?: Date } = {}): Promise<TableSummary[]> {
+	const next: Table = { ...table, versioned: prior?.versioned };
+	const now = options.now ?? new Date();
+	if (prior?.document && (options.keep || versionDue(prior.versioned, now))) {
+		try {
+			await keepVersion(historyStore(bucket), prior.id, prior.document, prior.updated);
+			next.versioned = now.toISOString();
+		} catch (e) {
+			console.error('Table history write error:', e);
+		}
+	}
+	if (!next.versioned) delete next.versioned;
+	return writeTable(bucket, next);
+}
+
+/** The versions kept of a table, oldest first. */
+export async function tableVersions(bucket: R2Bucket | undefined, id: string): Promise<HistoryVersion[]> {
+	if (!bucket || !validId(id)) return [];
+	return listVersions(historyStore(bucket), id).catch((e) => (console.error('Table history read error:', e), []));
+}
+
+/** One segment of a table's history; null when there is none. */
+export async function tableHistorySegment(bucket: R2Bucket | undefined, id: string, seg: number): Promise<HistorySegment | null> {
+	if (!bucket || !validId(id) || !Number.isInteger(seg) || seg < 0) return null;
+	return (await historyStore(bucket).get(historySegmentKey(id, seg))) as HistorySegment | null;
 }
 
 /**

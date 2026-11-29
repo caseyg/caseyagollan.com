@@ -18,7 +18,7 @@
 import { chatExtension, type ThreadHooks, type ToolDeps } from '../chat/tools';
 import type { MicropubCall } from '../chat/micropub-mcp';
 import { MCP_RESOURCE_PATH, MCP_SCOPES } from '../indieauth/contracts';
-import { listTables, readTable, writeTable } from '../tables';
+import { listTables, readTable, writeTable, writeTableDocument } from '../tables';
 import { passLink } from '../table-pass';
 import type { ChatThreadStub } from '../chat/threads';
 import { itemsFromDocument, tableListing, tableThreadId, type TableItem, type TableOp } from '../../table-agent';
@@ -129,7 +129,7 @@ async function savedOp(deps: SiteMcpDeps, id: string, op: TableOp, canvas: Retur
 	if (op.op === 'read') return { ...(result as object), url: `${deps.origin}/tables/${saved.id}`, ...(saved.published === false ? { draft: true } : {}) };
 	if (table.changed() || table.name() !== saved.name) {
 		const document = table.document();
-		await writeTable(bucket, { ...saved, name: table.name() ?? saved.name, document, ...summarizeDocument(document), updated: (deps.now?.() ?? new Date()).toISOString() });
+		await writeTableDocument(bucket, { ...saved, name: table.name() ?? saved.name, document, ...summarizeDocument(document), updated: (deps.now?.() ?? new Date()).toISOString() }, saved, { now: deps.now?.() });
 		// A view left open from before holds the older copy: it is told to stand down, not to save over this.
 		await canvas?.viewRelease().catch(() => undefined);
 	}
@@ -309,7 +309,8 @@ function viewTools(deps: SiteMcpDeps): McpTool[] {
 				Object.assign(next, summarizeDocument(args.document));
 			}
 			next.updated = (deps.now?.() ?? new Date()).toISOString();
-			await writeTable(bucket, next);
+			if (args.document !== undefined) await writeTableDocument(bucket, next, table, { now: deps.now?.() });
+			else await writeTable(bucket, next);
 			return said('Saved.', { saved: next.updated, name: next.name });
 		}),
 		tool('table_view_link', 'A fresh link that opens the table on the site without signing in.', {}, [], async (args) => {

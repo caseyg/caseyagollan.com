@@ -1,5 +1,6 @@
 import { ownerHint } from './owner';
 import { searchBlocks } from './table-sources';
+import { historyReader, historySegmentKey, keepVersion, listVersions, versionDue, type HistoryReader, type HistorySegment, type HistoryStore, type HistoryVersion } from './table-history';
 import { searchTableTexts, tableTexts, type TableSearchResult } from './table-search';
 import { isUntitled, UNTITLED } from './table-names';
 import { tableWireframe } from './table-wireframe';
@@ -82,6 +83,31 @@ function writeDemo(store: Record<string, DemoTable>) {
 	}
 }
 
+const DEMO_HISTORY = 'tables-demo-history';
+
+/** The demo's history sits in localStorage too, a few segments of it: enough to try the slider. */
+function demoHistory(): HistoryStore {
+	const read = (): Record<string, unknown> => {
+		try {
+			return JSON.parse(localStorage.getItem(DEMO_HISTORY) ?? '{}') as Record<string, unknown>;
+		} catch {
+			return {};
+		}
+	};
+	const write = (all: Record<string, unknown>) => {
+		try {
+			localStorage.setItem(DEMO_HISTORY, JSON.stringify(all));
+		} catch {
+			/* Full or blocked: the demo goes without its history. */
+		}
+	};
+	return {
+		get: async (key) => read()[key] ?? null,
+		put: async (key, value) => write({ ...read(), [key]: value }),
+		remove: async (keys) => write(Object.fromEntries(Object.entries(read()).filter(([key]) => !keys.includes(key))))
+	};
+}
+
 /** A first table for the demo, set with real posts, books, wiki pages and Are.na blocks from the search index. */
 async function sampleTable(): Promise<DemoTable> {
 	const [posts, books, wiki, arena] = await Promise.all([searchBlocks('changelog', 'post', 2), searchBlocks('', 'book', 40), searchBlocks('', 'wiki', 2), searchBlocks('', 'arena', 40)]);
@@ -129,18 +155,39 @@ export async function searchTables(mode: TablesMode, query: string, signal?: Abo
 	return data?.results ?? [];
 }
 
-/** Creates a table and returns it. */
-export async function createTable(session: TablesSession, name = UNTITLED): Promise<Table> {
+/** Creates a table and returns it: empty, or starting from a canvas (an old version made a table of its own). */
+export async function createTable(session: TablesSession, name = UNTITLED, document?: unknown): Promise<Table> {
 	if (session.mode === 'demo') {
-		const table = emptyTable(cleanName(name) ?? UNTITLED);
+		const table = { ...emptyTable(cleanName(name) ?? UNTITLED), ...(document ? { document, ...summarizeDocument(document) } : {}) };
 		writeDemo({ ...demoStore(), [table.id]: table });
 		return table;
 	}
-	return (await send<{ table: Table }>(session, 'POST', '/api/tables', { name })).table;
+	return (await send<{ table: Table }>(session, 'POST', '/api/tables', { name, ...(document ? { document } : {}) })).table;
 }
 
-/** Saves a rename, a canvas, publishing, or several together, and returns the table's new summary. */
-export async function saveTable(session: TablesSession, id: string, change: { name?: string; document?: unknown; published?: boolean }): Promise<TableSummary> {
+/**
+ * A table's history, oldest first, for whoever may change it here: the versions kept, and a reader
+ * that works out each one's canvas, a segment at a time.
+ */
+export async function tableHistory(session: TablesSession, id: string): Promise<HistoryReader> {
+	if (session.mode === 'demo') {
+		const store = demoHistory();
+		return historyReader(await listVersions(store, id), async (seg) => (await store.get(historySegmentKey(id, seg))) as HistorySegment | null);
+	}
+	const response = await fetch(`/api/tables/${id}/history`, { credentials: 'same-origin' });
+	const data = (await response.json().catch(() => ({}))) as { versions?: HistoryVersion[]; error?: string };
+	if (!response.ok) throw new Error(data.error || 'The table’s history couldn’t be read.');
+	return historyReader(data.versions ?? [], async (seg) => {
+		const read = await fetch(`/api/tables/${id}/history?segment=${seg}`, { credentials: 'same-origin' });
+		return read.ok ? (((await read.json()) as { segment?: HistorySegment }).segment ?? null) : null;
+	});
+}
+
+/**
+ * Saves a rename, a canvas, publishing, or several together, and returns the table's new summary.
+ * `keep` leaves the canvas being replaced in the table's history whatever the time.
+ */
+export async function saveTable(session: TablesSession, id: string, change: { name?: string; document?: unknown; published?: boolean; keep?: boolean }): Promise<TableSummary> {
 	if (session.mode === 'demo') {
 		const store = demoStore();
 		const current = store[id] ?? emptyTable(UNTITLED, id);
@@ -148,6 +195,11 @@ export async function saveTable(session: TablesSession, id: string, change: { na
 		if (change.name !== undefined) next.name = cleanName(change.name) ?? current.name;
 		if (change.published !== undefined) next.published = change.published;
 		if (change.document !== undefined) {
+			const now = new Date();
+			if (current.document && (change.keep || versionDue(current.versioned, now))) {
+				await keepVersion(demoHistory(), id, current.document, current.updated, { maxSegments: 3, segmentBytes: 400_000 }).catch(() => false);
+				next.versioned = now.toISOString();
+			}
 			next.document = change.document;
 			delete next.seed;
 			Object.assign(next, summarizeDocument(change.document));
