@@ -152,14 +152,17 @@ export class SourceStore extends DurableObject<SourceStoreEnv> {
 		this.atOnce ||= Math.min(READ_BATCH_MOST, Math.max(2, this.index.state<number>(READ_AT_ONCE) ?? READ_BATCH));
 		this.index.setState(DOING, 'pictures');
 		const began = Date.now();
-		let read = 0, failed = 0, gone = 0, busy = 0, answered = false, error: string | undefined;
+		let read = 0, failed = 0, gone = 0, busy = 0, answered = false, probe = 1, error: string | undefined;
 		const why: Record<string, number> = {};
 		while (budget > 0 && Date.now() - began < READ_MS) {
 			// One picture first: if the model isn't answering, that is found out on one and not on ten at once.
-			const batch = Math.min(budget, answered ? this.atOnce : 1);
+			const batch = Math.min(budget, answered ? this.atOnce : probe);
 			const result: Awaited<ReturnType<typeof readPending>> = await readPending(this.index, this.env, batch).catch((error) => ({ read: 0, failed: 1, gone: 0, busy: 0, left: false, error: String((error as Error)?.message ?? error).slice(0, 240) }));
 			read += result.read;
 			answered ||= result.read > 0;
+			// Pictures that are gone say nothing about the model: the next try takes twice as many, so a run of them
+			// (those marked before, tried again) is passed quickly and not one at a time.
+			if (!answered) probe = result.failed > result.gone || result.busy ? 1 : Math.min(this.atOnce, probe * 2);
 			failed += result.failed;
 			gone += result.gone;
 			busy += result.busy;

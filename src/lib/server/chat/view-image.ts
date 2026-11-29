@@ -25,6 +25,8 @@ export async function viewImage(address: string, options: { origin: string; asse
 	let url: URL;
 	try { url = new URL(address, options.origin); } catch { throw new Error('That isn’t a web address.'); }
 	if (!/^https?:$/.test(url.protocol)) throw new Error('Only web addresses can be looked at.');
+	// Pictures saved long ago by a plain http address: nearly every host serves them over https now, and nothing else is fetched.
+	if (url.protocol === 'http:' && !url.port) url.protocol = 'https:';
 	const own = url.origin === new URL(options.origin).origin;
 	// Many picture hosts refuse a request that names no browser at all.
 	const headers = { accept: 'image/jpeg,image/png,image/webp,image/gif,image/*;q=0.8', 'user-agent': 'Mozilla/5.0 (compatible; ImageFetcher/1.0)' };

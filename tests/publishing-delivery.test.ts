@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { safePublicFetch } from '../src/lib/server/publishing/public-fetch';
+import { publicAddress, safePublicFetch } from '../src/lib/server/publishing/public-fetch';
 import { discoverWebmention, sendWebmention, DeliveryError } from '../src/lib/server/publishing/webmention';
 import { syndicate } from '../src/lib/server/publishing/syndication';
 
@@ -56,4 +56,19 @@ describe('public delivery', () => {
    const bytes=new TextEncoder().encode(body.record.text);const facet=body.record.facets[0];expect(new TextDecoder().decode(bytes.slice(facet.index.byteStart,facet.index.byteEnd))).toBe('https://source.com/post');return Response.json({uri:'at://did:plc:abc/app.bsky.feed.post/'+body.rkey});
   }); expect(keys[0]).toBe(keys[1]);
  });
+});
+
+test('address rules refuse special ranges and allow ordinary ones beside them', () => {
+ // Large hosts' own space: Google under 2001:4860, WordPress.com under 192.0.64.0/18.
+ for (const address of ['2001:4860:4802:32::223', '2001:1458:201:b4::100:100', '2607:f8b0:4004:c1b::77', '192.0.66.199', '192.0.78.13', '172.217.1.1', '142.250.80.46']) expect(publicAddress(address)).toBe(true);
+ for (const address of ['2001::1', '2001:0:4136:e378::1', '2001:1ff:1::1', '2001:db8::1', '2001:20::1', '2002:c000:204::1', '3fff::1', 'fe80::1', 'fd00::1', '::1', '::ffff:10.0.0.1', '192.0.0.8', '192.0.2.10', '192.168.1.1', '10.0.0.1', '127.0.0.1', '172.16.0.1', '169.254.169.254', '100.64.0.1', '0.0.0.0']) expect(publicAddress(address)).toBe(false);
+});
+
+test('a picture saved by a plain http address is asked for over https', async () => {
+ const { viewImage } = await import('../src/lib/server/chat/view-image');
+ let asked = '';
+ const png = new Uint8Array([137, 80, 78, 71]);
+ const image = await viewImage('http://images.example/a.png', { origin: 'https://caseyagollan.com/', fetcher: async (url) => { asked = url; return new Response(png, { headers: { 'content-type': 'image/png' } }); } });
+ expect(asked).toBe('https://images.example/a.png');
+ expect(image.mimeType).toBe('image/png');
 });

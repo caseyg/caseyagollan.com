@@ -13,16 +13,24 @@ export function publicUrl(value: string): URL {
  if (url.protocol !== 'https:' || url.username || url.password || (url.port && url.port !== '443') || !host.includes('.') || host.includes(':') || /^\d+(\.\d+){3}$/.test(host) || /(^|\.)(localhost|local|internal|home|lan|test|invalid|onion|arpa)$/.test(host)) throw new DeliveryError('URL must use a public HTTPS hostname', false);
  return url;
 }
-function publicAddress(address: string): boolean {
+export function publicAddress(address: string): boolean {
  if (address.includes(':')) {
   // Only globally routable unicast; excludes mapped, transition, documentation and local ranges.
   const a = address.toLowerCase();
-  return /^[23][0-9a-f]{3}:/.test(a) && !/^(2001:|2002:|3fff:)/.test(a);
+  if (!/^[23][0-9a-f]{3}:/.test(a) || /^(2002:|3fff:)/.test(a)) return false;
+  if (!a.startsWith('2001:')) return true;
+  // Within 2001::/16 only the special blocks are refused: 2001::/23 (Teredo, benchmarking, ORCHID and the like)
+  // and 2001:db8::/32 (documentation). The rest is ordinary address space that large hosts use.
+  const second = /^2001:([0-9a-f]{1,4}):/.exec(a);
+  if (!second) return false;
+  const block = parseInt(second[1], 16);
+  return block >= 0x200 && block !== 0xdb8;
  }
  const octets = address.split('.').map(Number);
  if (octets.length !== 4 || octets.some(n => !Number.isInteger(n) || n<0 || n>255)) return false;
  const [a,b,c] = octets;
- return !(a===0 || a===10 || a===127 || a>=224 || (a===100 && b>=64 && b<=127) || (a===169 && b===254) || (a===172 && b>=16 && b<=31) || (a===192 && (b===168 || b===0 || (b===88 && c===99))) || (a===198 && (b===18 || b===19 || (b===51 && c===100))) || (a===203 && b===0 && c===113));
+ // Of 192.0.x.x only 192.0.0.0/24 (protocol assignments) and 192.0.2.0/24 (documentation) are special.
+ return !(a===0 || a===10 || a===127 || a>=224 || (a===100 && b>=64 && b<=127) || (a===169 && b===254) || (a===172 && b>=16 && b<=31) || (a===192 && (b===168 || (b===0 && (c===0 || c===2)) || (b===88 && c===99))) || (a===198 && (b===18 || b===19 || (b===51 && c===100))) || (a===203 && b===0 && c===113));
 }
 async function bounded(response: Response, signal?: AbortSignal, maximumBytes=MAX_BYTES): Promise<Response> {
  if (Number(response.headers.get('content-length')) > maximumBytes) { await response.body?.cancel(); throw new DeliveryError('Response exceeds body limit', false); }
