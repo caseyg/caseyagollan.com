@@ -218,6 +218,15 @@ Each morning starts with a short demo, then people work on their own sites.
 		await ready.perform({ op: 'select', ids: [first], zoom: false });
 	}
 
+	// One sticky, selected: Duplicate (or ⌘D) opens the copy with its words selected.
+	async function onduplicate(ready: TableApi) {
+		api = ready;
+		ready.subscribe((state) => (view = state));
+		const made = (await ready.perform({ op: 'add_note', text: 'Listening', at: { x: 0, y: 0 } })) as { added: { id: string }[] };
+		ready.zoomToFit();
+		await ready.perform({ op: 'select', ids: [made.added[0].id], zoom: false });
+	}
+
 	async function ondrops(ready: TableApi) {
 		api = ready;
 		ready.subscribe((state) => (view = state));
@@ -324,6 +333,14 @@ Each morning starts with a short demo, then people work on their own sites.
 	<div class="frame">
 		<TableCanvas document={null} editable onready={onstacks} />
 		<TableControls editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} geo={view.geo} ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} selection={view.selection} details={view.details} ondetails={(shown) => api?.setDetails(shown)} area={view.area} onarea={(layout) => api?.setAreaLayout(layout)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()} />
+	</div>
+</Story>
+
+<!-- Duplicate a sticky (the bar's button, or ⌘D) and its copy opens with what it says selected: typing replaces it. -->
+<Story asChild name="Duplicating a sticky">
+	<div class="frame">
+		<TableCanvas document={null} editable onready={onduplicate} />
+		<TableControls editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} geo={view.geo} ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} selection={view.selection} arrange={view.arrange} onselection={(action) => api?.selectionAction(action)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()} />
 	</div>
 </Story>
 
