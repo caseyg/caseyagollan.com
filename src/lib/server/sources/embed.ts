@@ -49,11 +49,23 @@ const READ_AT_ONCE = 4;
 /** Fewer words than this in a picture say too little to find anything by. */
 const READ_WORTH = 12;
 
-async function run(env: EmbedEnv, input: Omit<EmbedInput, 'dimensions'>): Promise<number[][]> {
-	const answer = (await env.AI!.run(EMBED_MODEL, { ...input, dimensions: EMBED_DIMENSIONS } as never)) as { data?: { index?: number; embedding?: number[] }[] };
+/** Vectors for the inputs, and the tokens the model counted for them (0 when it didn't say). */
+async function counted(env: EmbedEnv, input: Omit<EmbedInput, 'dimensions'>): Promise<{ vectors: number[][]; tokens: number }> {
+	const answer = (await env.AI!.run(EMBED_MODEL, { ...input, dimensions: EMBED_DIMENSIONS } as never)) as { data?: { index?: number; embedding?: number[] }[]; usage?: unknown };
 	const data = [...(answer.data ?? [])].sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).map((entry) => entry.embedding ?? []);
 	if (!data.length || data.some((vector) => !vector.length)) throw new Error('The embedding model sent no vectors.');
-	return data;
+	return { vectors: data, tokens: tokens(answer.usage, 'prompt_tokens', 'input_tokens', 'total_tokens') };
+}
+
+const run = async (env: EmbedEnv, input: Omit<EmbedInput, 'dimensions'>): Promise<number[][]> => (await counted(env, input)).vectors;
+
+/** What embedding has used since it began being counted, as the model counts it; kept in the index's state under `EMBED_USAGE`. */
+export interface EmbedUsage { text: { count: number; tokens: number }; images: { count: number; tokens: number } }
+export const EMBED_USAGE = 'embed:usage';
+function used(index: SourceIndex, what: 'text' | 'images', count: number, spent: number): void {
+	const had = index.state<EmbedUsage>(EMBED_USAGE) ?? { text: { count: 0, tokens: 0 }, images: { count: 0, tokens: 0 } };
+	// Counted only when the model said what it used, so the average a document stays true.
+	if (spent > 0) index.setState(EMBED_USAGE, { ...had, [what]: { count: had[what].count + count, tokens: had[what].tokens + spent } });
 }
 
 /** The model's own way of marking what is a document and what is a question. */
@@ -307,7 +319,8 @@ export async function embedPending(index: SourceIndex, env: EmbedEnv): Promise<{
 	// Each call's documents are kept as soon as it answers, so one call failing doesn't lose the others' work.
 	const sent = await Promise.allSettled(calls.map(async (batch) => {
 		const inputs = batch.map((document) => asDocument(document.title, [document.summary, document.highlights, document.seen, document.text].filter(Boolean).join('\n\n').slice(0, TEXT_CHARS)));
-		const vectors = await run(env, { input: inputs });
+		const { vectors, tokens: spent } = await counted(env, { input: inputs });
+		used(index, 'text', batch.length, spent);
 		batch.forEach((document, at) => { if (vectors[at]) index.saveVector(document.key, 'text', vectors[at]); });
 		index.embedded('text', batch.map((document) => document.key), stamp);
 	}));
@@ -321,7 +334,8 @@ export async function embedPending(index: SourceIndex, env: EmbedEnv): Promise<{
 		index.embedded('image', [document.key], 'failed');
 		try {
 			const data = await picture(env, document.image!, index);
-			const [vector] = await run(env, { messages: [[{ role: 'user', content: [{ type: 'image_url', image_url: { url: data } }] }]] });
+			const { vectors: [vector], tokens: spent } = await counted(env, { messages: [[{ role: 'user', content: [{ type: 'image_url', image_url: { url: data } }] }]] });
+			used(index, 'images', 1, spent);
 			index.saveVector(document.key, 'image', vector);
 			index.embedded('image', [document.key], stamp);
 			images++;

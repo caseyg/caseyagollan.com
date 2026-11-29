@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { pictureKey } from '../src/lib/server/sources/index';
-import { EMBED_DIMENSIONS, EMBED_MODEL, FETCH_AT_ONCE, READ_MODEL, READ_USAGE, TEXT_ROUND, alike, embedPending, gathered, imageWords, readAbout, readPending, readWords, saidIn, shapeOf, similar, unlooped } from '../src/lib/server/sources/embed';
+import { EMBED_DIMENSIONS, EMBED_MODEL, EMBED_USAGE, FETCH_AT_ONCE, READ_MODEL, READ_USAGE, TEXT_ROUND, alike, embedPending, gathered, imageWords, readAbout, readPending, readWords, saidIn, shapeOf, similar, unlooped } from '../src/lib/server/sources/embed';
 import { document, memoryIndex } from './helpers/sources';
 
 /** A stand-in for the embedding model: one direction for tea, one for boats, so likeness can be told. */
@@ -38,7 +38,14 @@ describe('likeness between saved things', () => {
 		index.upsert(Array.from({ length: 120 }, (_, at) => document({ id: `m${at}`, title: `Note ${at}`, text: `tea ${at}` })), '2026-11-27T12:00:00.000Z');
 		expect(await embedPending(index, { AI: fakeAI(calls) })).toEqual({ text: TEXT_ROUND, images: 0, left: true });
 		expect(calls.map((call) => call.texts)).toEqual([16, 16, 16, 16, 16, 16]);
-		// The 24 left: the model fails one of the two calls, and the other's 16 stay embedded.
+		// How far the vectors have got, for the owner's settings; this stand-in model counts no tokens, so none are kept.
+		expect(index.vectorCounts()).toEqual({ text: { total: 120, done: 96 }, images: { total: 0, done: 0, failed: 0 } });
+		expect(index.state<unknown>(EMBED_USAGE)).toBeUndefined();
+		const counting = fakeAI();
+		await embedPending(index, { AI: { run: async (name: string, input: never) => ({ ...(await counting.run(name, input)), usage: { prompt_tokens: 4000, total_tokens: 4000 } }) } });
+		expect(index.state<unknown>(EMBED_USAGE)).toEqual({ text: { count: 24, tokens: 8000 }, images: { count: 0, tokens: 0 } });
+		// One of two calls failing: the other's 16 stay embedded.
+		index.upsert(Array.from({ length: 24 }, (_, at) => document({ id: `n${at}`, title: `Later ${at}`, text: `boat ${at}` })), '2026-11-27T13:00:00.000Z');
 		const model = fakeAI();
 		let asked = 0;
 		await expect(embedPending(index, { AI: { run: async (name: string, input: never) => { if (asked++ === 1) throw new Error('3040: Capacity temporarily exceeded'); return model.run(name, input); } } })).rejects.toThrow('3040');
