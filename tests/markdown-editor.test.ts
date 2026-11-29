@@ -110,3 +110,29 @@ describe('emphasis', () => {
 test('rules are written as ---', () => {
 	expect(load('Above.\n\n---\n\nBelow.').write()).toBe('Above.\n\n---\n\nBelow.');
 });
+
+describe('tables', () => {
+	const address = 'https://caseyagollan.com/tables/2f1r36162t/';
+
+	test('a table’s address on a paragraph of its own opens as the table and is written back as it was', () => {
+		const markdown = `Reading list\n\n${address}\n\nMore to come.`;
+		const editor = createEditor({ nodes });
+		editor.update(() => importMarkdown(markdown), { discrete: true });
+		editor.getEditorState().read(() => {
+			expect($getRoot().getChildren().map(node => node.getType())).toEqual(['paragraph', 'table-embed', 'paragraph']);
+		});
+		expect(exportMarkdown(editor.getEditorState(), transformersFor(markdown))).toBe(markdown);
+		expect(roundTrips(markdown)).toBe(true);
+		expect(roundTrips(address)).toBe(true);
+	});
+
+	test('in a sentence, or a line among others, it stays a link', () => {
+		for (const markdown of [`See ${address} for more.`, `Reading list\n${address}`, 'https://caseyagollan.com/tables/']) {
+			const editor = createEditor({ nodes });
+			editor.update(() => importMarkdown(markdown), { discrete: true });
+			editor.getEditorState().read(() => {
+				expect($getRoot().getChildren().map(node => node.getType())).toEqual(['paragraph']);
+			});
+		}
+	});
+});

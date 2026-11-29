@@ -7,6 +7,7 @@ import {
 	convertFromMarkdownString, convertToMarkdownString
 } from 'svelte-lexical';
 import { FIGURE, IMAGE, FigureNode } from '$lib/components/editor/figure-node';
+import { TABLE_EMBED, TableEmbedNode } from '$lib/components/editor/embed-node';
 import { QuoteBlockNode, quoteBlock } from '$lib/components/editor/quote-node';
 
 /** Rules are written `---`, as the posts write them, not Lexical's `***`. */
@@ -24,13 +25,13 @@ export function transformersFor(markdown = ''): Transformer[] {
 	const underscoreBold = count(markdown, /(?<![\w\\_])__(?![_\s])/g) > count(markdown, /(?<![\\*])\*\*(?![*\s])/g);
 	const first: TextFormatTransformer[] = [underscoreItalics ? ITALIC_UNDERSCORE : ITALIC_STAR, underscoreBold ? BOLD_UNDERSCORE : BOLD_STAR];
 	const text = [...first, ...TEXT_FORMAT_TRANSFORMERS.filter(t => !first.includes(t))];
-	const list: Transformer[] = [FIGURE, IMAGE, quoteBlock(() => list), HEADING, QUOTE, CODE, UNORDERED_LIST, ORDERED_LIST, RULE, ...text, LINK];
+	const list: Transformer[] = [FIGURE, IMAGE, TABLE_EMBED, quoteBlock(() => list), HEADING, QUOTE, CODE, UNORDERED_LIST, ORDERED_LIST, RULE, ...text, LINK];
 	return list;
 }
 
 /** The rules for a new post. */
 export const transformers = transformersFor();
-export const nodes = [HeadingNode, QuoteNode, QuoteBlockNode, ListNode, ListItemNode, LinkNode, CodeNode, HorizontalRuleNode, FigureNode];
+export const nodes = [HeadingNode, QuoteNode, QuoteBlockNode, ListNode, ListItemNode, LinkNode, CodeNode, HorizontalRuleNode, FigureNode, TableEmbedNode];
 
 export function importMarkdown(markdown: string, list = transformersFor(markdown)): void {
 	convertFromMarkdownString(markdown.replace(/\r\n?/g, '\n'), list);
