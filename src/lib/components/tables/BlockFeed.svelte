@@ -53,15 +53,14 @@
 			rows: day.items.map((item) => ({ block: item.block, note: timeLabel(item.at, timeZone), placed: onTable.has(blockKey(item.block)) }))
 		}))
 	);
-	const left = $derived(shown.filter((item) => !onTable.has(blockKey(item.block))).length);
-
 	const toggle = (source: FeedSource, on: boolean) => (off = on ? off.filter((one) => one !== source) : [...off.filter((one) => one !== source), source]);
-	const empty = $derived(phase === 'failed' ? 'The feed couldn’t be read. Search still works.' : items.length ? 'Every source is switched off.' : 'Nothing was posted or saved in this time.');
+	const empty = $derived(phase === 'failed' ? 'The feed couldn’t be read.' : undefined);
 </script>
 
 <!--
 	What was posted and saved lately, for a roundup: the site's posts and Casey's Are.na, Raindrop
-	and Readwise as one list, a group for each day, newest first. The pills switch sources off and on.
+	and Readwise as one list, a group for each day, newest first. The pills (a source's emoji and
+	how many it has) switch sources off and on.
 -->
 <div class="block-feed">
 	<div class="controls">
@@ -70,15 +69,13 @@
 			<div class="pills" role="group" aria-label="Sources">
 				{#each pills as source (source.value)}
 					<ToggleChip bind:pressed={() => !off.includes(source.value), (on) => toggle(source.value, on)} title="{off.includes(source.value) ? 'Show' : 'Hide'} {source.label}">
-						<span aria-hidden="true">{source.icon}</span>{source.label}<span class="pill-count">{counts.get(source.value)}</span>
+						<span aria-hidden="true">{source.icon}</span><span class="visually-hidden">{source.label}</span><span class="pill-count">{counts.get(source.value)}</span>
 					</ToggleChip>
 				{/each}
 			</div>
 		{/if}
 	</div>
-	<p class="hint">
-		{#if phase === 'loading' && !items.length}Reading…{:else}{left} to add. Click one, or shift-click several and drag them over together.{/if}
-	</p>
+	{#if phase === 'loading' && !items.length}<p class="hint" role="status">Reading…</p>{/if}
 	<BlockList {groups} {onadd} {empty} busy={phase === 'loading'} />
 </div>
 
@@ -90,12 +87,13 @@
 		min-height: 0;
 	}
 
+	/* How far back and which sources, on one line where they fit. */
 	.controls {
 		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
+		flex-wrap: wrap;
+		align-items: center;
 		gap: var(--space-2);
-		margin-top: var(--space-2);
+		margin: var(--space-2) 0 var(--space-1);
 	}
 
 	.pills {

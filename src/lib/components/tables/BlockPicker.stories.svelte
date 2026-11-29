@@ -40,6 +40,16 @@
 	<div class="dock"><BlockPicker {search} onadd={add} onclose={() => {}} owner filter="raindrop" /></div>
 </Story>
 
+<!-- An address typed or pasted in the search box is offered as a link; Enter adds it too. -->
+<Story asChild name="A link typed">
+	<div class="dock"><BlockPicker {search} onadd={add} onclose={() => {}} query="tabletop.grantcuster.com" /></div>
+</Story>
+
+<!-- On a phone the menu is a sheet from under the navigation to the tools, and the list has what is left of it. -->
+<Story asChild name="Phone">
+	<div class="dock phone"><BlockPicker {search} {recent} onadd={add} onclose={() => {}} tab="recent" owner /></div>
+</Story>
+
 <Story asChild name="Empty query">
 	<div class="dock"><BlockPicker {search} onadd={add} /></div>
 </Story>
@@ -82,6 +92,7 @@
 <style>
 	.page { min-height: 100vh; }
 	.dock { width: 22rem; height: 36rem; }
+	.dock.phone { width: 374px; height: 40rem; }
 </style>
 
 <!-- A sticky or text box selected: what reads like its words. -->
