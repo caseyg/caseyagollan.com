@@ -11,6 +11,9 @@ type Story = StoryObj<typeof meta>;
 
 /** Blocks selected: Details shows or hides their source line and kind tile, for everyone. */
 export const BlocksSelected: Story = {};
+/** On a table that can be added to, the bar leads with Add: the Add menu on what is selected. Pressed while the menu is open. */
+export const WithAdd: Story = { args: { onadd: () => {}, onscreenshot: () => {} } };
+export const AddMenuOpen: Story = { args: { onadd: () => {}, adding: true } };
 export const DetailsHidden: Story = { args: { details: 'hidden' } };
 /** Something with tags selected (a post, a bookmark, a Readwise item): ⋯ leads with Tags. */
 export const WithTags: Story = { args: { arrange: { tags: true } } };

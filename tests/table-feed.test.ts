@@ -89,6 +89,18 @@ describe('likeness', () => {
 		expect(asked).toHaveLength(2);
 	});
 
+	test('the looking ends when what was asked for is no longer wanted', async () => {
+		const looking = new AbortController();
+		let given: AbortSignal | undefined;
+		const fetcher = (async (_input: RequestInfo | URL, init: RequestInit) => {
+			given = init.signal ?? undefined;
+			looking.abort();
+			throw new DOMException('Aborted', 'AbortError');
+		}) as unknown as typeof fetch;
+		expect(await similarBlocks([{ words: 'Kettles' }], 12, fetcher, 'https://site.test', undefined, looking.signal)).toEqual([]);
+		expect(given).toBe(looking.signal);
+	});
+
 	test('what is found along the way is told as it comes, and the last line is the answer', async () => {
 		const lines = [{ blocks: [picture] }, { blocks: [article, picture] }, { blocks: [article, picture], done: true }].map((line) => `${JSON.stringify(line)}\n`).join('');
 		// Cut mid-line, as the network may cut it.

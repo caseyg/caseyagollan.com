@@ -143,6 +143,18 @@ describe('pieces of an Are.na block', () => {
 	});
 });
 
+describe('a page that refuses to be read', () => {
+	test('is an error, not a page with nothing on it', async () => {
+		const refused = (async () => new Response('Forbidden', { status: 403, headers: { 'content-type': 'text/html' } })) as unknown as typeof fetch;
+		await expect(remotePagePieces('https://journal.example/doi/full/10.1/abc', refused)).rejects.toThrow('403');
+	});
+
+	test('while a file that isn’t a page has nothing to take', async () => {
+		const file = (async () => new Response('%PDF', { headers: { 'content-type': 'application/pdf' } })) as unknown as typeof fetch;
+		expect(await remotePagePieces('https://journal.example/paper.pdf', file)).toEqual([]);
+	});
+});
+
 describe('an old link saved as plain HTTP', () => {
 	test('is read over HTTPS', async () => {
 		const asked: string[] = [];
