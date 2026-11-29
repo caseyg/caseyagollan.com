@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { PublishingConfig } from '../src/lib/server/publishing/micropub';
 import { readDocument } from '../src/lib/server/publishing/document';
 import { deleteEditorDraft, editorOperations, loadEditorSource, saveEditorPost } from '../src/lib/server/publishing/post-editor';
+import { retypeEditorPost } from '../src/lib/server/publishing/post-retype';
 import { ownerHint, rememberOwner } from '../src/lib/owner';
 
 const config: PublishingConfig = {
@@ -122,6 +123,32 @@ describe('on-site post editor', () => {
 		expect(doc.body).toBe('*literal*');
 		expect(doc.properties.summary).toBeUndefined();
 		expect(doc.properties.category).toBeUndefined();
+	});
+
+	test('changes a post’s type with the form’s edits in one update, at the same address', async () => {
+		const app = setup('notes/2026-11-06-post.md', '---\ndate: 2026-11-06T20:00:00-05:00\ncategory:\n  - web\nsyndication:\n  - https://bsky.app/profile/x/post/1\n---\nHello *there*\n');
+		const source = await loadEditorSource(config, url, app.dependencies);
+		// A title typed in the editor and the change to an article arrive together.
+		expect(await retypeEditorPost(config, url, source.revision, { ...source.fields, name: 'A title' }, 'article', app.dependencies)).toBe(url);
+		expect(app.writes()).toBe(1);
+		expect([...app.files.keys()]).toEqual(['articles/2026-11-06-post.md']);
+		let doc = readDocument(app.files.get('articles/2026-11-06-post.md')!.content);
+		expect(doc.properties).toMatchObject({ name: ['A title'], category: ['web'], syndication: ['https://bsky.app/profile/x/post/1'], published: ['2026-11-06T20:00:00-05:00'] });
+		expect(doc.body).toBe('Hello *there*\n');
+		// Back to a note: the title has no field there, so it leads the text.
+		const article = await loadEditorSource(config, url, app.dependencies);
+		await retypeEditorPost(config, url, article.revision, article.fields, 'note', app.dependencies);
+		doc = readDocument(app.files.get('notes/2026-11-06-post.md')!.content);
+		expect(doc.properties.name).toBeUndefined();
+		expect(doc.body.trim()).toBe('A title\n\nHello *there*');
+		// A like needs an address: given one as a property row, the note becomes a like and its text goes.
+		const note = await loadEditorSource(config, url, app.dependencies);
+		await expect(retypeEditorPost(config, url, note.revision, note.fields, 'like', app.dependencies)).rejects.toMatchObject({ status: 422, message: 'Like of needs a URL.' });
+		await retypeEditorPost(config, url, note.revision, { ...note.fields, properties: { ...note.fields.properties, 'like-of': ['https://other.example/a'] } }, 'like', app.dependencies);
+		doc = readDocument(app.files.get('likes/2026-11-06-post.md')!.content);
+		expect(doc.properties).toMatchObject({ 'like-of': ['https://other.example/a'], category: ['web'] });
+		expect(doc.properties.content).toBeUndefined();
+		await expect(retypeEditorPost(config, url, 'stale', note.fields, 'note', app.dependencies)).rejects.toMatchObject({ status: 412 });
 	});
 
 	test('edits reaction targets, sanitizes HTML, and moves posts to draft and back', async () => {

@@ -1,6 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { isComposerKind, type ComposerFields } from '$lib/composer-kinds';
+import { convertFields } from '$lib/post-type-change';
 import { ProtocolError } from '$lib/server/publishing/auth';
 import { entryFromFields, fieldsFromForm, fieldsFromQuery, publishEntry, readForm } from '$lib/server/publishing/composer';
 import { COMPOSER_HEADERS, composerContext } from '$lib/server/publishing/composer-route';
@@ -26,7 +27,8 @@ export const load: PageServerLoad = async ({ request, params, url, platform, set
 		try {
 			const found = await drafts.read(id);
 			if (!found) error(404, 'Draft not found');
-			if (found.draft.kind !== params.kind) redirect(307, `/new/${found.draft.kind}/?draft=${encodeURIComponent(id)}`);
+			// A draft opens as the type it was saved as, unless its type is being changed (a POST to the new type's page).
+			if (found.draft.kind !== params.kind && request.method !== 'POST') redirect(307, `/new/${found.draft.kind}/?draft=${encodeURIComponent(id)}`);
 			fields = found.draft.fields;
 			draft = { id, sha: found.sha, created: found.draft.created, updated: found.draft.updated };
 		} catch (cause) {
@@ -76,6 +78,28 @@ export const actions: Actions = {
 				catch { warning = ' The draft could not be removed from the drafts repository; delete it from the drafts list.'; }
 			}
 			redirect(303, `/new/${kind}/?published=${encodeURIComponent(location)}${warning ? '&draft-kept=1' : ''}`);
+		} catch (cause) {
+			if (cause instanceof ProtocolError) return fail(cause.status, { message: cause.message, fields });
+			throw cause;
+		}
+	},
+	/**
+	 * The post-type menu: the form as typed for another type (`from`) comes here, to the page of the
+	 * type it is changing to, and is answered with that type's form filled in. Nothing is saved; an
+	 * open draft keeps its stored type until Save draft.
+	 */
+	retype: async ({ request, params, platform }) => {
+		if (!isComposerKind(params.kind)) error(404, 'Unknown post type');
+		const context = await composerContext(request, platform?.env);
+		if (!context) return fail(401, { message: 'Sign in to post.' });
+		let fields: ComposerFields = {};
+		try {
+			const values = await readForm(request);
+			fields = fieldsFromForm(values);
+			await validateEditorSubmission(request, context.session, values.get('csrf'));
+			const from = values.get('from') ?? '';
+			if (!isComposerKind(from)) throw new ProtocolError(400, 'invalid_request', 'Unknown post type.');
+			return { fields: convertFields(from, params.kind, fields).fields };
 		} catch (cause) {
 			if (cause instanceof ProtocolError) return fail(cause.status, { message: cause.message, fields });
 			throw cause;

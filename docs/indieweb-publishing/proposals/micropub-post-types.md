@@ -118,6 +118,45 @@ The `post-types` list in `q=config` follows the existing [Query for Supported Vo
 +a client SHOULD NOT offer it.
 ```
 
+### §3.4 Update: change a post's type (`mp-post-type`) **extension**
+
+Micropub's update can add, replace and delete properties, but it cannot say "this note is now an article". On a server that works out the type from the properties each time, that is enough. A server that files each post by type when it is created (a folder, a channel, a table) keeps the old filing after such an update, and nothing in an update can change the root type (`h-entry` to `h-event`) at all.
+
+`mp-post-type` on an update names the type the post should be after it, using a `type` from the `post-types` list in `q=config`.
+
+```diff
+ 3.4 Update
+ ...
++3.4.5 Changing the post type
++
++An update request MAY carry mp-post-type with one value, a type from the
++server's post-types list. The server applies the request's other operations
++first. If the post then has every one of that type's required-properties, the
++server files the post as that type and sets its root to the type's h. The
++post's URL, published date and status do not change, so the answer is the one
++any update gets (204, or 201 with Location when the same request also moves
++the post).
++
++    {"action": "update",
++     "url": "https://example.com/2026/11/06/hello/",
++     "replace": {"name": ["A title"]},
++     "mp-post-type": ["article"]}
++
++If a required property is missing after the other operations, the server MUST
++answer 400 invalid_request and change nothing. A type the server does not list
++is refused the same way. Naming the type the post already has is not an error
++and changes nothing by itself.
++
++The type named wins over Post Type Discovery: a post with a photo and a name
++that is sent as an article is an article. The client decides which properties
++the new type keeps, and deletes or rewrites the rest in the same request; the
++server does not remove properties the new type has no use for.
+```
+
+On this site the type is the content folder, so the file moves in the same commit as the edit (`notes/2026-11-06-hello.md` to `articles/2026-11-06-hello.md`). The address has no type in it, so nothing redirects. A post already syndicated is not sent again: its copies stay as they were, as after any edit.
+
+The site's own editors use it. In the composer at `/new` the post-type menu changes the post being written, and in the post editor it changes a stored draft or post. Both carry what was typed to the new type's fields by one set of rules (`src/lib/post-type-change.ts`): a title, an address and a place each go to the new type's field for them; what has no field goes in the text where that reads sensibly (a title as the first line, a quotation as a block quote, a recipe's ingredients or a collection's links as a list); the rest is left out. Whenever something is moved into the text or left out, the editor says so and asks before changing anything.
+
 ## Rendering
 
 Each type renders with its microformats classes, so a Webmention receiver or reader sees the same vocabulary: `p-read-of h-cite`, `p-checkin h-card`, `p-exercise h-exercise`, `p-ingredient`, `u-audio` and so on. Social copies get the same details as text, such as "Finished reading Piranesi by Susanna Clarke".
@@ -126,3 +165,4 @@ Each type renders with its microformats classes, so a Webmention receiver or rea
 
 - `children` and `h-exercise` have no agreed vocabulary on the wiki. The names here are the ones mf2 parsers would produce for nested h-cite items and the activity-tracker posts that exist.
 - Issues could also be sent to GitHub through syndication. This endpoint stores them only.
+- A client cannot yet tell from `q=config` that a server takes `mp-post-type`. Listing the `mp-` commands a server understands would cover this and `mp-slug` on update alike.
