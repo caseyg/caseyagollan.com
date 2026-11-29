@@ -2,6 +2,7 @@
 	import { onMount, type ComponentProps } from 'svelte';
 	import type { AnchorBounds, ScreenBox } from '$lib/anchor-place';
 	import Anchored from '../ui/Anchored.svelte';
+	import FloatingButton from '../ui/FloatingButton.svelte';
 	import { keepBars, keptBars, nextBars, type TableBars } from '$lib/table-bars';
 	import { keepCamera, keptCamera, type TableCamera } from '$lib/table-camera';
 	import type { LineChange, LineStyle, SelectionAction, SelectionArrange } from '$lib/table-menus';
@@ -84,7 +85,7 @@
 		compact?: boolean;
 	}
 
-	let { editable = false, canUndo, canRedo, onundo, onredo, onfit, details, ondetails, clipping, onclipping, clip, onclip, onclipwords, crop, oncrop, area, onarea, line, online, tagging, ontags, onscreenshot, pdf, shooting, progress, onstop, onselection, arrange, selectionBox, bars = $bindable(), camera = $bindable(), compact: forced, selection = [], ...tools }: Props = $props();
+	let { editable = false, canUndo, canRedo, onundo, onredo, onfit, details, ondetails, clipping, onclipping, clip, onclip, onclipwords, crop, oncrop, area, onarea, line, online, tagging, ontags, onscreenshot, pdf, shooting, progress, onstop, onselection, arrange, selectionBox, bars = $bindable(), camera = $bindable(), compact: forced, selection = [], adding = false, onadd, ...tools }: Props = $props();
 
 	let width = $state(0);
 	/** Below this the tools take the whole row, so history and view move up above them. */
@@ -118,10 +119,12 @@
 	});
 	$effect(() => {
 		// Again whenever the bars along the bottom change: the selection's own bar leaving them, zen, the width.
-		void [lane, compact, stacked, showing, selection.length, selectionBox === undefined, !!progress];
+		void [lane, compact, stacked, showing, selection.length, selectionBox === undefined, !!progress, lifted];
 		measure();
 	});
 	const floating = $derived(selectionBox !== undefined);
+	/** On a phone Add leaves the tools for a round button of its own, in the right corner above them. */
+	const lifted = $derived(compact && editable && !!onadd);
 	/** A visitor has no tools to be left with. */
 	const showing = $derived<TableBars>(!bars || (bars === 'tools' && !editable) ? 'all' : bars);
 
@@ -175,7 +178,10 @@
 		{#if selection.length && showing === 'all' && !floating}
 			<div class="selection">{@render selectionBar()}</div>
 		{/if}
-		<div class="tools"><TableToolbar {...tools} {selection} {compact} fill={stacked} /></div>
+		{#if lifted}
+			<div class="add"><FloatingButton round icon="plus" label="Add" pressed={adding} aria-expanded={adding} onclick={onadd} /></div>
+		{/if}
+		<div class="tools"><TableToolbar {...tools} {adding} onadd={lifted ? undefined : onadd} {selection} {compact} fill={stacked} /></div>
 	{/if}
 </div>
 
@@ -228,6 +234,12 @@
 		justify-self: center;
 	}
 
+	.add {
+		grid-area: add;
+		justify-self: end;
+		display: flex;
+	}
+
 	.tools {
 		grid-area: tools;
 		justify-self: center;
@@ -261,13 +273,18 @@
 
 	/* With the tools away, their row is kept, so the button that brings them back does not move. */
 	.stacked.zen {
-		grid-template-rows: auto var(--floating-bar-height);
+		grid-template-rows: auto auto var(--floating-bar-height);
 	}
 
 	/* On a phone the block is the page's width, inset as the navigation above it is. */
 	.table-controls.compact {
 		width: auto;
 		padding: 0 var(--nav-inset);
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		grid-template-areas:
+			'progress progress progress'
+			'view selection add'
+			'tools tools tools';
 	}
 
 	@media (max-width: 600px) {
