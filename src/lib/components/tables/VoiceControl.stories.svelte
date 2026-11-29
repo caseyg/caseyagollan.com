@@ -26,6 +26,9 @@
 	</div>
 </Story>
 
+<!-- On a call, the owner chooses whether guests' words are followed as commands too. -->
+<Story asChild name="On a call">{@render control({ ...off, status: 'listening', guests: { commands: false, set: () => {} } }, true)}</Story>
+
 <!-- Waiting for the microphone and the speech model. -->
 <Story asChild name="Starting">{@render control({ ...off, status: 'starting' })}</Story>
 

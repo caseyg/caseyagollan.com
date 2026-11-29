@@ -58,6 +58,7 @@ import { installMindMap, setOutTreeOf } from './mindMap';
 import { dropOnto, dropTarget, installDropLinks, type DropLinkDeps } from './dropLinks';
 import { homeArrows, installArrowHomes } from './arrowHomes';
 import { tableChanged } from './tableChanges';
+import { tableSync, type TableSyncOptions } from './tableSync';
 import { keepInlineFiles, tableAssetStore, type AssetKeeper } from './tableAssets';
 import { AreaDropOverlayUtil, installAreaStacks, selectedAreaLayout, setAreaLayout, stacks } from './areaStacks';
 import type { AreaLayout } from '$lib/table-stack';
@@ -131,6 +132,8 @@ export interface TableApi {
 	perform(op: Exclude<TableOp, { op: 'add_from_search' | 'add_links' | 'add_pieces' | 'add_pdf_pages' | 'relink' | 'rename' | 'tag' }>): Promise<unknown>;
 	/** What a voice note writes with: blocks whose words arrive as they are heard (`$lib/voice-session.svelte`). */
 	voice: VoiceCanvas;
+	/** Keeps the table in step with everyone else changing it, until the function returned is called (`./tableSync`). */
+	sync(options: TableSyncOptions): () => void;
 	/** Takes up a tool; `geo` is the shape the geo tool draws. */
 	setTool(tool: TableTool, geo?: string): void;
 	/** Sets pictures or videos from this device down in the middle of the view. */
@@ -401,6 +404,7 @@ function apiFor(editor: Editor): TableApi {
 			if (op.op === 'read' || op.op === 'look' || op.op === 'select') return performOp(editor, op, this);
 			return attend(editor, 'zoom' in op && op.zoom === false, () => performOp(editor, op, this));
 		},
+		sync: (options) => tableSync(editor, options),
 		voice: voiceCanvas(editor, { openSpot, pushAside, perform: (op, quiet) => (quiet ? quietly(() => api.perform(op)) : api.perform(op)) }),
 		setTool(tool, geo) {
 			if (tool === 'geo' && geo) editor.setStyleForNextShapes(GeoShapeGeoStyle, geo as TLGeoShapeGeoStyle);

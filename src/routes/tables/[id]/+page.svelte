@@ -27,6 +27,10 @@
 	import { blockKey, isBlockKind, type Block, type LinkAs, type TableSummary } from '$lib/tables';
 	import { offerTable } from '$lib/site-chat.svelte';
 	import { VoiceNotes, type VoiceDrawer } from '$lib/voice-session.svelte';
+	import { Call } from '$lib/call.svelte';
+	import { callIce, callInvite, callRoom } from '$lib/call-client';
+	import { CallVoices, inTurn } from '$lib/call-voices.svelte';
+	import CallDock from '$lib/components/call/CallDock.svelte';
 	import { browserSource, voiceLogger, voiceRefiner, voiceThread, voiceWords, workerSource } from '$lib/voice-source';
 	import type { TablePostAs } from '$lib/table-post';
 	import type { TableItem, TableOp, TableOpEvent, TableOpResult } from '$lib/table-agent';
@@ -204,7 +208,11 @@
 	let renameAnchor = $state<HTMLElement | null>(null);
 	let status = $state<'saved' | 'unsaved' | 'saving' | 'failed'>('saved');
 
-	const editable = $derived(!!session && session.mode !== 'visitor');
+	/** A guest on the call, changing the table with everyone else. */
+	let guest = $state(false);
+	const editable = $derived(!!session && (session.mode !== 'visitor' || guest));
+	/** Changing the table without being its owner: a pass from the Claude connector, or a guest on a call. */
+	const limited = $derived(session?.mode === 'pass' || guest);
 	const listHref = $derived(session?.mode === 'demo' ? '/tables/?owner=demo' : '/tables/');
 	/** A draft post being made from the table, or why it couldn't be. */
 	let posting = $state(false);
@@ -218,6 +226,45 @@
 	 */
 	const refineVoice = voiceRefiner(() => session?.csrf ?? '');
 
+	/*
+	 * A call at this table (`$lib/call`): the owner, and guests the owner sent an invitation to.
+	 * While on it everyone changes the table together (`$lib/table-sync`): a guest's canvas, read-only
+	 * until then, becomes one they can change, and what they do is saved by the owner's page. The
+	 * owner's voice note hears everyone on the call, each apart (`$lib/call-voices`).
+	 */
+	const kept = typeof localStorage === 'undefined' ? undefined : localStorage;
+	const turn = inTurn();
+	const callAs = $derived(!data.calls || !data.table || !session ? null : session.mode === 'owner' ? ('owner' as const) : data.pass?.call ? ('guest' as const) : null);
+	const call: Call = new Call({
+		room: callRoom(id),
+		ice: callIce(id),
+		storage: kept,
+		// Someone new on the call is told whether what they say is being written down.
+		reached: (person) => { if (call.role === 'owner') call.send({ type: 'listening', on: voice.listening }, person.id); }
+	});
+	$effect(() => {
+		if (!callAs) return;
+		call.open();
+		return () => call.close();
+	});
+	$effect(() => {
+		const on = callAs === 'guest' && call.joined && !!data.calls?.sync;
+		untrack(() => {
+			if (on === guest) return;
+			// The canvas is made again, to be changed by hand or not: it starts from what it was showing.
+			document = api?.document() ?? document;
+			guest = on;
+		});
+	});
+	$effect(() => {
+		const canvas = api;
+		if (!canvas || !data.calls?.sync || !call.joined || !call.role) return;
+		const host = call.role === 'owner';
+		if (!host && !guest) return;
+		// What a guest changes reaches the owner's canvas, and is saved from there like anything else.
+		return canvas.sync({ table: id, host, onremote: host ? () => onchange(() => canvas.document()) : undefined, onerror: (reason) => console.error('Table sync:', reason) });
+	});
+
 	// The owner's voice note: the Worker's speech model where there is one, the browser's dictation otherwise.
 	// A word corrected by hand on the table is a word the voice note should know next time.
 	$effect(() => api?.voice.edits((before, after) => void voice.learn(before, after)));
@@ -226,7 +273,14 @@
 	const logVoice = voiceLogger(() => session?.csrf ?? '');
 	// Each voice note is kept as a chat: what was said, and what was made of it.
 	const keepVoice = voiceThread(() => session?.csrf ?? '', () => (session?.mode === 'owner' && data.chat?.viewer?.owner ? { id, name } : undefined));
-	const voice: VoiceNotes = new VoiceNotes({ drawer: () => (editable ? drawer : undefined), canvas: () => api?.voice, sources: () => [workerSource(undefined, () => voice.words), browserSource()], refine: refineVoice, log: (entry) => { logVoice(entry); keepVoice(entry); }, wordsStore: voiceWords(() => session?.csrf ?? ''), storage: typeof localStorage === 'undefined' ? undefined : localStorage });
+	const voice: VoiceNotes = new VoiceNotes({ drawer: () => (editable ? drawer : undefined), canvas: () => api?.voice, sources: () => [workerSource(undefined, () => voice.words, () => (call.joined ? call.stream : undefined)), browserSource()], refine: refineVoice, turn, log: (entry) => { logVoice(entry); keepVoice(entry); }, wordsStore: voiceWords(() => session?.csrf ?? ''), storage: typeof localStorage === 'undefined' ? undefined : localStorage });
+	// Everyone else on the call is written down too, each by a voice note of their own.
+	const callVoices = new CallVoices({ call, voice, canvas: () => api?.voice, refine: refineVoice, log: (entry) => { logVoice(entry); if (entry.kind === 'passage') keepVoice(entry); }, turn, storage: kept });
+	$effect(() => callVoices.sync());
+	$effect(() => {
+		const on = voice.listening;
+		if (call.joined && call.role === 'owner') untrack(() => call.send({ type: 'listening', on }));
+	});
 
 	// Casey's chat (SiteChat, in the root layout) follows them here: this page offers it the
 	// table, the table's own thread for when no chat is going, and the changes the assistant asks for.
@@ -237,7 +291,7 @@
 	});
 
 	// Whoever can change the table may edit the tags of its blocks (posts, Raindrop, Readwise). They are read when asked for.
-	const canTag = $derived(editable && !!session && session.mode !== 'pass');
+	const canTag = $derived(editable && !!session && !limited);
 	$effect(() => {
 		if (canTag && session) enableTags(session);
 	});
@@ -486,6 +540,7 @@
 			window.removeEventListener('beforeunload', warn);
 			window.removeEventListener('pagehide', leaving);
 			voice.stop();
+			callVoices.stop();
 			phone.removeEventListener('change', fit);
 			// Leaving for another page (or another table): save what's waiting now.
 			leaving();
@@ -521,7 +576,8 @@
 	let saving: Promise<void> | undefined;
 
 	function onchange(next: () => unknown) {
-		if (!editable) return;
+		// A guest's changes are saved by the owner's page.
+		if (!editable || guest) return;
 		pending = next;
 		postError = '';
 		status = 'unsaved';
@@ -832,7 +888,7 @@
 	}
 
 	const nameSegment = $derived(
-		editable ? { label: name || UNTITLED, onclick: openRename, title: 'Rename', ariaLabel: `${name}, rename` } : { label: name || 'Table', href: '', current: true }
+		editable && !guest ? { label: name || UNTITLED, onclick: openRename, title: 'Rename', ariaLabel: `${name}, rename` } : { label: name || 'Table', href: '', current: true }
 	);
 </script>
 
@@ -852,13 +908,13 @@
 {/snippet}
 
 {#snippet documentMenu()}
-	{#if editable && session}
+	{#if editable && session && !guest}
 		<TableDocumentMenu
 			{published}
-			onpublish={session.mode === 'pass' ? undefined : publish}
+			onpublish={limited ? undefined : publish}
 			onpost={session.mode === 'owner' ? post : undefined}
 			{posting}
-			onhistory={session.mode === 'pass' ? undefined : () => (history ? closeHistory() : void openHistory())}
+			onhistory={limited ? undefined : () => (history ? closeHistory() : void openHistory())}
 			status={statusText}
 		/>
 	{/if}
@@ -875,7 +931,9 @@
 	{#if missing}
 		<p class="missing">There’s no table at this address. <a href={listHref}>See all tables</a>.</p>
 	{:else if session}
-		<TableCanvas {document} {editable} keeper={session?.mode === 'owner' ? session.csrf : undefined} {onchange} {onready} onmenu={(point) => { if (!history) void contextMenu?.openAt(point); }} />
+		{#key guest}
+			<TableCanvas {document} {editable} keeper={session?.mode === 'owner' ? session.csrf : undefined} {onchange} {onready} onmenu={(point) => { if (!history) void contextMenu?.openAt(point); }} />
+		{/key}
 		{#if working}
 			<TableContextMenu
 				bind:this={contextMenu}
@@ -897,10 +955,10 @@
 					screenshot: canShoot ? (shooting ? 'busy' : 'ready') : undefined,
 					pdf: isPdf(view.selected),
 					media: true,
-					voice: session.mode !== 'pass' ? { status: voice.status, correct: voice.correct, arrange: voice.arrange, commands: voice.commands } : undefined,
-					published: session.mode === 'pass' ? undefined : published,
+					voice: !limited ? { status: voice.status, correct: voice.correct, arrange: voice.arrange, commands: voice.commands } : undefined,
+					published: limited ? undefined : published,
 					post: session.mode === 'owner',
-					history: session.mode !== 'pass'
+					history: !limited
 				}}
 				ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)}
 				onmedia={(files) => void api?.addMedia(files)}
@@ -982,7 +1040,7 @@
 			onselection={selectionAction}
 			arrange={selectionArrange}
 			{selectionBox}
-			voice={editable && session.mode !== 'pass' ? { status: voice.status, level: voice.level, notice: voice.notice, correct: voice.correct, arrange: voice.arrange, autoLayout: layoutLabel(view.autoLayout), commands: voice.commands, did: voice.did, thinking: voice.thinking > 0, usage: voice.usageView, words: voice.words, shape: voice.shape } : undefined}
+			voice={editable && !limited ? { status: voice.status, level: voice.level, notice: voice.notice, correct: voice.correct, arrange: voice.arrange, autoLayout: layoutLabel(view.autoLayout), commands: voice.commands, did: voice.did, thinking: voice.thinking > 0, usage: voice.usageView, words: voice.words, shape: voice.shape, guests: call.joined && callAs === 'owner' ? { commands: callVoices.guestCommands, set: (on: boolean) => (callVoices.guestCommands = on) } : undefined } : undefined}
 			onvoice={voice.toggle}
 			onvoicecorrect={(on) => (voice.correct = on)}
 			onvoicearrange={(on) => (voice.arrange = on)}
@@ -1026,10 +1084,29 @@
 				/>
 			</div>
 		{/if}
+		{#if callAs && call.status !== 'closed'}
+			<div class="dock dock--call">
+				<CallDock
+					status={call.status}
+					role={callAs}
+					people={call.people}
+					self={{ name: 'You', audio: call.audio, video: call.video, stream: call.stream }}
+					name={call.name}
+					full={call.full}
+					listening={call.listening}
+					notice={call.notice}
+					onjoin={(as) => void call.join({ name: callAs === 'owner' ? 'Casey' : as })}
+					onleave={() => call.leave()}
+					onaudio={(on) => call.setAudio(on)}
+					onvideo={(on) => void call.setVideo(on)}
+					oninvite={callAs === 'owner' ? () => callInvite(id, session?.csrf ?? '') : undefined}
+				/>
+			</div>
+		{/if}
 	{/if}
 </main>
 
-{#if editable}<RenameTable {name} anchor={renameAnchor} bind:open={renaming} onrename={rename} />{/if}
+{#if editable && !guest}<RenameTable {name} anchor={renameAnchor} bind:open={renaming} onrename={rename} />{/if}
 
 <style>
 	/* The canvas takes the whole window; the trail and site navigation float over it. */
@@ -1074,6 +1151,18 @@
 		:global(html:has(.stage.with-sidebar)) {
 			--floating-clear-right: calc(22rem + var(--nav-inset));
 		}
+	}
+
+	/* The call: under the buttons pinned below the navigation, at the canvas's right edge. */
+	.dock--call {
+		top: calc(var(--nav-lane) + 2 * var(--nav-inset) + var(--floating-bar-height));
+		right: var(--nav-inset);
+		max-width: calc(100% - 2 * var(--nav-inset));
+	}
+
+	/* The Add menu has the corner while it is open; the call goes on unseen. */
+	:global(body:has([data-covers~='top-right'])) .dock--call {
+		display: none;
 	}
 
 	.dock--picker {

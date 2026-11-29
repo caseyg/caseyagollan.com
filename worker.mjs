@@ -7,6 +7,8 @@ import { syncWebmentions } from './src/lib/server/webmentions.ts';
 import { publishFeedUpdates } from './src/lib/server/websub.ts';
 import { syncBackfeed } from './src/lib/server/backfeed.ts';
 import { cursorRequest } from './src/lib/server/cursors/route.ts';
+import { tableSyncRequest } from './src/lib/server/tables/sync-route.ts';
+import { SYNC_PREFIX } from './src/lib/table-sync.ts';
 
 import { routeAgentRequest } from 'agents';
 import { chatViewer, withViewer } from './src/lib/server/chat/identity.ts';
@@ -19,6 +21,7 @@ import { VOICE_LISTEN_PATH } from './src/lib/voice-notes.ts';
 export { IndieAuthStore } from './src/lib/server/indieauth/store.ts';
 export { ChatThread } from './src/lib/server/chat/agent.ts';
 export { CursorRoom } from './src/lib/server/cursors/room.ts';
+export { TableRoom } from './src/lib/server/tables/sync-room.ts';
 export { SourceStore } from './src/lib/server/sources/store.ts';
 
 /**
@@ -48,7 +51,10 @@ export default {
     const { pathname } = new URL(request.url);
     if (env.STORYBOOK && (pathname === '/storybook' || pathname.startsWith('/storybook/'))) return env.STORYBOOK.fetch(request);
     // Live cursors and cursor chat: one Durable Object per page, at /parties/cursors/<page>.
-    if (pathname.startsWith('/parties/')) return cursorRequest(request, env);
+    // A table's call is a second kind of connection to the same room, for the owner and invited guests only.
+    // A table changed by several people at once (tldraw sync): one Durable Object per table, while its owner is on a call there.
+    if (pathname.startsWith(SYNC_PREFIX)) return tableSyncRequest(request, env, async () => !!(await chatViewer(request, env))?.owner);
+    if (pathname.startsWith('/parties/')) return cursorRequest(request, env, async () => !!(await chatViewer(request, env))?.owner);
     // Voice notes on tables: the owner's microphone, as a WebSocket straight to the speech model.
     if (pathname === VOICE_LISTEN_PATH) return voiceListen(request, env, async () => !!(await chatViewer(request, env))?.owner);
     if (pathname.startsWith('/agents/')) return chatAgentRequest(request, env).then((response) => response ?? new Response('Not found', { status: 404 }));

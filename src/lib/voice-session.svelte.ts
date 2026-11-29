@@ -51,6 +51,19 @@ export interface VoiceOptions {
 	wordsStore?: VoiceWordsStore;
 	/** Where the choices are remembered; left out, they last as long as the page. */
 	storage?: Pick<Storage, 'getItem' | 'setItem'>;
+	/**
+	 * Whose voice this is, when it isn't the owner's own: a guest on a call at the table, by the
+	 * name they go by there. Their notes carry the name, the log and the kept chat say who spoke,
+	 * and their session never moves the owner's selection or switches itself off for quiet.
+	 */
+	speaker?: { name: string };
+	/** Where what this session uses is counted, when another session keeps the tally (the owner's, for a guest's). */
+	account?: (add: (usage: VoiceUsage) => VoiceUsage) => void;
+	/**
+	 * Runs one finished passage's changes to the table at a time across every session writing on
+	 * it, so two people speaking at once don't set things out over each other.
+	 */
+	turn?: <T>(work: () => Promise<T>) => Promise<T>;
 }
 
 const KEY = 'tables-voice';
@@ -122,6 +135,7 @@ export class VoiceNotes extends VoiceListening {
 	constructor(options: VoiceOptions) {
 		super(options.sources);
 		this.#options = options;
+		if (options.speaker) this.idles = false;
 		const kept = keptChoices(options.storage, KEY);
 		this.#correct = kept.correct ?? this.#correct;
 		this.#arrange = kept.arrange ?? this.#arrange;
@@ -277,6 +291,12 @@ export class VoiceNotes extends VoiceListening {
 
 	/** Adds to both tallies and keeps the month's. */
 	#spend(add: (usage: VoiceUsage) => VoiceUsage) {
+		if (this.#options.account) return this.#options.account(add);
+		this.account(add);
+	}
+
+	/** Adds to the tallies; a guest's session on a call counts what it uses here, on the owner's. */
+	account(add: (usage: VoiceUsage) => VoiceUsage) {
 		this.usage = add(this.usage);
 		this.month = add(this.month);
 		try { this.#options.storage?.setItem(USAGE_KEY, JSON.stringify({ month: thisMonth(), usage: this.month })); } catch { /* private window */ }
@@ -320,7 +340,7 @@ export class VoiceNotes extends VoiceListening {
 
 	/** A line for the log, named for this voice note and timed from its start. */
 	#log(kind: string, entry: VoiceLogEntry = {}) {
-		try { this.#options.log?.({ kind, note: this.#trace, at_ms: Date.now() - this.#began, ...entry }); } catch { /* the log is never worth an error */ }
+		try { this.#options.log?.({ kind, note: this.#trace, at_ms: Date.now() - this.#began, ...(this.#options.speaker ? { speaker: this.#options.speaker.name } : {}), ...entry }); } catch { /* the log is never worth an error */ }
 	}
 
 	protected odd(what: string) { this.#log('odd', { what }); }
@@ -349,7 +369,7 @@ export class VoiceNotes extends VoiceListening {
 		void this.#settling.then(() => {
 			const kept = this.#session.filter((id) => !this.#gone.has(id));
 			if (note === this.#note) this.#log('stop', { reason: reason || (starting ? 'switched off while starting' : 'switched off'), notice: this.notice, passages: this.#passages, kept: kept.length, likely: this.#tally.likely, early_used: this.#tally.early, notes: this.#tally.notes, commands: this.#tally.commands });
-			if (!canvas || note !== this.#note || this.listening || !kept.length) return;
+			if (!canvas || note !== this.#note || this.listening || !kept.length || this.#options.speaker) return;
 			canvas.show(kept, false);
 			this.did = { text: `Added ${kept.length === 1 ? '1 note' : `${kept.length} notes`}` };
 		});
@@ -361,7 +381,7 @@ export class VoiceNotes extends VoiceListening {
 	 */
 	#quick(canvas: VoiceCanvas, text: string, own: string | undefined, settled: boolean): QuickCommand | null {
 		// "Show me similar things" is for the drawer, not a search for the word "similar".
-		if (!this.#commands || (this.#options.drawer?.() && drawerCommand(text))) return null;
+		if (!this.#commands || this.#options.speaker || (this.#options.drawer?.() && drawerCommand(text))) return null;
 		const found = quickCommand(text, canvas.texts(200).filter((item) => item.id !== own), this.#session);
 		// Selecting follows every word; zooming waits for the passage to end, so the view moves once.
 		// A selection asked for aloud is the speaker pointing, even at what the voice note had selected itself.
@@ -420,7 +440,7 @@ export class VoiceNotes extends VoiceListening {
 		const again = this.#commands && text ? historyCommand(text) : null;
 		if (text && event.type !== 'break' && !(again && !this.#writing)) {
 			const fresh = !this.#writing;
-			this.#writing = canvas.write(this.#writing, text, this.#last?.id);
+			this.#writing = canvas.write(this.#writing, text, this.#last?.id, this.#options.speaker?.name);
 			// Words still arriving are drawn faint: they are a draft until the pause settles them.
 			if (fresh) { canvas.pending(this.#writing, true); this.#passages++; this.#spoke = Date.now(); this.#likely = 0; }
 			if (this.#quick(canvas, text, this.#writing, false) && event.type === 'likely') return;
@@ -449,7 +469,7 @@ export class VoiceNotes extends VoiceListening {
 			});
 			return;
 		}
-		const id = this.#writing ?? canvas.write(undefined, text, this.#last?.id);
+		const id = this.#writing ?? canvas.write(undefined, text, this.#last?.id, this.#options.speaker?.name);
 		// For the log: which passage this is, how long it was spoken for, and how long before the pause the model was asked.
 		const passage: VoiceLogEntry = { n: this.#passages, heard: text, spoke_ms: this.#spoke ? paused - this.#spoke : 0, ...(this.#likely ? { head_start_ms: paused - this.#likely } : {}), ...(event.type === 'break' && !this.listening ? { cut_off: true } : {}) };
 		// "That's all": the voice note is over, and those words aren't part of it.
@@ -529,7 +549,7 @@ export class VoiceNotes extends VoiceListening {
 			canvas.pending(id, true);
 		}
 		this.#settling = this.#settling
-			.then(() => this.#finish(canvas, { id, text }, before, how, answer, took))
+			.then(() => (this.#options.turn ?? ((work) => work()))(() => this.#finish(canvas, { id, text }, before, how, answer, took)))
 			.then((made) => {
 				if (String(made.was).includes('command')) this.#tally.commands++;
 				else this.#tally.notes += 1 + (typeof made.more === 'number' ? made.more : 0);
@@ -635,7 +655,7 @@ export class VoiceNotes extends VoiceListening {
 			for (const [at, words] of (rewritten ? answer?.more ?? [] : []).entries()) {
 				const hung = answer?.hangs?.[at];
 				const under = hung === undefined ? above : typeof hung === 'number' ? branches[hung] : hung === null ? null : this.#now(hung);
-				const written = canvas.write(undefined, words, above);
+				const written = canvas.write(undefined, words, above, this.#options.speaker?.name);
 				this.#session.splice(this.#session.indexOf(above) + 1, 0, written);
 				const id = this.#cast(canvas, written, under ?? above);
 				if (this.#last?.id === above) this.#last = { id, text: words };
@@ -703,7 +723,8 @@ export class VoiceNotes extends VoiceListening {
 	 * said will be about. A selection made by hand meanwhile is left alone: that is the speaker pointing.
 	 */
 	async #work(canvas: VoiceCanvas, id: string) {
-		if (!this.listening) return;
+		// The selection is the owner's: a guest's voice never moves it.
+		if (!this.listening || this.#options.speaker) return;
 		const chosen = (await canvas.read()).selected;
 		if (chosen.length && !(chosen.length === 1 && chosen[0] === this.#focus)) return;
 		this.#focus = id;

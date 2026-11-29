@@ -72,11 +72,16 @@ export function loudness(samples: Int16Array): number {
 	return Math.min(1, Math.sqrt(sum / samples.length) * 6);
 }
 
-export function workerSource(path = VOICE_LISTEN_PATH, words: () => string[] = () => []): VoiceSource {
+/**
+ * `given`: sound to listen to in place of asking for the microphone: the microphone a call already
+ * holds (a phone lets a page hold it once), or another person's voice arriving on the call. It
+ * isn't this source's to stop.
+ */
+export function workerSource(path = VOICE_LISTEN_PATH, words: () => string[] = () => [], given?: () => MediaStream | undefined): VoiceSource {
 	return {
 		name: 'worker',
 		async start(listener) {
-			if (!navigator.mediaDevices?.getUserMedia || typeof AudioWorkletNode === 'undefined') throw new VoiceError('This browser can’t share its microphone here.');
+			if ((!given && !navigator.mediaDevices?.getUserMedia) || typeof AudioWorkletNode === 'undefined') throw new VoiceError('This browser can’t share its microphone here.');
 			// The socket first: without a speech model behind it there is no reason to ask for the microphone.
 			const context = new AudioContext({ sampleRate: 16000 });
 			const address = new URL(`${path}?rate=${context.sampleRate}`, location.href);
@@ -87,10 +92,12 @@ export function workerSource(path = VOICE_LISTEN_PATH, words: () => string[] = (
 			socket.binaryType = 'arraybuffer';
 			let stream: MediaStream | undefined;
 			let stopped = false;
+			const lent = given?.();
+			const borrowed = !!lent?.getAudioTracks().some((track) => track.readyState === 'live');
 			const stop = () => {
 				if (stopped) return;
 				stopped = true;
-				stream?.getTracks().forEach((track) => track.stop());
+				if (!borrowed) stream?.getTracks().forEach((track) => track.stop());
 				void context.close().catch(() => {});
 				if (socket.readyState <= WebSocket.OPEN) socket.close(1000);
 			};
@@ -99,7 +106,7 @@ export function workerSource(path = VOICE_LISTEN_PATH, words: () => string[] = (
 					socket.onopen = () => resolve();
 					socket.onerror = socket.onclose = () => reject(new VoiceError('The speech model isn’t reachable here.'));
 				});
-				stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+				stream = borrowed ? lent! : await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
 				const module = URL.createObjectURL(new Blob([TAP], { type: 'text/javascript' }));
 				await context.audioWorklet.addModule(module).finally(() => URL.revokeObjectURL(module));
 				await context.resume();
@@ -134,6 +141,21 @@ export function workerSource(path = VOICE_LISTEN_PATH, words: () => string[] = (
 			};
 			stream.getAudioTracks()[0]?.addEventListener('ended', () => { if (!stopped) { stop(); listener.onend('The microphone stopped.'); } });
 			return stop;
+		}
+	};
+}
+
+/**
+ * Another person's voice, as it arrives on a call, heard by the same speech model: each person on
+ * a call is listened to apart from the rest, so what is written down is known to be theirs. It
+ * can't start before their sound has arrived, and never falls back to this page's own microphone.
+ */
+export function streamSource(stream: () => MediaStream | undefined, path = VOICE_LISTEN_PATH): VoiceSource {
+	return {
+		name: 'worker',
+		start(listener) {
+			if (!stream()?.getAudioTracks().some((track) => track.readyState === 'live')) return Promise.reject(new VoiceError('Their sound hasn’t arrived yet.'));
+			return workerSource(path, () => [], stream).start(listener);
 		}
 	};
 }

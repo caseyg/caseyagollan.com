@@ -33,6 +33,13 @@ declare global {
 				CLOUDFLARE_API_TOKEN?: string;
 				GITHUB_CONTENT_TOKEN?: string;
 				INFERENCE_COOP_API_KEY: string;
+				/** Live cursors and, on a table's page, its call: one room per page (`src/lib/server/cursors/room.ts`). */
+				CURSORS?: DurableObjectNamespace;
+				/** A table changed by several people at once (`src/lib/server/tables/sync-room.ts`). */
+				TABLE_SYNC?: DurableObjectNamespace;
+				/** A Cloudflare TURN key, for calls between networks that block direct connections (`src/lib/server/call.ts`). Without it calls use STUN alone. */
+				TURN_KEY_ID?: string;
+				TURN_KEY_API_TOKEN?: string;
 				/** /chat threads, one Agents SDK agent each (`src/lib/server/chat/agent.ts`). */
 				ChatThread?: DurableObjectNamespace;
 				/** The site's own copy of Casey's Readwise, Raindrop and Are.na (`src/lib/server/sources/store.ts`). Owner-only: read it through `sourcesFor`. */

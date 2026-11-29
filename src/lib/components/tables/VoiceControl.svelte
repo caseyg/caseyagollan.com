@@ -24,6 +24,8 @@
 		usage?: VoiceUsageView;
 		/** Words the speaker uses, spelled their way. Left out, the list isn't offered. */
 		words?: string[];
+		/** On a call: whether what guests say is followed as commands too. Left out, the choice isn't offered. */
+		guests?: { commands: boolean; set(on: boolean): void };
 	}
 
 	/** Usage as the control shows it: a line per service, the totals, and whether the total sits by the microphone. */
@@ -76,9 +78,10 @@
 	const choices = $derived<VoiceChoice[]>([
 		{ key: 'correct', label: 'Tidy into notes', detail: 'After each pause, a model turns what you said into clean notes, one for each thought.', checked: voice.correct },
 		{ key: 'arrange', label: 'Lay out and connect', detail: voice.autoLayout ? `Each block is joined by an arrow to the one it follows. Auto layout sets the table out (${voice.autoLayout}).` : 'Each block is joined by an arrow to the one it follows, and the note is set out as a tree.', checked: voice.arrange },
-		...(voice.commands !== undefined ? [{ key: 'commands', label: 'Follow spoken commands', detail: '“Connect these two with an arrow”, “draw a circle next to that”, “make the last one red”: done, not written down.', checked: voice.commands }] : [])
+		...(voice.commands !== undefined ? [{ key: 'commands', label: 'Follow spoken commands', detail: '“Connect these two with an arrow”, “draw a circle next to that”, “make the last one red”: done, not written down.', checked: voice.commands }] : []),
+		...(voice.guests && voice.commands ? [{ key: 'guests', label: 'Follow guests’ commands', checked: voice.guests.commands }] : [])
 	]);
-	const choose = (key: string, on: boolean) => (key === 'correct' ? oncorrect : key === 'arrange' ? onarrange : oncommands)?.(on);
+	const choose = (key: string, on: boolean) => (key === 'guests' ? voice.guests?.set : key === 'correct' ? oncorrect : key === 'arrange' ? onarrange : oncommands)?.(on);
 
 	// What a command did stays a few seconds, then goes. It is shown in the top layer, over the
 	// microphone, because the toolbar clips what it holds.

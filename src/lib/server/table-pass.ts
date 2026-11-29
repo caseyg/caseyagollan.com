@@ -6,6 +6,10 @@
  * if the connection itself may (`update`). A pass never reaches anything else: not other tables,
  * not publishing, not the chat, not the owner's private sources.
  *
+ * An invitation to a table's call is a pass too (`inviteLink`, made by the owner on the table's
+ * page): it shows the table, changes nothing, lets its holder join the call there (`call`), and its
+ * link can be opened for a day.
+ *
  * Only a hash of each pass is kept, under `private/tables/passes/` in `PUBLISHING_STATE`.
  */
 export const PASS_PARAM = 'pass';
@@ -13,6 +17,8 @@ export const PASS_COOKIE = '__Host-table-pass';
 /** How long a link works, and how long the browser that opened it keeps its pass. */
 export const LINK_TTL = 30 * 60_000;
 export const KEPT_TTL = 7 * 24 * 60 * 60_000;
+/** How long an invitation to a call can be opened: long enough to be sent and read. */
+export const INVITE_TTL = 24 * 60 * 60_000;
 /** A browser keeps passes to this many tables; opening another lets the oldest go. */
 const KEPT_MAX = 6;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -21,6 +27,8 @@ export interface TablePass {
 	table: string;
 	/** Whether the holder may change the table, not only see it. */
 	edit: boolean;
+	/** Whether the holder may join the table's call (`$lib/call`). */
+	call?: boolean;
 	expires: number;
 	kind: 'link' | 'kept';
 }
@@ -72,7 +80,7 @@ const cookieTokens = (request: Request) =>
 export async function keepPass(bucket: Bucket | undefined, request: Request, table: string, token: string | null, now = Date.now()): Promise<string | null> {
 	const link = await readPass(bucket, token, now);
 	if (!bucket || !link || link.kind !== 'link' || link.table !== table) return null;
-	const kept = await issue(bucket, { table, edit: link.edit, expires: now + KEPT_TTL, kind: 'kept' });
+	const kept = await issue(bucket, { table, edit: link.edit, ...(link.call ? { call: true } : {}), expires: now + KEPT_TTL, kind: 'kept' });
 	return [kept, ...cookieTokens(request)].slice(0, KEPT_MAX).join('.');
 }
 
@@ -81,13 +89,23 @@ export const PASS_COOKIE_OPTIONS = { path: '/', maxAge: KEPT_TTL / 1000, httpOnl
 /** What goes in `x-csrf-token` with a change made on a pass: only a page given the pass's own data has it. */
 export const passCsrf = (token: string) => digest(`table-pass-csrf:${token}`);
 
+/** An invitation to a table's call, for the owner to send: it shows the table and lets whoever opens it join the call there. */
+export async function inviteLink(bucket: Bucket, origin: string, table: string, now = Date.now()): Promise<string> {
+	return `${origin}/tables/${table}?${PASS_PARAM}=${await issue(bucket, { table, edit: false, call: true, expires: now + INVITE_TTL, kind: 'link' })}`;
+}
+
 /** The pass this browser keeps for a table, if it has one: whether it may change it, and its CSRF token. */
-export async function passFor(request: Request, bucket: Bucket | undefined, table: string, now = Date.now()): Promise<{ edit: boolean; csrf: string } | null> {
+export async function passFor(request: Request, bucket: Bucket | undefined, table: string, now = Date.now()): Promise<{ edit: boolean; call: boolean; csrf: string } | null> {
+	type Held = { edit: boolean; call: boolean; csrf: string };
+	let found = null as Held | null;
+	// A browser can hold two passes to one table (the connector's, an invitation): what either allows, it may do.
 	for (const token of cookieTokens(request)) {
 		const pass = await readPass(bucket, token, now);
-		if (pass?.kind === 'kept' && pass.table === table) return { edit: pass.edit, csrf: await passCsrf(token) };
+		if (pass?.kind !== 'kept' || pass.table !== table) continue;
+		const before: Held | null = found;
+		found = { edit: before?.edit || pass.edit, call: before?.call || pass.call === true, csrf: pass.edit || !before ? await passCsrf(token) : before.csrf };
 	}
-	return null;
+	return found;
 }
 
 /** Whether a request that changes a table comes from a page holding an editing pass to it. */
