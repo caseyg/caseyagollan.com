@@ -6,7 +6,7 @@
 		block: Block;
 		/** A short note at the end of the line, such as the time it was saved. */
 		note?: string;
-		/** Already on the table: drawn gray, and neither added nor dragged again. */
+		/** Already on the table: drawn gray, and neither added nor dragged again. A click goes to it there (`ongoto`). */
 		placed?: boolean;
 	}
 
@@ -27,6 +27,8 @@
 		groups: BlockGroup[];
 		/** Adds blocks to the table: the one clicked, or the ones selected. */
 		onadd: (blocks: Block[]) => void;
+		/** Goes to a block that is on the table already: what a click on a gray line does. */
+		ongoto?: (block: Block) => void;
 		/** What to say when there is nothing to list. */
 		empty?: string;
 		/** More is on its way. */
@@ -42,7 +44,7 @@
 		class?: string;
 	}
 
-	let { groups, onadd, empty, busy = false, naming = 'title', numbered = false, selected = $bindable([]), link, class: className = '' }: Props = $props();
+	let { groups, onadd, ongoto, empty, busy = false, naming = 'title', numbered = false, selected = $bindable([]), link, class: className = '' }: Props = $props();
 
 	// Every line that can still be added, top to bottom: the order a range and a drag keep.
 	const open = $derived(groups.flatMap((group) => group.rows).filter((row) => !row.placed));
@@ -55,7 +57,7 @@
 	let badge = $state<HTMLElement>();
 
 	function onclick(event: MouseEvent, row: BlockRow) {
-		if (row.placed) return;
+		if (row.placed) return ongoto?.(row.block);
 		const key = blockKey(row.block);
 		if (event.shiftKey) {
 			// From the line last clicked to this one, on top of what is selected.
@@ -101,13 +103,13 @@
 		selected = [];
 	}
 
-	const tip = (row: BlockRow) => (row.placed ? 'On the table already' : naming === 'kind' ? `Add this ${KIND_LABEL[row.block.kind].toLowerCase()}` : `Add “${row.block.title}”`);
+	const tip = (row: BlockRow) => (row.placed ? (ongoto ? (naming === 'kind' ? 'Go to it on the table' : `Go to “${row.block.title}” on the table`) : 'On the table already') : naming === 'kind' ? `Add this ${KIND_LABEL[row.block.kind].toLowerCase()}` : `Add “${row.block.title}”`);
 </script>
 
 <!--
 	The Add menu's lines: a click adds one to the table, and any can be dragged onto it. Shift-click
 	selects from the line last clicked to this one (⌘ or Ctrl-click one at a time), and dragging a
-	selected line takes them all. Lines already on the table are gray.
+	selected line takes them all. Lines already on the table are gray, and a click on one goes to it there.
 -->
 <div class="block-list {className}" role="presentation" {onkeydown}>
 	<div class="groups" aria-busy={busy}>
@@ -122,10 +124,11 @@
 								<button
 									class="row"
 									class:placed={row.placed}
+									class:goes={row.placed && !!ongoto}
 									type="button"
 									draggable={!row.placed}
 									aria-pressed={row.placed ? undefined : chosen.has(key)}
-									aria-disabled={row.placed || undefined}
+									aria-disabled={(row.placed && !ongoto) || undefined}
 									title={tip(row)}
 									ondragstart={(event) => ondragstart(event, row)}
 									{ondragend}
@@ -240,6 +243,11 @@
 	/* On the table already: still in its place in the list, out of the way. */
 	.row.placed {
 		cursor: default;
+	}
+
+	/* A click goes to it on the table. */
+	.row.placed.goes {
+		cursor: pointer;
 	}
 
 	.row.placed :global(.block-card) {

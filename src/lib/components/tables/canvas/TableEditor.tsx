@@ -30,7 +30,7 @@ import {
 	type TLShapeId
 } from 'tldraw';
 import 'tldraw/tldraw.css';
-import { BLOCK_SHAPE, blockKey, placedKeys, type Block } from '$lib/tables';
+import { BLOCK_SHAPE, blockKey, nextPlaced, placedKeys, placedTest, type Block } from '$lib/tables';
 import { linkedBlock, richerBlock } from '$lib/table-sources';
 import type { ChatSelectionItem } from '$lib/chat';
 import type { LikeThing } from '$lib/table-feed';
@@ -162,6 +162,13 @@ export interface TableApi {
 	selectedIds(): string[];
 	/** Clears the selection. */
 	deselect(): void;
+	/**
+	 * Goes to a block that is on the table already: selects it and brings it to the middle of the
+	 * view, zooming only as far as it takes to see it whole. On the table more than once, it is the
+	 * nearest to the middle of the view, or the next one when one of them is selected (`nextPlaced`).
+	 * False when it isn't on the table.
+	 */
+	goToBlock(block: Block): boolean;
 	undo(): void;
 	redo(): void;
 	zoomToFit(): void;
@@ -441,6 +448,23 @@ function apiFor(editor: Editor): TableApi {
 		selectedThings: () => editor.getSelectedShapes().flatMap((shape) => likeThing(editor, shape) ?? []),
 		selectedIds: () => editor.getSelectedShapes().filter((shape) => likeThing(editor, shape)).map((shape) => short(shape.id)),
 		deselect: () => editor.selectNone(),
+		goToBlock(block) {
+			const same = placedTest(placedKeys(block));
+			const spots = editor
+				.getCurrentPageShapesSorted()
+				.filter((shape) => editor.isShapeOfType(shape, BLOCK_SHAPE) && same(blockOf((shape as SiteBlockShape).props)))
+				.flatMap((shape) => {
+					const bounds = editor.getShapePageBounds(shape);
+					return bounds ? [{ id: shape.id, x: bounds.midX, y: bounds.midY, bounds }] : [];
+				});
+			const spot = nextPlaced(spots, editor.getOnlySelectedShapeId() ?? undefined, editor.getViewportPageBounds().center);
+			if (!spot) return false;
+			editor.setCurrentTool('select');
+			editor.select(spot.id);
+			// At the zoom the table is at, unless that is too far out to make the block out or too close to see it whole.
+			editor.zoomToBounds(spot.bounds, { inset: 120, targetZoom: Math.max(editor.getZoomLevel(), 0.6), animation: { duration: 320 } });
+			return true;
+		},
 		undo: () => editor.undo(),
 		redo: () => editor.redo(),
 		zoomToFit: () => editor.zoomToFit({ animation: { duration: 220 } }),

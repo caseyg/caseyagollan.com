@@ -77,6 +77,12 @@
 		adding = next;
 		remember();
 	}
+
+	/** A line of the Add menu that is on the table already: the menu gets out of the way and the table goes to it. The sidebar, beside the table, stays. */
+	function goTo(block: Block) {
+		if (!pinned) adding = false;
+		api?.goToBlock(block);
+	}
 	/** The block that was selected when Add opened; the picker offers its page's pieces. */
 	let source = $state<Block>();
 	// Everything selected when Add was pressed: what Similar finds the like of.
@@ -837,6 +843,7 @@
 					numbered={voice.listening && voice.commands}
 					onlisted={(blocks, busy) => (listed = { blocks, busy })}
 					onadd={(blocks) => addListed(blocks)}
+					ongoto={goTo}
 					onclose={() => showAdding(false)}
 				/>
 			</div>

@@ -10,6 +10,7 @@
 	import { VoiceNotes } from '$lib/voice-session.svelte';
 	import { COMMANDS, CONVERT, DRAWER, MINDMAP, RAMBLE, RAMBLE_MAP, SHAPES, scriptedRefine, scriptedSource } from '$lib/storybook/voice';
 	import BlockPicker from './BlockPicker.svelte';
+	import Button from '../ui/Button.svelte';
 	import type { Block } from '$lib/tables';
 	import type { LikeThing } from '$lib/table-feed';
 
@@ -96,6 +97,16 @@
 		ready.addBlocks([blocks.wiki]);
 		source = blocks.wiki;
 		pieceIds = ready.selectedIds();
+	}
+
+	// A table with one block on it twice, far apart: the Add menu's gray lines go to them.
+	let going = $state(true);
+	function ongoingready(ready: TableApi) {
+		api = ready;
+		ready.subscribe((state) => (view = state));
+		ready.addBlocks(sample, undefined, { columns: 4, select: false });
+		ready.addBlocks([sample[0]], { x: 2400, y: 1600 }, { select: false });
+		ready.zoomToFit();
 	}
 
 	function ondrawerready(ready: TableApi) {
@@ -503,6 +514,29 @@ Each morning starts with a short demo, then people work on their own sites.
 				onaddlinked={(added, from) => api?.addBlocks(added, undefined, { near: source, linkFrom: from })}
 			/>
 		</div>
+	</div>
+</Story>
+
+<!--
+	Going to what is on the table: the Add menu's gray lines are the blocks on the table already. A
+	click on one closes the menu, selects the block and brings it to the middle of the view. The first
+	block is on the table twice: going to it again goes to the other one.
+-->
+<Story asChild name="Going to a block on the table">
+	<div class="frame tall">
+		<TableCanvas document={null} editable onready={ongoingready} />
+		{#if going}
+			<div class="picker">
+				<BlockPicker
+					search={async () => [...sample, blocks.wiki]} placed={view.placed}
+					onadd={(added) => api?.addBlocks(added)}
+					ongoto={(block) => { going = false; api?.goToBlock(block); }}
+					onclose={() => (going = false)}
+				/>
+			</div>
+		{:else}
+			<div class="keys"><Button variant="secondary" size="sm" icon="plus" onclick={() => (going = true)}>Add</Button></div>
+		{/if}
 	</div>
 </Story>
 

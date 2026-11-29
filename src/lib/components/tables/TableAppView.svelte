@@ -213,7 +213,7 @@
 		{/if}
 		{#if editable && adding}
 			<div class="picker">
-				<BlockPicker {search} placed={view.placed} onadd={(blocks) => api?.addBlocks(blocks)} onclose={() => (adding = false)} />
+				<BlockPicker {search} placed={view.placed} onadd={(blocks) => api?.addBlocks(blocks)} ongoto={(block) => { adding = false; api?.goToBlock(block); }} onclose={() => (adding = false)} />
 			</div>
 		{/if}
 	{/if}
