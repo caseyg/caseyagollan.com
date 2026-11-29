@@ -59,6 +59,9 @@
 		onpick?: (id: string) => void;
 		/** The chat that's open, marked in the list. */
 		current?: string;
+		/** Chats to do with the page beside the chat (the ones that changed its table), set apart at the top of the list. */
+		here?: ChatThreadSummary[];
+		hereLabel?: string;
 		/** What is selected on the table beside the chat: shown above the composer, and what “these” will mean. */
 		selection?: ChatSelectionItem[];
 		/** Clears that selection. */
@@ -69,7 +72,7 @@
 		onplace?: (place: ChatPlace) => void;
 	}
 
-	let { title, messages, viewer, tools = [], choices = null, onchoices, models = null, onmodel, mode = $bindable('minimized'), onsend, text = $bindable(''), action = '', returnTo, href, error = null, signinError = null, offline = false, placeholder = '', launcher, sheet = false, sheetExpanded = $bindable(true), sheetRestHeight = $bindable(0), intro, onnew, threads, onlistthreads, onpick, current, selection = [], ondeselect, placement = 'sidebar', onplace }: Props = $props();
+	let { title, messages, viewer, tools = [], choices = null, onchoices, models = null, onmodel, mode = $bindable('minimized'), onsend, text = $bindable(''), action = '', returnTo, href, error = null, signinError = null, offline = false, placeholder = '', launcher, sheet = false, sheetExpanded = $bindable(true), sheetRestHeight = $bindable(0), intro, onnew, threads, onlistthreads, onpick, current, here = [], hereLabel, selection = [], ondeselect, placement = 'sidebar', onplace }: Props = $props();
 
 	/** Showing the list of chats instead of the conversation. */
 	let listing = $state(false);
@@ -111,7 +114,7 @@
 
 {#snippet conversation()}
 	{#if listing}
-		{#if threads}<ChatThreadList {threads} {current} onselect={pick} compact />{:else}<p class="empty">Loading…</p>{/if}
+		{#if threads}<ChatThreadList {threads} {current} {here} {hereLabel} onselect={pick} compact />{:else}<p class="empty">Loading…</p>{/if}
 	{:else}
 	<ChatConversation {messages} viewerId={viewer?.id} compact>
 		{#snippet empty()}{#if intro}<p class="empty">{intro}</p>{/if}{/snippet}

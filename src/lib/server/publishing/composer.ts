@@ -1,4 +1,5 @@
 import { COMPOSER_KINDS, LEG_KEYS, isCiteKind, isComposerKind, type ComposerFields, type ComposerKind, type LegFields } from '../../composer-kinds';
+export { fieldsFromForm } from '../../composer-kinds';
 import { ProtocolError } from './auth';
 import type { Json, Properties } from './document';
 import type { PublishingConfig } from './micropub';
@@ -13,22 +14,6 @@ const invalid = (message: string): never => { throw new ProtocolError(422, 'inva
 const text = (value: string | undefined) => value?.replace(/\r\n?/g, '\n').trim() ?? '';
 const tags = (value: string | undefined) => [...new Set((value ?? '').split(',').map(tag => tag.trim().replace(/^#/, '')).filter(Boolean))];
 const list = (value: unknown) => (Array.isArray(value) ? value : []).filter((item): item is string => typeof item === 'string');
-
-/** Reads the composer form. Repeated fields stay aligned by position. */
-export function fieldsFromForm(values: URLSearchParams): ComposerFields {
-	const fields: ComposerFields = {};
-	for (const key of ['content', 'format', 'name', 'summary', 'category', 'in-reply-to', 'bookmark-of', 'like-of', 'repost-of', 'rsvp', 'start', 'end', 'location', 'location-name', 'item-name', 'item-url', 'rating', 'food-name', 'quote', 'cite-name', 'cite-author', 'cite-url', 'read-status', 'venue-name', 'venue-url', 'street-address', 'locality', 'region', 'country-name', 'activity', 'distance', 'duration', 'ingredients', 'yield', 'slug', 'published']) {
-		const value = values.get(key);
-		if (value !== null) fields[key] = value;
-	}
-	for (const key of ['photo', 'photo-alt', 'video', 'audio', 'syndicate-to']) if (values.has(key)) fields[key] = values.getAll(key);
-	if (values.has('child')) fields.children = values.getAll('child').filter(value => value.trim());
-	const columns = LEG_KEYS.map(key => values.getAll(`leg-${key}`));
-	const count = Math.max(0, ...columns.map(column => column.length));
-	if (count) fields.legs = Array.from({ length: count }, (_, index) => Object.fromEntries(LEG_KEYS.map((key, column) => [key, columns[column][index] ?? ''])) as unknown as LegFields)
-		.filter(leg => LEG_KEYS.some(key => key !== 'transit-type' && leg[key].trim()));
-	return fields;
-}
 
 /** The UTC offset of a zone at an instant, in minutes. */
 function offsetAt(ms: number, timeZone: string): number {
@@ -250,6 +235,68 @@ export function entryFromFields(kind: ComposerKind, fields: ComposerFields, time
 	const targets = list(fields['syndicate-to']);
 	if (targets.length) entry['mp-syndicate-to'] = targets;
 	return entry;
+}
+
+/**
+ * The reverse of `entryFromFields`: a stored post's properties as the composer's form would hold
+ * them, so a stored post can change type the way a post being written does. What the form has no
+ * field for is left out; times lose their offset, as `datetime-local` fields have none.
+ */
+export function fieldsFromProperties(kind: ComposerKind, properties: Properties): ComposerFields {
+	const fields: ComposerFields = {};
+	const one = (values: Json[] | undefined) => typeof values?.[0] === 'string' ? values[0].trim() : typeof values?.[0] === 'number' ? String(values[0]) : '';
+	const put = (key: string, value: string) => { if (value) fields[key] = value; };
+	const inner = (value: Json | undefined): Properties | undefined => value && typeof value === 'object' && !Array.isArray(value) && value.properties && typeof value.properties === 'object' && !Array.isArray(value.properties) ? value.properties as Properties : undefined;
+	const wall = (value: string) => value.match(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/)?.[0] ?? (/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00` : '');
+	const spent = (value: string) => { const match = value.match(/^PT(?:(\d+)H)?(?:(\d+)M)?$/); return match && (match[1] || match[2]) ? String(Number(match[1] ?? 0) * 60 + Number(match[2] ?? 0)) : ''; };
+	const geo = (card: Properties) => one(card.latitude) && one(card.longitude) ? `geo:${one(card.latitude)},${one(card.longitude)}` : '';
+	/** Who or what a property names: the text itself, or a nested card's name. */
+	const named = (value: Json | undefined) => typeof value === 'string' ? value.trim() : one(inner(value)?.name);
+	const address = (card: Properties) => { for (const key of ['street-address', 'locality', 'region', 'country-name']) put(key, one(card[key])); };
+	/** A citation is a bare address or an h-cite. */
+	const cited = (value: Json | undefined) => {
+		const cite = inner(value);
+		if (typeof value === 'string') put('cite-url', value);
+		else if (cite) { put('cite-name', one(cite.name)); put('cite-author', named(cite.author?.[0])); put('cite-url', one(cite.url)); }
+		return cite;
+	};
+
+	const content = properties.content?.[0];
+	if (typeof content === 'string') { fields.content = content; fields.format = properties['p3k-content-type']?.[0] === 'text/markdown' ? 'markdown' : 'text'; }
+	else if (content && typeof content === 'object' && !Array.isArray(content) && typeof content.html === 'string') { fields.content = content.html; fields.format = 'html'; }
+	put('category', list(properties.category).join(', '));
+	for (const key of ['name', 'summary', 'in-reply-to', 'bookmark-of', 'like-of', 'repost-of', 'rsvp', 'read-status', 'yield']) put(key, one(properties[key]));
+	const photos = (properties.photo ?? []).map(photo => typeof photo === 'string' ? { url: photo, alt: '' } : photo && typeof photo === 'object' && !Array.isArray(photo) && typeof photo.value === 'string' ? { url: photo.value, alt: typeof photo.alt === 'string' ? photo.alt : '' } : undefined).filter(photo => !!photo);
+	if (photos.length) { fields.photo = photos.map(photo => photo.url); fields['photo-alt'] = photos.map(photo => photo.alt); }
+	for (const key of ['video', 'audio']) if (list(properties[key]).length) fields[key] = list(properties[key]);
+	const where = properties.location?.[0];
+	put(kind === 'event' ? 'location-name' : 'location', typeof where === 'string' && kind !== 'event' ? where : named(where));
+	put('start', wall(one(properties.start))); put('end', wall(one(properties.end)));
+
+	if (kind === 'review') {
+		const item = inner(properties.item?.[0]) ?? {};
+		put('item-name', one(item.name)); put('item-url', one(item.url)); put('rating', one(properties.rating));
+	}
+	if (kind === 'itinerary') fields.legs = (properties.itinerary ?? []).flatMap(value => {
+		const leg = inner(value);
+		return leg ? [Object.fromEntries(LEG_KEYS.map(key => [key, key === 'departure' || key === 'arrival' ? wall(one(leg[key])) : one(leg[key])])) as unknown as LegFields] : [];
+	});
+	if (kind === 'quotation') put('quote', named(cited(properties['quotation-of']?.[0])?.content?.[0]));
+	if (isCiteKind(kind)) cited(properties[`${kind}-of`]?.[0]);
+	if (kind === 'collection') fields.children = (properties.children ?? []).map(child => typeof child === 'string' ? child : one(inner(child)?.url)).filter(Boolean);
+	if (kind === 'checkin') {
+		const spot = properties.checkin?.[0], card = inner(spot) ?? {};
+		put('venue-name', one(card.name)); put('venue-url', typeof spot === 'string' ? spot : one(card.url)); address(card);
+		fields.location = geo(card) || undefined;
+	}
+	if (kind === 'venue') { put('venue-url', one(properties.url)); address(properties); fields.location = geo(properties) || undefined; }
+	if (kind === 'exercise') {
+		const workout = inner(properties.exercise?.[0]) ?? {};
+		put('activity', one(workout.activity)); put('distance', one(workout.distance)); put('duration', spent(one(workout.duration)));
+	}
+	if (kind === 'recipe') { put('ingredients', list(properties.ingredient).join('\n')); put('duration', spent(one(properties.duration))); }
+	if (kind === 'food' || kind === 'drink') put('food-name', one(inner(properties[kind === 'food' ? 'ate' : 'drank']?.[0])?.name));
+	return fields;
 }
 
 /** A short label for the drafts list. */

@@ -115,9 +115,11 @@
 		align?: 'start' | 'end';
 		/** Lay a long list of short options out in two columns. */
 		columns?: 1 | 2;
+		/** Called when an option is chosen, before its link is followed. Call `event.preventDefault()` to act in its place. */
+		onpick?: (option: MenuOption, event: MouseEvent) => void;
 	}
 
-	let { current, currentIcon, currentIconName, count, options, active, badge, variant = 'title', label, icon, reload = false, align = 'start', columns = 1 }: Props = $props();
+	let { current, currentIcon, currentIconName, count, options, active, badge, variant = 'title', label, icon, reload = false, align = 'start', columns = 1, onpick }: Props = $props();
 
 	const isActive = (option: MenuOption) => (active === undefined ? option.label === current : option.value === active);
 	const selected = $derived(options.find(isActive));
@@ -172,6 +174,7 @@
 				onclick={(event) => {
 					(props.onclick as ((event: MouseEvent) => void) | undefined)?.(event);
 					if (option.checked !== undefined) onFilterClick(event, option);
+					else onpick?.(option, event);
 				}}
 			>
 				{#if option.checked !== undefined}<span class="check" class:on={option.checked} aria-hidden="true">{option.checked ? '✓' : ''}</span>{/if}

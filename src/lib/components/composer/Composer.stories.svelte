@@ -5,7 +5,7 @@
 	import ComposerMore, { type ComposerLink } from './ComposerMore.svelte';
 	import DraftsMenu from './DraftsMenu.svelte';
 	import HillMenu from './HillMenu.svelte';
-	import SelectMenu from '../ui/SelectMenu.svelte';
+	import PostTypeMenu from './PostTypeMenu.svelte';
 	import Button from '../ui/Button.svelte';
 	import ComposerToolbar from './ComposerToolbar.svelte';
 	import CheckboxGroup from '../ui/CheckboxGroup.svelte';
@@ -17,7 +17,6 @@
 		{ label: 'Open on GitHub', icon: 'github', href: 'https://github.com/', external: true },
 		{ label: 'Syndicate', icon: 'share', href: '#' }
 	];
-	const kinds = [{ value: 'note', label: 'Note', href: '#' }, { value: 'article', label: 'Article', href: '#' }];
 	const drafts = [
 		{ id: '20261125-1a2b3c4d', kind: 'note' as const, title: 'A thought about tables and areas', updated: '2026-11-25T18:20:00Z' },
 		{ id: '20261120-5e6f7a8b', kind: 'bookmark' as const, title: 'https://indieweb.org/Micropub-extensions', updated: '2026-11-20T14:05:00Z' }
@@ -98,9 +97,7 @@
 <!-- The composer at /new with a saved draft open: the post-type menu in place of a title, drafts beside the hill chart. -->
 <Story name="Bar, composing">
 	<ComposerBar close={{ href: '#', label: 'Close' }}>
-		<SelectMenu variant="quiet" label="Post type: Note" current="Note" options={kinds}>
-			{#snippet icon()}<Icon name="note" size={18} />{/snippet}
-		</SelectMenu>
+		<PostTypeMenu kind="note" onchange={() => {}} />
 		{#snippet tools()}
 			<HillMenu demo />
 			<DraftsMenu csrf="story" drafts={drafts} currentId={drafts[0].id} ondelete={() => {}} />

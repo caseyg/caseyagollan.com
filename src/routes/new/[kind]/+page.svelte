@@ -2,7 +2,10 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { rememberOwner } from '$lib/owner';
-	import { CITE_KINDS, COMPOSER_KINDS, isCiteKind, type ComposerFields, type ComposerKind, type LegFields } from '$lib/composer-kinds';
+	import { CITE_KINDS, COMPOSER_KINDS, fieldsFromForm, isCiteKind, type ComposerFields, type ComposerKind, type LegFields } from '$lib/composer-kinds';
+	import { convertFields } from '$lib/post-type-change';
+	import { formEntries, postEntries } from '$lib/post-form';
+	import PostTypeMenu from '$lib/components/composer/PostTypeMenu.svelte';
 	import OwnerSignIn from '$lib/components/composer/OwnerSignIn.svelte';
 	import Icon, { type IconName } from '$lib/components/ui/Icon.svelte';
 	import ComposerBar from '$lib/components/composer/ComposerBar.svelte';
@@ -12,13 +15,11 @@
 	import { composerDraftKey } from '$lib/draft-hill';
 	import Button from '$lib/components/ui/Button.svelte';
 	import ComposerToolbar from '$lib/components/composer/ComposerToolbar.svelte';
-	import { Heading, Notice, Page, PageHeader, SelectMenu, CheckboxGroup, ToggleChip } from '$lib/components/ui';
+	import { Heading, Notice, Page, PageHeader, CheckboxGroup, ToggleChip } from '$lib/components/ui';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
-	const KIND_ICONS = Object.fromEntries(Object.entries(COMPOSER_KINDS).map(([kind, details]) => [kind, details.icon])) as Record<ComposerKind, IconName>;
-	const kindOptions = (Object.entries(COMPOSER_KINDS) as [ComposerKind, (typeof COMPOSER_KINDS)[ComposerKind]][]).map(([value, details]) => ({ value, label: details.label, title: details.hint, group: details.group, href: `/new/${value}/` }));
 	const PLACEHOLDERS: Partial<Record<ComposerKind, string>> = {
 		note: 'What’s on your mind?', article: 'Tell your story…', reply: 'Write your reply', bookmark: 'Add a comment (optional)',
 		repost: 'Add a comment (optional)', rsvp: 'Add a note (optional)', photo: 'Add a caption', video: 'Add a caption',
@@ -117,6 +118,13 @@
 		}
 	}
 
+	/**
+	 * Changes the post being written to another type. The form as typed is posted to the new
+	 * type's page, which answers with the form filled in for that type; nothing is saved by it.
+	 */
+	const retype = (to: ComposerKind) => postEntries([...formEntries('composer').filter(([name]) => name !== 'intent'), ['from', kind]],
+		`/new/${to}/?/retype${data.signedIn && data.draft ? `&draft=${encodeURIComponent(data.draft.id)}` : ''}`);
+
 	function locate() {
 		if (!navigator.geolocation) { locationError = 'This browser cannot share its location.'; return; }
 		locating = true; locationError = '';
@@ -141,10 +149,7 @@
 		<OwnerSignIn message="Sign in to post." />
 	{:else}
 		<ComposerBar close={{ href: '/account', label: 'Close' }}>
-			<!-- Full page loads: switching type must start the form from the server data. -->
-			<SelectMenu variant="quiet" columns={2} reload label="Post type: {info.label}" current={info.label} options={kindOptions}>
-				{#snippet icon(option)}<Icon name={KIND_ICONS[option.value as ComposerKind]} size={18} />{/snippet}
-			</SelectMenu>
+			<PostTypeMenu {kind} notes={to => convertFields(kind, to, fieldsFromForm(new URLSearchParams(formEntries('composer')))).notes} onchange={retype} />
 			{#snippet tools()}
 				<HillMenu currentKey={data.draft ? composerDraftKey(data.draft.id) : undefined} fresh={page.url.searchParams.has('saved')} />
 				<DraftsMenu drafts={data.draftsEnabled ? data.drafts : undefined} error={data.draftsError} content={data.contentDrafts} currentId={data.draft?.id} csrf={data.csrf} />

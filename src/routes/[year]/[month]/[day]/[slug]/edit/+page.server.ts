@@ -8,6 +8,8 @@ import { editorSession, validateEditorSubmission } from '$lib/server/publishing/
 import { deleteEditorDraft, loadEditorSource, saveEditorPost, type ContentFormat, type EditorFields } from '$lib/server/publishing/post-editor';
 import { closePullRequestIfEmpty, mergePullRequestBranch, pullRequestBranch } from '$lib/server/publishing/content-drafts';
 import { contentDraftKey } from '$lib/draft-hill';
+import { fieldsFromProperties } from '$lib/server/publishing/composer';
+import { retypeEditorPost, storedKind } from '$lib/server/publishing/post-retype';
 import { dropHillDraft } from '$lib/server/draft-hill';
 import type { PublishingConfig } from '$lib/server/publishing/micropub';
 
@@ -43,9 +45,12 @@ export const load: PageServerLoad = async ({ request, params, platform, setHeade
 	if (!config) error(503, 'Publishing is unavailable.');
 	// The post is streamed: the page shell renders at once and fills in when GitHub answers.
 	const editor = editingTarget(config, url).then(async ({ target, pull }) => {
-		const source = await loadEditorSource(target, postUrl(params, config.me));
+		const { properties, ...source } = await loadEditorSource(target, postUrl(params, config.me));
+		// What the post-type menu needs to say what a change of type would do: the post as the composer's form holds it.
+		const kind = storedKind(source.path);
 		return {
 			...source,
+			retype: kind ? { kind, fields: fieldsFromProperties(kind, properties) } : undefined,
 			github: source.path ? `https://github.com/${config.owner}/${config.repo}/blob/${target.branch.split('/').map(encodeURIComponent).join('/')}/${source.path.split('/').map(encodeURIComponent).join('/')}` : undefined,
 			pull: pull ? { number: pull.number, title: pull.title, url: pull.url } : undefined,
 			error: undefined
@@ -58,7 +63,9 @@ export const load: PageServerLoad = async ({ request, params, platform, setHeade
 	const moved = url.searchParams.has('moved');
 	// Set after Publish merged the pull request the draft was on.
 	const merged = /^\d{1,9}$/.test(url.searchParams.get('merged') ?? '') ? Number(url.searchParams.get('merged')) : undefined;
-	return { signedIn: true as const, csrf: session.csrf, editor, moved, merged };
+	// Set after the post-type menu changed the post's type.
+	const retyped = url.searchParams.has('retyped');
+	return { signedIn: true as const, csrf: session.csrf, editor, moved, merged, retyped };
 };
 
 /** The properties panel posts its rows as JSON: { key: [values] }. Anything else is ignored. */
@@ -119,6 +126,11 @@ export const actions: Actions = {
 				await dropHillDraft(platform?.env?.PUBLISHING_STATE, contentDraftKey(new URL(postUrl(params, config.me)).pathname));
 				if (pull) await closePullRequestIfEmpty(config, pull).catch(() => false);
 				redirect(303, '/new/note/?deleted=1');
+			}
+			if (values.get('intent') === 'retype') {
+				// The post-type menu: the form is saved and the post filed under its new type in one update.
+				const address = new URL(await retypeEditorPost(target, postUrl(params, config.me), values.get('revision') ?? '', fields, values.get('to') ?? '')).pathname;
+				redirect(303, `${address}edit/?retyped${pull ? `&pr=${pull.number}` : ''}`);
 			}
 			const saved = await saveEditorPost(target, postUrl(params, config.me), values.get('revision') ?? '', fields);
 			const address = typeof saved === 'string' ? new URL(saved).pathname : new URL(postUrl(params, config.me)).pathname;

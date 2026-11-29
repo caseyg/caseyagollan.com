@@ -1,7 +1,10 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import type { IconName } from '$lib/components/ui/Icon.svelte';
-	import { COMPOSER_KINDS } from '$lib/composer-kinds';
+	import { COMPOSER_KINDS, type ComposerFields, type ComposerKind } from '$lib/composer-kinds';
+	import { convertFields } from '$lib/post-type-change';
+	import { formEntries, postEntries } from '$lib/post-form';
+	import PostTypeMenu from '$lib/components/composer/PostTypeMenu.svelte';
 	import { POST_TYPE_PLURALS } from '$lib/posts-types';
 	import ComposerBar from '$lib/components/composer/ComposerBar.svelte';
 	import HillMenu from '$lib/components/composer/HillMenu.svelte';
@@ -16,7 +19,11 @@
 
 	interface Props {
 		/** `pull` is set when the post is read from a pull request's branch in the content repository. */
-		editor: EditorSource & { github?: string; pull?: { number: number; title: string; url: string } };
+		editor: Omit<EditorSource, 'properties'> & {
+			github?: string; pull?: { number: number; title: string; url: string };
+			/** The post's type and its properties as the composer's form holds them, when its type can be changed here. */
+			retype?: { kind: ComposerKind; fields: ComposerFields };
+		};
 		csrf: string;
 		/** The result of a failed or successful save. */
 		form?: { message?: string; saved?: boolean; fields?: EditorFields } | null;
@@ -26,8 +33,10 @@
 		moved?: boolean;
 		/** The pull request the last Publish merged. */
 		merged?: number;
+		/** Set when the post-type menu just changed the post's type. */
+		retyped?: boolean;
 	}
-	let { editor, csrf, form, base, moved = false, merged }: Props = $props();
+	let { editor, csrf, form, base, moved = false, merged, retyped = false }: Props = $props();
 	// A stored draft, or any post still on a pull request, is published from here.
 	const unpublished = $derived(editor.fields.status === 'draft' || !!editor.pull);
 	const savedSlug = $derived(decodeURIComponent(base.split('/')[4] ?? ''));
@@ -70,6 +79,18 @@
 	});
 	// Disabling the buttons on submit drops the clicked button's name and value, so carry it in a hidden field.
 	let intent = $state('');
+	/** What changing the post to another type would lose or put elsewhere, going by the form as it stands. */
+	function typeNotes(to: ComposerKind): string[] {
+		if (!editor.retype) return [];
+		const { name: _name, content: _content, ...stored } = editor.retype.fields;
+		const notes = convertFields(editor.retype.kind, to, { ...stored, ...(name.trim() ? { name } : {}), ...(content.trim() ? { content } : {}), format }).notes;
+		// Copies already on other sites are never sent again or changed by an edit here.
+		return properties.syndication?.length ? [...notes, 'Its copies on other sites stay as they are.'] : notes;
+	}
+
+	/** Posts the form as it stands with the new type; the page that answers is the editor for the changed post. */
+	const retype = (to: ComposerKind) => postEntries([...formEntries('editor').filter(([key]) => key !== 'intent'), ['intent', 'retype'], ['to', to]]);
+
 	onMount(() => {
 		void Promise.all([import('$lib/components/MarkdownEditor.svelte'), import('$lib/markdown-editor')]).then(([module, markdown]) => {
 			lossy = format === 'markdown' && !!content && !markdown.roundTrips(content);
@@ -81,7 +102,8 @@
 
 <svelte:head><title>Edit {kindLabel} — Casey Gollan</title></svelte:head>
 
-<ComposerBar close={{ href: editor.pull ? '/new/' : base, label: editor.pull ? 'Back to the composer' : 'Back to the post' }} title="Edit {kindLabel}" icon={kindIcon}>
+<ComposerBar close={{ href: editor.pull ? '/new/' : base, label: editor.pull ? 'Back to the composer' : 'Back to the post' }} title={editor.retype ? undefined : `Edit ${kindLabel}`} icon={kindIcon}>
+	{#if editor.retype}<PostTypeMenu kind={editor.retype.kind} verb="Edit" notes={typeNotes} onchange={retype} />{/if}
 	{#snippet tools()}
 		{#if unpublished}<HillMenu currentKey={contentDraftKey(base)} fresh={!!form?.saved} />{/if}
 		<ComposerMore {links} draft={unpublished ? { title: draftTitle } : undefined} remove={{ fields: { csrf, revision: editor.revision, intent: 'delete' } }} />
@@ -98,6 +120,7 @@
 {#if form?.message}<Notice tone={form.saved ? 'info' : 'error'}>{form.message}</Notice>
 {:else if merged}<Notice tone="info">Published. Pull request #{merged} was merged, and the public page appears after the site rebuilds, usually within a few minutes.</Notice>
 {:else if editor.pull}<Notice tone="info">This draft is on <a href={editor.pull.url} target="_blank" rel="noopener noreferrer">pull request #{editor.pull.number}</a> in the content repository. Save draft commits to its branch. Publish also merges it.</Notice>
+{:else if retyped}<Notice tone="info">Changed to {kindLabel === 'rsvp' ? 'RSVP' : kindLabel}.{#if !unpublished} The public page updates after the site rebuilds, usually within a few minutes.{/if}</Notice>
 {:else if moved}<Notice tone="info">Saved at this new address. The old one redirects here once the site rebuilds, usually within a few minutes.</Notice>{/if}
 <form id="editor" class="composer" method="POST" onsubmit={event => { intent = (event.submitter as HTMLButtonElement | null)?.value ?? ''; saving = true; }}>
 	{#if intent}<input type="hidden" name="intent" value={intent} />{/if}

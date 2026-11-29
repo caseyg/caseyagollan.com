@@ -31,6 +31,9 @@
 <Story name="Floating" args={{ placement: 'floating', onplace: () => {}, onnew: () => {}, onpick: () => {}, onlistthreads: () => {}, threads: fixtureThreads }}>{#snippet template(args)}{@render stage(args, 'docked')}{/snippet}</Story>
 
 <!-- Things are selected on the canvas: the chip above the composer names what “these” will mean (× clears it), and a sent message keeps what was selected. -->
+<!-- Beside a table, the list of chats (the title bar's All chats) opens with the ones that changed that table set apart at the top; New chat is beside it. -->
+<Story name="Beside a table" args={{ onnew: () => {}, onpick: () => {}, onlistthreads: () => {}, threads: fixtureThreads, here: fixtureThreads.slice(1, 3), hereLabel: 'This table', current: fixtureThreads[1].id }}>{#snippet template(args)}{@render stage(args, 'docked')}{/snippet}</Story>
+
 <Story name="With a selection" args={{ messages: selectionConversation, selection }}>{#snippet template(args)}{@render stage(args, 'docked')}{/snippet}</Story>
 
 <!-- Docked on a phone: a bottom sheet over the canvas. Folded, it keeps the composer and the newest reply's last line, and the canvas ends above it. -->

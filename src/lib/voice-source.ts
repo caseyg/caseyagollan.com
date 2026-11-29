@@ -10,7 +10,8 @@
  *
  * `listen` tries them in order and settles on the first that starts.
  */
-import { VOICE_WORDS_PATH, VOICE_LISTEN_PATH, VOICE_TERMS_MAX, VOICE_LOG_PATH, VOICE_PAUSE_MS, VOICE_REFINE_PATH, sttEvents, type VoiceEvent, type VoiceLogEntry, type VoiceRefineAnswer, type VoiceRefineRequest } from './voice-notes';
+import { voiceTurn, type VoiceTurn } from './voice-thread';
+import { VOICE_THREAD_PATH, VOICE_WORDS_PATH, VOICE_LISTEN_PATH, VOICE_TERMS_MAX, VOICE_LOG_PATH, VOICE_PAUSE_MS, VOICE_REFINE_PATH, sttEvents, type VoiceEvent, type VoiceLogEntry, type VoiceRefineAnswer, type VoiceRefineRequest } from './voice-notes';
 
 export interface VoiceListener {
 	onevent(event: VoiceEvent): void;
@@ -254,6 +255,56 @@ export function voiceLogger(csrf: () => string | Promise<string>, path = VOICE_L
 	return (entry: VoiceLogEntry) => {
 		waiting.push(entry);
 		timer ??= setTimeout(() => void send(), 1200);
+	};
+}
+
+/**
+ * Keeps a voice note as a chat (`voice-thread.ts`, `POST /api/tables/voice/thread`): given the
+ * same lines as the log, it sends each passage's turn a moment after it settles, and the last
+ * ones when the note ends. A voice note nothing was said in makes no chat. Like the log, it never
+ * gets in the way: turns that can't be sent wait for the next send, and are dropped with the note.
+ */
+export function voiceThread(csrf: () => string | Promise<string>, table: () => { id: string; name?: string } | undefined, options: { path?: string; wait?: number; onthread?: (id: string) => void } = {}) {
+	const path = options.path ?? VOICE_THREAD_PATH;
+	let note = '', thread: string | undefined, count = 0;
+	let waiting: VoiceTurn[] = [];
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let sending: Promise<void> = Promise.resolve();
+	const send = (end: boolean) => {
+		clearTimeout(timer);
+		timer = undefined;
+		const of = note;
+		// One at a time: the first answer names the thread the rest are sent to.
+		sending = sending.then(async () => {
+			const on = table();
+			const turns = waiting;
+			if (of !== note || !on || (!turns.length && !(end && thread))) return;
+			waiting = [];
+			try {
+				const response = await fetch(path, { method: 'POST', keepalive: true, credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-csrf-token': await csrf() }, body: JSON.stringify({ table: on.id, ...(on.name ? { name: on.name } : {}), ...(thread ? { thread } : {}), turns, ...(end ? { end: true } : {}) }) });
+				const body = (response.ok ? await response.json().catch(() => null) : null) as { id?: unknown } | null;
+				if (typeof body?.id === 'string' && of === note) { if (!thread) options.onthread?.(body.id); thread = body.id; }
+				else if (of === note && response.status >= 500) waiting = [...turns, ...waiting];
+			} catch {
+				if (of === note) waiting = [...turns, ...waiting];
+			}
+		});
+		return sending;
+	};
+	return (entry: VoiceLogEntry) => {
+		if (entry.kind === 'start') {
+			note = typeof entry.note === 'string' ? entry.note : String(Date.now());
+			thread = undefined;
+			waiting = [];
+			count = 0;
+			return;
+		}
+		if (entry.kind === 'stop') return void send(true);
+		const turn = voiceTurn(entry);
+		if (!turn) return;
+		// Its own count, so two passages the note numbered alike are both kept.
+		waiting.push({ ...turn, id: `${turn.id.replace(/-\d+$/, '')}-${++count}` });
+		timer ??= setTimeout(() => void send(false), options.wait ?? 1500);
 	};
 }
 

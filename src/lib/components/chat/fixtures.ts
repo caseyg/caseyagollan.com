@@ -1,4 +1,4 @@
-import type { ChatAuthor, ChatMessage, ChatSelectionItem, ChatThreadSummary, ChatViewer } from '$lib/chat';
+import { VOICE_TOOL, type ChatAuthor, type ChatMessage, type ChatSelectionItem, type ChatThreadSummary, type ChatViewer, type ChatVisit } from '$lib/chat';
 
 /** Sample people and messages for the Chat stories. */
 const at = Date.UTC(2026, 10, 18, 15, 0);
@@ -43,9 +43,17 @@ export const draft: ChatMessage = {
 };
 export const conversation: ChatMessage[] = [question, answer, followUp, streaming];
 
+/** Where a chat has been: a table it changed, a post it was written from, a table it only read. */
+export const visits: ChatVisit[] = [
+	{ path: '/tables/calm-technology', title: 'Calm technology - Tables', table: 'calm-technology', edited: true, at: at - 3600_000 * 2 },
+	{ path: '/2026/11/14/micropub-threads/', title: 'Syndication threads over Micropub', at: at - 3600_000 * 3 },
+	{ path: '/tables/weekly-posts', title: 'Weekly posts - Tables', table: 'weekly-posts', at: at - 3600_000 * 4 }
+];
+
 export const threads: ChatThreadSummary[] = [
 	{ id: 'a1b2c3d4e5', title: 'What has Casey written about Micropub?', createdAt: at, updatedAt: at + 65_000, messageCount: 4, startedBy: ana, participants: [jo, ana] },
-	{ id: 'p6q7r8s9t0', title: 'Calm technology are.na canvas', createdAt: at - 3600_000 * 3, updatedAt: at - 3600_000 * 2, messageCount: 8, startedBy: casey, participants: [casey] },
+	{ id: 'p6q7r8s9t0', title: 'Calm technology are.na canvas', createdAt: at - 3600_000 * 3, updatedAt: at - 3600_000 * 2, messageCount: 8, startedBy: casey, participants: [casey], visits },
+	{ id: 'v0i1c2e3n4', title: 'Ambient displays and glanceable things', createdAt: at - 3600_000 * 6, updatedAt: at - 3600_000 * 5, messageCount: 6, startedBy: casey, participants: [casey], voice: true, visits: visits.slice(0, 1) },
 	{ id: 'u1v2w3x4y5', title: 'Weekly posts clustered into a table', createdAt: at - 86400_000, updatedAt: at - 86400_000, messageCount: 6, startedBy: casey, participants: [casey] },
 	{ id: 'f6g7h8i9j0', title: 'Books in the library about cooperatives', createdAt: at - 86400_000 * 3, updatedAt: at - 86400_000 * 2, messageCount: 12, startedBy: jo, participants: [casey, jo] },
 	{ id: 'k1l2m3n4o5', title: 'A very long question that someone asked about the library graph, how it loads, and why the selected book holds still while the rest settle', createdAt: at - 86400_000 * 40, updatedAt: at - 86400_000 * 40, messageCount: 2, startedBy: ana, participants: [ana] }
@@ -80,3 +88,13 @@ export const selectionAnswer: ChatMessage = {
 	tools: [{ tool: 'table_group', label: 'Framed the selected items as “Reading”', status: 'done' }]
 };
 export const selectionConversation: ChatMessage[] = [selectionAsk, selectionAnswer];
+
+/** A voice note kept as a chat: each thing said, answered by what was made of it. */
+export const voiceNote: ChatMessage[] = [
+	{ id: 'v-n-1', role: 'user', author: casey, content: 'Calm technology should inform without demanding attention.', status: 'done', createdAt: at + 300_000 },
+	{ id: 'r-v-n-1', role: 'assistant', status: 'done', createdAt: at + 300_001, content: '', tools: [{ tool: VOICE_TOOL, label: 'Wrote a note', status: 'done', at: 0, response: 'Calm technology should inform without demanding attention.' }] },
+	{ id: 'v-n-2', role: 'user', author: casey, content: 'um the ambient orb thing and the dangling string those are the classic examples', status: 'done', createdAt: at + 320_000 },
+	{ id: 'r-v-n-2', role: 'assistant', status: 'done', createdAt: at + 320_001, content: '', tools: [{ tool: VOICE_TOOL, label: 'Wrote 2 notes', status: 'done', at: 0, response: 'Classic examples: the Ambient Orb' }] },
+	{ id: 'v-n-3', role: 'user', author: casey, content: 'Connect those two with an arrow.', status: 'done', createdAt: at + 340_000 },
+	{ id: 'r-v-n-3', role: 'assistant', status: 'done', createdAt: at + 340_001, content: '', tools: [{ tool: VOICE_TOOL, label: 'Drew 1 arrow', status: 'done', at: 0 }] }
+];
