@@ -54,6 +54,7 @@ import { SiteBlockShapeUtil, TableImageShapeUtil, arrivalMeta, blockOf, blockPro
 import { addMarkdownTree, installTextBlocks, reveal, voiceCanvas, writeOver, type VoiceCanvas } from './textBlocks';
 import { installMindMap, setOutTreeOf } from './mindMap';
 import { dropOnto, dropTarget, installDropLinks, type DropLinkDeps } from './dropLinks';
+import { homeArrows, installArrowHomes } from './arrowHomes';
 import { AreaDropOverlayUtil, installAreaStacks, selectedAreaLayout, setAreaLayout, stacks } from './areaStacks';
 import type { AreaLayout } from '$lib/table-stack';
 import { TableSelectionOverlayUtil, TableTextShapeUtil } from './TableTextShapeUtil';
@@ -1696,6 +1697,9 @@ export function TableEditor({ document, editable, embedded = false, licenseKey, 
 			// and areas that stack what they hold are put in order (a table changed while no canvas was open).
 			const areaStacks = installAreaStacks(editor);
 			editor.run(() => { areaStacks.settle(); wrapFrames(editor); }, { history: 'ignore' });
+			// Arrows kept far from where they are drawn (tables saved before their places followed them) are brought home.
+			homeArrows(editor);
+			const offArrowHomes = installArrowHomes(editor);
 			if (editor.getCurrentPageShapeIds().size) editor.zoomToFit({ animation: { duration: 0 } });
 			else editor.resetZoom();
 
@@ -1772,6 +1776,7 @@ export function TableEditor({ document, editable, embedded = false, licenseKey, 
 				offCopyKey?.();
 				stop();
 				areaStacks.off();
+				offArrowHomes();
 				offText?.();
 				offMind?.();
 				offNotes?.();
