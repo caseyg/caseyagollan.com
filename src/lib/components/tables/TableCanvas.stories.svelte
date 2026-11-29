@@ -87,6 +87,16 @@
 			close: () => (adding = false)
 		})
 	});
+	// The Add menu opened on a selected block: the pieces of its page are joined to it as they are added.
+	let pieceIds = $state<string[]>([]);
+	function onpiecesready(ready: TableApi) {
+		api = ready;
+		ready.subscribe((state) => (view = state));
+		ready.addBlocks([blocks.wiki]);
+		source = blocks.wiki;
+		pieceIds = ready.selectedIds();
+	}
+
 	function ondrawerready(ready: TableApi) {
 		api = ready;
 		ready.subscribe((state) => (view = state));
@@ -403,6 +413,23 @@ Each morning starts with a short demo, then people work on their own sites.
 				/>
 			</div>
 		{/if}
+	</div>
+</Story>
+
+<!--
+	Pieces from a block: Add with a block selected lists its page in pieces (pictures, posts, passages).
+	Each one added, by a tap or dragged out to a place, is joined to the block it came from by an arrow.
+-->
+<Story asChild name="Pieces joined to their block">
+	<div class="frame tall">
+		<TableCanvas document={null} editable onready={onpiecesready} />
+		<div class="picker">
+			<BlockPicker
+				search={async () => []} {pieces} {source} sourceFrom={pieceIds} placed={view.placed}
+				onadd={(added) => api?.addBlocks(added, undefined, { near: source })}
+				onaddlinked={(added, from) => api?.addBlocks(added, undefined, { near: source, linkFrom: from })}
+			/>
+		</div>
 	</div>
 </Story>
 

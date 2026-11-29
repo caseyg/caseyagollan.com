@@ -25,7 +25,7 @@ import {
 	type TLShapeId
 } from 'tldraw';
 import 'tldraw/tldraw.css';
-import { BLOCK_SHAPE, blockKey, type Block } from '$lib/tables';
+import { BLOCK_SHAPE, blockKey, placedKeys, type Block } from '$lib/tables';
 import { linkedBlock, richerBlock } from '$lib/table-sources';
 import type { ChatSelectionItem } from '$lib/chat';
 import type { LikeThing } from '$lib/table-feed';
@@ -58,7 +58,7 @@ export interface TableState {
 	canUndo: boolean;
 	canRedo: boolean;
 	empty: boolean;
-	/** The blocks on the table, by `blockKey`, so the picker can leave them out. */
+	/** The blocks on the table, by `placedKeys`, so the picker can show them as there already. */
 	placed: string[];
 	/** The block selected on its own, whose page's pieces the picker offers. */
 	selected?: Block;
@@ -362,7 +362,7 @@ function apiFor(editor: Editor): TableApi {
 					placed: editor
 						.getCurrentPageShapes()
 						.filter((shape) => editor.isShapeOfType(shape, BLOCK_SHAPE))
-						.map((shape) => blockKey((shape as SiteBlockShape).props)),
+						.flatMap((shape) => placedKeys(blockOf((shape as SiteBlockShape).props))),
 					selected: only && editor.isShapeOfType(only, BLOCK_SHAPE) ? blockOf((only as SiteBlockShape).props) : undefined,
 					details: detailsOf(selectedBlocks(editor)),
 					...(picture ? { crop: editor.isIn('select.crop') ? ('on' as const) : ('off' as const), cropped: !!(picture.props as { crop?: unknown }).crop } : {}),

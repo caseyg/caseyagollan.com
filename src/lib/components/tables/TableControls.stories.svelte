@@ -16,7 +16,8 @@
 
 <!--
 	Everything along the bottom of a table. The tools sit in the middle; undo, redo and fit to
-	screen in the left corner. Nothing about the document (publishing, posts, tags, saving) is
+	screen in the left corner, behind the switch for which bars show (press it: all, the tools
+	alone, none; ⌘. does the same). Nothing about the document (publishing, posts, tags, saving) is
 	here: that is `Tables/TableDocumentMenu`, beside the table's name.
 -->
 <Story name="Owner" asChild>
@@ -28,7 +29,7 @@
 	<div class="table"><TableControls {...owner} {tool} {geo} ontool={pick} selection={[{ id: 'a', type: 'post' }, { id: 'b', type: 'book' }]} details="shown" /></div>
 </Story>
 
-<!-- A narrow table, as on a phone: history and view move up above the tools, which keep three as buttons and the rest under More. -->
+<!-- A narrow table, as on a phone: history and view move up above the tools, which keep three as buttons and the rest under More. The bars share edges with each other and with the navigation above. -->
 <Story name="Phone" asChild>
 	<div class="table phone"><TableControls {...owner} {tool} {geo} ontool={pick} /></div>
 </Story>
@@ -40,6 +41,25 @@
 <!-- One picture selected: Crop joins what can be done to it. -->
 <Story name="Phone, picture selected" asChild>
 	<div class="table phone"><TableControls {...owner} {tool} {geo} ontool={pick} selection={[{ id: 'a', type: 'image' }]} details="shown" crop="off" oncrop={noop} /></div>
+</Story>
+
+<!-- Only the tools: history, view and the selection's bar are put away, and the switch stays, faint, where it was. -->
+<Story name="Tools only" asChild>
+	<div class="table"><TableControls {...owner} {tool} {geo} ontool={pick} bars="tools" selection={[{ id: 'a', type: 'post' }]} details="shown" /></div>
+</Story>
+
+<!-- Zen: nothing floats over the table but the switch that brings the bars back. -->
+<Story name="Zen" asChild>
+	<div class="table"><TableControls {...owner} {tool} {geo} ontool={pick} bars="none" /></div>
+</Story>
+
+<Story name="Phone, tools only" asChild>
+	<div class="table phone"><TableControls {...owner} {tool} {geo} ontool={pick} bars="tools" /></div>
+</Story>
+
+<!-- On a phone the switch keeps its place above where the tools were, so pressing it again needs no reaching. -->
+<Story name="Phone, zen" asChild>
+	<div class="table phone"><TableControls {...owner} {tool} {geo} ontool={pick} bars="none" /></div>
 </Story>
 
 <!-- Visitors can only fit the view. -->
