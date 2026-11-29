@@ -31,6 +31,8 @@ const MANUAL = 'sync:manual';
 const FORCED = 'sync:forced';
 /** How many more pictures the owner asked to have read for their words; none are read in bulk without it. */
 const READ_BUDGET = 'read:budget';
+/** As many batches running with nothing read as stop a pass. */
+const READ_DEAD = 6;
 /** How many pictures were last read at once. */
 const READ_AT_ONCE = 'read:at-once';
 /** As long as one round spends reading pictures. */
@@ -136,6 +138,8 @@ export class SourceStore extends DurableObject<SourceStoreEnv> {
 
 	/** How many pictures are read at once just now; kept under `READ_AT_ONCE`, so a new build carries on where the last left off. */
 	private atOnce = 0;
+	/** Batches running in which the model read nothing. */
+	private dead = 0;
 
 	/** Reads pictures for as long as a round allows, out of what the owner asked for. Answers whether there is more to do. */
 	private async readRound(): Promise<boolean> {
@@ -164,11 +168,15 @@ export class SourceStore extends DurableObject<SourceStoreEnv> {
 			// A stop asked for meanwhile wins over the count kept here.
 			if ((this.index.state<number>(READ_BUDGET) ?? 0) <= 0) budget = 0;
 			this.index.setState(READ_BUDGET, budget);
-			// Nothing came back at all, and not because the pictures were gone: the model isn't answering, so stop rather than mark every picture.
 			// Only told to wait: the round ends here and the next one tries again.
 			if (!result.read && !result.failed && result.busy) break;
-			if (!result.read && result.failed > result.gone) {
-				this.index.forgetFailedPictures();
+			if (result.read) this.dead = 0;
+			// Nothing came back, and not because the pictures were gone. One picture the model won't take ("Invalid input")
+			// is that picture's trouble: it stays marked and the pass goes on, one picture at a time until one is read.
+			// Several running is the model not answering, and the pass stops rather than mark every picture.
+			else if (result.failed > result.gone) { this.dead++; answered = false; }
+			if (this.dead >= READ_DEAD) {
+				this.dead = 0;
 				this.index.setState(READ_BUDGET, 0);
 				this.index.setState(READ_ERROR, result.error ?? 'The model didn’t answer.');
 				console.error(JSON.stringify({ event: 'source_pictures_failed', message: result.error }));
