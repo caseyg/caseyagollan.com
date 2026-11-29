@@ -5,7 +5,7 @@
 	import FloatingButton from '../ui/FloatingButton.svelte';
 	import { keepBars, keptBars, nextBars, type TableBars } from '$lib/table-bars';
 	import { keepCamera, keptCamera, type TableCamera } from '$lib/table-camera';
-	import type { SelectionAction, SelectionArrange } from '$lib/table-menus';
+	import type { LineChange, LineStyle, SelectionAction, SelectionArrange } from '$lib/table-menus';
 	import ClipChooser from './ClipChooser.svelte';
 	import ClipOffer from './ClipOffer.svelte';
 	import type { PdfPages } from '$lib/table-render';
@@ -45,6 +45,9 @@
 		/** How the selected areas set out what they hold; with `onarea`, the three layouts show while an area (or something in one) is selected. */
 		area?: AreaLayout | 'mixed';
 		onarea?: (layout: AreaLayout) => void;
+		/** How the selected lines are drawn; with `online`, their arrowheads and stroke show while only lines are selected. */
+		line?: LineStyle;
+		online?: (change: LineChange) => void;
 		/** Whether the tag panel is open. With `ontags`, Tags shows while something is selected. */
 		tagging?: boolean;
 		ontags?: () => void;
@@ -82,7 +85,7 @@
 		compact?: boolean;
 	}
 
-	let { editable = false, canUndo, canRedo, onundo, onredo, onfit, details, ondetails, clipping, onclipping, clip, onclip, onclipwords, crop, oncrop, area, onarea, tagging, ontags, onscreenshot, pdf, shooting, progress, onstop, onselection, arrange, selectionBox, bars = $bindable(), camera = $bindable(), compact: forced, selection = [], adding = false, onadd, ...tools }: Props = $props();
+	let { editable = false, canUndo, canRedo, onundo, onredo, onfit, details, ondetails, clipping, onclipping, clip, onclip, onclipwords, crop, oncrop, area, onarea, line, online, tagging, ontags, onscreenshot, pdf, shooting, progress, onstop, onselection, arrange, selectionBox, bars = $bindable(), camera = $bindable(), compact: forced, selection = [], adding = false, onadd, ...tools }: Props = $props();
 
 	let width = $state(0);
 	/** Below this the tools take the whole row, so history and view move up above them. */
@@ -154,7 +157,7 @@
 	is put away, that button stays where it was.
 -->
 {#snippet selectionBar()}
-	<TableSelectionBar {details} {ondetails} {clipping} {onclipping} {crop} {oncrop} {area} {onarea} {tagging} {ontags} {onscreenshot} {pdf} {shooting} onaction={onselection} {arrange} {compact} />
+	<TableSelectionBar {details} {ondetails} {clipping} {onclipping} {crop} {oncrop} {area} {onarea} {line} {online} {tagging} {ontags} {onscreenshot} {pdf} {shooting} onaction={onselection} {arrange} {compact} />
 {/snippet}
 
 {#if editable && clip?.words && onclip}

@@ -55,7 +55,7 @@ const OFFERED: Record<string, { title: string; reads: boolean; canvas?: boolean 
 	table_add: { title: 'Add to a table', reads: false, canvas: true },
 	table_arrange: { title: 'Arrange a table', reads: false, canvas: true },
 	table_move: { title: 'Move things on a table', reads: false, canvas: true },
-	table_connect: { title: 'Draw arrows on a table', reads: false, canvas: true },
+	table_connect: { title: 'Draw lines on a table', reads: false, canvas: true },
 	table_group: { title: 'Group things on a table', reads: false, canvas: true },
 	table_edit: { title: 'Edit things on a table', reads: false, canvas: true },
 	table_draw: { title: 'Draw on a table', reads: false, canvas: true },

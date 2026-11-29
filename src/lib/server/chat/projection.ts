@@ -260,7 +260,7 @@ export function toolLabel(name: string, args: Record<string, unknown>): string {
 	}
 	if (name === 'table_read') return Array.isArray(args.ids) && args.ids.length ? `Read ${count(args.ids, 'item')}` : 'Read the table';
 	if (name === 'table_look') return 'Looked at the table';
-	if (name === 'table_connect') { const n = Array.isArray(args.links) ? args.links.length : 0; return `Drew ${n === 1 ? 'an arrow' : `${n} arrows`}`; }
+	if (name === 'table_connect') { const n = Array.isArray(args.links) ? args.links.length : 0; return `Drew ${n === 1 ? 'a line' : `${n} lines`}`; }
 	if (name === 'table_draw') return Array.isArray(args.strokes) && args.strokes.some((stroke) => (stroke as { around?: unknown })?.around) ? 'Circled something' : 'Drew on the table';
 	if (name === 'table_frame') return `Framed ${args.ids ? count(args.ids, 'item') : 'a space'} as “${String(args.name ?? '').slice(0, 60)}”`;
 	if (name === 'table_group') return typeof args.name === 'string' && args.name && !args.ungroup ? `Framed ${count(args.ids, 'item')} as “${args.name.slice(0, 60)}”` : `${args.ungroup ? 'Ungrouped' : 'Grouped'} ${count(args.ids, 'item')}`;

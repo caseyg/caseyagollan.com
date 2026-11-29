@@ -64,6 +64,17 @@ export interface Table extends TableSummary {
 }
 
 export const BLOCK_SHAPE = 'site-block';
+
+/**
+ * How something added from the Add menu is joined to what it was found by. A `piece` comes of the
+ * block's own page and gets a solid line, with 🔗 on it when it is a page the block links out to;
+ * something `alike` is no direct link and gets a dashed line.
+ */
+export type LinkAs = 'piece' | 'alike';
+export const isLinkAs = (value: unknown): value is LinkAs => value === 'piece' || value === 'alike';
+/** A piece that is another page, one its block links out to; a picture or a passage is part of the block's own page. */
+export const linksOut = (block: Pick<Block, 'kind'>) => block.kind !== 'image' && block.kind !== 'quote';
+export const LINK_MARK = '🔗';
 export const KIND_ICON: Record<BlockKind, string> = { post: '📡', book: '📚', wiki: '🌱', arena: '✳️', raindrop: '💧', link: '🔗', image: '🖼️', quote: '✂️' };
 export const KIND_LABEL: Record<BlockKind, string> = { post: 'Post', book: 'Book', wiki: 'Wiki', arena: 'Are.na', raindrop: 'Raindrop', link: 'Link', image: 'Image', quote: 'Excerpt' };
 /** Are.na blocks' emoji by their type; channels have their own. */

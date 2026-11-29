@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { AREA_LAYOUTS, type AreaLayout } from '$lib/table-stack';
-	import { PDF_PAGE_CHOICES, selectionMore, type SelectionAction, type SelectionArrange } from '$lib/table-menus';
+	import { LINE_DASHES, LINE_HEADS, PDF_PAGE_CHOICES, selectionMore, type LineChange, type LineDash, type LineHeads, type LineStyle, type SelectionAction, type SelectionArrange } from '$lib/table-menus';
 	import type { PdfPages } from '$lib/table-render';
 	import ActionMenu from '../ui/ActionMenu.svelte';
 	import Button from '../ui/Button.svelte';
@@ -23,6 +23,9 @@
 		 */
 		area?: AreaLayout | 'mixed';
 		onarea?: (layout: AreaLayout) => void;
+		/** How the selected lines are drawn; with `online`, the bar leads with their arrowheads and their stroke. Unset when something other than lines is selected. */
+		line?: LineStyle;
+		online?: (change: LineChange) => void;
 		/** Whether the tag panel is open; with `ontags`, the bar has Tags, for the selection. */
 		tagging?: boolean;
 		ontags?: () => void;
@@ -40,7 +43,7 @@
 		compact?: boolean;
 	}
 
-	let { details, ondetails, clipping, onclipping, crop, oncrop, area, onarea, tagging = false, ontags, onscreenshot, pdf = false, shooting = false, onaction, arrange, compact = false }: Props = $props();
+	let { details, ondetails, clipping, onclipping, crop, oncrop, area, onarea, line, online, tagging = false, ontags, onscreenshot, pdf = false, shooting = false, onaction, arrange, compact = false }: Props = $props();
 
 	const own = $derived(!!((details && ondetails) || (clipping && onclipping) || (crop && oncrop) || ontags || onscreenshot));
 </script>
@@ -58,12 +61,17 @@
 	{/if}
 {/snippet}
 
-{#if own || (area && onarea) || onaction}
+{#if own || (area && onarea) || (line && online) || onaction}
 	<FloatingBar label="Selection" size="sm" class="table-selection-bar">
 		{#if area && onarea}
 			{#each AREA_LAYOUTS as layout (layout.value)}
 				<Button variant="icon" size="sm" icon={layout.icon} label={layout.label} pressed={area === layout.value} onclick={() => onarea(layout.value)} />
 			{/each}
+			{#if own}<span class="floating-bar-divider" aria-hidden="true"></span>{/if}
+		{/if}
+		{#if line && online}
+			<ActionMenu label="Arrowheads" icon={LINE_HEADS.find((one) => one.value === line.heads)?.icon ?? 'arrow-end'} iconOnly items={LINE_HEADS} current={line.heads === 'mixed' ? '' : line.heads} side="top" onaction={(value) => online({ heads: value as LineHeads })} />
+			<ActionMenu label="Line" icon={LINE_DASHES.find((one) => one.value === line.dash)?.icon ?? 'line-plain'} iconOnly items={LINE_DASHES} current={line.dash === 'mixed' ? '' : line.dash} side="top" onaction={(value) => online({ dash: value as LineDash })} />
 			{#if own}<span class="floating-bar-divider" aria-hidden="true"></span>{/if}
 		{/if}
 		{#if details && ondetails}
@@ -84,7 +92,7 @@
 			{@render act('hash', 'Tags', ontags, { pressed: tagging, expanded: tagging })}
 		{/if}
 		{#if onaction}
-			{#if own || (area && onarea)}<span class="floating-bar-divider" aria-hidden="true"></span>{/if}
+			{#if own || (area && onarea) || (line && online)}<span class="floating-bar-divider" aria-hidden="true"></span>{/if}
 			<Button variant="icon" size="sm" icon="duplicate" label="Duplicate" onclick={() => onaction('duplicate')} />
 			<Button variant="icon" size="sm" icon="trash" label="Delete" onclick={() => onaction('delete')} />
 			<ActionMenu label="More" icon="more" iconOnly chevron={false} items={selectionMore(arrange)} side="top" align="end" onaction={(value) => onaction(value as SelectionAction)} />

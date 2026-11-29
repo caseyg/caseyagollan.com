@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { flushSync, tick, untrack } from 'svelte';
-	import { blockKey, mergeBlocks, placedTest, typedLink, type Block } from '$lib/tables';
+	import { blockKey, mergeBlocks, placedTest, typedLink, type Block, type LinkAs } from '$lib/tables';
 	import { likeKey, type FeedItem, type LikeThing } from '$lib/table-feed';
 	import { linkedBlock } from '$lib/table-sources';
 	import { siftPieces } from '$lib/table-pieces';
@@ -42,12 +42,12 @@
 		 * boxes by their words. Left out, it is `source` alone.
 		 */
 		like?: LikeThing[];
-		/** The ids on the table of what `like` lists. Things added from Similar are linked from them: `onaddlinked`, or a drag. */
+		/** The ids on the table of what `like` lists. Things added from Similar are linked from them by a dashed line: `onaddlinked`, or a drag. */
 		linkFrom?: string[];
-		/** The id on the table of `source`. Pieces of its page are linked from it: `onaddlinked`, or a drag. */
+		/** The id on the table of `source`. Pieces of its page are linked from it by a solid line (pages it links to, with 🔗 on the line): `onaddlinked`, or a drag. */
 		sourceFrom?: string[];
 		/** Adds blocks to be linked from what they came of (`from`, ids on the table): pieces from their block, the like of the selection from the selection. Left out, they are added like any others. */
-		onaddlinked?: (blocks: Block[], from: string[]) => void;
+		onaddlinked?: (blocks: Block[], from: string[], as: LinkAs) => void;
 		/** Saved things like what is selected. With it, the picker also offers what is like the selection. What is found along the way is shown as it is told to `onpart`. */
 		similar?: (things: LikeThing[], onpart?: (blocks: Block[]) => void) => Promise<Block[]>;
 		/** With it, the selected block's list has Screenshot: its page as a picture beside it. */
@@ -145,7 +145,7 @@
 	/** Reads the selected block's page, again when it couldn't be read. */
 	let read = () => {};
 	/** Adding from a list whose things are joined to what they came of. */
-	const linked = (from?: string[]) => (onaddlinked && from?.length ? (blocks: Block[]) => onaddlinked(blocks, from) : onadd);
+	const linked = (from: string[] | undefined, as: LinkAs) => (onaddlinked && from?.length ? (blocks: Block[]) => onaddlinked(blocks, from, as) : onadd);
 	/** Words typed to narrow the pieces down. */
 	let sift = $state('');
 	const allParts = $derived(rows(parts ?? []));
@@ -259,9 +259,9 @@
 				{#if unread}<Button variant="secondary" size="sm" icon="redo" onclick={() => read()}>Try again</Button>{/if}
 			</div>
 		{/if}
-		<BlockList groups={[{ rows: partRows }]} onadd={linked(sourceFrom)} {ongoto} link={sourceFrom} {numbered} naming="kind" busy={parts === null} empty={unread ? 'That page couldn’t be read.' : sift.trim() ? 'Nothing matches.' : undefined} />
+		<BlockList groups={[{ rows: partRows }]} onadd={linked(sourceFrom, 'piece')} {ongoto} link={sourceFrom} linkAs="piece" {numbered} naming="kind" busy={parts === null} empty={unread ? 'That page couldn’t be read.' : sift.trim() ? 'Nothing matches.' : undefined} />
 	{:else if showing === 'similar' && thingsKey}
-		<BlockList groups={[{ rows: alikeRows }]} onadd={linked(linkFrom)} {ongoto} link={linkFrom} {numbered} busy={alike === null} />
+		<BlockList groups={[{ rows: alikeRows }]} onadd={linked(linkFrom, 'alike')} {ongoto} link={linkFrom} linkAs="alike" {numbered} busy={alike === null} />
 	{:else if showing === 'recent' && recent}
 		<BlockFeed load={recent} {onadd} {ongoto} {placed} />
 	{:else}

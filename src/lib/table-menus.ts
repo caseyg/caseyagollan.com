@@ -175,6 +175,29 @@ export function selectionMore(arrange: SelectionArrange = {}): TableMenuItem[] {
 	];
 }
 
+/** Which ends of a line carry an arrowhead, and how the line is drawn. */
+export type LineHeads = 'none' | 'end' | 'start' | 'both';
+export type LineDash = 'solid' | 'dashed' | 'dotted';
+/** The lines selected, when nothing else is: `mixed` where they differ. */
+export interface LineStyle {
+	heads: LineHeads | 'mixed';
+	dash: LineDash | 'mixed';
+}
+export type LineChange = { heads: LineHeads } | { dash: LineDash };
+
+/** The selection bar's two menus for a line, and the same rows in the right-click menu. */
+export const LINE_HEADS: (TableMenuItem & { value: LineHeads })[] = [
+	{ value: 'none', label: 'No arrowheads', icon: 'line-plain' },
+	{ value: 'end', label: 'Arrow at the end', icon: 'arrow-end' },
+	{ value: 'start', label: 'Arrow at the start', icon: 'arrow-start' },
+	{ value: 'both', label: 'Arrows at both ends', icon: 'arrow-both' }
+];
+export const LINE_DASHES: (TableMenuItem & { value: LineDash })[] = [
+	{ value: 'solid', label: 'Solid', icon: 'line-plain' },
+	{ value: 'dashed', label: 'Dashed', icon: 'line-dashed' },
+	{ value: 'dotted', label: 'Dotted', icon: 'line-dotted' }
+];
+
 /** A row of the canvas's right-click menu (`ui/ContextMenu` takes these as they are). */
 export interface TableContextItem {
 	value: string;
@@ -211,6 +234,8 @@ export interface TableContextState {
 	cropped?: boolean;
 	/** How the selected areas (or the area holding what is selected) set out what they hold; left out, the selection speaks for no area. */
 	area?: AreaLayout | 'mixed';
+	/** How the selected lines are drawn; left out, something other than lines is selected. */
+	line?: LineStyle;
 	tags?: boolean;
 	/** What is selected can be duplicated, deleted and put in order; with it, which grouping applies. */
 	arrange?: SelectionArrange;
@@ -259,6 +284,12 @@ export function contextItems(state: TableContextState): TableContextItem[] {
 	else if (state.screenshot) items.push({ value: 'screenshot', label: 'Screenshot', icon: 'camera', disabled: state.screenshot === 'busy' });
 	if (state.crop) items.push({ value: 'crop', label: 'Crop', icon: 'crop', checked: state.crop === 'on' });
 	if (state.crop && state.cropped) items.push({ value: 'crop-reset', label: 'Reset crop', icon: 'image' });
+	if (state.line) {
+		items.push(
+			{ value: 'heads', label: 'Arrowheads', icon: 'arrow-end', items: LINE_HEADS.map(({ value, label, icon }) => ({ value: `heads:${value}`, label, icon, radio: true, checked: state.line!.heads === value })) },
+			{ value: 'dash', label: 'Line', icon: 'line-dashed', items: LINE_DASHES.map(({ value, label, icon }) => ({ value: `dash:${value}`, label, icon, radio: true, checked: state.line!.dash === value })) }
+		);
+	}
 	if (state.tags && state.selection.length) items.push({ value: 'tags', label: 'Tags…', icon: 'hash' });
 	if (state.arrange && state.selection.length) {
 		items.push(
