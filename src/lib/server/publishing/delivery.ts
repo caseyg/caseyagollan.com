@@ -13,6 +13,7 @@ import { PHOTO_LIMITS } from '../../social-text';
 import { preparePhotos, type PhotoSources, type PreparedPhoto, type SyndicationPhoto } from './syndication-photos';
 import { editorPhotos, photosWithAlts } from './photo-properties';
 import { storedPhotoPosts, storedThread, threadUpdate } from './syndication-thread';
+import { readTemplates } from './syndication-templates';
 
 type Service = 'mastodon' | 'bluesky';
 const services = ['mastodon', 'bluesky'] as const;
@@ -181,7 +182,9 @@ export async function syndicationOnce(bucket: R2Bucket, event: DeliveryEvent, se
   if (!saved) throw new DeliveryError('Syndication receipt raced', true);
   claim = saved;
  } };
- const url = await syndicate(service, { url: event.source, text: event.text, title: event.title, published: event.published, idempotencyKey: identity, ...original, media }, config, fetcher, progress);
+ // A copy nobody reviewed is written from the owner's template for this network.
+ const template = (await readTemplates(bucket))[service];
+ const url = await syndicate(service, { url: event.source, text: event.text, title: event.title, published: event.published, idempotencyKey: identity, template, ...original, media }, config, fetcher, progress);
  const saved = await bucket.put(key, JSON.stringify({ status: 'sent', startedAt, leaseUntil: 0, url, ...kept, ...(parts.length ? { parts } : {}) }), { onlyIf: { etagMatches: claim.etag } });
  if (!saved) throw new DeliveryError('Syndication receipt raced', true);
  return url;

@@ -2,8 +2,10 @@
 	import { onMount } from 'svelte';
 	import { Button, Checkbox, ConfirmDialog, Heading, MoreMenu, Notice, Row, RowList, Section, Switch } from '$lib/components/ui';
 	import { backlogLine, deliveryDetail, type DeliveryState } from '$lib/delivery-queue';
+	import type { SyndicationTemplates as Templates } from '$lib/syndication-template';
+	import SyndicationTemplates from './SyndicationTemplates.svelte';
 
-	type Change = { action: 'on'; skip: boolean } | { action: 'off' | 'clear' } | { action: 'retry' | 'remove'; id: string };
+	type Change = { action: 'on'; skip: boolean } | { action: 'off' | 'clear' } | { action: 'retry' | 'remove'; id: string } | { action: 'templates'; templates: Templates };
 	type Answer = DeliveryState | { error: string } | null;
 
 	interface Props {
@@ -111,6 +113,7 @@
 					{/each}
 				</RowList>
 			{/if}
+			<SyndicationTemplates templates={info.templates} {busy} onsave={(templates) => send({ action: 'templates', templates })} />
 			{#if !info.on}
 				<ConfirmDialog bind:open={asking} title="Turn on sending?" confirm="Turn on" onconfirm={agree} error={refused}>
 					{info.backlog ? backlogLine(info.backlog) : 'Posts changed while sending was off couldn’t be counted.'}

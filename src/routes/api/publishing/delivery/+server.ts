@@ -2,6 +2,7 @@ import type { RequestHandler } from './$types';
 import { publishingConfig, type PublishingEnvironment } from '$lib/server/publishing/config';
 import { clearDeliveryQueue, deliveryBacklog, deliveryOn, setDeliveryOn, skipDeliveryBacklog } from '$lib/server/publishing/delivery';
 import { listQueue, retryJob, setAsideJob } from '$lib/server/publishing/outbox';
+import { readTemplates, writeTemplates } from '$lib/server/publishing/syndication-templates';
 import { queued } from '$lib/server/publishing/delivery-view';
 import { safePublicFetch, type PublicFetcher } from '$lib/server/publishing/public-fetch';
 import type { PublishingConfig } from '$lib/server/publishing/micropub';
@@ -24,7 +25,7 @@ async function state(config: PublishingConfig & { state: R2Bucket }, fetcher: Pu
 	const queue = (await listQueue(config.state)).map(queued);
 	// The backlog only matters before sending is turned on; while it is on, every run takes it in.
 	const backlog = on ? null : await deliveryBacklog(config, fetcher).catch(() => null);
-	return { on, queue, backlog };
+	return { on, queue, backlog, templates: await readTemplates(config.state) };
 }
 
 function setup(env: Environment | undefined) {
@@ -44,7 +45,8 @@ export const GET: RequestHandler = async ({ request, platform }) => {
 
 /**
  * `{ action: 'on', skip }` turns sending on, first forgetting the backlog when `skip` is set;
- * `off` turns it off; `retry` and `remove` take a queued job's `id`; `clear` empties the queue.
+ * `off` turns it off; `retry` and `remove` take a queued job's `id`; `clear` empties the queue;
+ * `templates` saves `{ bluesky, mastodon }`, how each network's copy is written.
  */
 export const POST: RequestHandler = async ({ request, platform }) => {
 	const session = await ownerRequest(request, platform?.env, { write: true });
@@ -52,7 +54,7 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 	const site = setup(platform?.env);
 	if (!site) return unavailable();
 	const { config, fetcher } = site;
-	const body = await request.json().catch(() => ({})) as { action?: string; id?: unknown; skip?: unknown };
+	const body = await request.json().catch(() => ({})) as { action?: string; id?: unknown; skip?: unknown; templates?: unknown };
 	const id = typeof body.id === 'string' ? body.id : '';
 	if (body.action === 'on') {
 		if (body.skip === true) {
@@ -62,6 +64,10 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 		await setDeliveryOn(config.state, true);
 	} else if (body.action === 'off') await setDeliveryOn(config.state, false);
 	else if (body.action === 'clear') await clearDeliveryQueue(config.state);
+	else if (body.action === 'templates') {
+		const saved = await writeTemplates(config.state, body.templates);
+		if ('error' in saved) return Response.json({ error: saved.error }, { status: 400, headers: PRIVATE });
+	}
 	else if (body.action === 'retry' || body.action === 'remove') {
 		const change = await (body.action === 'retry' ? retryJob : setAsideJob)(config.state, id);
 		if (change === 'sending') return Response.json({ error: 'That post is being sent right now.' }, { status: 409, headers: PRIVATE });

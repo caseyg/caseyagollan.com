@@ -1,3 +1,5 @@
+import type { SyndicationTemplates } from './syndication-template';
+
 /** Automatic sending as /account shows it: the switch, the queue, and what built up while it was off. */
 export type DeliveryNetwork = 'mastodon' | 'bluesky';
 
@@ -25,6 +27,8 @@ export interface DeliveryBacklog { posts: number; links: number; copies: number 
 
 export interface DeliveryState {
 	on: boolean;
+	/** How each network's copy is written when none was reviewed. */
+	templates: SyndicationTemplates;
 	queue: QueuedDelivery[];
 	/** Counted only while sending is off; null when it couldn't be counted. */
 	backlog: DeliveryBacklog | null;
