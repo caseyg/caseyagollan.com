@@ -3,7 +3,7 @@ import type { Nodes } from 'hast';
 import type { PublishingConfig } from './micropub';
 import { parsePost, isPublicPost } from '../parse-post';
 import { publicationForPost, publicationRevision, type Publication } from './publication';
-import { enqueueDelivery, processOutbox, type DeliveryEvent, type OutboxJob, type DeliveryProgress } from './outbox';
+import { enqueueDelivery, listQueue, processOutbox, setAsideJob, type DeliveryEvent, type OutboxJob, type DeliveryProgress } from './outbox';
 import { createGitHubStore } from './github';
 import { updateDocument, readDocument } from './document';
 import { DeliveryError, publicUrl, safePublicFetch, type PublicFetcher } from './public-fetch';
@@ -70,27 +70,40 @@ export async function queuePublication(config: PublishingConfig, path: string, m
  catch { console.warn(JSON.stringify({ event: 'publishing_delivery_deferred' })); return false; }
 }
 
+const MANIFEST_KEY = 'private/publication-manifest.json';
+type Snapshot = { publications: Publication[]; generation: number; etag?: string; stored: boolean };
+async function readSnapshot(bucket: R2Bucket): Promise<Snapshot> {
+ const stored = await bucket.get(MANIFEST_KEY);
+ const snapshot = stored ? await stored.json<Publication[] | { publications: Publication[]; generation: number }>() : undefined;
+ return { publications: snapshot ? (Array.isArray(snapshot) ? snapshot : snapshot.publications) : [], generation: snapshot && !Array.isArray(snapshot) ? snapshot.generation : 0, etag: stored?.etag, stored: !!stored };
+}
+/** What changed on the public site since the last scan, as the events a scan would queue. */
+function changesSince(snapshot: Snapshot, current: Publication[], generation: string): DeliveryEvent[] {
+ const prior = new Map(snapshot.publications.map(publication => [publication.url, publication]));
+ // A renamed post's old address redirects; it is the same publication, not a removal.
+ const present = new Set(current.flatMap(publication => [publication.url, ...(publication.previousUrls ?? [])]));
+ const events: DeliveryEvent[] = [];
+ for (const publication of current) {
+  const old = prior.get(publication.url) ?? (publication.previousUrls ?? []).map(url => prior.get(url)).find(Boolean);
+  if ((!snapshot.stored && publication.syndicateTo.length) || (snapshot.stored && (!old || old.revision !== publication.revision || JSON.stringify(old.syndicateTo) !== JSON.stringify(publication.syndicateTo)))) {
+   const event = eventFor(publication, old, 'publish', generation);
+   if (event.targets.length || event.syndicateTo.length) events.push(event);
+  }
+ }
+ for (const old of snapshot.publications) if (!present.has(old.url) && old.targets.length) events.push(eventFor(old, undefined, 'remove', generation));
+ return events;
+}
+async function writeSnapshot(bucket: R2Bucket, snapshot: Snapshot, current: Publication[]): Promise<void> {
+ const written = await bucket.put(MANIFEST_KEY, JSON.stringify({ publications: current, generation: snapshot.generation + 1 }), { onlyIf: snapshot.etag ? { etagMatches: snapshot.etag } : { etagDoesNotMatch: '*' } });
+ if (!written) throw new DeliveryError('Publication scan raced another scan', true);
+}
+
 /** First run seeds history without broadcasting old links; explicit syndication requests are retained. */
 export async function reconcilePublications(bucket: R2Bucket, current: Publication[], now = Date.now()): Promise<void> {
  if (current.length > 5000) throw new DeliveryError('Publication manifest is too large', false);
- const key = 'private/publication-manifest.json';
- const stored = await bucket.get(key);
- const snapshot = stored ? await stored.json<Publication[] | { publications: Publication[]; generation: number }>() : undefined;
- const previous = snapshot ? (Array.isArray(snapshot) ? snapshot : snapshot.publications) : [];
- const generation = (snapshot && !Array.isArray(snapshot) ? snapshot.generation : 0) + 1;
- const prior = new Map(previous.map(publication => [publication.url, publication]));
- // A renamed post's old address redirects; it is the same publication, not a removal.
- const present = new Set(current.flatMap(publication => [publication.url, ...(publication.previousUrls ?? [])]));
- for (const publication of current) {
-  const old = prior.get(publication.url) ?? (publication.previousUrls ?? []).map(url => prior.get(url)).find(Boolean);
-  if ((!stored && publication.syndicateTo.length) || (stored && (!old || old.revision !== publication.revision || JSON.stringify(old.syndicateTo) !== JSON.stringify(publication.syndicateTo)))) {
-   const event = eventFor(publication, old, 'publish', `scan:${generation}`);
-   if (event.targets.length || event.syndicateTo.length) await queueTransition(bucket, event, now);
-  }
- }
- for (const old of previous) if (!present.has(old.url) && old.targets.length) await queueTransition(bucket, eventFor(old, undefined, 'remove', `scan:${generation}`), now);
- const written = await bucket.put(key, JSON.stringify({ publications: current, generation }), { onlyIf: stored ? { etagMatches: stored.etag } : { etagDoesNotMatch: '*' } });
- if (!written) throw new DeliveryError('Publication scan raced another scan', true);
+ const snapshot = await readSnapshot(bucket);
+ for (const event of changesSince(snapshot, current, `scan:${snapshot.generation + 1}`)) await queueTransition(bucket, event, now);
+ await writeSnapshot(bucket, snapshot, current);
 }
 
 function revisionFromHtml(html: string): string | undefined {
@@ -271,15 +284,47 @@ export async function deliverPublication(config: PublishingConfig, bucket: R2Buc
  return 'done';
 }
 
+const SWITCH_KEY = 'private/settings/delivery.json';
+/** Whether queued posts are sent. The owner turns this on and off on /account; it starts off. */
+export async function deliveryOn(bucket: R2Bucket): Promise<boolean> {
+ const stored = await bucket.get(SWITCH_KEY);
+ return stored ? (await stored.json<{ on?: boolean }>()).on === true : false;
+}
+export async function setDeliveryOn(bucket: R2Bucket, on: boolean, now = Date.now()): Promise<void> {
+ await bucket.put(SWITCH_KEY, JSON.stringify({ on, changedAt: now }));
+}
+
+async function publicManifest(me: string, fetcher: PublicFetcher): Promise<Publication[]> {
+ const response = await fetcher(new URL('/publishing.json', me).href, { cache: 'no-store', redirect: 'manual' });
+ if (!response.ok) throw new Error();
+ const manifest = await response.json() as { version: number; publications: Publication[] };
+ if (manifest.version !== 1 || !Array.isArray(manifest.publications) || manifest.publications.some(item => !item || new URL(item.url).origin !== new URL(me).origin || !/^[a-f0-9]{64}$/.test(item.revision) || !Array.isArray(item.targets) || !Array.isArray(item.syndicateTo))) throw new Error();
+ return manifest.publications;
+}
+
+/** What built up while sending was off and is not in the queue: posts changed since the last scan. */
+export interface DeliveryBacklog { posts: number; links: number; copies: number }
+export async function deliveryBacklog(config: PublishingConfig, fetcher: PublicFetcher = safePublicFetch): Promise<DeliveryBacklog> {
+ const events = changesSince(await readSnapshot(config.state!), await publicManifest(config.me, fetcher), 'count');
+ return { posts: events.length, links: events.reduce((sum, event) => sum + event.targets.length, 0), copies: events.reduce((sum, event) => sum + event.syndicateTo.length, 0) };
+}
+/** Forget that backlog: the site as it is now becomes the starting point, so only later changes are sent. */
+export async function skipDeliveryBacklog(config: PublishingConfig, fetcher: PublicFetcher = safePublicFetch): Promise<void> {
+ const current = await publicManifest(config.me, fetcher);
+ if (current.length > 5000) throw new DeliveryError('Publication manifest is too large', false);
+ await writeSnapshot(config.state!, await readSnapshot(config.state!), current);
+}
+/** Empty the queue without sending anything in it. */
+export async function clearDeliveryQueue(bucket: R2Bucket, now = Date.now()): Promise<number> {
+ let cleared = 0;
+ for (const job of await listQueue(bucket)) if (await setAsideJob(bucket, job.id, now) === 'changed') cleared++;
+ return cleared;
+}
+
 export async function processPublishing(config?: PublishingConfig, dependencies: { publicFetch?: PublicFetcher; gitFetch?: typeof fetch; now?: () => number } = {}): Promise<{ processed: number; failed: number }> {
- if (!config?.deliveryEnabled || !config.state) return { processed: 0, failed: 0 };
+ if (!config?.state || !await deliveryOn(config.state)) return { processed: 0, failed: 0 };
  const fetcher = dependencies.publicFetch ?? safePublicFetch;
- try {
-  const response = await fetcher(new URL('/publishing.json', config.me).href, { cache: 'no-store', redirect: 'manual' });
-  if (!response.ok) throw new Error();
-  const manifest = await response.json() as { version: number; publications: Publication[] };
-  if (manifest.version !== 1 || !Array.isArray(manifest.publications) || manifest.publications.some(item => !item || new URL(item.url).origin !== new URL(config.me).origin || !/^[a-f0-9]{64}$/.test(item.revision) || !Array.isArray(item.targets) || !Array.isArray(item.syndicateTo))) throw new Error();
-  await reconcilePublications(config.state, manifest.publications, dependencies.now?.());
- } catch { console.warn(JSON.stringify({ event: 'publishing_manifest_retry' })); }
+ try { await reconcilePublications(config.state, await publicManifest(config.me, fetcher), dependencies.now?.()); }
+ catch { console.warn(JSON.stringify({ event: 'publishing_manifest_retry' })); }
  return processOutbox(config.state, (job, checkpoint) => deliverPublication(config, config.state!, job, checkpoint, dependencies), { now: dependencies.now, limit: 3, maxAttempts: 20 });
 }

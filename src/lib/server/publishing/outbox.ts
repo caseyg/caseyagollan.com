@@ -22,6 +22,8 @@ export interface OutboxJob {
 }
 const PREFIX = 'private/outbox/';
 const READY_PREFIX = 'private/outbox-ready/';
+/** Jobs that gave up, so the owner's queue can list them without reading every finished job. */
+const FAILED_PREFIX = 'private/outbox-failed/';
 const CURSOR_KEY = 'private/outbox-ready-scan-cursor';
 const REPAIR_CURSOR_KEY = 'private/outbox-repair-scan-cursor';
 const active = (job: OutboxJob) => job.status === 'pending' || job.status === 'running';
@@ -42,6 +44,10 @@ async function repairReadyIndex(bucket: R2Bucket): Promise<void> {
   if (record) await indexReady(bucket, await record.json<OutboxJob>());
  }
  await bucket.put(REPAIR_CURSOR_KEY, page.truncated ? page.cursor : '');
+}
+async function markFailed(bucket: R2Bucket, id: string): Promise<void> {
+ // The job's own record is the truth; a missing marker only hides it from the owner's queue.
+ try { await bucket.put(FAILED_PREFIX + id, ''); } catch { /* Listed again if it fails again. */ }
 }
 function stable(value: unknown): string {
  if (Array.isArray(value)) return '[' + value.map(stable).join(',') + ']';
@@ -92,7 +98,7 @@ export async function processOutbox(
   if (!((job.status === 'pending' && job.nextAttemptAt <= time) || (job.status === 'running' && job.leaseUntil <= time))) continue;
   if (job.attempts >= maxAttempts) {
    const result = await bucket.put(key, JSON.stringify({ ...job, status: 'failed', leaseUntil: 0, error: 'outbox_attempts_exhausted' }), { onlyIf: { etagMatches: stored.etag } });
-   if (result) { failed++; await clearReady(bucket, object.key); }
+   if (result) { failed++; await markFailed(bucket, job.id); await clearReady(bucket, object.key); }
    continue;
   }
   job.status = 'running'; job.attempts++; job.leaseUntil = time + leaseMs;
@@ -138,11 +144,54 @@ export async function processOutbox(
    const retryAt = now() + Math.min(3_600_000, 30_000 * 2 ** Math.min(job.attempts - 1, 16));
    const result = await bucket.put(key, JSON.stringify({ ...job, status: terminal ? 'failed' : 'pending', leaseUntil: 0,
     nextAttemptAt: retryAt, error: permanent ? 'outbox_delivery_rejected' : terminal ? 'outbox_attempts_exhausted' : 'outbox_delivery_retry' }), { onlyIf: { etagMatches: etag } });
-   if (result && terminal) { failed++; await clearReady(bucket, object.key); }
+   if (result && terminal) { failed++; await markFailed(bucket, job.id); await clearReady(bucket, object.key); }
   }
  }
  // Concurrent scans may repeat a page; CAS job claims still prevent duplicate owners.
  // Only active markers consume scan slots; the cursor rotates past delayed retries.
  await bucket.put(CURSOR_KEY, page.truncated ? page.cursor : '');
  return { processed, failed };
+}
+
+const JOB_ID = /^[a-f0-9]{64}$/;
+/** The owner's queue: jobs still to be sent and jobs that gave up, newest first. */
+export async function listQueue(bucket: R2Bucket): Promise<OutboxJob[]> {
+ const jobs: OutboxJob[] = [];
+ for (const prefix of [READY_PREFIX, FAILED_PREFIX]) {
+  const page = await bucket.list({ prefix, limit: 100 });
+  for (const object of page.objects) {
+   const stored = await bucket.get(PREFIX + object.key.slice(prefix.length) + '.json');
+   const job = stored ? await stored.json<OutboxJob>() : undefined;
+   if (job && (active(job) || job.status === 'failed') && !jobs.some(other => other.id === job.id)) jobs.push(job);
+  }
+ }
+ return jobs.sort((a, b) => b.createdAt - a.createdAt);
+}
+/** What the owner did to a queued job, or why it could not be done. */
+export type QueueChange = 'changed' | 'missing' | 'sending';
+async function changeJob(bucket: R2Bucket, id: string, now: number, change: (job: OutboxJob) => OutboxJob): Promise<QueueChange> {
+ if (!JOB_ID.test(id)) return 'missing';
+ const key = PREFIX + id + '.json';
+ for (let attempt = 0; attempt < 4; attempt++) {
+  const stored = await bucket.get(key);
+  if (!stored) return 'missing';
+  const job = await stored.json<OutboxJob>();
+  if (!active(job) && job.status !== 'failed') return 'missing';
+  // A job being sent right now is left alone: its outcome is not known yet.
+  if (job.status === 'running' && job.leaseUntil > now) return 'sending';
+  const next = change(job);
+  if (!await bucket.put(key, JSON.stringify(next), { onlyIf: { etagMatches: stored.etag } })) continue;
+  if (active(next)) await indexReady(bucket, next); else await clearReady(bucket, READY_PREFIX + id);
+  await clearReady(bucket, FAILED_PREFIX + id);
+  return 'changed';
+ }
+ return 'sending';
+}
+/** Take a job out of the queue without sending it. Social copies already sent stay sent. */
+export function setAsideJob(bucket: R2Bucket, id: string, now = Date.now()): Promise<QueueChange> {
+ return changeJob(bucket, id, now, job => ({ ...job, status: 'superseded', leaseUntil: 0, error: 'outbox_set_aside' }));
+}
+/** Try a waiting or failed job on the next run, with its attempts counted from the start. */
+export function retryJob(bucket: R2Bucket, id: string, now = Date.now()): Promise<QueueChange> {
+ return changeJob(bucket, id, now, ({ error: _error, ...job }) => ({ ...job, status: 'pending', attempts: 0, nextAttemptAt: now, leaseUntil: 0 }));
 }
