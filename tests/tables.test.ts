@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { blockKey, blockUrl, nextPlaced, cleanBlock, isPublished, cleanName, emptyTable, linkBlock, summarizeDocument, typedLink, validDocument, validId, BLOCK_SHAPE, type Table } from '../src/lib/tables';
+import { blockKey, blockUrl, nextPlaced, cleanBlock, isPublished, cleanName, emptyTable, linkBlock, summarizeDocument, typedLink, validDocument, validId, BLOCK_SHAPE, type Block, type Table } from '../src/lib/tables';
 import { blockFromSearch } from '../src/lib/table-sources';
-import { passageUrl, pickPieces, piecesFrom, piecesPath, quoteLinks, quoteScore, quoteSize, remotePiecesUrl, type Passage } from '../src/lib/table-pieces';
+import { arenaChannelSlug, passageUrl, pickPieces, piecesFrom, piecesPath, quoteLinks, quoteScore, quoteSize, remotePiecesUrl, siftPieces, withLinks, type Passage } from '../src/lib/table-pieces';
 import { parseHTML } from 'linkedom';
-import { piecesFromHtml, remotePagePieces, socialPostPieces } from '../src/lib/server/table-pieces';
+import { arenaChannelPieces, piecesFromHtml, remotePagePieces, socialPostPieces } from '../src/lib/server/table-pieces';
 import { renderSocialSnapshotBody, type SocialSnapshot } from '../src/lib/social-snapshots';
 import { connectorPath, straightPath, tableLayout, tableWireframe } from '../src/lib/table-wireframe';
 import { listPublishedTables, listTables, readTable, writeTable } from '../src/lib/server/tables';
@@ -310,6 +310,48 @@ describe('a clipping’s links as pieces', () => {
 	});
 });
 
+describe('an Are.na channel’s blocks as pieces', () => {
+	test('a channel’s address is read for pieces; a block’s, or any other are.na page, is not', () => {
+		expect(arenaChannelSlug('https://www.are.na/casey-gollan/calm-analytics')).toBe('calm-analytics');
+		expect(arenaChannelSlug('https://are.na/someone-else/a-channel/')).toBe('a-channel');
+		expect(arenaChannelSlug('https://www.are.na/block/2247255')).toBeNull();
+		expect(arenaChannelSlug('https://www.are.na/casey-gollan')).toBeNull();
+		expect(arenaChannelSlug('https://example.com/casey-gollan/calm-analytics')).toBeNull();
+		expect(remotePiecesUrl({ kind: 'arena', url: 'https://www.are.na/casey-gollan/calm-analytics#x' })).toBe('https://www.are.na/casey-gollan/calm-analytics');
+		expect(remotePiecesUrl({ kind: 'arena', url: 'https://www.are.na/block/2247255' })).toBeNull();
+	});
+
+	test('its blocks come from Are.na in the channel’s order, private ones marked, and only with the token', async () => {
+		const asked: { url: string; authorization: string | null }[] = [];
+		const item = (id: number, type: string, more: Record<string, unknown> = {}) => ({ id, type, title: `Block ${id}`, visibility: 'public', created_at: '2026-11-01T00:00:00Z', ...more });
+		const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
+			const url = String(input);
+			asked.push({ url, authorization: new Headers(init?.headers).get('authorization') });
+			if (/\/channels\/calm-analytics$/.test(url)) return Response.json({ id: 9, type: 'Channel', slug: 'calm-analytics', title: 'Calm Analytics', visibility: 'public', owner: { slug: 'casey-gollan' }, counts: { contents: 3 } });
+			return Response.json({
+				data: [
+					item(1, 'Link', { source: { url: 'https://spoonbill.io', provider: { name: 'spoonbill.io' } }, image: { src: 'https://images.are.na/1.jpg' } }),
+					item(2, 'Text', { content: { plain: 'Words kept in a text block.' }, visibility: 'private' }),
+					item(3, 'Channel', { slug: 'inner', owner: { slug: 'casey-gollan' }, counts: { contents: 4 } })
+				],
+				meta: { total_count: 3, has_more_pages: false }
+			});
+		}) as typeof fetch;
+		const pieces = await arenaChannelPieces('https://www.are.na/casey-gollan/calm-analytics', { env: { ARENA_PAT: 'token' }, fetcher });
+		expect(pieces.map((piece) => `${piece.kind} ${piece.url} ${piece.meta}`)).toEqual([
+			'arena https://www.are.na/block/1 Link · spoonbill.io',
+			'arena https://www.are.na/block/2 Private · Text',
+			'arena https://www.are.na/casey-gollan/inner Channel · 4 blocks'
+		]);
+		expect(pieces[0].image).toBe('https://images.are.na/1.jpg');
+		expect(asked.every((one) => one.authorization === 'Bearer token')).toBe(true);
+		asked.length = 0;
+		await arenaChannelPieces('https://www.are.na/casey-gollan/calm-analytics', { env: {}, fetcher });
+		expect(asked.length).toBeGreaterThan(0);
+		expect(asked.every((one) => one.authorization === null)).toBe(true);
+	});
+});
+
 describe('pulling pieces from the chat', () => {
 	const quote = (excerpt: string) => ({ kind: 'quote' as const, url: `/p#${excerpt.length}`, title: 'Page', excerpt });
 	const image = (n: number, title = 'Page') => ({ kind: 'image' as const, url: '/p', title, image: `/i/${n}.jpg` });
@@ -378,5 +420,26 @@ describe('going to a block on the table', () => {
 	test('the only one is gone to again, and none is nothing', () => {
 		expect(nextPlaced([spots[0]], 'a', { x: 9, y: 9 })?.id).toBe('a');
 		expect(nextPlaced([], undefined, { x: 0, y: 0 })).toBeUndefined();
+	});
+});
+
+describe('links under their paragraphs, and the pieces filter', () => {
+	const quote = (n: number, excerpt: string): Block => ({ kind: 'quote', url: `/p#:~:text=${n}`, title: 'A page', excerpt });
+	const link = (url: string, title: string): Block => ({ kind: 'link', url, title });
+	const pieces = [quote(1, 'First, about kettles'), { kind: 'image', url: '/p', title: 'A picture', image: '/a.jpg' } as Block, quote(2, 'Second, about steam')];
+	const passages = [{ url: '/p#:~:text=2', text: 'Second, about steam', links: [{ words: 'steam', block: link('https://example.org/steam', 'steam') }, { words: 'about', block: link('https://example.org/about', 'about') }] }];
+
+	test('each passage is followed by the links in it', () => {
+		expect(withLinks(pieces, passages).map((piece) => piece.title)).toEqual(['A page', 'A picture', 'A page', 'steam', 'about']);
+		expect(withLinks(pieces, [])).toEqual(pieces);
+	});
+
+	test('the filter keeps the pieces holding every word typed, in any case', () => {
+		const rows = withLinks(pieces, passages).map((block) => ({ block }));
+		expect(siftPieces(rows, '  ')).toEqual(rows);
+		expect(siftPieces(rows, 'KETTLES').map((row) => row.block.excerpt)).toEqual(['First, about kettles']);
+		expect(siftPieces(rows, 'second steam').length).toBe(1);
+		expect(siftPieces(rows, 'example.org').map((row) => row.block.title)).toEqual(['steam', 'about']);
+		expect(siftPieces(rows, 'nothing here')).toEqual([]);
 	});
 });

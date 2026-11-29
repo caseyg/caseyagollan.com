@@ -18,6 +18,18 @@ export function piecesPath(block: Pick<Block, 'kind' | 'url'>, wikiHref: (url: s
 	return null;
 }
 
+/** The channel an are.na address is of (`are.na/<owner>/<channel>`), by its slug; null for a block or any other page there. */
+export function arenaChannelSlug(address: string): string | null {
+	try {
+		const url = new URL(address);
+		if (!/^(www\.)?are\.na$/i.test(url.hostname)) return null;
+		const [owner, channel, ...rest] = url.pathname.split('/').filter(Boolean);
+		return owner && channel && !rest.length && owner !== 'block' ? decodeURIComponent(channel) : null;
+	} catch {
+		return null;
+	}
+}
+
 /** The web page a link's pieces come from: links, Raindrop and Are.na blocks, and pieces taken from them. */
 export function remotePiecesUrl(block: Pick<Block, 'kind' | 'url'>): string | null {
 	// A Bluesky or Mastodon post taken out of a page is read where it was posted.
@@ -26,9 +38,10 @@ export function remotePiecesUrl(block: Pick<Block, 'kind' | 'url'>): string | nu
 		const url = new URL(block.url);
 		if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
 		if (url.hostname === 'caseyagollan.com' || url.hostname === 'www.caseyagollan.com') return null;
-		// An are.na page is an app's shell, placeholder words until its script runs: nothing to take from it.
-		if (/^(www\.)?are\.na$/i.test(url.hostname)) return null;
 		url.hash = '';
+		// An are.na page is an app's shell, placeholder words until its script runs: nothing to take from it.
+		// A channel's pieces are its blocks, asked of Are.na itself.
+		if (/^(www\.)?are\.na$/i.test(url.hostname)) return arenaChannelSlug(url.href) ? url.href : null;
 		return url.href;
 	} catch {
 		return null;
@@ -303,11 +316,30 @@ export function pagePieces(block: Pick<Block, 'kind' | 'url'>, wikiHref: (url: s
 }
 
 /**
- * What the Add menu offers of a selected block: its page's pieces, and for a quote the links in its
- * own words first, as further pieces of it.
+ * What the Add menu offers of a selected block: its page's pieces, each passage followed by the links
+ * in it, and for a quote the links in its own words first, as further pieces of it.
  */
 export function blockPieces(block: Pick<Block, 'kind' | 'url' | 'excerpt'>, wikiHref: (url: string) => string | null): Promise<Block[]> {
-	return readPage(block, wikiHref).then((page) => (block.kind === 'quote' ? [...quoteLinks(block, page.passages), ...page.pieces] : page.pieces));
+	return readPage(block, wikiHref).then((page) => {
+		const all = withLinks(page.pieces, page.passages);
+		return block.kind === 'quote' ? [...quoteLinks(block, page.passages), ...all] : all;
+	});
+}
+
+/** A page's pieces with each passage's links listed under it, as blocks of their own. */
+export function withLinks(pieces: Block[], passages: Passage[]): Block[] {
+	const links = new Map(passages.map((passage) => [passage.url, passage.links.map((link) => link.block)]));
+	return pieces.flatMap((piece) => (piece.kind === 'quote' ? [piece, ...(links.get(piece.url) ?? [])] : [piece]));
+}
+
+/** The pieces whose words hold every word typed, for the Add menu's filter. */
+export function siftPieces<T extends { block: Block }>(rows: T[], typed: string): T[] {
+	const words = typed.toLowerCase().split(/\s+/).filter(Boolean);
+	if (!words.length) return rows;
+	return rows.filter(({ block }) => {
+		const text = `${block.title} ${block.excerpt ?? ''} ${block.meta ?? ''} ${block.url}`.toLowerCase();
+		return words.every((word) => text.includes(word));
+	});
 }
 
 /** What the chat asks to pull out of a block's page. */

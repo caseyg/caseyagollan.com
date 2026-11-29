@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { flushSync, tick, untrack } from 'svelte';
 	import { blockKey, mergeBlocks, placedTest, typedLink, type Block } from '$lib/tables';
 	import { likeKey, type FeedItem, type LikeThing } from '$lib/table-feed';
 	import { linkedBlock } from '$lib/table-sources';
+	import { siftPieces } from '$lib/table-pieces';
 	import type { SearchPart, SourceFilter } from '$lib/table-sources';
 	import { PDF_PAGE_CHOICES } from '$lib/table-menus';
 	import type { PdfPages } from '$lib/table-render';
@@ -106,6 +107,7 @@
 		parts = null;
 		alike = null;
 		alikeSoFar = [];
+		sift = '';
 		if (!key.trim() || (!cut && !thingsKey && !shot)) {
 			// Nothing selected any more: back to the list the picker rests on.
 			if (untrack(() => tab === 'page' || tab === 'similar')) tab = undefined;
@@ -134,7 +136,10 @@
 	});
 	/** Adding from a list whose things are joined to what they came of. */
 	const linked = (from?: string[]) => (onaddlinked && from?.length ? (blocks: Block[]) => onaddlinked(blocks, from) : onadd);
-	const partRows = $derived(rows(parts ?? []));
+	/** Words typed to narrow the pieces down. */
+	let sift = $state('');
+	const allParts = $derived(rows(parts ?? []));
+	const partRows = $derived(siftPieces(allParts, sift));
 	const alikeRows = $derived(rows(alike ?? alikeSoFar));
 	const partsLeft = $derived(left(partRows));
 	const alikeLeft = $derived(left(alikeRows));
@@ -156,6 +161,8 @@
 		// Four don't fit with their emoji, and words say more than emoji alone.
 		return all.length > 3 ? all.map(({ icon: _icon, ...tab }) => ({ ...tab, label: tab.value === 'page' ? 'Pieces' : tab.label })) : all;
 	});
+	/** A list longer than this gets a box to filter it. */
+	const SIFT_FROM = 5;
 	let phase = $state<'idle' | 'loading' | 'done' | 'unavailable'>('idle');
 	/** What is typed in the search box is an address: it can be added as a link. */
 	const linking = $derived(typedLink(query));
@@ -186,6 +193,27 @@
 		return () => clearTimeout(timer);
 	});
 
+	let searchForm = $state<HTMLFormElement>();
+	/**
+	 * Puts the cursor in the search box, when that is the list showing: opening the menu to search
+	 * shouldn't take a second tap. Called from the tap that opened it, so a phone raises its keyboard:
+	 * the box is drawn at once (`flushSync`), since iOS only does so for a focus made during the tap.
+	 */
+	export function focusSearch() {
+		const focus = () => searchForm?.querySelector('input')?.focus({ preventScroll: true });
+		try {
+			flushSync();
+			focus();
+		} catch {
+			void tick().then(focus);
+		}
+	}
+	/** Choosing a list; Search takes the cursor. */
+	function choose(value: Tab) {
+		tab = value;
+		if (value === 'site') focusSearch();
+	}
+
 	/** Enter in the search box: an address typed there goes on the table as a link. */
 	async function addLink(event: SubmitEvent) {
 		event.preventDefault();
@@ -201,30 +229,33 @@
 </script>
 
 {#snippet tabList()}
-	<SegmentedPill segments={tabs} size="sm" label="Add from" value={showing} onValueChange={(value) => (tab = value as Tab)} />
+	<SegmentedPill segments={tabs} size="sm" label="Add from" value={showing} onValueChange={(value) => choose(value as Tab)} />
 {/snippet}
 
 {#snippet lists()}
 	{#if showing === 'page' && sourceKey}
-		{#if onscreenshot}
+		{#if onscreenshot || allParts.length > SIFT_FROM}
 			<div class="page-actions">
-				{#if pdf}
-					{#each PDF_PAGE_CHOICES as choice (choice.value)}
-						<Button variant="secondary" size="sm" icon={choice.icon} disabled={shooting} aria-busy={shooting} onclick={() => onscreenshot(choice.value as PdfPages)}>{choice.label}</Button>
-					{/each}
-				{:else}
-					<Button variant="secondary" size="sm" icon="camera" disabled={shooting} aria-busy={shooting} onclick={() => onscreenshot()}>Screenshot</Button>
+				{#if allParts.length > SIFT_FROM}<div class="sift"><TextField label="Filter pieces" hideLabel type="search" bind:value={sift} placeholder="Filter" autocomplete="off" autocapitalize="off" /></div>{/if}
+				{#if onscreenshot}
+					{#if pdf}
+						{#each PDF_PAGE_CHOICES as choice (choice.value)}
+							<Button variant="secondary" size="sm" icon={choice.icon} disabled={shooting} aria-busy={shooting} onclick={() => onscreenshot(choice.value as PdfPages)}>{choice.label}</Button>
+						{/each}
+					{:else}
+						<Button variant="secondary" size="sm" icon="camera" disabled={shooting} aria-busy={shooting} onclick={() => onscreenshot()}>Screenshot</Button>
+					{/if}
 				{/if}
 			</div>
 		{/if}
-		<BlockList groups={[{ rows: partRows }]} onadd={linked(sourceFrom)} {ongoto} link={sourceFrom} {numbered} naming="kind" busy={parts === null} />
+		<BlockList groups={[{ rows: partRows }]} onadd={linked(sourceFrom)} {ongoto} link={sourceFrom} {numbered} naming="kind" busy={parts === null} empty={sift.trim() ? 'Nothing matches.' : undefined} />
 	{:else if showing === 'similar' && thingsKey}
 		<BlockList groups={[{ rows: alikeRows }]} onadd={linked(linkFrom)} {ongoto} link={linkFrom} {numbered} busy={alike === null} />
 	{:else if showing === 'recent' && recent}
 		<BlockFeed load={recent} {onadd} {ongoto} {placed} />
 	{:else}
 		<!-- One box for both: words search, and an address is added as a link. -->
-		<form class="search" onsubmit={addLink}>
+		<form class="search" bind:this={searchForm} onsubmit={addLink}>
 			<TextField label={owner ? 'Search posts, books, wiki, Are.na, Raindrop and Readwise, or paste a link' : 'Search posts, books, wiki and Are.na, or paste a link'} hideLabel type="search" bind:value={query} placeholder="Search or paste a link" autocomplete="off" autocapitalize="off" />
 			{#if linking}<Button type="submit" variant="secondary" size="sm" icon="link">Add link</Button>{/if}
 		</form>
@@ -348,8 +379,15 @@
 
 	.page-actions {
 		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
 		gap: var(--space-2);
 		margin-top: var(--space-2);
+	}
+
+	.sift {
+		flex: 1;
+		min-width: 8rem;
 	}
 
 	.filters {

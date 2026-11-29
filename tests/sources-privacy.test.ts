@@ -96,8 +96,8 @@ describe('the source cache is for the owner', () => {
 			const source = await readFile(file, 'utf8');
 			if (/server\/sources\/|private\/sources\/|env\.SOURCES|platform\?\.env\?\.SOURCES/.test(source)) reaching.push(file);
 		}
-		// The owner-only endpoint and its likeness question, and the two local tools (a sync for trying things out, the chat replay). Adding to this list needs the same care.
-		expect(reaching.sort()).toEqual(['src/routes/api/sources/+server.ts', 'src/routes/api/sources/alike/+server.ts', 'utils/chat-eval/run.ts', 'utils/sources/try.ts'].sort());
+		// The owner-only endpoint and its likeness question, the Add menu's pieces (read as whoever asks, so only Casey is given what is private), and the two local tools (a sync for trying things out, the chat replay). Adding to this list needs the same care.
+		expect(reaching.sort()).toEqual(['src/routes/api/sources/+server.ts', 'src/routes/api/sources/alike/+server.ts', 'src/routes/api/tables/pieces/+server.ts', 'utils/chat-eval/run.ts', 'utils/sources/try.ts'].sort());
 		// Raw records sit under `private/`, which nothing serves.
 		expect(rawKey('readwise', '01abc')).toBe('private/sources/readwise/01abc.json');
 		expect(rawKey('arena', '../../tables/x')).not.toContain('..');

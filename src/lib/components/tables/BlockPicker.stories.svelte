@@ -24,6 +24,17 @@
 	];
 	const unavailable = async () => null;
 	/** Stands in for reading a page: a picture, a social post and paragraphs. */
+	const passage = (n: number, words: string): Block => ({ ...blocks.quote, url: `/wiki/aesthetic-crisis#:~:text=${n}`, excerpt: words });
+	const longPage = async (): Promise<Block[]> => [
+		passage(1, 'Like the society to which it has played the faithful servant, the university is bankrupt. This bankruptcy is not only financial.'),
+		{ kind: 'link', url: 'https://example.org/budget', title: 'the budget cuts', meta: 'example.org', icon: '🔗' },
+		passage(2, 'Incongruous architecture, the ghosts of vanished ideals, the vista of a dead future: these are the remains of the university.'),
+		blocks.image,
+		passage(3, 'We work and we borrow in order to work and to borrow. And the jobs we work toward are the jobs we already have.'),
+		{ kind: 'link', url: 'https://example.org/debt', title: 'student debt', meta: 'example.org', icon: '🔗' },
+		{ kind: 'link', url: 'https://example.org/work', title: 'a history of work', meta: 'example.org', icon: '🔗' },
+		passage(4, 'It makes little sense, then, to think of the university as an ivory tower in Arcadia, as either idyllic or idle.')
+	];
 	const pieces = async (): Promise<Block[]> => [blocks.image, blocks.socialPost, blocks.quote, { ...blocks.quote, url: '/wiki/aesthetic-crisis#:~:text=Second', excerpt: 'A second paragraph, long enough to be taken on its own and set out beside the first.' }];
 	/** A liked Bluesky post with two links in its words, a link card for the first, and a post it quotes. */
 	const likedPost: SocialSnapshot = {
@@ -133,6 +144,11 @@
 	<div class="dock"><BlockPicker {search} {pieces} source={blocks.wiki} placed={[blocks.quote.url]} onadd={add} onclose={() => {}} /></div>
 </Story>
 
+<!-- A long page: a box filters its pieces, passages of words carry no icon, and each link sits under the paragraph it is in. -->
+<Story asChild name="A long page, filtered">
+	<div class="dock"><BlockPicker {search} pieces={longPage} source={blocks.wiki} onscreenshot={() => {}} onadd={add} onclose={() => {}} /></div>
+</Story>
+
 <!-- A social post's pieces are also what it leads to: the links in its words, its link card and the post it quotes. One is on the table already. -->
 <Story asChild name="Links in a social post">
 	<div class="dock"><BlockPicker {search} pieces={postPieces} source={liked} placed={['= mmmx.cloud/brain-coffee']} onscreenshot={() => {}} onadd={add} onclose={() => {}} /></div>
@@ -141,6 +157,11 @@
 <!-- A clipping selected: the links in its words come first, as further pieces of it, then the rest of its page. -->
 <Story asChild name="Links in a clipping">
 	<div class="dock"><BlockPicker {search} pieces={clippingPieces} source={clipping} placed={[clipping.url]} onadd={add} onclose={() => {}} /></div>
+</Story>
+
+<!-- An Are.na channel selected: its pieces are the blocks it holds, in its order. One is on the table already. -->
+<Story asChild name="Blocks of an Are.na channel">
+	<div class="dock"><BlockPicker {search} pieces={async () => [blocks.arenaImage, blocks.arenaLink, blocks.arenaText]} source={blocks.arenaChannel} placed={[blocks.arenaLink.url]} onscreenshot={() => {}} onadd={add} onclose={() => {}} /></div>
 </Story>
 
 <!-- Blocks already on the table are gray in the results. -->

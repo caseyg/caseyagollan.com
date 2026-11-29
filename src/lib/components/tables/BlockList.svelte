@@ -35,7 +35,7 @@
 		empty?: string;
 		/** More is on its way: gray lines hold its place, a list's worth when there is nothing yet and a couple under what has come. */
 		busy?: boolean;
-		/** Names a line's block in its tooltip: `title` for a thing with a name, `kind` for a piece of a page. */
+		/** Names a line's block in its tooltip: `title` for a thing with a name, `kind` for a piece of a page (whose passages are then drawn without an icon). */
 		naming?: 'title' | 'kind';
 		/** Numbers the lines that can be added, top to bottom, for adding by voice ("add the second one"). */
 		numbered?: boolean;
@@ -143,7 +143,7 @@
 									onclick={(event) => onclick(event, row)}
 								>
 									{#if numbered && !row.placed}<span class="place" aria-hidden="true">{keys.indexOf(key) + 1}</span>{/if}
-									<BlockCard block={row.block} layout="row" />
+									<BlockCard block={row.block} layout="row" lean={naming === 'kind'} />
 									{#if row.placed}<span class="note">On table</span>{:else if row.note}<span class="note">{row.note}</span>{/if}
 								</button>
 							</li>
