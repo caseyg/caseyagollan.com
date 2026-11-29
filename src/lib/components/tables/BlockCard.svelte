@@ -42,10 +42,12 @@
 		 * one, the tile is an empty page that breathes, the size its picture will be.
 		 */
 		arriving?: boolean;
+		/** A clipping shown as still being taken, whatever its picture says: stories pass it. */
+		taking?: boolean;
 		class?: string;
 	}
 
-	let { block, layout = 'tile', bare = false, details = true, lean = false, source, clipSrc, crop = null, pictureWidth, arriving = false, class: className = '' }: Props = $props();
+	let { block, layout = 'tile', bare = false, details = true, lean = false, source, clipSrc, crop = null, pictureWidth, arriving = false, taking = false, class: className = '' }: Props = $props();
 
 	// A tile draws a block like its source where it has one: a Bluesky or Mastodon post as that post, the site's
 	// notes as they read on the site, Are.na as Are.na. Rows (the picker) and bare thumbnails stay plain.
@@ -114,7 +116,7 @@
 	<ArenaBlock {block} {details} />
 {:else if native && isClipping(block)}
 	<!-- A clipping is the words as their page prints them; until that picture is here, the quote as text. -->
-	<Clipping src={clipSrc ?? clippingSrc(block)} alt={block.excerpt ?? ''} fallback={plain} />
+	<Clipping src={clipSrc ?? clippingSrc(block)} alt={block.excerpt ?? ''} fallback={plain} {taking} />
 {:else}
 	{@render plain()}
 {/if}

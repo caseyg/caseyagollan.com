@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import Spinner from '../ui/Spinner.svelte';
 
 	interface Props {
 		/** Where the clipping's picture is served from (`clippingSrc`). */
@@ -8,29 +9,33 @@
 		alt: string;
 		/** What stands in until the picture has arrived, and for good when it can't be taken: the quote as plain text. */
 		fallback?: Snippet;
+		/** Shown as still being taken whatever the picture says: stories pass it. */
+		taking?: boolean;
 		class?: string;
 	}
 
-	let { src, alt, fallback, class: className = '' }: Props = $props();
+	let { src, alt, fallback, taking = false, class: className = '' }: Props = $props();
 
-	let arrived = $state<'waiting' | 'ready' | 'failed'>('waiting');
+	let loaded = $state<'waiting' | 'ready' | 'failed'>('waiting');
 	$effect(() => {
 		void src;
-		arrived = 'waiting';
+		loaded = 'waiting';
 	});
+	const arrived = $derived(taking ? 'waiting' : loaded);
 
 	/** A picture the browser already holds shows at once. */
 	function held(img: HTMLImageElement) {
-		if (img.complete && img.naturalWidth) arrived = 'ready';
+		if (img.complete && img.naturalWidth) loaded = 'ready';
 	}
 </script>
 
 <!-- A quote as its page prints it: a picture of the words, cut to their shape, and nothing around it. -->
 <figure class="clipping clipping--{arrived} {className}">
 	{#if arrived !== 'failed'}
-		<img class="clipping-picture" {src} {alt} decoding="async" draggable="false" use:held onload={() => (arrived = 'ready')} onerror={() => (arrived = 'failed')} />
+		<img class="clipping-picture" {src} {alt} decoding="async" draggable="false" use:held onload={() => (loaded = 'ready')} onerror={() => (loaded = 'failed')} />
 	{/if}
-	{#if arrived !== 'ready' && fallback}{@render fallback()}{/if}
+	{#if arrived !== 'ready' && fallback}<div class="clipping-words">{@render fallback()}</div>{/if}
+	{#if arrived === 'waiting'}<Spinner over label="Taking the clipping" class="clipping-taking" />{/if}
 </figure>
 
 <style>
@@ -56,5 +61,27 @@
 		inset: 0;
 		opacity: 0;
 		pointer-events: none;
+	}
+
+	.clipping-words {
+		width: 100%;
+		height: 100%;
+	}
+
+	/* While it is being taken the words step back under the spinner. A picture already kept arrives before either shows. */
+	.clipping--waiting .clipping-words {
+		animation: step-back 200ms 300ms both;
+	}
+
+	.clipping--waiting :global(.clipping-taking) {
+		animation: step-in 200ms 300ms both;
+	}
+
+	@keyframes step-back {
+		to { opacity: 0.4; }
+	}
+
+	@keyframes step-in {
+		from { opacity: 0; }
 	}
 </style>
