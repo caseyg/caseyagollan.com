@@ -30,6 +30,16 @@ export function arenaChannelSlug(address: string): string | null {
 	}
 }
 
+/** The block an are.na address is of (`are.na/block/<id>`), by its id; null for any other page there. */
+export function arenaBlockId(address: string): string | null {
+	try {
+		const url = new URL(address);
+		return /^(www\.)?are\.na$/i.test(url.hostname) ? /^\/block\/(\d+)\/?$/.exec(url.pathname)?.[1] ?? null : null;
+	} catch {
+		return null;
+	}
+}
+
 /** The web page a link's pieces come from: links, Raindrop and Are.na blocks, and pieces taken from them. */
 export function remotePiecesUrl(block: Pick<Block, 'kind' | 'url'>): string | null {
 	// A Bluesky or Mastodon post taken out of a page is read where it was posted.
@@ -40,8 +50,8 @@ export function remotePiecesUrl(block: Pick<Block, 'kind' | 'url'>): string | nu
 		if (url.hostname === 'caseyagollan.com' || url.hostname === 'www.caseyagollan.com') return null;
 		url.hash = '';
 		// An are.na page is an app's shell, placeholder words until its script runs: nothing to take from it.
-		// A channel's pieces are its blocks, asked of Are.na itself.
-		if (/^(www\.)?are\.na$/i.test(url.hostname)) return arenaChannelSlug(url.href) ? url.href : null;
+		// A channel's pieces are its blocks, and a block's are those of the page it saved (or its own words), asked of Are.na itself.
+		if (/^(www\.)?are\.na$/i.test(url.hostname)) return arenaChannelSlug(url.href) || arenaBlockId(url.href) ? url.href : null;
 		return url.href;
 	} catch {
 		return null;
@@ -268,10 +278,16 @@ export function piecesIn(root: Element, scope: Element, { path, origin, title, l
 interface PageRead {
 	pieces: Block[];
 	passages: Passage[];
+	/** The page couldn't be read: nothing was found because nothing was looked through. */
+	failed?: boolean;
 }
 
 const cache = new Map<string, Promise<PageRead>>();
 const NOTHING: PageRead = { pieces: [], passages: [] };
+const UNREAD: PageRead = { ...NOTHING, failed: true };
+
+/** A page that couldn't be read, as `blockPieces` tells it: not the same as a page with nothing to take. */
+export class PiecesUnread extends Error {}
 
 function readPage(block: Pick<Block, 'kind' | 'url'>, wikiHref: (url: string) => string | null): Promise<PageRead> {
 	const path = piecesPath(block, wikiHref);
@@ -298,9 +314,9 @@ function readRemote(block: Pick<Block, 'kind' | 'url'>): Promise<PageRead> {
 	let found = cache.get(url);
 	if (!found) {
 		found = fetch(`/api/tables/pieces?url=${encodeURIComponent(url)}`, { credentials: 'same-origin' })
-			.then((response): Promise<Partial<PageRead>> | object => (response.ok ? response.json() : {}))
-			.then((data: Partial<PageRead>) => ({ pieces: Array.isArray(data.pieces) ? data.pieces : [], passages: Array.isArray(data.passages) ? data.passages : [] }))
-			.catch(() => NOTHING);
+			.then((response): Promise<Partial<PageRead>> | Partial<PageRead> => (response.ok ? response.json() : UNREAD))
+			.then((data: Partial<PageRead>) => ({ pieces: Array.isArray(data.pieces) ? data.pieces : [], passages: Array.isArray(data.passages) ? data.passages : [], ...(data.failed ? { failed: true } : {}) }))
+			.catch(() => UNREAD);
 		found.then((page) => page.pieces.length || cache.delete(url));
 		cache.set(url, found);
 	}
@@ -317,10 +333,12 @@ export function pagePieces(block: Pick<Block, 'kind' | 'url'>, wikiHref: (url: s
 
 /**
  * What the Add menu offers of a selected block: its page's pieces, each passage followed by the links
- * in it, and for a quote the links in its own words first, as further pieces of it.
+ * in it, and for a quote the links in its own words first, as further pieces of it. Another site's
+ * page that couldn't be read is a `PiecesUnread`, so the menu can say so and offer to try again.
  */
 export function blockPieces(block: Pick<Block, 'kind' | 'url' | 'excerpt'>, wikiHref: (url: string) => string | null): Promise<Block[]> {
 	return readPage(block, wikiHref).then((page) => {
+		if (page.failed) throw new PiecesUnread();
 		const all = withLinks(page.pieces, page.passages);
 		return block.kind === 'quote' ? [...quoteLinks(block, page.passages), ...all] : all;
 	});

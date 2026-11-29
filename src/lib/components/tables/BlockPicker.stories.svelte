@@ -61,6 +61,13 @@
 	const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 	/** Likeness that never answers: the list's place is held. */
 	const looking = () => new Promise<Block[]>(() => {});
+	/** A page that can't be read the first time it is asked for, and can the second. */
+	let asked = 0;
+	const unread = async (): Promise<Block[]> => {
+		await wait(900);
+		if (asked++ % 2 === 0) throw new Error('unread');
+		return [blocks.quote, blocks.arenaImage];
+	};
 	/** Likeness found a part at a time: what looks like the picture, then what reads like it, which reorders the list. */
 	const streamed = async (_things: unknown, onpart?: (found: Block[]) => void): Promise<Block[]> => {
 		await wait(900);
@@ -137,6 +144,16 @@
 <!-- A page with nothing to take from it still offers its screenshot. -->
 <Story asChild name="Screenshot, no pieces">
 	<div class="dock"><BlockPicker {search} pieces={async () => []} source={blocks.wiki} onscreenshot={() => {}} shooting onadd={add} onclose={() => {}} /></div>
+</Story>
+
+<!-- A page being read for the first time: gray lines hold its pieces' place under the screenshot button. -->
+<Story asChild name="Pieces, reading">
+	<div class="dock"><BlockPicker {search} pieces={looking} similar={looking} source={blocks.arenaLink} onscreenshot={() => {}} recent={recent} onadd={add} onclose={() => {}} /></div>
+</Story>
+
+<!-- A page that couldn't be read says so, and can be asked for again. -->
+<Story asChild name="Pieces, page not read">
+	<div class="dock"><BlockPicker {search} pieces={unread} source={blocks.arenaLink} onscreenshot={() => {}} onadd={add} onclose={() => {}} /></div>
 </Story>
 
 <!-- Opened with a block selected: its page's pieces come first, and the ones already on the table are gray. -->
