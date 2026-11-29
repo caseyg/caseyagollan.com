@@ -13,6 +13,8 @@ export const CLIP_MAX_TEXT = 600;
 export const CLIP_VIEWPORT = 480;
 /** Pixels per CSS pixel, so a clipping stays sharp zoomed in. */
 export const CLIP_SCALE = 2;
+/** Raised when clippings are drawn differently, so the ones kept before are taken again. */
+export const CLIP_VERSION = 2;
 /** The id of the box `CLIP_IN_PAGE` leaves around the passage, which the screenshot is taken of. */
 export const CLIP_MARK = 'table-clipping-box';
 
@@ -37,7 +39,7 @@ export function useClippingPictures(find: typeof pictures) {
 export function clippingSrc(block: Pick<Block, 'url' | 'excerpt'>): string {
 	const stood = pictures?.(block);
 	if (stood) return stood;
-	return `/api/tables/clip?url=${encodeURIComponent(clipPage(block.url))}&text=${encodeURIComponent(squash(block.excerpt ?? '').slice(0, CLIP_MAX_TEXT))}`;
+	return `/api/tables/clip?url=${encodeURIComponent(clipPage(block.url))}&text=${encodeURIComponent(squash(block.excerpt ?? '').slice(0, CLIP_MAX_TEXT))}&v=${CLIP_VERSION}`;
 }
 
 const fragment = (words: string) => encodeURIComponent(words).replace(/-/g, '%2D');
@@ -259,10 +261,12 @@ export const CLIP_IN_PAGE = String.raw`async function clipInPage(passage, mark, 
 	const ground = [root, body].map((element) => getComputedStyle(element)).find((styles) => styles.backgroundImage !== 'none' || !clear(styles.backgroundColor));
 	const placed = 'position:absolute;left:' + box.x + 'px;top:' + box.y + 'px;width:' + box.width + 'px;height:' + box.height + 'px;pointer-events:none;margin:0;';
 	const backdrop = document.createElement('div');
-	backdrop.style.cssText = placed + 'z-index:-2147483647;';
+	// It covers the whole page, as the canvas did, so a picture in the ground stays where the page had it instead of starting again behind the words.
+	backdrop.style.cssText = 'position:absolute;left:' + (origin.left + scrollX) + 'px;top:' + (origin.top + scrollY) + 'px;width:' + width + 'px;height:' + Math.max(root.scrollHeight, origin.height) + 'px;pointer-events:none;margin:0;z-index:-2147483647;';
 	backdrop.style.backgroundColor = ground && !clear(ground.backgroundColor) ? ground.backgroundColor : ground ? 'transparent' : '#fff';
 	if (ground && ground.backgroundImage !== 'none')
-		backdrop.style.backgroundImage = ground.backgroundImage;
+		for (const part of ['Image', 'Position', 'Size', 'Repeat', 'Origin', 'Clip', 'Attachment', 'BlendMode'])
+			backdrop.style['background' + part] = ground['background' + part];
 	root.style.setProperty('background', 'transparent', 'important');
 	body.style.setProperty('background', 'transparent', 'important');
 	root.appendChild(backdrop);

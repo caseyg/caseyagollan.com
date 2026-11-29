@@ -4,7 +4,7 @@
  * phone's width, `clipScript` finds the words and clips the page down to them, and the box it
  * leaves is what the screenshot is of.
  */
-import { CLIP_MARK, CLIP_MAX_TEXT, CLIP_SCALE, CLIP_VIEWPORT, clipPage, clipScript, pngSize } from '../table-clipping';
+import { CLIP_MARK, CLIP_MAX_TEXT, CLIP_SCALE, CLIP_VERSION, CLIP_VIEWPORT, clipPage, clipScript, pngSize } from '../table-clipping';
 import { addressHash, ScreenshotError, screenshotTarget, type ScreenshotEnvironment } from './screenshot';
 
 /** How long the page may take to load, and the words to be found on it, in milliseconds. */
@@ -23,7 +23,7 @@ export function clippingTarget(url: string, text: string): { page: string; text:
 	return page && words.length >= 2 ? { page, text: words } : null;
 }
 
-export const clippingKey = async (page: string, text: string) => `clippings/${await addressHash(`${page}\n${text}`)}.png`;
+export const clippingKey = async (page: string, text: string) => `clippings/${CLIP_VERSION}/${await addressHash(`${page}\n${text}`)}.png`;
 
 /** A clipping already kept, with its size, or null. */
 export async function cachedClipping(env: ScreenshotEnvironment, page: string, text: string): Promise<Clipping | null> {
