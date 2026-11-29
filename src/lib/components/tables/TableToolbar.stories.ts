@@ -11,14 +11,13 @@ import TableToolbar from './TableToolbar.svelte';
 const meta = {
 	title: 'Tables/TableToolbar',
 	component: TableToolbar,
-	args: { tool: 'select', onadd: () => {}, onmedia: () => {}, onlayout: () => {}, onautolayout: () => {}, onmindmap: () => {}, voice: { status: 'off', correct: true, arrange: false }, onvoice: () => {} },
+	args: { tool: 'select', onmedia: () => {}, onlayout: () => {}, onautolayout: () => {}, onmindmap: () => {}, voice: { status: 'off', correct: true, arrange: false }, onvoice: () => {} },
 	parameters: { docs: { story: { height: '560px' } } },
 } satisfies Meta<typeof TableToolbar>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Owner: Story = {};
-export const PickerOpen: Story = { args: { adding: true, tool: 'note' } };
 /** A tool from More in hand: its icon takes the More button's place. */
 export const MoreToolInHand: Story = { args: { tool: 'geo', geo: 'ellipse' } };
 /** The eraser lives under More on every width. */
@@ -36,7 +35,7 @@ export const VoiceNoteCost: Story = { args: { voice: { status: 'off', correct: t
 export const Compact: Story = { args: { compact: true } };
 export const CompactToolInHand: Story = { args: { compact: true, tool: 'draw' } };
 /** A table that only takes drawing (no picker, voice or layouts given). */
-export const ToolsOnly: Story = { args: { onadd: undefined, onmedia: undefined, onlayout: undefined, voice: undefined } };
+export const ToolsOnly: Story = { args: { onmedia: undefined, onlayout: undefined, voice: undefined } };
 
 /** Across a phone: the narrow set of tools, spread along the width the bar is given. */
 export const Fill: Story = { args: { compact: true, fill: true }, decorators: [() => ({ Component: Width, props: { width: '24rem' } })] };

@@ -18,9 +18,6 @@
 		compact?: boolean;
 		/** The bar takes the width it is given, its tools spread along it. */
 		fill?: boolean;
-		/** Whether the block picker is open. */
-		adding?: boolean;
-		onadd?: () => void;
 		/** A tool from the bar, or one of the others from More (`geo` with its shape). */
 		ontool?: (tool: ToolId | string, geo?: string) => void;
 		/** With `onmedia`, More offers pictures and videos from this device. */
@@ -62,7 +59,7 @@
 		onvoicewords?: (words: string[]) => void;
 	}
 
-	let { tool = 'select', geo, compact = false, fill = false, adding = false, onadd, ontool, onmedia, selection = [], onlayout, autoLayout, onautolayout, mindMap = false, onmindmap, menuSide = 'top', voice, onvoice, onvoicecorrect, onvoicearrange, onvoicecommands, onvoicemeter, onvoiceshape, onvoicewords }: Props = $props();
+	let { tool = 'select', geo, compact = false, fill = false, ontool, onmedia, selection = [], onlayout, autoLayout, onautolayout, mindMap = false, onmindmap, menuSide = 'top', voice, onvoice, onvoicecorrect, onvoicearrange, onvoicecommands, onvoicemeter, onvoiceshape, onvoicewords }: Props = $props();
 
 	let picker = $state<HTMLInputElement>();
 	const tools = $derived(toolbarTools(compact, !!onmedia));
@@ -102,20 +99,12 @@
 </script>
 
 <!--
-	The bar for making things on a table: Add (the block picker), the tools, the voice note and
-	Layout. Tools that don't fit are under More, which shows the one in hand. What is done to the
+	The bar for making things on a table: the tools, the voice note and Layout. Add (the block
+	picker) is a round button of its own, in `TableControls`. Tools that don't fit are under More, which shows the one in hand. What is done to the
 	table as a whole (publishing, posting, tags) is `TableDocumentMenu`; undo, redo and the view are
 	`TableViewBar`.
 -->
 <FloatingBar label="Tools" {fill} class="table-toolbar">
-	{#if onadd}
-		{#if compact}
-			<Button variant="icon" icon="plus" label="Add" pressed={adding} aria-expanded={adding} onclick={onadd} />
-		{:else}
-			<Button variant="secondary" size="sm" icon="plus" pressed={adding} aria-expanded={adding} onclick={onadd}>Add</Button>
-		{/if}
-		<span class="floating-bar-divider" aria-hidden="true"></span>
-	{/if}
 	{#each tools.bar as entry (entry.id)}
 		<Button variant="icon" icon={entry.icon} label="{entry.label} ({entry.key})" pressed={tool === entry.id} onclick={() => ontool?.(entry.id)} />
 	{/each}
@@ -150,14 +139,5 @@
 <style>
 	.media {
 		display: none;
-	}
-
-	/* Add is the bar's one worded button: a little air before the tools. */
-	:global(.table-toolbar > .button--secondary) {
-		margin-right: 2px;
-	}
-
-	:global(.table-toolbar > .button--secondary[aria-pressed='true']) {
-		background: var(--surface-2);
 	}
 </style>

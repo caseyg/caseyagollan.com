@@ -25,6 +25,16 @@
 	<div class="table"><TableControls {...owner} {tool} {geo} ontool={pick} /></div>
 </Story>
 
+<!-- Add is the round button in the right corner; pressed while the block picker is open. -->
+<Story name="Adding" asChild>
+	<div class="table"><TableControls {...owner} {tool} {geo} ontool={pick} adding /></div>
+</Story>
+
+<!-- Between a phone and a desk the bars stack, and Add ends the upper row. -->
+<Story name="Tablet" asChild>
+	<div class="table" style="width: 760px; margin: 0 auto"><TableControls {...owner} {tool} {geo} ontool={pick} /></div>
+</Story>
+
 <!-- With blocks selected, what can be done to them shows just above the tools. -->
 <Story name="Blocks selected" asChild>
 	<div class="table"><TableControls {...owner} {tool} {geo} ontool={pick} selection={[{ id: 'a', type: 'post' }, { id: 'b', type: 'book' }]} details="shown" /></div>
