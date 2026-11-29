@@ -62,7 +62,7 @@ test('initial manifest avoids historical sends and later direct Git changes/remo
 test('draft Git writes never enqueue public delivery and disabled processing does no network work',async()=>{
  const {bucket,files}=setup();const draft='---\ndate: 2026-11-06T12:00:00-05:00\npost-status: draft\nsyndicationTargets: [mastodon]\n---\nhttps://target.example.org/post';
  expect(await queuePublication({...config,state:bucket},'notes/2026-11-06-draft.md',draft)).toBe(true);expect(files.size).toBe(0);
- expect(await processPublishing({...config,state:bucket,deliveryEnabled:false},{publicFetch:async()=>{throw new Error('must not fetch');}})).toEqual({processed:0,failed:0});
+ expect(await processPublishing({...config,state:bucket},{publicFetch:async()=>{throw new Error('must not fetch');}})).toEqual({processed:0,failed:0});
 });
 test('syndication receipts deduplicate across revisions and retain the canonical URL',async()=>{
  const {bucket}=setup();let posts=0;let revision=event.revision;

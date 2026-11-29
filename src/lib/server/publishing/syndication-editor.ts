@@ -13,6 +13,7 @@ import { PHOTO_LIMITS } from '../../social-text';
 import { maxThreadPosts, syndicationKey, syndicationText, syndicationThread } from './syndication';
 import { safePublicFetch, type PublicFetcher } from './public-fetch';
 import type { DeliveryEvent, DeliveryProgress } from './outbox';
+import { readTemplates } from './syndication-templates';
 
 export type Service = 'bluesky' | 'mastodon';
 const services: Service[] = ['bluesky', 'mastodon'];
@@ -62,6 +63,7 @@ export function recordedLinks(post: Post, service: Service, config: PublishingCo
 export async function editorDestinations(config: PublishingConfig, post: Post): Promise<Destination[]> {
  assertSyndicatable(post);
  const publication = await publicationForPost(post, config.me);
+ const templates = await readTemplates(config.state);
  return Promise.all(services.map(async service => {
   const receipt = config.state ? await readSyndicationReceipt(config.state, publication.url, service, publication.previousUrls) : undefined;
   const saved = recordedLinks(post, service, config);
@@ -70,7 +72,7 @@ export async function editorDestinations(config: PublishingConfig, post: Post): 
   const links = recordedLinks({ ...post, syndication: [...saved, ...sent] }, service, config);
   const limit = service === 'bluesky' ? 300 : 500;
   // A send in progress shows what it is sending; otherwise the post's stored thread, or one generated post.
-  const thread = receipt?.thread?.length ? receipt.thread : receipt?.draft === undefined && publication.thread ? publication.thread : [receipt?.draft ?? syndicationText({ ...publication, idempotencyKey: 'preview' }, limit, service === 'bluesky' ? 3000 : Infinity)];
+  const thread = receipt?.thread?.length ? receipt.thread : receipt?.draft === undefined && publication.thread ? publication.thread : [receipt?.draft ?? syndicationText({ ...publication, idempotencyKey: 'preview', template: templates[service] }, limit, service === 'bluesky' ? 3000 : Infinity)];
   return { service, name: names[service], links, unrecorded: links.length > saved.length, available: !!config.state && !!config.syndication?.[service],
    pending: receipt?.status === 'sending', limit, draft: thread[0], thread };
  }));
