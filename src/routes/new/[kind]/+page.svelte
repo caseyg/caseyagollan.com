@@ -13,6 +13,7 @@
 	import HillMenu from '$lib/components/composer/HillMenu.svelte';
 	import ComposerMore from '$lib/components/composer/ComposerMore.svelte';
 	import { composerDraftKey } from '$lib/draft-hill';
+	import { DEFAULT_POSTING_SETTINGS } from '$lib/posting-settings';
 	import Button from '$lib/components/ui/Button.svelte';
 	import ComposerToolbar from '$lib/components/composer/ComposerToolbar.svelte';
 	import { Heading, Notice, Page, PageHeader, CheckboxGroup, ToggleChip } from '$lib/components/ui';
@@ -40,7 +41,8 @@
 	const startKind = untrack(() => data.kind);
 
 	let content = $state(value('content'));
-	let format = $state(value('format') || (startKind === 'article' ? 'markdown' : 'text'));
+	// A new post starts in the format set on /account, whatever its type.
+	let format = $state(value('format') || untrack(() => (data.signedIn ? data.defaultFormat : DEFAULT_POSTING_SETTINGS.format)));
 	let location = $state(value('location'));
 	let category = $state(value('category'));
 	let replyTo = $state(value('in-reply-to'));
