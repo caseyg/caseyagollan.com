@@ -5,8 +5,15 @@ A table's page can hold a call: Casey and up to three guests, with sound, option
 ## Who can join
 
 - **The owner**, signed in. The call button sits under the navigation at the top right of a table.
-- **Guests the owner invites.** On a call, **Invite** copies a link (`POST /api/tables/[id]/invite`). Whoever opens it within a day sees the table (a draft too) and can join its calls; their browser keeps the invitation for a week. An invitation is a table pass with `call: true` (`src/lib/server/table-pass.ts`). It gives no way to change the table through the site's API.
+- **Guests the owner invites.** On a call, **Invite** copies a link (`POST /api/tables/[id]/invite`) of one of two kinds: **to edit**, whose holder changes the table by hand with everyone on the call, or **to view**, whose holder talks and watches (the call role `viewer`). Whoever opens it within a day sees the table (a draft too) and can join its calls; their browser keeps the invitation for a week. An invitation is a table pass with `call: true` and `callEdit` for the kind (`src/lib/server/table-pass.ts`). It gives no way to change the table through the site's API.
 - Nobody else. A visitor without an invitation sees no call controls, and the room refuses the connection.
+
+## Ending a call, removing someone
+
+Both are the owner's alone; the room ignores them from anyone else.
+
+- **End call for everyone** (the leave button's menu, when others are on the call) sends `call:end`. The room takes everyone off the call and tells each page `call:ended`; invitations still work, so a new call can start.
+- **Remove access** (the ⋯ on a person's tile) sends `call:remove` with their id. The Worker tells the room which invitations each guest's browser holds, by the names they are stored under (`heldPasses`, the header `x-call-passes`; hashes, never the passes). The room first deletes those passes and the links they were kept from (`revokePasses`), so nothing of theirs can come back, then closes every call line made on them (`call:removed`, close code 4403) and asks the table's `TableRoom` to close their sync connections (`DELETE`, with the same names). Their page reloads, and a draft table answers 404. Other guests are untouched, even ones who opened the same link; nobody new can open it.
 
 A call holds four people (`CALL_CAPACITY`). Every pair is connected directly, which browsers manage for a handful and no more.
 
@@ -29,6 +36,7 @@ While on a call, everyone changes the table by hand at once, through tldraw sync
 - The canvas keeps its own store and puts tldraw's sync client on it for the length of the call (`tables/canvas/tableSync.ts`, `TableApi.sync`).
 - The room holds the table in memory and saves nothing. The owner's page gives it the table as it stands (`POST`) before connecting, and goes on saving the table exactly as before, guests' changes included. When the owner's page leaves, the room closes; a guest's canvas stops where it was and becomes read-only again when they leave the call.
 - The room checks records against the same schema as the canvas (`src/lib/table-shape-schema.ts`; `tests/table-sync.test.ts` holds them together). A block shape whose props change needs its migration there.
+- A viewer's canvas stays read-only and is connected to the room read-only (`isReadonly`), so it shows every change live and can make none.
 - A guest's canvas has the drawing tools and the Add menu's public search. Publishing, history, tags, renaming and voice notes stay the owner's.
 
 ## Voice notes for everyone on the call
@@ -37,7 +45,7 @@ When the owner's voice note is on during a call, each guest is written down too 
 
 - It all happens on the owner's page. Each guest's sound arrives on its own connection, so each gets a `VoiceNotes` session of its own, listening to that stream through the same speech model (`streamSource`). Guests' browsers send nothing but their call.
 - A guest's notes carry their name (`meta.by` on the block), and the chat kept for the voice note says who spoke.
-- Guests' words are notes. Whether they are followed as commands too is the owner's choice, **Follow guests' commands** in the voice note's menu, off by default.
+- Guests' words are notes. Whether they are followed as commands too is the owner's choice, **Follow guests' commands** in the voice note's menu, off by default. A viewer's words are never followed as commands, since a command changes the table.
 - Changes from different speakers are set down one at a time (`inTurn`), so two people talking don't lay things out over each other.
 - Guests on the call see "Voice notes are on" while they are being written down. A guest who mutes isn't listened to.
 - Cost: the speech model is billed per stream, so each guest adds about $0.0077 a minute while the voice note is on, counted on the owner's usage list.

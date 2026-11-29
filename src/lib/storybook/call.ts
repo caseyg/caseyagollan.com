@@ -30,6 +30,15 @@ export function callHub() {
 						} else if (message.type === 'call:leave' && line.member) {
 							line.member = undefined;
 							others(id, { type: 'call:left', id });
+						} else if (message.type === 'call:end' && role === 'owner') {
+							for (const other of lines.values()) other.member = undefined;
+							others(id, { type: 'call:ended' });
+						} else if (message.type === 'call:remove' && role === 'owner') {
+							const gone = lines.get(message.id);
+							if (!gone || gone.role === 'owner') return;
+							lines.delete(message.id);
+							queueMicrotask(() => gone.tell({ type: 'call:removed' }));
+							if (gone.member) others(message.id, { type: 'call:left', id: message.id });
 						} else if (message.type === 'call:signal' && line.member) {
 							const to = lines.get(message.to);
 							if (to?.member) queueMicrotask(() => to.tell({ type: 'call:signal', from: id, signal: message.signal }));

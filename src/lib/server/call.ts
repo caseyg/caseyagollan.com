@@ -9,7 +9,7 @@
  */
 import { STUN_SERVERS, type CallRole } from '../call';
 import { validId } from '../tables';
-import { passFor } from './table-pass';
+import { heldPasses, passFor } from './table-pass';
 
 export interface CallEnv {
 	TURN_KEY_ID?: string;
@@ -62,5 +62,10 @@ export async function callRole(request: Request, env: { PUBLISHING_STATE?: Pick<
 	if (!table || !validId(table)) return null;
 	if (await owner().catch(() => false)) return 'owner';
 	const pass = await passFor(request, env.PUBLISHING_STATE, table).catch(() => null);
-	return pass?.call ? 'guest' : null;
+	return pass?.call ? (pass.callEdit ? 'guest' : 'viewer') : null;
+}
+
+/** The invitations a request's browser holds to a table, by the names they are stored under: none for the owner, who needs none. */
+export async function callPasses(request: Request, env: { PUBLISHING_STATE?: Pick<R2Bucket, 'get' | 'put' | 'delete'> }, table: string | null, role: CallRole): Promise<string[]> {
+	return role === 'owner' || !table ? [] : heldPasses(request, env.PUBLISHING_STATE, table).catch(() => []);
 }

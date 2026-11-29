@@ -42,7 +42,7 @@
 
 <Story asChild name="On a call">
 	<div class="corner">
-		<CallDock status="joined" role="owner" people={[robin, ada]} self={{ name: 'You', audio: true, video: false }} oninvite={async () => 'https://caseyagollan.com/tables/example?pass=…'} />
+		<CallDock status="joined" role="owner" people={[robin, ada]} self={{ name: 'You', audio: true, video: false }} oninvite={async () => 'https://caseyagollan.com/tables/example?pass=…'} onend={() => {}} onremove={() => {}} />
 	</div>
 </Story>
 
@@ -61,7 +61,7 @@
 	<div class="pair">
 		<section aria-label="Casey’s page">
 			<CallDock status={casey.status === 'closed' ? 'open' : casey.status} role="owner" people={casey.people} self={{ name: 'You', audio: casey.audio, video: casey.video, stream: casey.stream }} full={casey.full} notice={casey.notice}
-				onjoin={() => void casey.join({ name: 'Casey', video: true })} onleave={() => casey.leave()} onaudio={(on) => casey.setAudio(on)} onvideo={(on) => void casey.setVideo(on)} oninvite={async () => `${location.origin}/tables/example?pass=story`} />
+				onjoin={() => void casey.join({ name: 'Casey', video: true })} onleave={() => casey.leave()} onaudio={(on) => casey.setAudio(on)} onvideo={(on) => void casey.setVideo(on)} oninvite={async () => `${location.origin}/tables/example?pass=story`} onend={() => casey.end()} onremove={(who) => casey.remove(who)} />
 		</section>
 		<section aria-label="A guest’s page">
 			<CallDock status={guest.status === 'closed' ? 'open' : guest.status} role="guest" people={guest.people} self={{ name: 'You', audio: guest.audio, video: guest.video, stream: guest.stream }} bind:name full={guest.full} notice={guest.notice} listening={guest.listening}

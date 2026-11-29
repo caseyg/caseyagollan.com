@@ -29,8 +29,12 @@ export interface TablePass {
 	edit: boolean;
 	/** Whether the holder may join the table's call (`$lib/call`). */
 	call?: boolean;
+	/** With `call`: whether the holder may change the table by hand while on a call with its owner. Nothing through the site's API either way. */
+	callEdit?: boolean;
 	expires: number;
 	kind: 'link' | 'kept';
+	/** A kept pass: the name its link is stored under, so taking the pass back takes the link too. */
+	from?: string;
 }
 
 type Bucket = Pick<R2Bucket, 'get' | 'put' | 'delete'>;
@@ -39,7 +43,8 @@ async function digest(value: string): Promise<string> {
 	const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)));
 	return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
-const keyOf = async (token: string) => `private/tables/passes/${await digest(token)}.json`;
+const named = (name: string) => `private/tables/passes/${name}.json`;
+const keyOf = async (token: string) => named(await digest(token));
 
 function newToken(): string {
 	const bytes = crypto.getRandomValues(new Uint8Array(32));
@@ -80,7 +85,7 @@ const cookieTokens = (request: Request) =>
 export async function keepPass(bucket: Bucket | undefined, request: Request, table: string, token: string | null, now = Date.now()): Promise<string | null> {
 	const link = await readPass(bucket, token, now);
 	if (!bucket || !link || link.kind !== 'link' || link.table !== table) return null;
-	const kept = await issue(bucket, { table, edit: link.edit, ...(link.call ? { call: true } : {}), expires: now + KEPT_TTL, kind: 'kept' });
+	const kept = await issue(bucket, { table, edit: link.edit, ...(link.call ? { call: true, callEdit: link.callEdit === true } : {}), expires: now + KEPT_TTL, kind: 'kept', from: await digest(token ?? '') });
 	return [kept, ...cookieTokens(request)].slice(0, KEPT_MAX).join('.');
 }
 
@@ -90,22 +95,52 @@ export const PASS_COOKIE_OPTIONS = { path: '/', maxAge: KEPT_TTL / 1000, httpOnl
 export const passCsrf = (token: string) => digest(`table-pass-csrf:${token}`);
 
 /** An invitation to a table's call, for the owner to send: it shows the table and lets whoever opens it join the call there. */
-export async function inviteLink(bucket: Bucket, origin: string, table: string, now = Date.now()): Promise<string> {
-	return `${origin}/tables/${table}?${PASS_PARAM}=${await issue(bucket, { table, edit: false, call: true, expires: now + INVITE_TTL, kind: 'link' })}`;
+export async function inviteLink(bucket: Bucket, origin: string, table: string, edit: boolean, now = Date.now()): Promise<string> {
+	return `${origin}/tables/${table}?${PASS_PARAM}=${await issue(bucket, { table, edit: false, call: true, callEdit: edit, expires: now + INVITE_TTL, kind: 'link' })}`;
 }
 
 /** The pass this browser keeps for a table, if it has one: whether it may change it, and its CSRF token. */
-export async function passFor(request: Request, bucket: Bucket | undefined, table: string, now = Date.now()): Promise<{ edit: boolean; call: boolean; csrf: string } | null> {
-	type Held = { edit: boolean; call: boolean; csrf: string };
+export async function passFor(request: Request, bucket: Bucket | undefined, table: string, now = Date.now()): Promise<{ edit: boolean; call: boolean; callEdit: boolean; csrf: string } | null> {
+	type Held = { edit: boolean; call: boolean; callEdit: boolean; csrf: string };
 	let found = null as Held | null;
 	// A browser can hold two passes to one table (the connector's, an invitation): what either allows, it may do.
 	for (const token of cookieTokens(request)) {
 		const pass = await readPass(bucket, token, now);
 		if (pass?.kind !== 'kept' || pass.table !== table) continue;
 		const before: Held | null = found;
-		found = { edit: before?.edit || pass.edit, call: before?.call || pass.call === true, csrf: pass.edit || !before ? await passCsrf(token) : before.csrf };
+		found = { edit: before?.edit || pass.edit, call: before?.call || pass.call === true, callEdit: before?.callEdit || (pass.call === true && pass.callEdit === true), csrf: pass.edit || !before ? await passCsrf(token) : before.csrf };
 	}
 	return found;
+}
+
+/**
+ * The names this browser's passes to a table are stored under (hashes, never the passes
+ * themselves): what a room is told about someone on a call, so the owner can take them back.
+ */
+export async function heldPasses(request: Request, bucket: Bucket | undefined, table: string, now = Date.now()): Promise<string[]> {
+	const names: string[] = [];
+	for (const token of cookieTokens(request)) {
+		const pass = await readPass(bucket, token, now);
+		if (pass?.kind === 'kept' && pass.table === table) names.push(await digest(token));
+	}
+	return names;
+}
+
+/** A stored pass's name, as `heldPasses` gives it. */
+export const PASS_NAME = /^[0-9a-f]{64}$/;
+
+/**
+ * Takes passes back, by the names they are stored under: each stops working at once, and so does
+ * the link it was kept from, which could otherwise be opened again.
+ */
+export async function revokePasses(bucket: Bucket | undefined, names: string[]): Promise<void> {
+	if (!bucket) return;
+	for (const name of names.filter((one) => PASS_NAME.test(one)).slice(0, KEPT_MAX)) {
+		const object = await bucket.get(named(name)).catch(() => null);
+		const pass = object ? ((await object.json().catch(() => null)) as TablePass | null) : null;
+		if (pass?.from && PASS_NAME.test(pass.from)) await bucket.delete(named(pass.from));
+		await bucket.delete(named(name));
+	}
 }
 
 /** Whether a request that changes a table comes from a page holding an editing pass to it. */

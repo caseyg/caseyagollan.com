@@ -1,7 +1,7 @@
 import { routePartykitRequest } from 'partyserver';
 import { CURSOR_PARTY } from '../../cursors';
-import { CALL_QUERY, CALL_ROLE_HEADER, callTable, type CallRole } from '../../call';
-import { callRole } from '../call';
+import { CALL_PASSES_HEADER, CALL_QUERY, CALL_ROLE_HEADER, callTable, type CallRole } from '../../call';
+import { callPasses, callRole } from '../call';
 
 const notFound = () => new Response('Not found', { status: 404 });
 
@@ -11,10 +11,12 @@ interface RoomEnv {
 }
 
 /** The request as the room should see it: saying who is calling only when the Worker says so, whatever the browser sent. */
-function withRole(request: Request, role: CallRole | null): Request {
+function withRole(request: Request, role: CallRole | null, passes: string[]): Request {
 	const headers = new Headers(request.headers);
 	headers.delete(CALL_ROLE_HEADER);
+	headers.delete(CALL_PASSES_HEADER);
 	if (role) headers.set(CALL_ROLE_HEADER, role);
+	if (role && passes.length) headers.set(CALL_PASSES_HEADER, passes.join(','));
 	// A fresh request rather than `new Request(request, …)`, which some runtimes let keep the old headers.
 	return new Request(request.url, { method: request.method, headers });
 }
@@ -34,11 +36,14 @@ export async function cursorRequest(request: Request, env: RoomEnv, owner: () =>
 	if (originHost(request.headers.get('Origin')) !== url.host) return new Response('Forbidden', { status: 403 });
 
 	let role: CallRole | null = null;
+	let passes: string[] = [];
 	if (url.searchParams.get(CALL_QUERY) === '1') {
-		role = await callRole(request, env, callTable(roomOf(url.pathname)), owner);
+		const table = callTable(roomOf(url.pathname));
+		role = await callRole(request, env, table, owner);
 		if (!role) return new Response('Forbidden', { status: 403 });
+		passes = await callPasses(request, env, table, role);
 	}
-	const response = await routePartykitRequest(withRole(request, role), env as never, {
+	const response = await routePartykitRequest(withRole(request, role, passes), env as never, {
 		prefix: 'parties',
 		onBeforeRequest: () => notFound()
 	});
