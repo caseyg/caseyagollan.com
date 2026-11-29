@@ -245,12 +245,25 @@ export function installMindMap(editor: Editor, deps: MindMapDeps): () => void {
 		if (!inside && target !== document.body && target !== document.documentElement) return;
 		const command = event.metaKey || event.ctrlKey;
 		if (editor.getEditingShapeId()) {
-			if (event.key !== 'Enter' || event.shiftKey || command || event.altKey || !inside) return;
-			// Inside a list, Enter is the next item.
+			// The keys that build the tree work from inside a node too: they end the edit, then build from
+			// it. (tldraw's sticky notes would otherwise answer Tab and ⌘Enter with a note joined to nothing.)
+			const ends = event.key === 'Enter' && !event.shiftKey && !command;
+			const sibling = event.key === 'Enter' && !event.shiftKey && command;
+			const tab = event.key === 'Tab' && !command;
+			if (!(ends || sibling || tab) || event.altKey || !inside) return;
+			// Inside a list, Enter is the next item and Tab its level.
 			const writing = editor.getRichTextEditor();
 			if (writing && writing.state.selection.$from.depth > 1) return;
+			const id = editor.getEditingShapeId()!;
+			const filled = !!writing?.state.doc.textContent.trim();
 			take(event);
 			editor.complete();
+			// A node left empty goes when its edit ends; there is nothing to build from.
+			const edited = filled ? editor.getShape(id) : undefined;
+			if (ends || !edited || !isNode(edited)) return;
+			if (sibling) addSibling(edited);
+			else if (event.shiftKey) addParent(edited, false);
+			else addChild(edited);
 			return;
 		}
 		if (!editor.isIn('select.idle') || target?.closest('input, textarea, [contenteditable="true"]')) return;
