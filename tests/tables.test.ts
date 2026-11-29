@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { blockKey, blockUrl, nextPlaced, cleanBlock, isPublished, cleanName, emptyTable, linkBlock, summarizeDocument, typedLink, validDocument, validId, BLOCK_SHAPE, type Table } from '../src/lib/tables';
+import { blockKey, blockUrl, nextPlaced, cleanBlock, isPublished, cleanName, emptyTable, linkBlock, summarizeDocument, typedLink, validDocument, validId, BLOCK_SHAPE, type Block, type Table } from '../src/lib/tables';
 import { blockFromSearch } from '../src/lib/table-sources';
-import { arenaChannelSlug, passageUrl, pickPieces, piecesFrom, piecesPath, quoteLinks, quoteScore, quoteSize, remotePiecesUrl, type Passage } from '../src/lib/table-pieces';
+import { arenaChannelSlug, passageUrl, pickPieces, piecesFrom, piecesPath, quoteLinks, quoteScore, quoteSize, remotePiecesUrl, siftPieces, withLinks, type Passage } from '../src/lib/table-pieces';
 import { parseHTML } from 'linkedom';
 import { arenaChannelPieces, piecesFromHtml, remotePagePieces, socialPostPieces } from '../src/lib/server/table-pieces';
 import { renderSocialSnapshotBody, type SocialSnapshot } from '../src/lib/social-snapshots';
@@ -420,5 +420,26 @@ describe('going to a block on the table', () => {
 	test('the only one is gone to again, and none is nothing', () => {
 		expect(nextPlaced([spots[0]], 'a', { x: 9, y: 9 })?.id).toBe('a');
 		expect(nextPlaced([], undefined, { x: 0, y: 0 })).toBeUndefined();
+	});
+});
+
+describe('links under their paragraphs, and the pieces filter', () => {
+	const quote = (n: number, excerpt: string): Block => ({ kind: 'quote', url: `/p#:~:text=${n}`, title: 'A page', excerpt });
+	const link = (url: string, title: string): Block => ({ kind: 'link', url, title });
+	const pieces = [quote(1, 'First, about kettles'), { kind: 'image', url: '/p', title: 'A picture', image: '/a.jpg' } as Block, quote(2, 'Second, about steam')];
+	const passages = [{ url: '/p#:~:text=2', text: 'Second, about steam', links: [{ words: 'steam', block: link('https://example.org/steam', 'steam') }, { words: 'about', block: link('https://example.org/about', 'about') }] }];
+
+	test('each passage is followed by the links in it', () => {
+		expect(withLinks(pieces, passages).map((piece) => piece.title)).toEqual(['A page', 'A picture', 'A page', 'steam', 'about']);
+		expect(withLinks(pieces, [])).toEqual(pieces);
+	});
+
+	test('the filter keeps the pieces holding every word typed, in any case', () => {
+		const rows = withLinks(pieces, passages).map((block) => ({ block }));
+		expect(siftPieces(rows, '  ')).toEqual(rows);
+		expect(siftPieces(rows, 'KETTLES').map((row) => row.block.excerpt)).toEqual(['First, about kettles']);
+		expect(siftPieces(rows, 'second steam').length).toBe(1);
+		expect(siftPieces(rows, 'example.org').map((row) => row.block.title)).toEqual(['steam', 'about']);
+		expect(siftPieces(rows, 'nothing here')).toEqual([]);
 	});
 });
