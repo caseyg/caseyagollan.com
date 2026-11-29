@@ -49,6 +49,14 @@
 	</div>
 </Story>
 
+<!-- A cropped picture shows the part kept, filling its block: here the middle of the cover, with and without details. -->
+<Story asChild name="Cropped picture">
+	<div class="tiles">
+		<div class="tile" style="width: 240px; height: 240px"><BlockCard block={blocks.image} crop={{ topLeft: { x: 0.1, y: 0.25 }, bottomRight: { x: 0.9, y: 0.75 } }} /></div>
+		<div class="tile" style="width: 240px; height: 180px"><BlockCard block={blocks.image} details={false} crop={{ topLeft: { x: 0.1, y: 0.25 }, bottomRight: { x: 0.9, y: 0.65 } }} /></div>
+	</div>
+</Story>
+
 <!-- With details hidden, as the owner can choose per block: no source line and no kind tile. -->
 <Story asChild name="Details hidden">
 	<div class="tiles">

@@ -161,6 +161,16 @@ Each morning starts with a short demo, then people work on their own sites.
 	}
 
 	// Two stickies and a picture to drop on one another; two text blocks with an arrow each from the same sticky, to combine.
+	// Two pictures taken out of a page, one with its details and one without; the first is selected, ready to crop.
+	async function oncrop(ready: TableApi) {
+		api = ready;
+		ready.subscribe((state) => (view = state));
+		const [first] = ready.addBlocks([blocks.image], { x: 0, y: 0 }, { page: true, select: false });
+		ready.addBlocks([{ ...blocks.image, image: '/library/img/0321918622.jpg', title: 'A second picture' }], { x: 360, y: 0 }, { page: true, select: false, plain: true });
+		ready.zoomToFit();
+		await ready.perform({ op: 'select', ids: [first], zoom: false });
+	}
+
 	async function ondrops(ready: TableApi) {
 		api = ready;
 		ready.subscribe((state) => (view = state));
@@ -226,6 +236,21 @@ Each morning starts with a short demo, then people work on their own sites.
 <Story asChild name="Joining by drop">
 	<div class="frame">
 		<TableCanvas document={null} editable onready={ondrops} />
+	</div>
+</Story>
+
+<!--
+	Cropping: with one picture selected, Crop (above the tools, and in the right-click menu) takes up
+	tldraw's crop tool. Drag the handles to cut the picture, drag the picture to move it under its
+	frame, and press Crop again, Enter or anywhere else to finish; Escape leaves the picture as it was.
+	Double-click a handle while cropping, or Reset crop in the right-click menu, to show the whole
+	picture again. A picture set down from this device also crops with a double-click, as tldraw's
+	images do (a block's double-click opens it).
+-->
+<Story asChild name="Cropping a picture">
+	<div class="frame">
+		<TableCanvas document={null} editable onready={oncrop} />
+		<TableControls editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} geo={view.geo} ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} onmedia={(files) => void api?.addMedia(files)} selection={view.selection} details={view.details} ondetails={(shown) => api?.setDetails(shown)} crop={view.crop} oncrop={(on) => api?.setCrop(on)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()} />
 	</div>
 </Story>
 

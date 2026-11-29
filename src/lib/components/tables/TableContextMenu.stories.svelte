@@ -12,6 +12,7 @@
 <script lang="ts">
 	let empty = $state<TableContextMenu>();
 	let some = $state<TableContextMenu>();
+	let picture = $state<TableContextMenu>();
 	let chosen = $state('nothing yet');
 	const open = (menu: TableContextMenu | undefined) => (event: MouseEvent) => { event.preventDefault(); void menu?.openAt({ x: event.clientX, y: event.clientY }); };
 </script>
@@ -26,6 +27,12 @@
 <Story asChild name="With a selection">
 	<div class="area" role="presentation" oncontextmenu={open(some)}>Right-click anywhere in this box. Chose: {chosen}</div>
 	<TableContextMenu bind:this={some} state={selected} onlayout={(layout, scope) => (chosen = `${layout} for the ${scope}`)} ondetails={(shown) => (chosen = shown ? 'show details' : 'hide details')} />
+</Story>
+
+<!-- One picture selected, already cropped: Crop, and Reset crop to show it whole again. -->
+<Story asChild name="A cropped picture">
+	<div class="area" role="presentation" oncontextmenu={open(picture)}>Right-click anywhere in this box. Chose: {chosen}</div>
+	<TableContextMenu bind:this={picture} state={{ ...table, selection: [{ id: 'a', type: 'image' }], details: 'shown', crop: 'off', cropped: true }} oncrop={(on) => (chosen = on ? 'crop' : 'done cropping')} onresetcrop={() => (chosen = 'reset crop')} />
 </Story>
 
 <style>

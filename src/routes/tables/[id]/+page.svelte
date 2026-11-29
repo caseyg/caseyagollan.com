@@ -548,6 +548,8 @@
 					auto: true,
 					mindMap: view.mindMap,
 					details: view.details,
+					crop: view.crop,
+					cropped: view.cropped,
 					tags: session.mode !== 'pass',
 					media: true,
 					voice: session.mode !== 'pass' ? { status: voice.status, correct: voice.correct, arrange: voice.arrange, commands: voice.commands } : undefined,
@@ -562,6 +564,8 @@
 				onmindmapkeys={() => (mindKeys = !mindKeys)}
 				onadd={add}
 				ondetails={(shown) => api?.setDetails(shown)}
+				oncrop={(on) => api?.setCrop(on)}
+				onresetcrop={() => api?.resetCrop()}
 				ontags={tags}
 				onundo={() => api?.undo()}
 				onredo={() => api?.redo()}
@@ -580,6 +584,8 @@
 			{adding}
 			details={view.details}
 			ondetails={(shown) => api?.setDetails(shown)}
+			crop={view.crop}
+			oncrop={(on) => api?.setCrop(on)}
 			ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)}
 			geo={view.geo}
 			onmedia={(files) => void api?.addMedia(files)}

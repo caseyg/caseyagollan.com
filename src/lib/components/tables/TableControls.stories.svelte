@@ -37,6 +37,11 @@
 	<div class="table phone"><TableControls {...owner} {tool} {geo} ontool={pick} selection={[{ id: 'a', type: 'post' }]} details="hidden" /></div>
 </Story>
 
+<!-- One picture selected: Crop joins what can be done to it. -->
+<Story name="Phone, picture selected" asChild>
+	<div class="table phone"><TableControls {...owner} {tool} {geo} ontool={pick} selection={[{ id: 'a', type: 'image' }]} details="shown" crop="off" oncrop={noop} /></div>
+</Story>
+
 <!-- Visitors can only fit the view. -->
 <Story name="Visitor" asChild>
 	<div class="table"><TableControls onfit={noop} /></div>
