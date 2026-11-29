@@ -7,11 +7,11 @@
 import type { TableApi } from './components/tables/canvas/TableEditor';
 import type { TableItem, TableOp, TableOpResult } from './table-agent';
 import { linkedBlock, type searchBlocks } from './table-sources';
-import { blockKey, type Block } from './tables';
+import { blockKey, mergeBlocks, placedTest, type Block } from './tables';
 
 export interface PageOps {
 	api: TableApi;
-	/** The keys (`blockKey`) of the blocks on the table now. */
+	/** The keys (`placedKeys`) of the blocks on the table now. */
 	placed: () => readonly string[];
 	search: typeof searchBlocks;
 	/** The site's address, which its own pages' links are told from others by. */
@@ -25,8 +25,8 @@ export async function lookupOp(op: Looked, { api, placed, search, origin }: Page
 	const bare = (id: string) => id.replace(/^shape:/, '');
 	switch (op.op) {
 		case 'add_from_search': {
-			const there = new Set(placed());
-			const found = ((await search(op.query, op.filter ?? 'all')) ?? []).filter((block) => !there.has(blockKey(block))).slice(0, op.limit ?? 6);
+			const there = placedTest(placed());
+			const found = mergeBlocks((await search(op.query, op.filter ?? 'all')) ?? []).filter((block) => !there(block)).slice(0, op.limit ?? 6);
 			if (!found.length) return { ok: true, result: { added: [], note: 'Nothing new matched.' } };
 			const ids = api.addBlocks(found, op.at, { columns: op.columns ?? Math.min(found.length, 3), page: !!op.at, select: true });
 			return { ok: true, result: { added: ids.map((shapeId, index) => ({ id: bare(shapeId), title: found[index]?.title, url: found[index]?.url })) } };

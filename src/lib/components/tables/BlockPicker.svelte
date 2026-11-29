@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { blockKey, typedLink, type Block } from '$lib/tables';
+	import { blockKey, mergeBlocks, placedTest, typedLink, type Block } from '$lib/tables';
 	import { likeKey, type FeedItem, type LikeThing } from '$lib/table-feed';
 	import { linkedBlock } from '$lib/table-sources';
 	import type { SourceFilter } from '$lib/table-sources';
+	import { PDF_PAGE_CHOICES } from '$lib/table-menus';
+	import type { PdfPages } from '$lib/table-render';
 	import Button from '../ui/Button.svelte';
 	import SegmentedPill from '../ui/SegmentedPill.svelte';
 	import TextField from '../ui/TextField.svelte';
@@ -19,7 +21,7 @@
 		/** Adds blocks to the middle of the table. Blocks can also be dragged onto it. */
 		onadd: (blocks: Block[]) => void;
 		onclose?: () => void;
-		/** Blocks already on the table, by `blockKey`; they are left out of the results. */
+		/** Blocks already on the table, by `placedKeys`; they stay listed, in gray. */
 		placed?: string[];
 		/** The block selected when the picker opened: its page's pictures, posts and paragraphs are offered first. */
 		source?: Block;
@@ -45,6 +47,12 @@
 		onaddlinked?: (blocks: Block[], from: string[]) => void;
 		/** Saved things like what is selected. With it, the picker also offers what is like the selection. */
 		similar?: (things: LikeThing[]) => Promise<Block[]>;
+		/** With it, the selected block's list has Screenshot: its page as a picture beside it. */
+		onscreenshot?: (pages?: PdfPages) => void;
+		/** The selected block is a PDF: its first page or all its pages are offered in place of a screenshot. */
+		pdf?: boolean;
+		/** A screenshot is being taken. */
+		shooting?: boolean;
 		/** Kept open as a sidebar down the right of the page instead of a menu. */
 		pinned?: boolean;
 		/** With it, the picker has a button that moves it between the menu and the sidebar. */
@@ -65,11 +73,15 @@
 		filter?: SourceFilter;
 	}
 
-	let { search, onadd, onclose, placed = [], source, like, linkFrom, sourceFrom, onaddlinked, pieces, owner = false, recent, similar, pinned = false, onpin, prefer, onlisted, numbered = false, tab = $bindable(), query = $bindable(''), filter = $bindable('all') }: Props = $props();
+	let { search, onadd, onclose, placed = [], source, like, linkFrom, sourceFrom, onaddlinked, pieces, onscreenshot, pdf = false, shooting = false, owner = false, recent, similar, pinned = false, onpin, prefer, onlisted, numbered = false, tab = $bindable(), query = $bindable(''), filter = $bindable('all') }: Props = $props();
 
-	const onTable = $derived(new Set(placed));
+	const onTable = $derived(placedTest(placed));
+	/** A list's lines: the same link from several sources as one, and what is on the table in gray. */
+	const rows = (blocks: Block[]) => mergeBlocks(blocks).map((block) => ({ block, placed: onTable(block) }));
+	const left = (lines: { block: Block; placed: boolean }[]) => lines.filter((line) => !line.placed).map((line) => line.block);
 	let found = $state<Block[]>([]);
-	const results = $derived(found.filter((block) => !onTable.has(blockKey(block))));
+	const resultRows = $derived(rows(found));
+	const results = $derived(left(resultRows));
 
 	// Where the picker rests with nothing selected: the week's feed in the sidebar, search in the menu.
 	const home = $derived<Tab>(recent && pinned ? 'recent' : 'site');
@@ -83,23 +95,25 @@
 	const things = $derived<LikeThing[]>(like ?? (source ? [{ block: source }] : []));
 	const thingsKey = $derived(similar ? things.map(likeKey).join('\n') : '');
 	const cut = $derived(pieces && sourceKey ? pieces : undefined);
+	// A page that can be pictured keeps its list, even with nothing to take from it.
+	const shot = $derived(!!onscreenshot && !!sourceKey);
 	$effect(() => {
 		const key = `${sourceKey}\n${thingsKey}`;
 		parts = null;
 		alike = null;
-		if (!key.trim() || (!cut && !thingsKey)) {
+		if (!key.trim() || (!cut && !thingsKey && !shot)) {
 			// Nothing selected any more: back to the list the picker rests on.
 			if (untrack(() => tab === 'page' || tab === 'similar')) tab = undefined;
 			return;
 		}
 		let live = true;
 		const from = untrack(() => source), likened = untrack(() => things);
-		tab = cut && !(untrack(() => prefer) === 'similar' && thingsKey) ? 'page' : thingsKey ? 'similar' : 'page';
+		tab = (cut || shot) && !(untrack(() => prefer) === 'similar' && thingsKey) ? 'page' : thingsKey ? 'similar' : 'page';
 		const settle = () => {
 			if (!live) return;
 			// Leave a list that turned out empty for the next one that has something.
-			if (tab === 'page' && parts?.length === 0) tab = thingsKey && alike?.length !== 0 ? 'similar' : undefined;
-			if (tab === 'similar' && alike?.length === 0) tab = parts?.length ? 'page' : undefined;
+			if (tab === 'page' && parts?.length === 0 && !shot) tab = thingsKey && alike?.length !== 0 ? 'similar' : undefined;
+			if (tab === 'similar' && alike?.length === 0) tab = parts?.length || shot ? 'page' : undefined;
 		};
 		void (cut && from ? cut(from).catch(() => []) : Promise.resolve([])).then((next) => {
 			if (live) parts = next;
@@ -115,8 +129,10 @@
 	});
 	/** Adding from a list whose things are joined to what they came of. */
 	const linked = (from?: string[]) => (onaddlinked && from?.length ? (blocks: Block[]) => onaddlinked(blocks, from) : onadd);
-	const partsLeft = $derived((parts ?? []).filter((block) => !onTable.has(blockKey(block))));
-	const alikeLeft = $derived((alike ?? []).filter((block) => !onTable.has(blockKey(block))));
+	const partRows = $derived(rows(parts ?? []));
+	const alikeRows = $derived(rows(alike ?? []));
+	const partsLeft = $derived(left(partRows));
+	const alikeLeft = $derived(left(alikeRows));
 	// What a voice counts along: the lines of the list showing that can still be added.
 	$effect(() => {
 		if (!onlisted) return;
@@ -127,7 +143,7 @@
 	});
 	const tabs = $derived.by(() => {
 		const all = [
-			...(sourceKey && pieces && parts?.length !== 0 ? [{ label: 'This page', value: 'page', icon: '✂️' }] : []),
+			...(sourceKey && ((pieces && parts?.length !== 0) || shot) ? [{ label: 'This page', value: 'page', icon: '✂️' }] : []),
 			...(thingsKey && alike?.length !== 0 ? [{ label: 'Similar', value: 'similar', icon: '🧲' }] : []),
 			...(recent ? [{ label: 'Recent', value: 'recent', icon: '🗓️' }] : []),
 			{ label: 'Search', value: 'site', icon: '🔎' }
@@ -184,10 +200,21 @@
 
 {#snippet lists()}
 	{#if showing === 'page' && sourceKey}
-		<BlockList groups={[{ rows: partsLeft.map((block) => ({ block })) }]} onadd={linked(sourceFrom)} link={sourceFrom} {numbered} naming="kind" busy={parts === null} />
+		{#if onscreenshot}
+			<div class="page-actions">
+				{#if pdf}
+					{#each PDF_PAGE_CHOICES as choice (choice.value)}
+						<Button variant="secondary" size="sm" icon={choice.icon} disabled={shooting} aria-busy={shooting} onclick={() => onscreenshot(choice.value as PdfPages)}>{choice.label}</Button>
+					{/each}
+				{:else}
+					<Button variant="secondary" size="sm" icon="camera" disabled={shooting} aria-busy={shooting} onclick={() => onscreenshot()}>Screenshot</Button>
+				{/if}
+			</div>
+		{/if}
+		<BlockList groups={[{ rows: partRows }]} onadd={linked(sourceFrom)} link={sourceFrom} {numbered} naming="kind" busy={parts === null} />
 		{#if parts === null}<p class="hint" role="status">Reading the page…</p>{/if}
 	{:else if showing === 'similar' && thingsKey}
-		<BlockList groups={[{ rows: (alike ?? []).map((block) => ({ block, placed: onTable.has(blockKey(block)) })) }]} onadd={linked(linkFrom)} link={linkFrom} {numbered} busy={alike === null} />
+		<BlockList groups={[{ rows: alikeRows }]} onadd={linked(linkFrom)} link={linkFrom} {numbered} busy={alike === null} />
 		{#if alike === null}<p class="hint" role="status">Looking…</p>{/if}
 	{:else if showing === 'recent' && recent}
 		<BlockFeed load={recent} {onadd} {placed} />
@@ -200,7 +227,7 @@
 		<div class="filters">
 			<SegmentedPill segments={filters} size="sm" label="Show" compact={owner ? 'always' : false} value={filter} onValueChange={(value) => (filter = value as SourceFilter)} />
 		</div>
-		<BlockList groups={[{ rows: results.map((block) => ({ block })) }]} {onadd} {numbered} busy={phase === 'loading'} empty={emptyMessage} />
+		<BlockList groups={[{ rows: resultRows }]} {onadd} {numbered} busy={phase === 'loading'} empty={emptyMessage} />
 	{/if}
 {/snippet}
 
@@ -313,6 +340,12 @@
 
 	.search :global(.button) {
 		flex: none;
+	}
+
+	.page-actions {
+		display: flex;
+		gap: var(--space-2);
+		margin-top: var(--space-2);
 	}
 
 	.filters {

@@ -25,7 +25,7 @@ import {
 	type TLShapeId
 } from 'tldraw';
 import 'tldraw/tldraw.css';
-import { BLOCK_SHAPE, blockKey, type Block } from '$lib/tables';
+import { BLOCK_SHAPE, blockKey, placedKeys, type Block } from '$lib/tables';
 import { linkedBlock, richerBlock } from '$lib/table-sources';
 import type { ChatSelectionItem } from '$lib/chat';
 import type { LikeThing } from '$lib/table-feed';
@@ -39,7 +39,7 @@ import { tagRef } from '$lib/tag-edits';
 import { canClip, clippingOf, isClipping } from '$lib/table-clipping';
 import { quoteSize } from '$lib/table-pieces';
 import { clipSource, installClipSelection, type ClipChoice } from './clipSelection';
-import { SiteBlockShapeUtil, blockOf, blockProps, fitsToPost, openBlock, type SiteBlockShape } from './SiteBlockShapeUtil';
+import { SiteBlockShapeUtil, TableImageShapeUtil, blockOf, blockProps, fitsToPost, openBlock, trimToPicture, uncrop, type SiteBlockShape } from './SiteBlockShapeUtil';
 import { addMarkdownTree, installTextBlocks, reveal, voiceCanvas, type VoiceCanvas } from './textBlocks';
 import { installMindMap, setOutTreeOf } from './mindMap';
 import { installDropLinks, joinToNote, noteAt, type DropLinkDeps } from './dropLinks';
@@ -61,7 +61,7 @@ export interface TableState {
 	canUndo: boolean;
 	canRedo: boolean;
 	empty: boolean;
-	/** The blocks on the table, by `blockKey`, so the picker can leave them out. */
+	/** The blocks on the table, by `placedKeys`, so the picker can show them as there already. */
 	placed: string[];
 	/** The block selected on its own, whose page's pieces the picker offers. */
 	selected?: Block;
@@ -71,6 +71,10 @@ export interface TableState {
 	clipping?: 'on' | 'off' | 'mixed';
 	/** Words selected inside a quote, which can be clipped on their own, and where on the screen they are. */
 	clip?: ClipChoice;
+	/** Whether the one picture selected is being cropped; unset when what is selected can't be cropped. */
+	crop?: 'off' | 'on';
+	/** Whether that picture has a crop to take off. */
+	cropped?: boolean;
 	/** Everything selected, briefly (id, kind, title or first words), for the chat to act on. */
 	selection: ChatSelectionItem[];
 	/** Every block whose tags can be read and changed (`tagRef`), in reading order, with whether it is selected. */
@@ -124,6 +128,10 @@ export interface TableApi {
 	setClipping(on: boolean): void;
 	/** Sets the words selected inside a quote (`TableState.clip`) down beside it as a clipping of their own, joined to it by an arrow. */
 	clipSelection(): string[];
+	/** Starts or ends cropping the one picture selected, with tldraw's crop tool (`select.crop`). */
+	setCrop(on: boolean): void;
+	/** Shows the selected picture whole again. */
+	resetCrop(): void;
 	/**
 	 * Everything selected, to find the like of: blocks as they are, stickies, text boxes, shapes and
 	 * areas by their words, pictures set down from this device by their address.
@@ -155,7 +163,7 @@ export interface TableEditorProps {
 	onReady?: (api: TableApi) => void;
 }
 
-const shapeUtils = [SiteBlockShapeUtil, TableTextShapeUtil];
+const shapeUtils = [SiteBlockShapeUtil, TableTextShapeUtil, TableImageShapeUtil];
 const overlayUtils = [TableSelectionOverlayUtil];
 /** The dot grid's spacing; blocks snap to it, and are set out a grid step apart. */
 export { GRID };
@@ -210,6 +218,12 @@ function clippingState(blocks: SiteBlockShape[]): TableState['clipping'] {
 
 /** The words being selected on each canvas (`installClipSelection`), started with it and stopped as it goes. */
 const clipChoices = new WeakMap<Editor, ReturnType<typeof installClipSelection>>();
+
+/** The one thing selected, when it is a picture that can be cropped here. */
+function croppable(editor: Editor): TLShape | undefined {
+	const only = editor.getOnlySelectedShape();
+	return only && !editor.getIsReadonly() && editor.canCropShape(only) ? only : undefined;
+}
 
 function detailsOf(blocks: SiteBlockShape[]): TableState['details'] {
 	if (!blocks.length) return undefined;
@@ -310,6 +324,27 @@ function apiFor(editor: Editor): TableApi {
 			editor.setEditingShape(null);
 			return api.addBlocks([clippingOf(source.block, choice.text)], undefined, { linkFrom: [short(from.id)] });
 		},
+		setCrop(on) {
+			if (!on) {
+				if (!editor.isIn('select.crop')) return;
+				editor.setCroppingShape(null);
+				editor.setCurrentTool('select.idle');
+				return;
+			}
+			const only = croppable(editor);
+			if (!only || editor.isIn('select.crop')) return;
+			// One undo takes back the trim and the crop together.
+			editor.markHistoryStoppingPoint('crop picture');
+			if (editor.isShapeOfType<SiteBlockShape>(only, BLOCK_SHAPE)) trimToPicture(editor, only);
+			editor.setCurrentTool('select.crop.idle');
+			editor.focus();
+		},
+		resetCrop() {
+			const only = croppable(editor);
+			if (!only) return;
+			editor.markHistoryStoppingPoint('reset crop');
+			uncrop(editor, only);
+		},
 		setAutoLayout(layout) {
 			const { [AUTO_LAYOUT]: _was, ...meta } = editor.getDocumentSettings().meta;
 			editor.updateDocumentSettings({ meta: layout ? { ...meta, [AUTO_LAYOUT]: layout } : meta });
@@ -352,6 +387,7 @@ function apiFor(editor: Editor): TableApi {
 		subscribe(listener) {
 			return react('table state', () => {
 				const only = editor.getOnlySelectedShape();
+				const picture = croppable(editor);
 				listener({
 					tool: editor.getCurrentToolId(),
 					geo: editor.getStyleForNextShape(GeoShapeGeoStyle),
@@ -363,11 +399,12 @@ function apiFor(editor: Editor): TableApi {
 					placed: editor
 						.getCurrentPageShapes()
 						.filter((shape) => editor.isShapeOfType(shape, BLOCK_SHAPE))
-						.map((shape) => blockKey((shape as SiteBlockShape).props)),
+						.flatMap((shape) => placedKeys(blockOf((shape as SiteBlockShape).props))),
 					selected: only && editor.isShapeOfType(only, BLOCK_SHAPE) ? blockOf((only as SiteBlockShape).props) : undefined,
 					details: detailsOf(selectedBlocks(editor)),
 					clipping: clippingState(selectedBlocks(editor)),
 					clip: clipChoices.get(editor)?.choice(),
+					...(picture ? { crop: editor.isIn('select.crop') ? ('on' as const) : ('off' as const), cropped: !!(picture.props as { crop?: unknown }).crop } : {}),
 					selection: editor.getSelectedShapes().map((shape) => selectionItem(editor, shape)),
 					taggable: taggableBlocks(editor)
 				});

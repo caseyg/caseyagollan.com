@@ -183,6 +183,8 @@
 			onclipping={(on) => api?.setClipping(on)}
 			clip={view.clip}
 			onclip={() => api?.clipSelection()}
+			crop={view.crop}
+			oncrop={(on) => api?.setCrop(on)}
 			ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)}
 			geo={view.geo}
 			onmedia={(files) => void api?.addMedia(files)}

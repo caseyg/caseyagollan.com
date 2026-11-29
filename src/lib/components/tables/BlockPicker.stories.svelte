@@ -21,6 +21,8 @@
 	const recent = async (since: Date) => feedItems().filter((item) => Date.parse(item.at) >= since.getTime());
 	/** Stands in for likeness by the stored vectors. */
 	const similar = async (): Promise<Block[]> => [blocks.arenaImage, blocks.arenaLink, blocks.raindrop, blocks.arenaText];
+	/** The same page saved in Readwise and in Raindrop, as likeness finds it: twice. */
+	const twice = async (): Promise<Block[]> => [blocks.arenaLink, { ...blocks.raindrop, kind: 'link', url: 'https://robinsloan.com/lab/new-avenues?utm_source=newsletter', meta: 'Readwise · robinsloan.com · 2026-10-02', icon: '📖' }, blocks.arenaText, blocks.raindrop];
 </script>
 
 <Story asChild name="Results">
@@ -54,13 +56,28 @@
 	<div class="dock"><BlockPicker {search} onadd={add} /></div>
 </Story>
 
-<!-- Opened with a block selected: its page's pieces come first, and the ones already on the table are left out. -->
+<!-- For Casey, the selected block's list starts with Screenshot: the whole page as a picture beside the block. -->
+<Story asChild name="Screenshot of the selected page">
+	<div class="dock"><BlockPicker {search} {pieces} source={blocks.wiki} onscreenshot={() => console.log('screenshot')} onadd={add} onclose={() => {}} /></div>
+</Story>
+
+<!-- A PDF selected: its first page, or all its pages, as pictures. -->
+<Story asChild name="Pages of the selected PDF">
+	<div class="dock"><BlockPicker {search} pieces={async () => []} source={{ ...blocks.wiki, kind: 'link', url: 'https://example.com/paper.pdf', title: 'A paper' }} onscreenshot={(pages) => console.log('pages', pages)} pdf onadd={add} onclose={() => {}} /></div>
+</Story>
+
+<!-- A page with nothing to take from it still offers its screenshot. -->
+<Story asChild name="Screenshot, no pieces">
+	<div class="dock"><BlockPicker {search} pieces={async () => []} source={blocks.wiki} onscreenshot={() => {}} shooting onadd={add} onclose={() => {}} /></div>
+</Story>
+
+<!-- Opened with a block selected: its page's pieces come first, and the ones already on the table are gray. -->
 <Story asChild name="Pieces of the selected page">
 	<div class="dock"><BlockPicker {search} {pieces} source={blocks.wiki} placed={[blocks.quote.url]} onadd={add} onclose={() => {}} /></div>
 </Story>
 
-<!-- Blocks already on the table are left out of the results. -->
-<Story asChild name="Leaves out placed blocks">
+<!-- Blocks already on the table are gray in the results. -->
+<Story asChild name="Placed blocks in gray">
 	<div class="dock"><BlockPicker {search} onadd={add} placed={[blocks.article.url]} query="a" /></div>
 </Story>
 
@@ -87,6 +104,11 @@
 <!-- A picture finds what looks like it. It has no page to take pieces from, so the picker opens on Similar. -->
 <Story asChild name="Similar to a picture">
 	<div class="dock"><BlockPicker {search} pieces={async () => []} {similar} source={blocks.arenaImage} placed={[blocks.raindrop.url]} onadd={add} onclose={() => {}} /></div>
+</Story>
+
+<!-- A link saved in two sources is one line that names both. -->
+<Story asChild name="The same link from two sources">
+	<div class="dock"><BlockPicker {search} pieces={async () => []} similar={twice} source={blocks.arenaImage} onadd={add} onclose={() => {}} /></div>
 </Story>
 
 <style>

@@ -7,11 +7,15 @@
 
 	const table: TableContextState = { selection: [], tool: 'select', canUndo: true, canRedo: false, auto: true, tags: true, media: true, voice: { status: 'off', correct: true, arrange: false, commands: true }, published: false, post: true, mindMap: false };
 	const selected: TableContextState = { ...table, selection: [{ id: 'a', type: 'post' }, { id: 'b', type: 'note' }, { id: 'c', type: 'book' }], details: 'shown', autoLayout: 'tree', mindMap: true };
+	const link: TableContextState = { ...table, selection: [{ id: 'a', type: 'link' }], details: 'shown', screenshot: 'ready' };
 </script>
 
 <script lang="ts">
 	let empty = $state<TableContextMenu>();
 	let some = $state<TableContextMenu>();
+	let one = $state<TableContextMenu>();
+	let paper = $state<TableContextMenu>();
+	let picture = $state<TableContextMenu>();
 	let chosen = $state('nothing yet');
 	const open = (menu: TableContextMenu | undefined) => (event: MouseEvent) => { event.preventDefault(); void menu?.openAt({ x: event.clientX, y: event.clientY }); };
 </script>
@@ -26,6 +30,24 @@
 <Story asChild name="With a selection">
 	<div class="area" role="presentation" oncontextmenu={open(some)}>Right-click anywhere in this box. Chose: {chosen}</div>
 	<TableContextMenu bind:this={some} state={selected} onlayout={(layout, scope) => (chosen = `${layout} for the ${scope}`)} ondetails={(shown) => (chosen = shown ? 'show details' : 'hide details')} />
+</Story>
+
+<!-- One block with a page selected, for Casey: Screenshot, as on the selection bar. -->
+<Story asChild name="A link selected">
+	<div class="area" role="presentation" oncontextmenu={open(one)}>Right-click anywhere in this box. Chose: {chosen}</div>
+	<TableContextMenu bind:this={one} state={link} onscreenshot={() => (chosen = 'screenshot')} ondetails={(shown) => (chosen = shown ? 'show details' : 'hide details')} />
+</Story>
+
+<!-- A PDF selected: its first page or all its pages, as on the selection bar. -->
+<Story asChild name="A PDF selected">
+	<div class="area" role="presentation" oncontextmenu={open(paper)}>Right-click anywhere in this box. Chose: {chosen}</div>
+	<TableContextMenu bind:this={paper} state={{ ...link, pdf: true }} onscreenshot={(pages) => (chosen = `pdf pages: ${pages}`)} />
+</Story>
+
+<!-- One picture selected, already cropped: Crop, and Reset crop to show it whole again. -->
+<Story asChild name="A cropped picture">
+	<div class="area" role="presentation" oncontextmenu={open(picture)}>Right-click anywhere in this box. Chose: {chosen}</div>
+	<TableContextMenu bind:this={picture} state={{ ...table, selection: [{ id: 'a', type: 'image' }], details: 'shown', crop: 'off', cropped: true }} oncrop={(on) => (chosen = on ? 'crop' : 'done cropping')} onresetcrop={() => (chosen = 'reset crop')} />
 </Story>
 
 <style>

@@ -99,8 +99,19 @@ describe('the right-click menu', () => {
 
 	test('leaves out what the table can’t do here', () => {
 		const all = values(base);
-		for (const value of ['auto', 'tags', 'voice', 'more:media', 'post:embed', 'publish', 'details', 'layout:selection']) expect(all).not.toContain(value);
+		for (const value of ['auto', 'tags', 'voice', 'more:media', 'post:embed', 'publish', 'details', 'crop', 'crop-reset', 'layout:selection']) expect(all).not.toContain(value);
 		expect(all).toContain('layout:table:grid');
+	});
+
+	test('Screenshot is offered only when the selected block’s page can be pictured', () => {
+		expect(values(full)).not.toContain('screenshot');
+		const item = (screenshot: 'ready' | 'busy') => contextItems({ ...full, selection: [{ id: 'a', type: 'link' }], screenshot }).find((one) => one.value === 'screenshot');
+		expect(item('ready')).toMatchObject({ label: 'Screenshot', icon: 'camera' });
+		expect(item('busy')?.disabled).toBe(true);
+		// A PDF offers its pages instead.
+		const pdf = contextItems({ ...full, selection: [{ id: 'a', type: 'link' }], screenshot: 'ready', pdf: true });
+		expect(pdf.find((one) => one.value === 'screenshot')).toBeUndefined();
+		expect(pdf.find((one) => one.value === 'pdf')?.items?.map((one) => [one.value, one.label, !!one.icon])).toEqual([['pdf:first', 'First page', true], ['pdf:all', 'All pages', true]]);
 	});
 
 	test('what applies to the selection comes first', () => {
@@ -109,6 +120,11 @@ describe('the right-click menu', () => {
 		expect(items[0].items?.map((item) => item.value)).toContain('layout:selection:outline');
 		expect(items[1].label).toBe('Hide details');
 		expect(contextItems({ ...full, selection: [{ id: 'f', type: 'frame' }] })[0].label).toBe('Lay out inside this area');
+		// One picture selected can be cropped; a cropped one can also be shown whole again.
+		const picture = contextItems({ ...full, selection: [{ id: 'p', type: 'image' }], details: 'shown', crop: 'on', cropped: true });
+		expect(picture.slice(0, 4).map((item) => item.value)).toEqual(['details', 'crop', 'crop-reset', 'tags']);
+		expect(picture[1].checked).toBe(true);
+		expect(values({ ...full, selection: [{ id: 'p', type: 'image' }], crop: 'off' })).not.toContain('crop-reset');
 		expect(values({ ...full, selection: [{ id: 'a' }] })).not.toContain('layout:selection');
 	});
 

@@ -8,6 +8,7 @@
  * browser read their files) only when something has to be drawn.
  */
 import type { Block } from './tables';
+import type { TableOp } from './table-agent';
 
 /** The largest PDF fetched to draw. */
 export const MAX_PDF_BYTES = 50_000_000;
@@ -59,6 +60,98 @@ export function screenshotBlock(address: string, title: string, src = fullScreen
 	let host = '';
 	try { host = new URL(address).host.replace(/^www\./, ''); } catch { /* a site path */ }
 	return { kind: 'image', url: address, title: `Screenshot of ${title || host || address}`.slice(0, 300), meta: host ? `Whole page · ${host}` : 'Whole page', image: src };
+}
+
+/** Whether a block's page can be pictured: a page with an address, not a picture or a quote taken from one. */
+export const canRender = (block: Pick<Block, 'kind' | 'url'> | undefined): block is Block => !!block && block.kind !== 'image' && block.kind !== 'quote' && /^(https:\/\/|\/)/.test(block.url);
+
+/** One change to the table, as the chat's tools and the table page both make them. */
+export type RenderRun = (op: TableOp) => Promise<Record<string, unknown>>;
+/** The block a render is made from: its id and where it sits. */
+export interface RenderFrom { id: string; x: number; y: number; w: number; h: number }
+
+const clip = (value: string, limit: number) => (value.length <= limit ? value : `${value.slice(0, limit).trimEnd()}…`);
+const idsOf = (value: unknown): string[] => (Array.isArray(value) ? value : []).map((one) => (typeof one === 'string' ? one : (one as { id?: unknown } | null)?.id)).filter((id): id is string => typeof id === 'string');
+/** Beside its block, with room for the arrow (and a frame's edge and name). */
+const beside = (block: RenderFrom | undefined, framed: boolean) => (block ? { x: block.x + block.w + (framed ? 140 : 100), y: block.y + (framed ? 40 : 0) } : undefined);
+
+/** Sets a whole-page screenshot down beside the block it is of; answers its id on the table. */
+export async function placeScreenshot(run: RenderRun, block: RenderFrom | undefined, address: string, title: string, picture: { w: number; h: number }, src?: string): Promise<string | undefined> {
+	const result = await run({ op: 'add_blocks', blocks: [screenshotBlock(address, title, src)], sizes: [renderSize(picture, SCREENSHOT_WIDE)], plain: true, columns: 1, at: beside(block, false) });
+	return idsOf(result.added)[0];
+}
+
+/** Sets a PDF's pages, already on the table, in a grid beside their block, several in a frame of their own; answers what an arrow from the block should point at. */
+export async function placePdfPages(run: RenderRun, block: RenderFrom | undefined, title: string, ids: string[]): Promise<string | undefined> {
+	const framed = ids.length > 1;
+	await run({ op: 'arrange', layout: 'grid', ids, ordered: true, columns: Math.min(ids.length, 4), ...(block ? { at: beside(block, framed) } : {}) });
+	return framed ? idsOf((await run({ op: 'frame', name: clip(`Pages of ${title}`, 100), ids })).added)[0] : ids[0];
+}
+
+/** What the site answers when asked to render an address for the table's Screenshot button. */
+export type RenderAnswer = { kind: 'page'; address: string; title: string; src: string; w: number; h: number } | { kind: 'pdf'; address: string; title: string };
+
+/** Which of a PDF's pages the button puts on the table. */
+export type PdfPages = 'first' | 'all';
+/** The most pages "all pages" puts on a table: a longer PDF's rest is asked of the chat, by range. */
+export const PDF_PAGES_ALL = 96;
+
+/** Whether an address names a PDF outright; one that doesn't may still be one (`askKind`). */
+export function namesPdf(address: string | undefined): boolean {
+	try { return /\.pdf$/i.test(new URL(address ?? '', 'https://caseyagollan.com').pathname); } catch { return false; }
+}
+
+/** Asks the site whether a block's address is a PDF or a web page, without rendering it (owner only). */
+export async function askKind(address: string): Promise<'pdf' | 'page'> {
+	const response = await fetch(`${renderAsk(address)}&kind`, { credentials: 'same-origin' });
+	const data = (await response.json().catch(() => ({}))) as { kind?: string };
+	return response.ok && data.kind === 'pdf' ? 'pdf' : 'page';
+}
+
+/** Where the table page asks for a block's page to be rendered (owner only). */
+export const renderAsk = (address: string, title = '') => `/api/tables/render?shot=${encodeURIComponent(address)}${title ? `&title=${encodeURIComponent(title)}` : ''}`;
+
+/** Asks the site to render an address; throws with what the site said when it can't. */
+export async function askRender(address: string, title: string): Promise<RenderAnswer> {
+	const response = await fetch(renderAsk(address, title), { credentials: 'same-origin' });
+	const data = (await response.json().catch(() => ({}))) as RenderAnswer & { error?: string };
+	if (!response.ok) throw new Error(data.error || 'That page couldn’t be captured.');
+	return data;
+}
+
+/**
+ * The Screenshot button: a block's page as a picture beside it, joined to it by an arrow, made the
+ * way the chat's `table_render` makes one. A PDF becomes its first page, or with `pages: 'all'`
+ * every page (up to `PDF_PAGES_ALL`), a dozen at a time. `ask` has the site find
+ * the address and take the picture; `pdf` draws a PDF's pages onto the table (the page's own
+ * `add_pdf_pages`). Answers the ids added, and how many of a PDF's pages were left off; throws with
+ * what to tell the person.
+ */
+export async function renderBlock(run: RenderRun, block: RenderFrom & { url: string; title?: string }, ask: (address: string, title: string) => Promise<RenderAnswer>, pdf: (op: Extract<TableOp, { op: 'add_pdf_pages' }>) => Promise<Record<string, unknown>>, pages: PdfPages = 'first'): Promise<{ ids: string[]; left: number }> {
+	const title = block.title && block.title !== block.url ? block.title : '';
+	const answer = await ask(block.url, title);
+	let ids: string[], to: string | undefined, left = 0;
+	if (answer.kind === 'pdf') {
+		const name = answer.title || pdfName(answer.address);
+		ids = [];
+		const most = pages === 'all' ? PDF_PAGES_ALL : 1;
+		for (let from = 1, total = 1; from <= Math.min(total, most); from += PDF_PAGES_AT_ONCE) {
+			const drawn = await pdf({ op: 'add_pdf_pages', url: answer.address, title: name, block: block.id, from, count: Math.min(PDF_PAGES_AT_ONCE, most - from + 1) });
+			ids.push(...idsOf(drawn.added));
+			total = Number(drawn.pages) || total;
+			left = Math.max(0, total - most);
+		}
+		if (!ids.length) throw new Error('Those pages are on the table already.');
+		to = await placePdfPages(run, block, name, ids);
+	} else {
+		const id = await placeScreenshot(run, block, answer.address, answer.title, answer, answer.src);
+		if (!id) throw new Error('That screenshot is on the table already.');
+		ids = [id];
+		to = id;
+	}
+	await run({ op: 'tidy' });
+	if (to) await run({ op: 'connect', links: [{ from: block.id, to }] });
+	return { ids, left: pages === 'all' ? left : 0 };
 }
 
 /** A name for a PDF when nothing better is known: its file name, without the ending. */

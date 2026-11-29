@@ -255,6 +255,15 @@
 		outline-offset: 2px;
 	}
 
+	/* The whole of a picture being cropped, faint behind the part kept. */
+	.table-canvas :global(.site-block-ghost) {
+		position: absolute;
+		max-width: none;
+		object-fit: cover;
+		opacity: 0.3;
+		pointer-events: none;
+	}
+
 	/* Blocks open with a double-click, so they look like it when the table can't be changed. */
 	.readonly :global(.site-block) {
 		cursor: pointer;

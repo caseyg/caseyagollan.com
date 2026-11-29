@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { contextItems, toolChoice, type LayoutScope, type TableContextState } from '$lib/table-menus';
 	import type { TablePostAs } from '$lib/table-post';
+	import type { PdfPages } from '$lib/table-render';
 	import ContextMenu from '../ui/ContextMenu.svelte';
 
 	interface Props {
@@ -15,7 +16,11 @@
 		onmindmapkeys?: () => void;
 		onadd?: () => void;
 		ondetails?: (shown: boolean) => void;
+		oncrop?: (on: boolean) => void;
+		onresetcrop?: () => void;
 		ontags?: () => void;
+		/** Screenshot, or for a PDF which of its pages. */
+		onscreenshot?: (pages?: PdfPages) => void;
 		onundo?: () => void;
 		onredo?: () => void;
 		onfit?: () => void;
@@ -25,7 +30,7 @@
 		onpublish?: (published: boolean) => void;
 	}
 
-	let { state: table, ontool, onmedia, onlayout, onautolayout, onmindmap, onmindmapkeys, onadd, ondetails, ontags, onundo, onredo, onfit, onvoice, onvoicechoice, onpost, onpublish }: Props = $props();
+	let { state: table, ontool, onmedia, onlayout, onautolayout, onmindmap, onmindmapkeys, onadd, ondetails, oncrop, onresetcrop, ontags, onscreenshot, onundo, onredo, onfit, onvoice, onvoicechoice, onpost, onpublish }: Props = $props();
 
 	let menu = $state<ContextMenu>();
 	let picker = $state<HTMLInputElement>();
@@ -62,8 +67,12 @@
 		} else if (kind === 'post') onpost?.(arg as TablePostAs);
 		else if (kind === 'publish') onpublish?.(!table.published);
 		else if (kind === 'details') ondetails?.(table.details !== 'shown');
+		else if (kind === 'crop') oncrop?.(table.crop !== 'on');
+		else if (kind === 'crop-reset') onresetcrop?.();
 		else if (kind === 'add') onadd?.();
 		else if (kind === 'tags') ontags?.();
+		else if (kind === 'screenshot') onscreenshot?.();
+		else if (kind === 'pdf' && arg) onscreenshot?.(arg as PdfPages);
 		else if (kind === 'undo') onundo?.();
 		else if (kind === 'redo') onredo?.();
 		else if (kind === 'fit') onfit?.();
