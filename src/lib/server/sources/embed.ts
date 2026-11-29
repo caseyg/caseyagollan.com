@@ -228,7 +228,7 @@ export async function imageWords(index: SourceIndex, env: EmbedEnv, url: string,
 /** Pictures read at once when a pass over them all begins: the model fetches each itself, so little of it passes through here. */
 export const READ_BATCH = 10;
 /** The most read at once, however well it is going. */
-export const READ_BATCH_MOST = 48;
+export const READ_BATCH_MOST = 96;
 /** The model saying it has too much to do just now, not that a picture is beyond it. */
 const BUSY = /\b(429|rate.?limit|too many|capacity|overloaded|temporarily|timed? ?out|try again|3040|503|504)\b/i;
 

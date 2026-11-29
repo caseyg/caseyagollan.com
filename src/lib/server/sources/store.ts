@@ -31,6 +31,8 @@ const MANUAL = 'sync:manual';
 const FORCED = 'sync:forced';
 /** How many more pictures the owner asked to have read for their words; none are read in bulk without it. */
 const READ_BUDGET = 'read:budget';
+/** How many pictures were last read at once. */
+const READ_AT_ONCE = 'read:at-once';
 /** As long as one round spends reading pictures. */
 const READ_MS = 45_000;
 /** Why the last pass over the pictures stopped by itself, for the owner's settings. */
@@ -132,13 +134,14 @@ export class SourceStore extends DurableObject<SourceStoreEnv> {
 		return reports;
 	}
 
-	/** How many pictures are read at once just now; found again from the start when the object wakes anew. */
-	private atOnce = READ_BATCH;
+	/** How many pictures are read at once just now; kept under `READ_AT_ONCE`, so a new build carries on where the last left off. */
+	private atOnce = 0;
 
 	/** Reads pictures for as long as a round allows, out of what the owner asked for. Answers whether there is more to do. */
 	private async readRound(): Promise<boolean> {
 		let budget = this.index.state<number>(READ_BUDGET) ?? 0;
 		if (budget <= 0) return false;
+		this.atOnce ||= Math.min(READ_BATCH_MOST, Math.max(2, this.index.state<number>(READ_AT_ONCE) ?? READ_BATCH));
 		this.index.setState(DOING, 'pictures');
 		const began = Date.now();
 		let read = 0, failed = 0, gone = 0, busy = 0, answered = false, error: string | undefined;
@@ -155,7 +158,7 @@ export class SourceStore extends DurableObject<SourceStoreEnv> {
 			// As many at once as the model takes without saying it has too much to do: a few more after each batch
 			// that went through, half as many after one that didn't.
 			if (result.busy) this.atOnce = Math.max(2, Math.floor(this.atOnce / 2));
-			else if (answered && batch === this.atOnce && result.read) this.atOnce = Math.min(READ_BATCH_MOST, this.atOnce + 4);
+			else if (answered && batch === this.atOnce && result.read) this.atOnce = Math.min(READ_BATCH_MOST, this.atOnce + 8);
 			// Those left for later are still to be read.
 			budget = result.left ? budget - batch + result.busy : 0;
 			// A stop asked for meanwhile wins over the count kept here.
@@ -172,6 +175,7 @@ export class SourceStore extends DurableObject<SourceStoreEnv> {
 				budget = 0;
 			}
 		}
+		this.index.setState(READ_AT_ONCE, this.atOnce);
 		// Counts, and the first trouble as the model or the fetch said it: never an address or a picture's words.
 		if (read || failed || busy) console.log(JSON.stringify({ event: 'source_pictures_read', read, failed, gone, busy, left: budget, atOnce: this.atOnce, ms: Date.now() - began, ...(error ? { error: error.slice(0, 160) } : {}) }));
 		return budget > 0;
