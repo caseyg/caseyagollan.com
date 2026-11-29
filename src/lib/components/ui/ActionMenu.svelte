@@ -39,6 +39,7 @@
 	import { getContext, type Snippet } from 'svelte';
 	import { Menu, MenuCheckboxItem, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuItemIcon, MenuItemIndicator, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger } from '@ui-sdk/svelte/menu';
 	import { ToolbarButton } from '@ui-sdk/svelte/toolbar';
+	import { closeOnOutsideTap } from '$lib/outside-tap';
 	import Icon from './Icon.svelte';
 	import MenuChevron from './MenuChevron.svelte';
 	// The trigger is drawn as a Button and the menu as a ChoiceMenu, whose styles live with them.
@@ -80,6 +81,10 @@
 	let { label, icon, iconOnly = false, chevron = true, items, onaction, scope, onscope, toggle, toggles, ontoggle, current, pressed = false, disabled = false, align = 'start', side = 'bottom', class: className = '', children }: Props = $props();
 
 	let open = $state(false);
+	// A tap outside closes it even on a surface that cancels touches, where no click follows.
+	$effect(() => {
+		if (open) return closeOnOutsideTap('.action-menu, .action-menu-trigger', () => (open = false));
+	});
 	const inToolbar = getContext('ui:toolbar') === true;
 	const switches = $derived(toggles ?? (toggle ? [toggle] : []));
 	const hasIcons = $derived(items.some((item) => item.icon));
