@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, type ComponentProps } from 'svelte';
+	import { onMount, type ComponentProps, type Snippet } from 'svelte';
 	import type { AnchorBounds, ScreenBox } from '$lib/anchor-place';
 	import Anchored from '../ui/Anchored.svelte';
 	import { keepBars, keptBars, nextBars, type TableBars } from '$lib/table-bars';
@@ -43,9 +43,8 @@
 		/** How the selected areas set out what they hold; with `onarea`, the three layouts show while an area (or something in one) is selected. */
 		area?: AreaLayout | 'mixed';
 		onarea?: (layout: AreaLayout) => void;
-		/** Whether the tag panel is open. With `ontags`, Tags shows while something is selected. */
-		tagging?: boolean;
-		ontags?: () => void;
+		/** Stands where the selection's bar does, in its place: something opened from it for the selection, such as its tags. */
+		panel?: Snippet;
 		/** With it, Screenshot shows while a block with a page is selected. */
 		onscreenshot?: (pages?: PdfPages) => void;
 		/** The selected block is a PDF: its pages are offered in place of a screenshot. */
@@ -74,7 +73,7 @@
 		compact?: boolean;
 	}
 
-	let { editable = false, canUndo, canRedo, onundo, onredo, onfit, details, ondetails, clipping, onclipping, clip, onclip, onclipwords, crop, oncrop, area, onarea, tagging, ontags, onscreenshot, pdf, shooting, progress, onstop, onselection, arrange, selectionBox, bars = $bindable(), compact: forced, selection = [], ...tools }: Props = $props();
+	let { editable = false, canUndo, canRedo, onundo, onredo, onfit, details, ondetails, clipping, onclipping, clip, onclip, onclipwords, crop, oncrop, area, onarea, panel, onscreenshot, pdf, shooting, progress, onstop, onselection, arrange, selectionBox, bars = $bindable(), compact: forced, selection = [], ...tools }: Props = $props();
 
 	let width = $state(0);
 	/** Below this the tools take the whole row, so history and view move up above them. */
@@ -138,7 +137,7 @@
 	is put away, that button stays where it was.
 -->
 {#snippet selectionBar()}
-	<TableSelectionBar {details} {ondetails} {clipping} {onclipping} {crop} {oncrop} {area} {onarea} {tagging} {ontags} {onscreenshot} {pdf} {shooting} onaction={onselection} {arrange} {compact} />
+	{#if panel}{@render panel()}{:else}<TableSelectionBar {details} {ondetails} {clipping} {onclipping} {crop} {oncrop} {area} {onarea} {onscreenshot} {pdf} {shooting} onaction={onselection} {arrange} {compact} />{/if}
 {/snippet}
 
 {#if editable && clip?.words && onclip}

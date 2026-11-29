@@ -5,14 +5,15 @@ import TableSelectionBar from './TableSelectionBar.svelte';
  * What can be done to the things selected; it sits just above the tools while there is a selection.
  * What the kind of thing offers comes first; Duplicate, Delete and ⋯ (order, grouping) end every bar.
  */
-const meta = { title: 'Tables/TableSelectionBar', component: TableSelectionBar, args: { details: 'shown', ondetails: () => {}, ontags: () => {}, onaction: () => {} } } satisfies Meta<typeof TableSelectionBar>;
+const meta = { title: 'Tables/TableSelectionBar', component: TableSelectionBar, args: { details: 'shown', ondetails: () => {}, onaction: () => {} } } satisfies Meta<typeof TableSelectionBar>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
 /** Blocks selected: Details shows or hides their source line and kind tile, for everyone. */
 export const BlocksSelected: Story = {};
 export const DetailsHidden: Story = { args: { details: 'hidden' } };
-export const TagPanelOpen: Story = { args: { tagging: true } };
+/** Something with tags selected (a post, a bookmark, a Readwise item): ⋯ leads with Tags. */
+export const WithTags: Story = { args: { arrange: { tags: true } } };
 /** One picture selected: Crop takes up tldraw's crop tool on it, and stays pressed while it is being cropped. */
 export const PictureSelected: Story = { args: { crop: 'off', oncrop: () => {} } };
 export const Cropping: Story = { args: { crop: 'on', oncrop: () => {} } };
@@ -25,12 +26,8 @@ export const AreaStackedInARow: Story = { args: { details: undefined, area: 'row
 export const BlockInAnArea: Story = { args: { area: 'column', onarea: () => {} } };
 /** Areas with different layouts selected together: none is pressed. */
 export const AreasMixed: Story = { args: { details: undefined, area: 'mixed', onarea: () => {} } };
-/** Notes or drawings selected: nothing to show or hide, only tags. */
-export const TagsOnly: Story = { args: { details: undefined } };
-/** A table opened with a pass has no tags. */
-export const DetailsOnly: Story = { args: { ontags: undefined } };
-/** A sticky, a drawing or an arrow on a table opened with a pass: only what any selection offers. */
-export const AnythingSelected: Story = { args: { details: undefined, ontags: undefined } };
+/** A sticky, a drawing or an arrow : only what any selection offers. */
+export const AnythingSelected: Story = { args: { details: undefined } };
 /** Two or more things: ⋯ also offers Group. A group among them: Ungroup. */
 export const SeveralSelected: Story = { args: { arrange: { group: true, ungroup: true } } };
 /** On a phone the bar shares a row with history and view, so every button is its icon alone. */

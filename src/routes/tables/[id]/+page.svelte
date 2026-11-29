@@ -2,8 +2,8 @@
 	import { flushSync, onMount, tick, untrack } from 'svelte';
 	import type { PageData } from './$types';
 	import Nav from '$lib/components/Nav.svelte';
-	import { BlockPicker, MindMapHelp, RenameTable, TableCanvas, TableContextMenu, TableControls, TableDocumentMenu, TableHistoryBar, TableWireframe, TagDock, TABLES_CRUMB, type HistoryMoment, type TableApi, type TableState } from '$lib/components/tables';
-	import { enableTags, loadTags, stage, stagedCount, tagsAfter, tagStore } from '$lib/tag-edits.svelte';
+	import { BlockPicker, MindMapHelp, RenameTable, TableCanvas, TableContextMenu, TableControls, TableDocumentMenu, TableHistoryBar, TableWireframe, SelectionTags, TABLES_CRUMB, type HistoryMoment, type TableApi, type TableState } from '$lib/components/tables';
+	import { enableTags, loadTags, stage, tagsAfter, tagStore } from '$lib/tag-edits.svelte';
 	import { PageHeader } from '$lib/components/ui';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -16,7 +16,7 @@
 	import { likeKey, recentFeed, similarBlocks, type LikeThing } from '$lib/table-feed';
 	import { isLookupOp, lookupOp } from '$lib/table-page-ops';
 	import type { TableBars } from '$lib/table-bars';
-	import { layoutLabel, layoutOp, type LayoutScope } from '$lib/table-menus';
+	import { layoutLabel, layoutOp, type LayoutScope, type SelectionAction } from '$lib/table-menus';
 	import type { TableTool } from '$lib/components/tables/canvas/TableEditor';
 	import { blockPieces, pagePieces, pickPieces } from '$lib/table-pieces';
 	import { useClipContext } from '$lib/table-clipping';
@@ -122,7 +122,6 @@
 		sourceIds = source ? likeIds.slice(0, 1) : [];
 			prefer = pickerTab = tab;
 			if (!same) listed = { blocks: [], busy: true };
-			tagging = pinned ? tagging : null;
 			showAdding(true);
 			return true;
 		},
@@ -140,8 +139,8 @@
 		},
 		close: () => showAdding(false)
 	};
-	/** The tag panel: off, editing the selection's tags, or reviewing what is staged before it is saved. */
-	let tagging = $state<'edit' | 'review' | null>(null);
+	/** The selection's tags are being edited, where its bar stands. */
+	let tagging = $state(false);
 	let renaming = $state(false);
 	let renameAnchor = $state<HTMLElement | null>(null);
 	let status = $state<'saved' | 'unsaved' | 'saving' | 'failed'>('saved');
@@ -178,21 +177,21 @@
 		return offerTable({ table: id, thread: data.chat.snapshot.thread.id, ontableop: tableOp, get selection() { return view.selection; }, deselect: () => api?.deselect() });
 	});
 
-	// Whoever can change the table reads its blocks' tags (posts, Raindrop, Readwise) and may edit them.
-	const taggedRefs = $derived([...new Set(view.taggable.map((block) => block.ref))].sort().join('\n'));
+	// Whoever can change the table may edit the tags of its blocks (posts, Raindrop, Readwise). They are read when asked for.
+	const canTag = $derived(editable && !!session && session.mode !== 'pass');
 	$effect(() => {
-		if (!editable || !session || session.mode === 'pass') return;
-		enableTags(session);
-		const refs = taggedRefs ? taggedRefs.split('\n') : [];
-		if (!refs.length) return;
-		// Blocks arrive in bursts (a table opening, a channel added): read their tags once they settle.
-		const timer = setTimeout(() => void loadTags(refs), 400);
-		return () => clearTimeout(timer);
+		if (canTag && session) enableTags(session);
+	});
+	/** Which things with tags are selected: Tags is offered for them, and its editor closes when they change. */
+	const tagSelection = $derived(view.taggable.filter((block) => block.selected).map((block) => block.id).sort().join('\n'));
+	$effect(() => {
+		void tagSelection;
+		tagging = false;
 	});
 
 	/**
 	 * “Tag these as X” from the chat: the blocks it names (ids, what a frame holds, or every block with
-	 * tags), read, and any change staged for Casey to review. Nothing is saved from here.
+	 * tags), read, and any change staged in the tag editor, opened over those blocks, for Casey to save. Nothing is saved from here.
 	 */
 	async function tagOp(op: Extract<TableOp, { op: 'tag' }>): Promise<TableOpResult> {
 		const { items } = (await api!.perform({ op: 'read' })) as { items: TableItem[] };
@@ -215,16 +214,20 @@
 		await loadTags(refs);
 		const changing = !!(op.add?.length || op.remove?.length);
 		if (changing) {
+			// The editor shows the selection's tags: those blocks are selected first, and it opens once the table says so.
+			const wantedKey = blocks.map((block) => block.id).sort().join('\n');
+			await api!.perform({ op: 'select', ids: blocks.map((block) => block.id), zoom: false });
+			for (let waited = 0; tagSelection !== wantedKey && waited < 1500; waited += 50) await new Promise((resolve) => setTimeout(resolve, 50));
+			await tick();
 			stage(refs, { add: op.add, remove: op.remove }, Object.fromEntries(blocks.map((block) => [block.ref, block.title])));
-			tagging = 'review';
-			if (!pinned) adding = false;
+			tagging = true;
 		}
 		const unread = refs.filter((ref) => !tagStore.known[ref] || tagStore.known[ref].error).length;
 		return {
 			ok: true,
 			result: {
 				blocks: blocks.length,
-				...(changing ? { staged: refs.filter((ref) => tagStore.staged[ref]).length, note: 'Staged, not saved. Casey reviews the changes in the Tags panel on the table and saves them there.' } : {}),
+				...(changing ? { staged: refs.filter((ref) => tagStore.staged[ref]).length, note: 'Staged, not saved. The tag editor is open on those blocks with the changes; Casey presses Save there.' } : {}),
 				tags: blocks.slice(0, 40).map((block) => ({ id: block.id, title: block.title.slice(0, 60), [changing ? 'tags_after' : 'tags']: tagsAfter(block.ref) })),
 				...(blocks.length > 40 ? { more: blocks.length - 40 } : {}),
 				...(unread ? { unread: `${unread} couldn’t be read just now; their changes are staged all the same.` } : {})
@@ -506,7 +509,7 @@
 	async function openHistory() {
 		if (!session || !api || history) return;
 		voice.stop();
-		tagging = null;
+		tagging = false;
 		history = { moments: [{ at: new Date().toISOString(), now: true }], index: 0, playing: false, loading: true, restoring: false, error: '' };
 		try {
 			// What's waiting is saved first, so the line ends with the table as it is.
@@ -629,7 +632,6 @@
 		prefer = undefined;
 		if (turned) return;
 		showAdding(!adding);
-		if (adding && !pinned) tagging = null;
 		// Opened to search (nothing selected to show pieces or the like of): the cursor goes to the search box.
 		if (adding && !selected.length) {
 			// Drawn at once, so the focus is made during the tap and a phone raises its keyboard.
@@ -689,10 +691,13 @@
 		}
 	}
 
-	function tags() {
-		tagging = tagging ? null : 'edit';
-		if (tagging && !pinned) adding = false;
+	/** What the selection's bar and the right-click menu ask of the selection: its tags open here, the rest is the canvas's. */
+	function selectionAction(action: SelectionAction) {
+		if (action === 'tags') tagging = canTag && !!tagSelection;
+		else api?.selectionAction(action);
 	}
+
+	const selectionArrange = $derived(view.arrange ? { ...view.arrange, tags: canTag && !!tagSelection } : undefined);
 
 	function layout(value: string, scope: LayoutScope) {
 		const op = layoutOp(value, scope, view.selection.map((item) => item.id));
@@ -756,6 +761,10 @@
 
 <Nav currentPage="tables" />
 
+{#snippet tagPanel()}
+	<SelectionTags taggable={view.taggable} onclose={() => (tagging = false)} />
+{/snippet}
+
 {#snippet documentMenu()}
 	{#if editable && session}
 		<TableDocumentMenu
@@ -763,8 +772,6 @@
 			onpublish={session.mode === 'pass' ? undefined : publish}
 			onpost={session.mode === 'owner' ? post : undefined}
 			{posting}
-			tags={session.mode !== 'pass' ? { open: !!tagging, count: stagedCount() } : undefined}
-			ontags={tags}
 			onhistory={session.mode === 'pass' ? undefined : () => (history ? closeHistory() : void openHistory())}
 			status={statusText}
 		/>
@@ -799,8 +806,7 @@
 					crop: view.crop,
 					cropped: view.cropped,
 					area: view.area,
-					tags: session.mode !== 'pass',
-					arrange: view.arrange,
+					arrange: selectionArrange,
 					screenshot: canShoot ? (shooting ? 'busy' : 'ready') : undefined,
 					pdf: isPdf(view.selected),
 					media: true,
@@ -820,8 +826,7 @@
 				oncrop={(on) => api?.setCrop(on)}
 				onresetcrop={() => api?.resetCrop()}
 				onarea={(layout) => api?.setAreaLayout(layout)}
-				ontags={tags}
-				onselection={(action) => api?.selectionAction(action)}
+				onselection={selectionAction}
 				onscreenshot={(pages) => void screenshot(pages)}
 				onundo={() => api?.undo()}
 				onredo={() => api?.redo()}
@@ -877,15 +882,14 @@
 			onredo={() => api?.redo()}
 			onfit={() => api?.zoomToFit()}
 			onadd={add}
-			tagging={!!tagging}
-			ontags={editable && session.mode !== 'pass' ? tags : undefined}
+			panel={tagging ? tagPanel : undefined}
 			onscreenshot={canShoot ? (pages) => void screenshot(pages) : undefined}
 			pdf={isPdf(view.selected)}
 			{shooting}
 			progress={drawing ?? undefined}
 			onstop={() => { if (drawing) drawing.stop = true; }}
-			onselection={(action) => api?.selectionAction(action)}
-			arrange={view.arrange}
+			onselection={selectionAction}
+			arrange={selectionArrange}
 			{selectionBox}
 			voice={editable && session.mode !== 'pass' ? { status: voice.status, level: voice.level, notice: voice.notice, correct: voice.correct, arrange: voice.arrange, autoLayout: layoutLabel(view.autoLayout), commands: voice.commands, did: voice.did, thinking: voice.thinking > 0, usage: voice.usageView, words: voice.words, shape: voice.shape } : undefined}
 			onvoice={voice.toggle}
@@ -929,11 +933,6 @@
 					ongoto={goTo}
 					onclose={() => showAdding(false)}
 				/>
-			</div>
-		{/if}
-		{#if working && tagging}
-			<div class="dock dock--picker dock--tags" data-covers={narrow ? undefined : 'top-right'}>
-				<TagDock taggable={view.taggable} bind:mode={() => tagging ?? "edit", (next) => (tagging = next)} onclose={() => (tagging = null)} />
 			</div>
 		{/if}
 	{/if}
@@ -1001,11 +1000,6 @@
 			width: auto;
 		}
 
-		/* The tag panel keeps to the lower part, over the table it tags. */
-		.dock--tags {
-			top: auto;
-			height: 60vh;
-		}
 	}
 
 	/* Casey's docked chat (SiteChat): a sidebar the canvas makes room for, or a sheet it ends above.

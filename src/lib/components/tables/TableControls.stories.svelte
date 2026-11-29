@@ -6,7 +6,7 @@
 	const { Story } = defineMeta({ title: 'Tables/TableControls', parameters: { layout: 'fullscreen' } });
 
 	const noop = () => {};
-	const owner = { editable: true, canUndo: true, canRedo: false, onundo: noop, onredo: noop, onfit: noop, onadd: noop, onmedia: noop, onlayout: noop, onautolayout: noop, onmindmap: noop, ontags: noop, ondetails: noop, onselection: noop, voice: { status: 'off' as const, correct: true, arrange: false }, onvoice: noop };
+	const owner = { editable: true, canUndo: true, canRedo: false, onundo: noop, onredo: noop, onfit: noop, onadd: noop, onmedia: noop, onlayout: noop, onautolayout: noop, onmindmap: noop, ondetails: noop, onselection: noop, voice: { status: 'off' as const, correct: true, arrange: false }, onvoice: noop };
 </script>
 
 <script lang="ts">

@@ -20,7 +20,6 @@
 		oncrop?: (on: boolean) => void;
 		onarea?: (layout: AreaLayout) => void;
 		onresetcrop?: () => void;
-		ontags?: () => void;
 		/** Duplicate, Delete, order and grouping, for whatever is selected. */
 		onselection?: (action: SelectionAction) => void;
 		/** Screenshot, or for a PDF which of its pages. */
@@ -35,7 +34,7 @@
 		onhistory?: () => void;
 	}
 
-	let { state: table, ontool, onmedia, onlayout, onautolayout, onmindmap, onmindmapkeys, onadd, ondetails, oncrop, onresetcrop, onarea, ontags, onselection, onscreenshot, onundo, onredo, onfit, onvoice, onvoicechoice, onpost, onpublish, onhistory }: Props = $props();
+	let { state: table, ontool, onmedia, onlayout, onautolayout, onmindmap, onmindmapkeys, onadd, ondetails, oncrop, onresetcrop, onarea, onselection, onscreenshot, onundo, onredo, onfit, onvoice, onvoicechoice, onpost, onpublish, onhistory }: Props = $props();
 
 	let menu = $state<ContextMenu>();
 	let picker = $state<HTMLInputElement>();
@@ -77,7 +76,6 @@
 		else if (kind === 'crop-reset') onresetcrop?.();
 		else if (kind === 'area') onarea?.(arg as AreaLayout);
 		else if (kind === 'add') onadd?.();
-		else if (kind === 'tags') ontags?.();
 		else if (kind === 'select') onselection?.(arg as SelectionAction);
 		else if (kind === 'screenshot') onscreenshot?.();
 		else if (kind === 'pdf' && arg) onscreenshot?.(arg as PdfPages);

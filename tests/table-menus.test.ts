@@ -84,7 +84,7 @@ test('every layout and every tool in the menus has an icon', () => {
 
 describe('the right-click menu', () => {
 	const base: TableContextState = { selection: [], tool: 'select', canUndo: false, canRedo: false };
-	const full: TableContextState = { ...base, auto: true, tags: true, media: true, voice: { status: 'off', correct: true, arrange: false, commands: false }, published: false, post: true };
+	const full: TableContextState = { ...base, auto: true, media: true, voice: { status: 'off', correct: true, arrange: false, commands: false }, published: false, post: true };
 	const flat = (items: TableContextItem[]): TableContextItem[] => items.flatMap((item) => [item, ...flat(item.items ?? [])]);
 	const values = (state: TableContextState) => flat(contextItems(state)).map((item) => item.value);
 
@@ -93,13 +93,13 @@ describe('the right-click menu', () => {
 		for (const layout of TABLE_LAYOUTS) expect(all).toContain(`layout:table:${layout.value}`);
 		for (const tool of TOOLS) expect(all).toContain(`tool:${tool.id}`);
 		for (const tool of MORE_TOOLS.flatMap((item) => item.items ?? [item])) expect(all).toContain(`more:${tool.value}`);
-		for (const value of ['add', 'auto', 'tags', 'voice', 'voice:correct', 'voice:arrange', 'voice:commands', 'undo', 'redo', 'fit', 'post:embed', 'post:picture', 'publish']) expect(all).toContain(value);
+		for (const value of ['add', 'auto', 'voice', 'voice:correct', 'voice:arrange', 'voice:commands', 'undo', 'redo', 'fit', 'post:embed', 'post:picture', 'publish']) expect(all).toContain(value);
 		expect(new Set(all).size).toBe(all.length);
 	});
 
 	test('leaves out what the table can’t do here', () => {
 		const all = values(base);
-		for (const value of ['auto', 'tags', 'voice', 'more:media', 'post:embed', 'publish', 'details', 'crop', 'crop-reset', 'area', 'layout:selection']) expect(all).not.toContain(value);
+		for (const value of ['auto', 'select:tags', 'voice', 'more:media', 'post:embed', 'publish', 'details', 'crop', 'crop-reset', 'area', 'layout:selection']) expect(all).not.toContain(value);
 		expect(all).toContain('layout:table:grid');
 	});
 
@@ -120,14 +120,18 @@ describe('the right-click menu', () => {
 		expect(one.filter((item) => item.value.startsWith('select:')).map((item) => item.value)).toEqual(['select:duplicate', 'select:front', 'select:back', 'select:delete']);
 		expect(one.find((item) => item.value === 'select:delete')).toMatchObject({ destructive: true, icon: 'trash' });
 		// They follow what the kind of thing offers, ahead of the table's own rows.
-		expect(one.findIndex((item) => item.value === 'select:duplicate')).toBeGreaterThan(one.findIndex((item) => item.value === 'tags'));
+		expect(one.findIndex((item) => item.value === 'select:duplicate')).toBeGreaterThan(one.findIndex((item) => item.value === 'details'));
+		// Tags is one of them, for a selection with something that has tags, and nowhere else in the menu.
+		expect(values({ ...full, selection: [{ id: 'a' }], arrange: { tags: true } }).filter((value) => value.includes('tags'))).toEqual(['select:tags']);
+		expect(values({ ...full, selection: [{ id: 'a' }], arrange: {} }).some((value) => value.includes('tags'))).toBe(false);
 		expect(one.findIndex((item) => item.value === 'select:duplicate')).toBeLessThan(one.findIndex((item) => item.value === 'add'));
 		expect(values({ ...full, selection: [{ id: 'a' }, { id: 'b' }], arrange: { group: true } })).toContain('select:group');
 		expect(values({ ...full, selection: [{ id: 'g', type: 'group' }], arrange: { ungroup: true } })).toContain('select:ungroup');
 		expect(values({ ...base, selection: [{ id: 'a' }] }).some((value) => value.startsWith('select:'))).toBe(false);
 	});
 
-	test('the selection bar’s ⋯ menu holds order, and grouping when it applies', () => {
+	test('the selection bar’s ⋯ menu holds tags, order and grouping, each when it applies', () => {
+		expect(selectionMore({ tags: true }).map((item) => item.value)).toEqual(['tags', 'front', 'back']);
 		expect(selectionMore().map((item) => item.value)).toEqual(['front', 'back']);
 		expect(selectionMore({ group: true, ungroup: true }).map((item) => item.value)).toEqual(['front', 'back', 'group', 'ungroup']);
 		for (const item of selectionMore({ group: true, ungroup: true })) expect(item.icon).toBeTruthy();
@@ -135,13 +139,13 @@ describe('the right-click menu', () => {
 
 	test('what applies to the selection comes first', () => {
 		const items = contextItems({ ...full, selection: [{ id: 'a' }, { id: 'b' }], details: 'shown' });
-		expect(items.slice(0, 3).map((item) => item.value)).toEqual(['layout:selection', 'details', 'tags']);
+		expect(items.slice(0, 3).map((item) => item.value)).toEqual(['layout:selection', 'details', 'add']);
 		expect(items[0].items?.map((item) => item.value)).toContain('layout:selection:outline');
 		expect(items[1].label).toBe('Hide details');
 		expect(contextItems({ ...full, selection: [{ id: 'f', type: 'frame' }] })[0].label).toBe('Lay out inside this area');
 		// One picture selected can be cropped; a cropped one can also be shown whole again.
 		const picture = contextItems({ ...full, selection: [{ id: 'p', type: 'image' }], details: 'shown', crop: 'on', cropped: true });
-		expect(picture.slice(0, 4).map((item) => item.value)).toEqual(['details', 'crop', 'crop-reset', 'tags']);
+		expect(picture.slice(0, 3).map((item) => item.value)).toEqual(['details', 'crop', 'crop-reset']);
 		expect(picture[1].checked).toBe(true);
 		expect(values({ ...full, selection: [{ id: 'p', type: 'image' }], crop: 'off' })).not.toContain('crop-reset');
 		expect(values({ ...full, selection: [{ id: 'a' }] })).not.toContain('layout:selection');

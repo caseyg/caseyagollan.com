@@ -1,10 +1,10 @@
 /**
  * The browser's side of tag editing on tables: the tags read for each block, the edits staged on
  * top of them, and saving. One store for the whole page, so the cards on the canvas (mounted one by
- * one inside tldraw) and the tag panel show the same thing. Staged edits are kept in this browser
- * until they are saved or discarded, so a reload or another table doesn't lose them.
+ * one inside tldraw) and the tag editor show the same thing. Staged edits last only while the
+ * editor is open: saving writes them, closing drops them.
  */
-import { applyEdit, emptyEdit, stageTags, tagViews, type StagedTags, type TagChange, type TagCommitResult, type TagEdit, type TagItem, type TagSource, type TagView } from './tag-edits';
+import { applyEdit, emptyEdit, stageTags, tagViews, type StagedTags, type TagChange, type TagCommitResult, type TagItem, type TagSource, type TagView } from './tag-edits';
 
 const STAGED_KEY = 'tag-edits:staged';
 const KNOWN_KEY = 'tag-edits:known';
@@ -53,22 +53,22 @@ function keep(key: string, value: unknown) {
 	}
 }
 
-function keepStaged() {
-	keep(STAGED_KEY, tagStore.staged);
-	keep(TITLES_KEY, Object.fromEntries(Object.entries(tagStore.titles).filter(([ref]) => tagStore.staged[ref])));
-}
-
 function keepKnown() {
 	const entries = Object.entries(tagStore.known).filter(([, known]) => !known.error);
 	keep(KNOWN_KEY, Object.fromEntries(entries.sort((a, b) => b[1].at - a[1].at).slice(0, MAX_KNOWN)));
 }
 
-/** Turns tags on for this page: what was staged and last read comes back from this browser. */
+/** Turns tags on for this page: what was last read comes back from this browser. */
 export function enableTags(session: { csrf?: string }) {
 	csrf = session.csrf ?? '';
 	if (tagStore.enabled) return;
-	tagStore.staged = stored<StagedTags>(STAGED_KEY, {});
-	tagStore.titles = stored<Record<string, string>>(TITLES_KEY, {});
+	// Edits an older page left staged here were never reviewed: they go.
+	try {
+		localStorage.removeItem(STAGED_KEY);
+		localStorage.removeItem(TITLES_KEY);
+	} catch {
+		/* Blocked: nothing was kept. */
+	}
 	tagStore.known = stored<Record<string, Known>>(KNOWN_KEY, {});
 	tagStore.enabled = true;
 }
@@ -124,7 +124,6 @@ export function stage(refs: readonly string[], change: { add?: unknown; remove?:
 	Object.assign(tagStore.titles, titles);
 	const current = Object.fromEntries(refs.map((ref) => [ref, tagStore.known[ref] && !tagStore.known[ref].error ? tagStore.known[ref].tags : undefined]));
 	tagStore.staged = stageTags(tagStore.staged, refs, change, current);
-	keepStaged();
 	return refs.filter((ref) => !emptyEdit(tagStore.staged[ref])).length;
 }
 
@@ -133,20 +132,17 @@ export function discard(refs?: readonly string[]) {
 	const next = { ...tagStore.staged };
 	for (const ref of refs ?? Object.keys(next)) delete next[ref];
 	tagStore.staged = next;
-	keepStaged();
 }
 
-export const stagedCount = () => Object.keys(tagStore.staged).length;
-export const stagedEdit = (ref: string): TagEdit | undefined => tagStore.staged[ref];
 /** The tags a ref will have once its staged edit is saved. */
 export const tagsAfter = (ref: string) => applyEdit(tagStore.known[ref]?.tags ?? [], tagStore.staged[ref]);
 
 /**
- * Saves every staged edit. What was written leaves the stage and shows as the thing's tags at
+ * Saves the staged edits of some refs, or every one. What was written leaves the stage and shows as the thing's tags at
  * once; what failed, and everything in a rehearsal, stays staged.
  */
-export async function saveTags(message?: string): Promise<TagCommitResult> {
-	const changes: TagChange[] = Object.entries(tagStore.staged).map(([ref, edit]) => ({ ref, add: edit.add, remove: edit.remove, ...(tagStore.known[ref] && !tagStore.known[ref].error ? { base: tagStore.known[ref].tags } : {}) }));
+export async function saveTags(refs?: readonly string[], message?: string): Promise<TagCommitResult> {
+	const changes: TagChange[] = Object.entries(tagStore.staged).filter(([ref]) => !refs || refs.includes(ref)).map(([ref, edit]) => ({ ref, add: edit.add, remove: edit.remove, ...(tagStore.known[ref] && !tagStore.known[ref].error ? { base: tagStore.known[ref].tags } : {}) }));
 	const result = await call<TagCommitResult>({ action: 'commit', changes, ...(message?.trim() ? { message: message.trim() } : {}) });
 	const next = { ...tagStore.staged };
 	for (const group of result.groups) {
@@ -158,7 +154,6 @@ export async function saveTags(message?: string): Promise<TagCommitResult> {
 		}
 	}
 	tagStore.staged = next;
-	keepStaged();
 	keepKnown();
 	return result;
 }
