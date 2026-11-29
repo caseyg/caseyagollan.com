@@ -27,8 +27,11 @@ export interface Block {
 	/**
 	 * `card`: drawn as a source card (`SourceCard`), the form a saved page takes on a map: its
 	 * picture or a title tile, its title, a quote and where it is from (see `src/lib/table-card.ts`).
+	 *
+	 * `clip`: a quote drawn as a clipping, its words photographed on their page in the page's own
+	 * type (see `src/lib/table-clipping.ts`).
 	 */
-	form?: 'card';
+	form?: 'card' | 'clip';
 	/** A source card's quote: words taken from the page exactly as written there. */
 	quote?: string;
 	/** The quote is Casey's own highlight. */
@@ -121,7 +124,8 @@ export function cleanBlock(value: unknown): Block | null {
 	if (!isBlockKind(raw.kind) || !url || !title) return null;
 	const ref = typeof raw.ref === 'string' && BLOCK_REF.test(raw.ref) ? raw.ref : undefined;
 	const card = raw.form === 'card' ? { form: 'card' as const, ...(text(raw.quote, 400) ? { quote: text(raw.quote, 400), ...(raw.marked === true ? { marked: true } : {}) } : {}) } : {};
-	return { kind: raw.kind, url, title, meta: text(raw.meta, 200), excerpt: text(raw.excerpt), image: imageUrl(raw.image), icon: text(raw.icon, 16), ...(ref ? { ref } : {}), ...card };
+	const clip = raw.form === 'clip' && raw.kind === 'quote' ? { form: 'clip' as const } : {};
+	return { kind: raw.kind, url, title, meta: text(raw.meta, 200), excerpt: text(raw.excerpt), image: imageUrl(raw.image), icon: text(raw.icon, 16), ...(ref ? { ref } : {}), ...card, ...clip };
 }
 
 /** The block a kind of shape stands for, or null for drawings, notes and arrows. */

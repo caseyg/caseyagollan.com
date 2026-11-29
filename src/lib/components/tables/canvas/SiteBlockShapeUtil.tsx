@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { mount, unmount } from 'svelte';
-import { BaseBoxShapeUtil, HTMLContainer, T, useEditor, type Editor, type TLShapeId, createShapePropsMigrationIds, createShapePropsMigrationSequence, type RecordProps, type TLShape } from 'tldraw';
+import { BaseBoxShapeUtil, HTMLContainer, T, useEditor, useIsEditing, type Editor, type TLShapeId, createShapePropsMigrationIds, createShapePropsMigrationSequence, type RecordProps, type TLShape } from 'tldraw';
 import TableBlock from '../TableBlock.svelte';
 import { BLOCK_SHAPE, blockHref, isBlockKind, type Block } from '$lib/tables';
 import { blockProps, blockSize, fitsToPost, type SiteBlockProps } from '$lib/table-block-props';
@@ -8,6 +8,7 @@ import { blockProps, blockSize, fitsToPost, type SiteBlockProps } from '$lib/tab
 export { blockProps, blockSize, fitsToPost, type SiteBlockProps };
 import { wikiHref } from '$lib/wiki/links';
 import { quoteSize } from '$lib/table-pieces';
+import { canClip, CLIP_SCALE, isClipping } from '$lib/table-clipping';
 import { cardSize, isCard } from '$lib/table-card';
 import { isSocialPiece, isSourcePost, socialSize } from '$lib/table-post-source';
 
@@ -29,7 +30,8 @@ export function blockOf(props: SiteBlockProps): Block {
 		image: props.image || undefined,
 		icon: props.icon || undefined,
 		...(props.ref ? { ref: props.ref } : {}),
-		...(props.form === 'card' ? { form: 'card' as const, ...(props.quote ? { quote: props.quote, ...(props.marked ? { marked: true } : {}) } : {}) } : {})
+		...(props.form === 'card' ? { form: 'card' as const, ...(props.quote ? { quote: props.quote, ...(props.marked ? { marked: true } : {}) } : {}) } : {}),
+		...(props.form === 'clip' ? { form: 'clip' as const } : {})
 	};
 }
 
@@ -201,11 +203,54 @@ export function fitToContent(editor: Editor, shape: SiteBlockShape, root?: Eleme
 	return true;
 }
 
+/** The widest a clipping is set down: its picture is the page's phone column, a little wider than a block. */
+const CLIP_WIDTH = 320;
+
+/**
+ * A clipping set down in this session (`meta.fitClip`) takes its picture's shape once the picture
+ * has arrived: the page's lines at their own proportions, never stretched. After that it keeps
+ * whatever size it is given (its sides stay in proportion, `isAspectRatioLocked`).
+ */
+function useFitToClipping(shape: SiteBlockShape, target: React.RefObject<HTMLDivElement | null>) {
+	const editor = useEditor();
+	const fit = shape.meta?.fitClip === true;
+	useEffect(() => {
+		const root = target.current;
+		if (!fit || !root || editor.getIsReadonly()) return;
+		const settle = (size?: { w: number; h: number }) => {
+			const current = editor.getShape<SiteBlockShape>(shape.id);
+			if (!current) return;
+			editor.run(() => editor.updateShape<SiteBlockShape>({ id: shape.id, type: BLOCK_SHAPE, meta: { ...current.meta, fitClip: false }, ...(size ? { props: size } : {}) }), { history: 'ignore' });
+		};
+		const measure = (img: HTMLImageElement) => {
+			if (!img.naturalWidth || !img.naturalHeight) return;
+			const w = Math.max(40, Math.min(CLIP_WIDTH, Math.round(img.naturalWidth / CLIP_SCALE)));
+			settle({ w, h: Math.max(20, Math.round((w * img.naturalHeight) / img.naturalWidth)) });
+		};
+		const picture = (event: Event) => (event.target instanceof HTMLImageElement && event.target.classList.contains('clipping-picture') ? event.target : null);
+		const onLoad = (event: Event) => { const img = picture(event); if (img) measure(img); };
+		// A clipping that can't be taken stays the quote it was, at the size a quote has.
+		const onError = (event: Event) => { if (picture(event)) settle(quoteSize(shape.props.excerpt)); };
+		root.addEventListener('load', onLoad, true);
+		root.addEventListener('error', onError, true);
+		const held = root.querySelector<HTMLImageElement>('img.clipping-picture');
+		if (held?.complete) measure(held);
+		return () => {
+			root.removeEventListener('load', onLoad, true);
+			root.removeEventListener('error', onError, true);
+		};
+	}, [editor, fit, shape.id, target]);
+}
+
 /** Renders the design system's `BlockCard` (Svelte, inside `TableBlock`, which adds its tags) in the canvas, so a block looks the same everywhere. */
 function BlockCardView({ shape }: { shape: SiteBlockShape }) {
 	const props = shape.props;
 	const target = useRef<HTMLDivElement>(null);
 	useFitToPost(shape, target);
+	// Double-clicked, a quote's words can be selected (to clip some of them): the pointer is theirs, not the canvas's.
+	const editor = useEditor();
+	const selecting = useIsEditing(shape.id);
+	const keep = (event: React.SyntheticEvent) => { if (selecting) editor.markEventAsHandled(event); };
 	const { kind, url, title, meta, excerpt, image, icon, hideMeta, ref, form, quote, marked } = props;
 	useEffect(() => {
 		if (!target.current) return;
@@ -215,7 +260,8 @@ function BlockCardView({ shape }: { shape: SiteBlockShape }) {
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [kind, url, title, meta, excerpt, image, icon, hideMeta, ref, form, quote, marked]);
-	return <div ref={target} className="site-block" />;
+	useFitToClipping(shape, target);
+	return <div ref={target} className={selecting ? 'site-block site-block--selecting' : 'site-block'} onPointerDown={keep} onPointerMove={keep} onPointerUp={keep} onTouchStart={keep} onTouchEnd={keep} />;
 }
 
 export class SiteBlockShapeUtil extends BaseBoxShapeUtil<SiteBlockShape> {
@@ -242,12 +288,23 @@ export class SiteBlockShapeUtil extends BaseBoxShapeUtil<SiteBlockShape> {
 		return { w: 240, h: 240, kind: 'link', url: '/', title: 'Untitled', meta: '', excerpt: '', image: '', icon: '', hideMeta: false, ref: '', form: '', quote: '', marked: false };
 	}
 
-	override canEdit() {
-		return false;
+	/** A quote's words can be selected, to clip some of them; nothing about a block is typed into. */
+	override canEdit(shape: SiteBlockShape) {
+		const block = blockOf(shape.props);
+		return canClip(block) && !isClipping(block);
 	}
 
-	/** Opens the block; the empty change tells tldraw it was handled, so no text box is made. */
+	/** A clipping is a picture of its page: it keeps the page's proportions. */
+	override isAspectRatioLocked(shape: SiteBlockShape) {
+		return isClipping(blockOf(shape.props));
+	}
+
+	/**
+	 * Opens the block; the empty change tells tldraw it was handled, so no text box is made. A quote
+	 * instead has its words opened for selecting (tldraw's editing, which this leaves it to start).
+	 */
 	override onDoubleClick(shape: SiteBlockShape) {
+		if (this.canEdit(shape) && !this.editor.getIsReadonly()) return;
 		openBlock(shape);
 		return { id: shape.id, type: shape.type };
 	}
@@ -269,7 +326,7 @@ export class SiteBlockShapeUtil extends BaseBoxShapeUtil<SiteBlockShape> {
 
 	override component(shape: SiteBlockShape) {
 		return (
-			<HTMLContainer style={{ width: shape.props.w, height: shape.props.h }}>
+			<HTMLContainer style={{ width: shape.props.w, height: shape.props.h, pointerEvents: this.editor.getEditingShapeId() === shape.id ? 'all' : undefined }}>
 				<BlockCardView shape={shape} />
 			</HTMLContainer>
 		);

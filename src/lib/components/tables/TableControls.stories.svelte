@@ -29,6 +29,20 @@
 	<div class="table"><TableControls {...owner} {tool} {geo} ontool={pick} selection={[{ id: 'a', type: 'post' }, { id: 'b', type: 'book' }]} details="shown" /></div>
 </Story>
 
+<!-- With a quote selected the bar has Clipping: its words as their page prints them, or as plain text. -->
+<Story name="Quote selected" asChild>
+	<div class="table"><TableControls {...owner} {tool} {geo} ontool={pick} selection={[{ id: 'a', type: 'quote' }]} details="shown" clipping="off" onclipping={noop} /></div>
+</Story>
+
+<Story name="Clipping selected" asChild>
+	<div class="table"><TableControls {...owner} {tool} {geo} ontool={pick} selection={[{ id: 'a', type: 'quote' }]} details="shown" clipping="on" onclipping={noop} /></div>
+</Story>
+
+<!-- Words selected inside a quote: Clip is offered just under them, and sets them down as a clipping of their own. -->
+<Story name="Words selected" asChild>
+	<div class="table"><TableControls {...owner} {tool} {geo} ontool={pick} clip={{ x: 320, y: 180, top: 150 }} onclip={noop} /></div>
+</Story>
+
 <!-- A narrow table, as on a phone: history and view move up above the tools, which keep three as buttons and the rest under More. The bars share edges with each other and with the navigation above. -->
 <Story name="Phone" asChild>
 	<div class="table phone"><TableControls {...owner} {tool} {geo} ontool={pick} /></div>

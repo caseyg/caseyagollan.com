@@ -2,6 +2,8 @@ import type { Segment } from '../ui';
 
 export { default as ArenaBlock } from './ArenaBlock.svelte';
 export { default as BlockCard } from './BlockCard.svelte';
+export { default as Clipping } from './Clipping.svelte';
+export { default as ClipOffer } from './ClipOffer.svelte';
 export { default as SocialBlock } from './SocialBlock.svelte';
 export { default as BlockFeed } from './BlockFeed.svelte';
 export { default as BlockList } from './BlockList.svelte';

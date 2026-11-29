@@ -5,6 +5,7 @@
 import type { Block } from './tables';
 import { quoteSize } from './table-pieces';
 import { cardSize, isCard } from './table-card';
+import { clippingSize, isClipping } from './table-clipping';
 import { isSocialPiece, isSourcePost, socialSize } from './table-post-source';
 
 /** A block's props: the `Block` it shows, with '' for anything it lacks, and its size. */
@@ -22,7 +23,7 @@ export interface SiteBlockProps {
 	hideMeta: boolean;
 	/** What the block is where it was saved (`Block.ref`), or '' for none. */
 	ref: string;
-	/** `card` for a source card (`Block.form`), or ''. */
+	/** `card` for a source card, `clip` for a quote drawn as a clipping (`Block.form`), or ''. */
 	form: string;
 	/** A source card's quote, and whether it is Casey's own highlight. */
 	quote: string;
@@ -33,6 +34,7 @@ export interface SiteBlockProps {
 export function blockSize(block: Block): { w: number; h: number } {
 	if (isCard(block)) return cardSize(block);
 	if (block.kind === 'book') return { w: 180, h: 300 };
+	if (isClipping(block)) return clippingSize(block.excerpt!);
 	if (block.kind === 'quote' && block.excerpt && !block.image) return quoteSize(block.excerpt);
 	// Posts are drawn as the Bluesky or Mastodon post they are; Are.na blocks are squares with their title under them.
 	if (isSourcePost(block) || isSocialPiece(block)) return socialSize(block);
