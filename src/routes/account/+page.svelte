@@ -9,6 +9,7 @@
 	import NewsletterSettings from '$lib/components/NewsletterSettings.svelte';
 	import BlueskySettings from '$lib/components/BlueskySettings.svelte';
 	import MastodonSettings from '$lib/components/MastodonSettings.svelte';
+	import PostFormat from '$lib/components/account/PostFormat.svelte';
 	import McpConnections from '$lib/components/account/McpConnections.svelte';
 	import SourceCache from '$lib/components/account/SourceCache.svelte';
 	import PictureText from '$lib/components/account/PictureText.svelte';
@@ -217,6 +218,7 @@
 		<Tabs tabs={SECTIONS} label="Account settings" bind:value={() => section, openSection}>
 			{#snippet panel(value)}
 				{#if value === 'posting'}
+					<div id="format"><PostFormat csrf={owner.csrf} /></div>
 					<BlueskySettings csrf={owner.csrf} result={page.url.searchParams.get('bluesky')} message={page.url.searchParams.get('message')} />
 					<MastodonSettings csrf={owner.csrf} result={page.url.searchParams.get('mastodon')} message={page.url.searchParams.get('message')} />
 					<div id="newsletter"><NewsletterSettings csrf={owner.csrf} /></div>
