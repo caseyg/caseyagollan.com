@@ -39,6 +39,14 @@
 		list-style: none;
 	}
 
+	/* Phones: two to a row, so more tables are in view at once. */
+	@media (max-width: 34rem) {
+		.table-grid {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: var(--space-5) var(--space-3);
+		}
+	}
+
 	.empty {
 		color: var(--text-muted);
 	}
