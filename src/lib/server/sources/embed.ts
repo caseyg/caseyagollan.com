@@ -24,8 +24,9 @@ const TEXT_BATCH = 16;
 /** Documents embedded in one round, as several calls at once: reading pictures queues documents far faster than one call a round clears them. */
 export const TEXT_ROUND = 96;
 /** Pictures embedded in one round, `IMAGE_AT_ONCE` at a time. */
-export const IMAGE_BATCH = 48;
-const IMAGE_AT_ONCE = 4;
+export const IMAGE_BATCH = 24;
+/** Two, not more: four at once took the store over its memory limit, round after round. */
+const IMAGE_AT_ONCE = 2;
 /** Characters of a document that are embedded: its title, summary, highlights and opening. */
 const TEXT_CHARS = 6000;
 
