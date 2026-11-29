@@ -19,6 +19,8 @@
 		corner?: FloatingCorner;
 		/** One place in from the corner, when another floating button has the corner itself. */
 		beside?: boolean;
+		/** A larger circle, for the one thing a page is for doing, set where a thumb reaches it. */
+		round?: boolean;
 		/** For a button that shows or hides something: whether it is showing. */
 		pressed?: boolean;
 		/** A pulsing dot on the button's shoulder, while what it opens is working. */
@@ -31,7 +33,7 @@
 		[key: string]: unknown;
 	}
 
-	let { icon, label, corner, beside = false, pressed, busy = false, busyLabel = 'working', onclick, class: className = '', children, ...rest }: Props = $props();
+	let { icon, label, corner, beside = false, round = false, pressed, busy = false, busyLabel = 'working', onclick, class: className = '', children, ...rest }: Props = $props();
 </script>
 
 <!--
@@ -40,7 +42,7 @@
 	height, corners, hairline and shadow) and inset like the site navigation, so everything pinned
 	to the page's edges reads as one set. Gray, since it controls the page rather than going somewhere.
 -->
-<span class="floating-button {className}" class:floating-button--labelled={!!children} data-corner={corner} data-beside={beside ? '' : undefined}>
+<span class="floating-button {className}" class:floating-button--labelled={!!children} class:floating-button--round={round} data-corner={corner} data-beside={beside ? '' : undefined}>
 	{#if children}
 		<Button {icon} {pressed} {onclick} {...rest}>{@render children()}</Button>
 	{:else}
@@ -76,6 +78,24 @@
 		flex: none;
 		width: 20px;
 		height: 20px;
+	}
+
+	/* Round, it is the size of a thumb, with a heavier mark and the tools' deeper shadow. */
+	.floating-button--round :global(.button) {
+		width: var(--floating-button-round);
+		height: var(--floating-button-round);
+		border-radius: 50%;
+		box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
+		color: var(--text-primary);
+	}
+
+	.floating-button--round :global(.button svg) {
+		width: 24px;
+		height: 24px;
+	}
+
+	.floating-button--round :global(.button[aria-pressed='true']) {
+		background: linear-gradient(var(--surface-2), var(--surface-2)), var(--bg-primary);
 	}
 
 	.floating-button--labelled :global(.button) {
