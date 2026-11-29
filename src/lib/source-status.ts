@@ -25,6 +25,9 @@ export interface SourceStatus {
 	waiting?: string;
 }
 
+/** One kind of vector: how many there are to make, how many are made, and the tokens the model counted for `counted` of them. */
+export interface VectorProgress { total: number; done: number; counted: number; tokens: number }
+
 /** How far reading the words in stored pictures has got, as `/api/sources?pictures` tells the owner's settings. */
 export interface PictureReading {
 	/** Pictures in the copy, each address once. */
@@ -37,6 +40,11 @@ export interface PictureReading {
 	failed: number;
 	/** The site's own copies of the pictures: addresses with a file kept, the files' size in bytes, and addresses that couldn't be fetched. */
 	kept?: { kept: number; bytes: number; failed: number };
+	/**
+	 * How far likeness has got. `text`: documents with a vector for their words. `images`: documents with a picture
+	 * that have a vector for it. `counted` and `tokens` are what the model has counted since counting began, for the cost of one.
+	 */
+	likeness?: { text: VectorProgress; images: VectorProgress & { failed: number } };
 	/** How many more the owner asked to have read; above 0 while a pass is under way. */
 	asked: number;
 	/** What the reading has used, as the model counts it. */

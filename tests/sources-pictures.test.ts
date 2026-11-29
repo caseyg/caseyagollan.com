@@ -12,7 +12,7 @@ function bucket() {
 	const files = new Map<string, { data: Uint8Array; options: R2PutOptions }>();
 	const store = {
 		files, puts: 0,
-		get: async (key: string) => { const file = files.get(key); return file ? ({ arrayBuffer: async () => file.data.slice().buffer, body: new Blob([file.data]).stream() } as never) : null; },
+		get: async (key: string) => { const file = files.get(key); return file ? ({ arrayBuffer: async () => file.data.slice().buffer, body: new Blob([file.data as BlobPart]).stream() } as never) : null; },
 		put: async (key: string, data: Uint8Array, options: R2PutOptions) => { store.puts++; files.set(key, { data, options }); return {} as never; }
 	};
 	return store as typeof store & PictureBucket;
