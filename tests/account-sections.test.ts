@@ -12,6 +12,7 @@ describe('account settings addresses', () => {
 		expect(place('#connections-chat')).toEqual({ section: 'chat', anchor: 'connections-chat' });
 		expect(place('#pictures')).toEqual({ section: 'saves', anchor: 'pictures' });
 		expect(place('#sources')).toEqual({ section: 'saves', anchor: 'sources' });
+		expect(place('#format')).toEqual({ section: 'posting', anchor: 'format' });
 		expect(place('#bluesky')).toEqual({ section: 'posting', anchor: 'bluesky' });
 		expect(place('#tokens')).toEqual({ section: 'security', anchor: 'tokens' });
 	});

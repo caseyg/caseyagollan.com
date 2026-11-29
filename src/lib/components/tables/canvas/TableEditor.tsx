@@ -40,7 +40,8 @@ import { BLOCK_SHAPE, LINK_MARK, blockKey, linksOut, nextPlaced, placedKeys, pla
 import { linkedBlock, richerBlock } from '$lib/table-sources';
 import type { ChatSelectionItem } from '$lib/chat';
 import type { LikeThing } from '$lib/table-feed';
-import { TABLE_PICTURE_MAX_SIDE } from '$lib/table-post';
+import { TABLE_PICTURE_MAX_BYTES, TABLE_PICTURE_MAX_SIDE, TABLE_PICTURE_MAX_SIDE_TOUCH } from '$lib/table-post';
+import { drawTable } from './tablePicture';
 import { LOOK_MAX_SIDE, type TableItem, type TableLayout, type TableLink, type TableLook, type TableMapCard, type TableMapLink, type TableNote, type TableOp, type TablePlace, type TableStroke } from '$lib/table-agent';
 import type { ScreenBox } from '$lib/anchor-place';
 import { AUTO_LAYOUT, autoLayoutOf, layoutOp, type LineChange, type LineStyle, type SelectionAction, type SelectionArrange } from '$lib/table-menus';
@@ -604,22 +605,17 @@ function apiFor(editor: Editor): TableApi {
 			const bounds = shapes.length ? editor.getShapesPageBounds(shapes.map((shape) => shape.id)) : undefined;
 			if (!bounds) return null;
 			const padding = 48;
-			// Sharp on a dense screen, but never larger than a post needs.
-			const scale = Math.min(2, TABLE_PICTURE_MAX_SIDE / (Math.max(bounds.w, bounds.h) + padding * 2));
-			const { blob, width, height } = await editor.toImage(shapes, { format: 'png', background: false, darkMode: true, padding, scale, pixelRatio: 1 });
-			// On the table's own ground, the site's, where tldraw's export would put its dark one.
-			const ground = getComputedStyle(editor.getContainer()).getPropertyValue('--tl-color-background').trim();
-			if (!ground) return blob;
-			const bitmap = await createImageBitmap(blob);
-			const canvas = document.createElement('canvas');
-			canvas.width = bitmap.width || Math.round(width);
-			canvas.height = bitmap.height || Math.round(height);
-			const context = canvas.getContext('2d')!;
-			context.fillStyle = ground;
-			context.fillRect(0, 0, canvas.width, canvas.height);
-			context.drawImage(bitmap, 0, 0);
-			bitmap.close();
-			return new Promise<Blob | null>((resolve) => canvas.toBlob((drawn) => resolve(drawn ?? blob), 'image/png'));
+			const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+			// Twice its size on the table where that fits, so its words stay sharp.
+			let scale = Math.min(2, (touch ? TABLE_PICTURE_MAX_SIDE_TOUCH : TABLE_PICTURE_MAX_SIDE) / (Math.max(bounds.w, bounds.h) + padding * 2));
+			let blob: Blob | null = null;
+			// A table full of photographs can come out heavier than a post takes: it is drawn again, smaller.
+			for (let tries = 0; tries < 3; tries += 1, scale *= 0.7) {
+				const canvas = await drawTable(editor, shapes, bounds, { padding, scale, grid: true });
+				blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+				if (!blob || blob.size <= TABLE_PICTURE_MAX_BYTES) break;
+			}
+			return blob;
 		},
 		subscribeSelectionBox(listener) {
 			let last = '';
@@ -1221,37 +1217,14 @@ async function look(editor: Editor, ids?: string[]): Promise<TableLook | { empty
 	const bounds = editor.getShapesPageBounds(shapes.map((shape) => shape.id))!;
 	const padding = 40;
 	const scale = Math.min(1.5, LOOK_MAX_SIDE / (Math.max(bounds.w, bounds.h) + padding * 2));
-	const canvas = document.createElement('canvas');
-	canvas.width = Math.round((bounds.w + padding * 2) * scale);
-	canvas.height = Math.round((bounds.h + padding * 2) * scale);
-	const context = canvas.getContext('2d')!;
 	const toPicture = (x: number, y: number) => ({ x: (x - bounds.x + padding) * scale, y: (y - bounds.y + padding) * scale });
 	const solid = shapes.filter(SOLID);
 	const boxes = boxesOf(editor, solid);
 	const issues = ids?.length ? layoutIssues(boxes) : issuesOf(editor);
 
-	context.fillStyle = '#2b2b2f';
-	context.fillRect(0, 0, canvas.width, canvas.height);
-	try {
-		// tldraw's own export: blocks drawn by their Svelte cards, notes and text as they look.
-		const { blob } = await editor.toImage(shapes, { format: 'png', background: true, darkMode: true, padding, scale, pixelRatio: 1 });
-		const bitmap = await createImageBitmap(blob);
-		context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-		bitmap.close();
-	} catch {
-		// No export (a picture that wouldn't load, say): a plan of the boxes, titled, still shows the layout.
-		context.font = `${Math.max(10, 13 * scale)}px sans-serif`;
-		for (const shape of solid) {
-			const item = itemOf(editor, shape);
-			const { x, y } = toPicture(item.x, item.y);
-			context.fillStyle = '#44444a';
-			context.fillRect(x, y, item.w * scale, item.h * scale);
-			context.strokeStyle = '#8a8a92';
-			context.strokeRect(x, y, item.w * scale, item.h * scale);
-			context.fillStyle = '#fff';
-			context.fillText((item.title ?? item.text ?? item.type).slice(0, 40), x + 6, y + 30 * scale, item.w * scale - 12);
-		}
-	}
+	// As the table looks: blocks drawn as their cards, notes and text as they are.
+	const canvas = await drawTable(editor, shapes, bounds, { padding, scale });
+	const context = canvas.getContext('2d')!;
 
 	const overlapping = new Set(issues.overlaps.flatMap((overlap) => overlap.ids));
 	context.lineWidth = Math.max(2, 3 * scale);

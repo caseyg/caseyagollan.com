@@ -1,5 +1,6 @@
 import { DeliveryError, publicUrl, safePublicFetch, type PublicFetcher } from './public-fetch';
 import { characterCount } from '../../social-text';
+import { DEFAULT_TEMPLATE, renderTemplate } from '../../syndication-template';
 import { checkDeliveryResponse } from './webmention';
 import { blueskyImagesEmbed, uploadMastodonMedia, type PreparedPhoto } from './syndication-photos';
 import { blueskyAgent, fallbackAgent, notePosted, OAuthUnavailable, type BlueskyAccount, type BlueskyAgent } from './bluesky-oauth';
@@ -11,6 +12,8 @@ export interface SyndicationConfig {
  bluesky?: BlueskyAccount;
 }
 export interface SyndicationPost {url:string;text:string;title?:string;published:string;idempotencyKey:string;draft?:string;
+ /** How the copy is written when no draft was reviewed: the owner's template for this network. */
+ template?:string;
  /** A reviewed thread: each entry is one post, sent as a reply to the one before. */
  thread?:string[];
  /** Photos fitted to this network, uploaded with their alt text, each on the post of the thread it names. */
@@ -27,24 +30,15 @@ export function syndicationKey(url:string):string {
   return bluesky ? `bsky:${bluesky[1]}` : link.href.replace(/\/$/,'');
  } catch { return url; }
 }
-const segmenter=new Intl.Segmenter('en',{granularity:'grapheme'});
-function graphemes(text:string): string[] {return Array.from(segmenter.segment(text),s=>s.segment);}
 export function syndicationText(post:SyndicationPost,limit:number,byteLimit=Infinity,service:'bluesky'|'mastodon'='bluesky'):string {
  if (post.draft !== undefined) {
   if (!post.draft.trim() || characterCount(post.draft,service) > limit || new TextEncoder().encode(post.draft).length > byteLimit) throw new DeliveryError('Draft exceeds provider length limit or is empty',false);
   return post.draft;
  }
  const link=publicUrl(post.url).href;
- if(graphemes(link).length>limit || new TextEncoder().encode(link).length>byteLimit) throw new DeliveryError('Canonical link exceeds provider length limit',false);
- const source=[post.title,post.text].filter(Boolean).join('\n\n').trim();
- const chars=graphemes(source);const originalLength=chars.length;const encoder=new TextEncoder();
- while(chars.length) {
-  const suffix=chars.length<originalLength?'…':'';
-  const text=chars.join('')+suffix+'\n\n'+link;
-  if(graphemes(text).length<=limit && encoder.encode(text).length<=byteLimit) return text;
-  chars.pop();
- }
- return link;
+ const text=renderTemplate(post.template ?? DEFAULT_TEMPLATE,{title:post.title,text:post.text,link},service,{characters:limit,bytes:byteLimit});
+ if(text===null) throw new DeliveryError('Post cannot fit the provider length limit',false);
+ return text;
 }
 function origin(value:string):string {
  const url=publicUrl(value);if(url.pathname!=='/' || url.search || url.hash) throw new DeliveryError('Provider must be an HTTPS origin',false);return url.origin;
