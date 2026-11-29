@@ -11,7 +11,7 @@ import { postPath, SLUG_PATTERN } from '../../post-slug';
 import { createGitHubStore, GitHubStoreError } from './github';
 import { validPostParams } from '../github-posts';
 import { POST_TYPE_PLURALS } from '../../posts-types';
-import { channels, channelValue, CITATIONS, POST_TYPE_SPECS, postFolder, QUILL_TYPES, ROOT_TYPES, validateQuill } from './quill';
+import { channels, channelValue, CITATIONS, POST_TYPE_SPECS, postFolder, QUILL_TYPES, ROOT_TYPES, validateQuill, type QuillType } from './quill';
 import { decodeCursor, encodeCursor, listedFiles, listPosts, postTypeFolders, type ReadPost } from './micropub-list';
 import { invalidThreadProperty, threadConfig } from './syndication-thread';
 import { boundedBody, mediaKind, storeMedia } from './media';
@@ -313,6 +313,8 @@ export function createMicropubHandler(config?: PublishingConfig, dependencies: D
 			let next: string;
 			/** A new slug moves the post to a new address; the old one is kept so it redirects. */
 			let slug: string | undefined;
+			/** A new post type files the post under that type. Its address stays as it is. */
+			let retype: QuillType | undefined;
 			if (action === 'delete') next = updateDocument(file.content, { replace: { deleted: [true] } });
 			else if (action === 'undelete') next = updateDocument(file.content, { delete: ['deleted'] });
 			else {
@@ -344,13 +346,24 @@ export function createMicropubHandler(config?: PublishingConfig, dependencies: D
 					if (typeof value !== 'string' || !SLUG_PATTERN.test(value)) throw bad('Use letters, numbers and hyphens in the slug');
 					if (value !== target.slug) slug = value;
 				}
-				if (!Object.keys(operations).length && selectedChannel === undefined && slug === undefined) throw bad('No update operations');
+				const typeValue = input['mp-post-type'] ?? formProperties['mp-post-type'];
+				if (typeValue !== undefined) {
+					const value = Array.isArray(typeValue) ? (typeValue.length === 1 ? typeValue[0] : undefined) : typeValue;
+					if (typeof value !== 'string' || !(QUILL_TYPES as readonly string[]).includes(value)) throw bad('Unknown post type');
+					if (POST_TYPE_PLURALS[value] !== file.path.split('/')[0]) retype = value as QuillType;
+				}
+				if (!Object.keys(operations).length && selectedChannel === undefined && slug === undefined && typeValue === undefined) throw bad('No update operations');
 				const status = operations.replace?.['post-status']?.[0];
 				if (status === 'draft') await authorize(request, 'draft', config, upstream, parsed.bodyToken);
 				if (status === 'published' && (doc.properties['post-status']?.[0] === 'draft' || doc.properties.draft?.[0] === true)) await authorize(request, 'create', config, upstream, parsed.bodyToken);
 				next = updateDocument(file.content, operations);
-				if (selectedChannel !== undefined) next = documentMetadata(next, doc.type, selectedChannel);
-				validateQuill(readDocument(next).properties, doc.type);
+				// The type asked for decides the root and the folder, as long as the post has what that type needs.
+				const root = retype ? `h-${POST_TYPE_SPECS[retype].h}` : doc.type;
+				if (selectedChannel !== undefined || retype) next = documentMetadata(next, root, selectedChannel);
+				const result = readDocument(next), merged = result.properties;
+				validateQuill(merged, root);
+				// Older posts keep their text as the file's body, not as a content property.
+				if (retype) for (const key of POST_TYPE_SPECS[retype].required) if (!merged[key]?.length && !(key === 'content' && result.body.trim())) throw bad(`Missing ${key} for ${retype}`);
 				// Explicit publication also clears legacy draft metadata.
 				if (status === 'published') next = updateDocument(next, { delete: ['draft'] });
 			}
@@ -371,10 +384,14 @@ export function createMicropubHandler(config?: PublishingConfig, dependencies: D
 				next = setDocumentPreviousUrls(next, [...documentPreviousUrls(next), postPath(target.date, target.slug)], postPath(target.date, slug));
 				moved = destination.url;
 			}
-			if (next !== file.content) {
+			if (retype) {
+				path = `${POST_TYPE_PLURALS[retype]}/${path.slice(path.indexOf('/') + 1)}`;
+				if (await store.read(path)) throw new ProtocolError(409, 'invalid_request', 'Another post already uses that address');
+			}
+			if (next !== file.content || path !== file.path) {
 				if (action === 'update') next = await enrichSocialSnapshots(next, dependencies.snapshotFetcher, {storeImage:socialImageStore(config.mediaBucket,config.me,config.mediaBaseUrl),storeVideo:socialVideoStore(config.mediaBucket,config.me,config.mediaBaseUrl)});
 				next = updateDocument(next, { replace: { updated: [timestamp(now, config.timeZone)] } });
-				const saved = await store.write(path, next, { sha: file.sha, expectedHead, message: moved ? `Move ${target.slug} to ${slug}` : `${action} post`, from: file.path });
+				const saved = await store.write(path, next, { sha: file.sha, expectedHead, message: moved ? `Move ${target.slug} to ${slug}` : retype ? `Change ${target.slug} to ${retype}` : `${action} post`, from: file.path });
 				await queuePublication(config, path, next, file.content, saved.commit, file.path);
 			}
 			// Micropub answers 201 with the new address when an update changes a post's URL.

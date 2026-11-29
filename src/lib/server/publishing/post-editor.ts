@@ -38,6 +38,8 @@ export interface EditorSource {
 	/** The post's file in the content repository. */
 	path?: string;
 	fields: EditorFields; readOnly: ReadOnlyProperty[];
+	/** The post's properties as stored, for working out a change of type. Not for the page. */
+	properties: Properties;
 	/** Set when an HTML post opens as Markdown; saving stores the Markdown. */
 	convertedFromHtml?: boolean;
 }
@@ -123,7 +125,8 @@ export function editorOperations(properties: Properties, submitted: EditorFields
 	return { ...(Object.keys(replace).length ? { replace } : {}), ...(remove.length ? { delete: remove } : {}) };
 }
 
-async function source(micropub: ReturnType<typeof ownerMicropub>, url: string) {
+/** A stored post's Micropub source, with the revision and file path it was read at. */
+export async function postSource(micropub: ReturnType<typeof ownerMicropub>, url: string) {
 	// Ask for Markdown source so older posts are edited as written, not as rendered HTML.
 	const response = await micropub(`?q=source&p3k-content-type=text%2Fmarkdown&url=${encodeURIComponent(url)}`);
 	const { properties } = await response.json() as { properties: Properties };
@@ -132,7 +135,7 @@ async function source(micropub: ReturnType<typeof ownerMicropub>, url: string) {
 }
 
 export async function loadEditorSource(config: PublishingConfig, url: string, dependencies: Dependencies = {}): Promise<EditorSource> {
-	const { properties, revision, path } = await source(ownerMicropub(config, dependencies), url);
+	const { properties, revision, path } = await postSource(ownerMicropub(config, dependencies), url);
 	const fields = editorFields(properties);
 	// HTML opens as Markdown when Markdown renders the same post; saving then stores Markdown.
 	const markdown = fields.format === 'html' ? htmlToMarkdown(fields.content) : undefined;
@@ -140,6 +143,7 @@ export async function loadEditorSource(config: PublishingConfig, url: string, de
 	return {
 		revision, published: single(properties.published) ?? '', updated: single(properties.updated), photos: editorPhotos(properties), path,
 		fields: converted ? { ...fields, content: markdown, format: 'markdown' } : fields,
+		properties,
 		readOnly: readOnlyProperties(properties), ...(converted ? { convertedFromHtml: true } : {})
 	};
 }
@@ -150,7 +154,7 @@ export async function loadEditorSource(config: PublishingConfig, url: string, de
  */
 export async function saveEditorPost(config: PublishingConfig, url: string, revision: string, submitted: EditorFields, dependencies: Dependencies = {}): Promise<boolean | string> {
 	const micropub = ownerMicropub(config, dependencies);
-	const current = await source(micropub, url);
+	const current = await postSource(micropub, url);
 	if (!revision || revision !== current.revision) throw new ProtocolError(412, 'invalid_request', 'The post changed since you opened it. Reload to edit the latest version.');
 	const operations = editorOperations(current.properties, submitted);
 	const slug = submitted.slug?.trim();
@@ -168,7 +172,7 @@ export async function saveEditorPost(config: PublishingConfig, url: string, revi
  * A published post is refused unless `unmerged`: on a pull request's branch nothing is public yet.
  */
 export async function deleteEditorDraft(config: PublishingConfig, url: string, revision: string, options: { unmerged?: boolean } = {}, dependencies: Dependencies = {}): Promise<'removed' | 'marked'> {
-	const current = await source(ownerMicropub(config, dependencies), url);
+	const current = await postSource(ownerMicropub(config, dependencies), url);
 	if (!revision || revision !== current.revision) throw new ProtocolError(412, 'invalid_request', 'The post changed since you opened it. Reload to see the latest version.');
 	if (!options.unmerged && editorFields(current.properties).status !== 'draft') throw new ProtocolError(409, 'invalid_request', 'Only a draft can be deleted here.');
 	const sha = /^"([^"]+)"$/.exec(revision)?.[1];

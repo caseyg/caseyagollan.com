@@ -48,7 +48,7 @@
 				<ComposerBar close={{ href: base, label: 'Back to the post' }} title="Edit post" />
 				<Notice tone="error">{editor.error}</Notice>
 			{:else}
-				<PostEditor {editor} csrf={data.csrf} form={form as never} {base} moved={data.moved} merged={data.merged} />
+				<PostEditor {editor} csrf={data.csrf} form={form as never} {base} moved={data.moved} merged={data.merged} retyped={data.retyped} />
 			{/if}
 		{/await}
 	{/if}

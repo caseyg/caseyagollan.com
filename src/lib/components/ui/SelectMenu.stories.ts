@@ -31,3 +31,5 @@ export const GroupedColumns: Story = {
 		]
 	}
 };
+/** `onpick` hears a choice before its link is followed, and can take its place: the composer changes a post's type this way. */
+export const Picking: Story = { args: { variant: 'quiet', current: 'Notes', onpick: (_option, event) => event.preventDefault() } };

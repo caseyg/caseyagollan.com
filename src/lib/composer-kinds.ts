@@ -54,3 +54,19 @@ export interface ComposerFields {
 	legs?: LegFields[];
 }
 export const LEG_KEYS = ['transit-type', 'operator', 'number', 'origin', 'destination', 'departure', 'arrival'] as const;
+
+/** Reads the composer form, in the browser or on the server. Repeated fields stay aligned by position. */
+export function fieldsFromForm(values: URLSearchParams): ComposerFields {
+	const fields: ComposerFields = {};
+	for (const key of ['content', 'format', 'name', 'summary', 'category', 'in-reply-to', 'bookmark-of', 'like-of', 'repost-of', 'rsvp', 'start', 'end', 'location', 'location-name', 'item-name', 'item-url', 'rating', 'food-name', 'quote', 'cite-name', 'cite-author', 'cite-url', 'read-status', 'venue-name', 'venue-url', 'street-address', 'locality', 'region', 'country-name', 'activity', 'distance', 'duration', 'ingredients', 'yield', 'slug', 'published']) {
+		const value = values.get(key);
+		if (value !== null) fields[key] = value;
+	}
+	for (const key of ['photo', 'photo-alt', 'video', 'audio', 'syndicate-to']) if (values.has(key)) fields[key] = values.getAll(key);
+	if (values.has('child')) fields.children = values.getAll('child').filter(value => value.trim());
+	const columns = LEG_KEYS.map(key => values.getAll(`leg-${key}`));
+	const count = Math.max(0, ...columns.map(column => column.length));
+	if (count) fields.legs = Array.from({ length: count }, (_, index) => Object.fromEntries(LEG_KEYS.map((key, column) => [key, columns[column][index] ?? ''])) as unknown as LegFields)
+		.filter(leg => LEG_KEYS.some(key => key !== 'transit-type' && leg[key].trim()));
+	return fields;
+}
