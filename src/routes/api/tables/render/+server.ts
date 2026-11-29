@@ -22,6 +22,7 @@ const refuse = (error: string, status: number) => Response.json({ error }, { sta
  *   is found as the chat's `table_render` finds it (a site path, an Are.na block's file or link),
  *   and a web page's whole-page screenshot is taken and kept. It answers with where the picture is
  *   served and its size, or that the address is a PDF, whose pages the table page draws itself.
+ *   `&kind` only says which of the two it is, and takes nothing.
  */
 export const GET: RequestHandler = async ({ url, request, platform }) => {
 	// A map's mirrored picture (`table_map`, `$lib/server/maps/images`), by the hash it was kept under: for anyone, like the table it is on.
@@ -39,7 +40,10 @@ export const GET: RequestHandler = async ({ url, request, platform }) => {
 		const target = await renderTarget({ env }, url.origin, shot.slice(0, 2000), url.searchParams.get('title')?.slice(0, 300) || undefined);
 		if ('error' in target) return refuse(target.error, 400);
 		const title = target.title ?? '';
-		if (target.pdf ?? (await renderKind(target.address)) === 'pdf') return Response.json({ kind: 'pdf', address: target.address, title } satisfies RenderAnswer, { headers: PRIVATE });
+		const pdf = target.pdf ?? (await renderKind(target.address)) === 'pdf';
+		// Only asked which it is: the buttons a PDF gets differ from a page's.
+		if (url.searchParams.has('kind')) return Response.json({ kind: pdf ? 'pdf' : 'page' }, { headers: { 'cache-control': 'private, max-age=600' } });
+		if (pdf) return Response.json({ kind: 'pdf', address: target.address, title } satisfies RenderAnswer, { headers: PRIVATE });
 		try {
 			const taken = await fullScreenshot(env, target.address);
 			return Response.json({ kind: 'page', address: target.address, title, src: fullScreenshotSrc(target.address), w: taken.width, h: taken.height } satisfies RenderAnswer, { headers: PRIVATE });

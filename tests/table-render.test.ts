@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { canRender, pageRange, pdfName, pdfPageBlock, pdfPages, renderAsk, renderBlock, renderSize, screenshotBlock, type RenderAnswer, type PdfReader, type PdfStore, type RenderedPage } from '../src/lib/table-render';
+import { canRender, namesPdf, PDF_PAGES_ALL, pageRange, pdfName, pdfPageBlock, pdfPages, renderAsk, renderBlock, renderSize, screenshotBlock, type RenderAnswer, type PdfReader, type PdfStore, type RenderedPage } from '../src/lib/table-render';
 import { keepPdfPage, keptPdfPage, pageNumber, renderAddress, renderKind, renderTarget } from '../src/lib/server/table-render';
 import { jpegSize } from '../src/lib/server/screenshot';
 import { tableOpTimeout } from '../src/lib/server/chat/canvas';
@@ -118,7 +118,7 @@ describe('rendering onto a table', () => {
 	test('the Screenshot button sets the whole page beside its block and joins them', async () => {
 		const ran: TableOp[] = [], asked: string[] = [];
 		const ask = async (address: string, title: string): Promise<RenderAnswer> => { asked.push(renderAsk(address, title)); return { kind: 'page', address, title, src: '/api/screenshot?url=x&full=1', w: 1280, h: 5400 }; };
-		expect(await renderBlock(table(ran), link, ask, async () => ({}))).toEqual(['s1']);
+		expect(await renderBlock(table(ran), link, ask, async () => ({}))).toEqual({ ids: ['s1'], left: 0 });
 		expect(asked).toEqual(['/api/tables/render?shot=https%3A%2F%2Findieweb.org%2FMicropub&title=Micropub']);
 		expect(ran.map((op) => op.op)).toEqual(['add_blocks', 'tidy', 'connect']);
 		expect(ran[0]).toMatchObject({ blocks: [{ kind: 'image', url: link.url, title: 'Screenshot of Micropub', image: '/api/screenshot?url=x&full=1' }], sizes: [{ w: 480, h: 2025 }], plain: true, at: { x: 440, y: 200 } });
@@ -126,14 +126,30 @@ describe('rendering onto a table', () => {
 	});
 
 	test('the Screenshot button on a PDF sets its pages in a frame, and passes on what the site says', async () => {
-		const ran: TableOp[] = [], drew: TableOp[] = [];
+		const ran: TableOp[] = [], drew: Extract<TableOp, { op: 'add_pdf_pages' }>[] = [];
 		const ask = async (address: string): Promise<RenderAnswer> => ({ kind: 'pdf', address, title: '' });
 		const pdf = { ...link, url: 'https://example.com/calm_tech.pdf', title: 'https://example.com/calm_tech.pdf' };
-		expect(await renderBlock(table(ran), pdf, ask, async (op) => { drew.push(op); return { added: [{ id: 'p1', page: 1 }, { id: 'p2', page: 2 }] }; })).toEqual(['p1', 'p2']);
-		expect(drew).toEqual([{ op: 'add_pdf_pages', url: pdf.url, title: 'calm tech', block: 'b1' }]);
+		// A PDF of `total` pages, drawn as asked.
+		const draws = (total: number) => async (op: Extract<TableOp, { op: 'add_pdf_pages' }>) => { drew.push(op); return { pages: total, added: Array.from({ length: Math.min(op.count ?? 12, total - (op.from ?? 1) + 1) }, (_, index) => ({ id: `p${(op.from ?? 1) + index}`, page: (op.from ?? 1) + index })) }; };
+		// The first page alone: no frame, the arrow goes to the page.
+		expect(await renderBlock(table(ran), pdf, ask, draws(30), 'first')).toEqual({ ids: ['p1'], left: 0 });
+		expect(drew).toEqual([{ op: 'add_pdf_pages', url: pdf.url, title: 'calm tech', block: 'b1', from: 1, count: 1 }]);
+		expect(ran.map((op) => op.op)).toEqual(['arrange', 'tidy', 'connect']);
+		expect(ran[2]).toEqual({ op: 'connect', links: [{ from: 'b1', to: 'p1' }] });
+		// All pages: a dozen at a time, in one frame.
+		ran.length = drew.length = 0;
+		const all = await renderBlock(table(ran), pdf, ask, draws(30), 'all');
+		expect(all.ids).toHaveLength(30);
+		expect(drew.map((op) => [op.from, op.count])).toEqual([[1, 12], [13, 12], [25, 12]]);
 		expect(ran.map((op) => op.op)).toEqual(['arrange', 'frame', 'tidy', 'connect']);
-		expect(ran[1]).toMatchObject({ name: 'Pages of calm tech', ids: ['p1', 'p2'] });
+		expect(ran[1]).toMatchObject({ name: 'Pages of calm tech' });
 		expect(ran[3]).toEqual({ op: 'connect', links: [{ from: 'b1', to: 'f1' }] });
+		// A very long one stops at the most a table takes, and says how many are left.
+		drew.length = 0;
+		const long = await renderBlock(table([]), pdf, ask, draws(200), 'all');
+		expect([long.ids.length, long.left]).toEqual([PDF_PAGES_ALL, 104]);
+		expect(namesPdf(pdf.url)).toBe(true);
+		expect(namesPdf('https://arxiv.org/pdf/1706.03762')).toBe(false);
 		const refused = async (): Promise<RenderAnswer> => { throw new Error('Screenshots aren’t set up here.'); };
 		expect(renderBlock(table([]), link, refused, async () => ({}))).rejects.toThrow('Screenshots aren’t set up here.');
 	});

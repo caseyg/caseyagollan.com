@@ -34,6 +34,11 @@
 	<div class="table"><TableControls {...owner} {tool} {geo} ontool={pick} selection={[{ id: 'a', type: 'link' }]} details="shown" onscreenshot={noop} /></div>
 </Story>
 
+<!-- A PDF selected: in place of Screenshot, a menu of its first page or all its pages, set down as pictures. -->
+<Story name="A PDF selected" asChild>
+	<div class="table"><TableControls {...owner} {tool} {geo} ontool={pick} selection={[{ id: 'a', type: 'link' }]} details="shown" onscreenshot={noop} pdf /></div>
+</Story>
+
 <!-- While the screenshot is being taken the button waits. -->
 <Story name="Taking a screenshot" asChild>
 	<div class="table"><TableControls {...owner} {tool} {geo} ontool={pick} selection={[{ id: 'a', type: 'link' }]} details="shown" onscreenshot={noop} shooting /></div>

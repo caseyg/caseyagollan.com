@@ -4,6 +4,8 @@
 	import { likeKey, type FeedItem, type LikeThing } from '$lib/table-feed';
 	import { linkedBlock } from '$lib/table-sources';
 	import type { SourceFilter } from '$lib/table-sources';
+	import { PDF_PAGE_CHOICES } from '$lib/table-menus';
+	import type { PdfPages } from '$lib/table-render';
 	import Button from '../ui/Button.svelte';
 	import SegmentedPill from '../ui/SegmentedPill.svelte';
 	import TextField from '../ui/TextField.svelte';
@@ -46,7 +48,9 @@
 		/** Saved things like what is selected. With it, the picker also offers what is like the selection. */
 		similar?: (things: LikeThing[]) => Promise<Block[]>;
 		/** With it, the selected block's list has Screenshot: its page as a picture beside it. */
-		onscreenshot?: () => void;
+		onscreenshot?: (pages?: PdfPages) => void;
+		/** The selected block is a PDF: its first page or all its pages are offered in place of a screenshot. */
+		pdf?: boolean;
 		/** A screenshot is being taken. */
 		shooting?: boolean;
 		/** Kept open as a sidebar down the right of the page instead of a menu. */
@@ -69,7 +73,7 @@
 		filter?: SourceFilter;
 	}
 
-	let { search, onadd, onclose, placed = [], source, like, linkFrom, sourceFrom, onaddlinked, pieces, onscreenshot, shooting = false, owner = false, recent, similar, pinned = false, onpin, prefer, onlisted, numbered = false, tab = $bindable(), query = $bindable(''), filter = $bindable('all') }: Props = $props();
+	let { search, onadd, onclose, placed = [], source, like, linkFrom, sourceFrom, onaddlinked, pieces, onscreenshot, pdf = false, shooting = false, owner = false, recent, similar, pinned = false, onpin, prefer, onlisted, numbered = false, tab = $bindable(), query = $bindable(''), filter = $bindable('all') }: Props = $props();
 
 	const onTable = $derived(placedTest(placed));
 	/** A list's lines: the same link from several sources as one, and what is on the table in gray. */
@@ -197,7 +201,15 @@
 {#snippet lists()}
 	{#if showing === 'page' && sourceKey}
 		{#if onscreenshot}
-			<div class="page-actions"><Button variant="secondary" size="sm" icon="camera" disabled={shooting} aria-busy={shooting} onclick={onscreenshot}>Screenshot</Button></div>
+			<div class="page-actions">
+				{#if pdf}
+					{#each PDF_PAGE_CHOICES as choice (choice.value)}
+						<Button variant="secondary" size="sm" icon={choice.icon} disabled={shooting} aria-busy={shooting} onclick={() => onscreenshot(choice.value as PdfPages)}>{choice.label}</Button>
+					{/each}
+				{:else}
+					<Button variant="secondary" size="sm" icon="camera" disabled={shooting} aria-busy={shooting} onclick={() => onscreenshot()}>Screenshot</Button>
+				{/if}
+			</div>
 		{/if}
 		<BlockList groups={[{ rows: partRows }]} onadd={linked(sourceFrom)} link={sourceFrom} {numbered} naming="kind" busy={parts === null} />
 		{#if parts === null}<p class="hint" role="status">Reading the page…</p>{/if}
@@ -332,6 +344,7 @@
 
 	.page-actions {
 		display: flex;
+		gap: var(--space-2);
 		margin-top: var(--space-2);
 	}
 

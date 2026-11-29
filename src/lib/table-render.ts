@@ -91,6 +91,23 @@ export async function placePdfPages(run: RenderRun, block: RenderFrom | undefine
 /** What the site answers when asked to render an address for the table's Screenshot button. */
 export type RenderAnswer = { kind: 'page'; address: string; title: string; src: string; w: number; h: number } | { kind: 'pdf'; address: string; title: string };
 
+/** Which of a PDF's pages the button puts on the table. */
+export type PdfPages = 'first' | 'all';
+/** The most pages "all pages" puts on a table: a longer PDF's rest is asked of the chat, by range. */
+export const PDF_PAGES_ALL = 96;
+
+/** Whether an address names a PDF outright; one that doesn't may still be one (`askKind`). */
+export function namesPdf(address: string | undefined): boolean {
+	try { return /\.pdf$/i.test(new URL(address ?? '', 'https://caseyagollan.com').pathname); } catch { return false; }
+}
+
+/** Asks the site whether a block's address is a PDF or a web page, without rendering it (owner only). */
+export async function askKind(address: string): Promise<'pdf' | 'page'> {
+	const response = await fetch(`${renderAsk(address)}&kind`, { credentials: 'same-origin' });
+	const data = (await response.json().catch(() => ({}))) as { kind?: string };
+	return response.ok && data.kind === 'pdf' ? 'pdf' : 'page';
+}
+
 /** Where the table page asks for a block's page to be rendered (owner only). */
 export const renderAsk = (address: string, title = '') => `/api/tables/render?shot=${encodeURIComponent(address)}${title ? `&title=${encodeURIComponent(title)}` : ''}`;
 
@@ -104,17 +121,26 @@ export async function askRender(address: string, title: string): Promise<RenderA
 
 /**
  * The Screenshot button: a block's page as a picture beside it, joined to it by an arrow, made the
- * way the chat's `table_render` makes one. A PDF becomes its first pages. `ask` has the site find
+ * way the chat's `table_render` makes one. A PDF becomes its first page, or with `pages: 'all'`
+ * every page (up to `PDF_PAGES_ALL`), a dozen at a time. `ask` has the site find
  * the address and take the picture; `pdf` draws a PDF's pages onto the table (the page's own
- * `add_pdf_pages`). Answers the ids added; throws with what to tell the person.
+ * `add_pdf_pages`). Answers the ids added, and how many of a PDF's pages were left off; throws with
+ * what to tell the person.
  */
-export async function renderBlock(run: RenderRun, block: RenderFrom & { url: string; title?: string }, ask: (address: string, title: string) => Promise<RenderAnswer>, pdf: (op: Extract<TableOp, { op: 'add_pdf_pages' }>) => Promise<Record<string, unknown>>): Promise<string[]> {
+export async function renderBlock(run: RenderRun, block: RenderFrom & { url: string; title?: string }, ask: (address: string, title: string) => Promise<RenderAnswer>, pdf: (op: Extract<TableOp, { op: 'add_pdf_pages' }>) => Promise<Record<string, unknown>>, pages: PdfPages = 'first'): Promise<{ ids: string[]; left: number }> {
 	const title = block.title && block.title !== block.url ? block.title : '';
 	const answer = await ask(block.url, title);
-	let ids: string[], to: string | undefined;
+	let ids: string[], to: string | undefined, left = 0;
 	if (answer.kind === 'pdf') {
 		const name = answer.title || pdfName(answer.address);
-		ids = idsOf((await pdf({ op: 'add_pdf_pages', url: answer.address, title: name, block: block.id })).added);
+		ids = [];
+		const most = pages === 'all' ? PDF_PAGES_ALL : 1;
+		for (let from = 1, total = 1; from <= Math.min(total, most); from += PDF_PAGES_AT_ONCE) {
+			const drawn = await pdf({ op: 'add_pdf_pages', url: answer.address, title: name, block: block.id, from, count: Math.min(PDF_PAGES_AT_ONCE, most - from + 1) });
+			ids.push(...idsOf(drawn.added));
+			total = Number(drawn.pages) || total;
+			left = Math.max(0, total - most);
+		}
 		if (!ids.length) throw new Error('Those pages are on the table already.');
 		to = await placePdfPages(run, block, name, ids);
 	} else {
@@ -125,7 +151,7 @@ export async function renderBlock(run: RenderRun, block: RenderFrom & { url: str
 	}
 	await run({ op: 'tidy' });
 	if (to) await run({ op: 'connect', links: [{ from: block.id, to }] });
-	return ids;
+	return { ids, left: pages === 'all' ? left : 0 };
 }
 
 /** A name for a PDF when nothing better is known: its file name, without the ending. */

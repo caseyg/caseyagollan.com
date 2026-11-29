@@ -108,6 +108,10 @@ describe('the right-click menu', () => {
 		const item = (screenshot: 'ready' | 'busy') => contextItems({ ...full, selection: [{ id: 'a', type: 'link' }], screenshot }).find((one) => one.value === 'screenshot');
 		expect(item('ready')).toMatchObject({ label: 'Screenshot', icon: 'camera' });
 		expect(item('busy')?.disabled).toBe(true);
+		// A PDF offers its pages instead.
+		const pdf = contextItems({ ...full, selection: [{ id: 'a', type: 'link' }], screenshot: 'ready', pdf: true });
+		expect(pdf.find((one) => one.value === 'screenshot')).toBeUndefined();
+		expect(pdf.find((one) => one.value === 'pdf')?.items?.map((one) => [one.value, one.label, !!one.icon])).toEqual([['pdf:first', 'First page', true], ['pdf:all', 'All pages', true]]);
 	});
 
 	test('what applies to the selection comes first', () => {

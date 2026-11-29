@@ -14,6 +14,7 @@
 	let empty = $state<TableContextMenu>();
 	let some = $state<TableContextMenu>();
 	let one = $state<TableContextMenu>();
+	let paper = $state<TableContextMenu>();
 	let chosen = $state('nothing yet');
 	const open = (menu: TableContextMenu | undefined) => (event: MouseEvent) => { event.preventDefault(); void menu?.openAt({ x: event.clientX, y: event.clientY }); };
 </script>
@@ -34,6 +35,12 @@
 <Story asChild name="A link selected">
 	<div class="area" role="presentation" oncontextmenu={open(one)}>Right-click anywhere in this box. Chose: {chosen}</div>
 	<TableContextMenu bind:this={one} state={link} onscreenshot={() => (chosen = 'screenshot')} ondetails={(shown) => (chosen = shown ? 'show details' : 'hide details')} />
+</Story>
+
+<!-- A PDF selected: its first page or all its pages, as on the selection bar. -->
+<Story asChild name="A PDF selected">
+	<div class="area" role="presentation" oncontextmenu={open(paper)}>Right-click anywhere in this box. Chose: {chosen}</div>
+	<TableContextMenu bind:this={paper} state={{ ...link, pdf: true }} onscreenshot={(pages) => (chosen = `pdf pages: ${pages}`)} />
 </Story>
 
 <style>

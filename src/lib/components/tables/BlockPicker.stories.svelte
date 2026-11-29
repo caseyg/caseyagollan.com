@@ -61,6 +61,11 @@
 	<div class="dock"><BlockPicker {search} {pieces} source={blocks.wiki} onscreenshot={() => console.log('screenshot')} onadd={add} onclose={() => {}} /></div>
 </Story>
 
+<!-- A PDF selected: its first page, or all its pages, as pictures. -->
+<Story asChild name="Pages of the selected PDF">
+	<div class="dock"><BlockPicker {search} pieces={async () => []} source={{ ...blocks.wiki, kind: 'link', url: 'https://example.com/paper.pdf', title: 'A paper' }} onscreenshot={(pages) => console.log('pages', pages)} pdf onadd={add} onclose={() => {}} /></div>
+</Story>
+
 <!-- A page with nothing to take from it still offers its screenshot. -->
 <Story asChild name="Screenshot, no pieces">
 	<div class="dock"><BlockPicker {search} pieces={async () => []} source={blocks.wiki} onscreenshot={() => {}} shooting onadd={add} onclose={() => {}} /></div>

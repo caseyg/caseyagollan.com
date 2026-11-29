@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { contextItems, toolChoice, type LayoutScope, type TableContextState } from '$lib/table-menus';
 	import type { TablePostAs } from '$lib/table-post';
+	import type { PdfPages } from '$lib/table-render';
 	import ContextMenu from '../ui/ContextMenu.svelte';
 
 	interface Props {
@@ -16,7 +17,8 @@
 		onadd?: () => void;
 		ondetails?: (shown: boolean) => void;
 		ontags?: () => void;
-		onscreenshot?: () => void;
+		/** Screenshot, or for a PDF which of its pages. */
+		onscreenshot?: (pages?: PdfPages) => void;
 		onundo?: () => void;
 		onredo?: () => void;
 		onfit?: () => void;
@@ -66,6 +68,7 @@
 		else if (kind === 'add') onadd?.();
 		else if (kind === 'tags') ontags?.();
 		else if (kind === 'screenshot') onscreenshot?.();
+		else if (kind === 'pdf' && arg) onscreenshot?.(arg as PdfPages);
 		else if (kind === 'undo') onundo?.();
 		else if (kind === 'redo') onredo?.();
 		else if (kind === 'fit') onfit?.();
