@@ -1,10 +1,11 @@
 <script lang="ts">
-	import { PDF_PAGE_CHOICES } from '$lib/table-menus';
 	import { AREA_LAYOUTS, type AreaLayout } from '$lib/table-stack';
+	import { PDF_PAGE_CHOICES, selectionMore, type SelectionAction, type SelectionArrange } from '$lib/table-menus';
 	import type { PdfPages } from '$lib/table-render';
 	import ActionMenu from '../ui/ActionMenu.svelte';
 	import Button from '../ui/Button.svelte';
 	import FloatingBar from '../ui/FloatingBar.svelte';
+	import type { IconName } from '../ui/Icon.svelte';
 
 	interface Props {
 		/** Whether the selected blocks show their source line and kind tile; with `ondetails`, the bar has the Details switch. */
@@ -31,36 +32,62 @@
 		pdf?: boolean;
 		/** A screenshot is being taken. */
 		shooting?: boolean;
+		/** With it, the bar ends with what can be done to anything selected: Duplicate, Delete, and a ⋯ menu of the rest. */
+		onaction?: (action: SelectionAction) => void;
+		/** Which grouping the ⋯ menu offers. */
+		arrange?: SelectionArrange;
+		/** Icons alone, as on a phone, where the bar shares a row. */
+		compact?: boolean;
 	}
 
-	let { details, ondetails, clipping, onclipping, crop, oncrop, area, onarea, tagging = false, ontags, onscreenshot, pdf = false, shooting = false }: Props = $props();
+	let { details, ondetails, clipping, onclipping, crop, oncrop, area, onarea, tagging = false, ontags, onscreenshot, pdf = false, shooting = false, onaction, arrange, compact = false }: Props = $props();
+
+	const own = $derived(!!((details && ondetails) || (clipping && onclipping) || (crop && oncrop) || ontags || onscreenshot));
 </script>
 
-<!-- What can be done to the things selected on a table. It shows only while there is something to offer. -->
-{#if (details && ondetails) || (clipping && onclipping) || (crop && oncrop) || (area && onarea) || ontags || onscreenshot}
+<!--
+	What can be done to the things selected on a table: first what their kind offers (details, clipping, crop,
+	a screenshot, tags), then what any selection offers (a copy, removing it, and the rest under ⋯).
+	It shows only while there is something to offer.
+-->
+{#snippet act(icon: IconName, label: string, onclick: () => void, more: { pressed?: boolean; expanded?: boolean; disabled?: boolean; busy?: boolean } = {})}
+	{#if compact}
+		<Button variant="icon" size="sm" {icon} {label} pressed={more.pressed} aria-expanded={more.expanded} disabled={more.disabled} aria-busy={more.busy} {onclick} />
+	{:else}
+		<Button variant="quiet" {icon} pressed={more.pressed} aria-expanded={more.expanded} disabled={more.disabled} aria-busy={more.busy} {onclick}>{label}</Button>
+	{/if}
+{/snippet}
+
+{#if own || (area && onarea) || onaction}
 	<FloatingBar label="Selection" size="sm" class="table-selection-bar">
 		{#if area && onarea}
 			{#each AREA_LAYOUTS as layout (layout.value)}
-				<Button variant="icon" icon={layout.icon} label={layout.label} pressed={area === layout.value} onclick={() => onarea(layout.value)} />
+				<Button variant="icon" size="sm" icon={layout.icon} label={layout.label} pressed={area === layout.value} onclick={() => onarea(layout.value)} />
 			{/each}
-			{#if (details && ondetails) || (clipping && onclipping) || (crop && oncrop) || ontags || onscreenshot}<span class="floating-bar-divider" aria-hidden="true"></span>{/if}
+			{#if own}<span class="floating-bar-divider" aria-hidden="true"></span>{/if}
 		{/if}
 		{#if details && ondetails}
-			<Button variant="quiet" icon="properties" pressed={details === 'shown'} onclick={() => ondetails(details !== 'shown')}>Details</Button>
+			{@render act('properties', 'Details', () => ondetails(details !== 'shown'), { pressed: details === 'shown' })}
 		{/if}
 		{#if clipping && onclipping}
-			<Button variant="quiet" icon="scissors" pressed={clipping === 'on'} onclick={() => onclipping(clipping !== 'on')}>Clipping</Button>
+			{@render act('scissors', 'Clipping', () => onclipping(clipping !== 'on'), { pressed: clipping === 'on' })}
 		{/if}
 		{#if crop && oncrop}
-			<Button variant="quiet" size="sm" icon="crop" pressed={crop === 'on'} onclick={() => oncrop(crop !== 'on')}>Crop</Button>
+			{@render act('crop', 'Crop', () => oncrop(crop !== 'on'), { pressed: crop === 'on' })}
 		{/if}
 		{#if onscreenshot && pdf}
-			<ActionMenu label="PDF pages" icon="camera" items={PDF_PAGE_CHOICES} side="top" disabled={shooting} onaction={(value) => onscreenshot(value as PdfPages)} />
+			<ActionMenu label="PDF pages" icon="camera" iconOnly={compact} items={PDF_PAGE_CHOICES} side="top" disabled={shooting} onaction={(value) => onscreenshot(value as PdfPages)} />
 		{:else if onscreenshot}
-			<Button variant="quiet" icon="camera" disabled={shooting} aria-busy={shooting} onclick={() => onscreenshot()}>Screenshot</Button>
+			{@render act('camera', 'Screenshot', () => onscreenshot(), { disabled: shooting, busy: shooting })}
 		{/if}
 		{#if ontags}
-			<Button variant="quiet" icon="hash" pressed={tagging} aria-expanded={tagging} onclick={ontags}>Tags</Button>
+			{@render act('hash', 'Tags', ontags, { pressed: tagging, expanded: tagging })}
+		{/if}
+		{#if onaction}
+			{#if own || (area && onarea)}<span class="floating-bar-divider" aria-hidden="true"></span>{/if}
+			<Button variant="icon" size="sm" icon="duplicate" label="Duplicate" onclick={() => onaction('duplicate')} />
+			<Button variant="icon" size="sm" icon="trash" label="Delete" onclick={() => onaction('delete')} />
+			<ActionMenu label="More" icon="more" iconOnly chevron={false} items={selectionMore(arrange)} side="top" align="end" onaction={(value) => onaction(value as SelectionAction)} />
 		{/if}
 	</FloatingBar>
 {/if}

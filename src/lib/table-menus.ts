@@ -156,6 +156,25 @@ export const PDF_PAGE_CHOICES: TableMenuItem[] = [
 	{ value: 'all', label: 'All pages', icon: 'layers' }
 ];
 
+/** What can be done to whatever is selected on a table, whatever kind of thing it is. */
+export type SelectionAction = 'duplicate' | 'delete' | 'front' | 'back' | 'group' | 'ungroup';
+
+/** Which of the less common ones apply: grouping needs two things, ungrouping a group. */
+export interface SelectionArrange {
+	group?: boolean;
+	ungroup?: boolean;
+}
+
+/** The selection bar's ⋯ menu, and the same rows in the right-click menu: order, then grouping. */
+export function selectionMore(arrange: SelectionArrange = {}): TableMenuItem[] {
+	return [
+		{ value: 'front', label: 'Bring to front', icon: 'bring-front' },
+		{ value: 'back', label: 'Send to back', icon: 'send-back' },
+		...(arrange.group ? [{ value: 'group', label: 'Group', icon: 'group' as const, group: 'Group' }] : []),
+		...(arrange.ungroup ? [{ value: 'ungroup', label: 'Ungroup', icon: 'ungroup' as const, group: 'Group' }] : [])
+	];
+}
+
 /** A row of the canvas's right-click menu (`ui/ContextMenu` takes these as they are). */
 export interface TableContextItem {
 	value: string;
@@ -166,6 +185,7 @@ export interface TableContextItem {
 	checked?: boolean;
 	shortcut?: string;
 	disabled?: boolean;
+	destructive?: boolean;
 	keepOpen?: boolean;
 	radio?: boolean;
 	items?: TableContextItem[];
@@ -192,6 +212,8 @@ export interface TableContextState {
 	/** How the selected areas (or the area holding what is selected) set out what they hold; left out, the selection speaks for no area. */
 	area?: AreaLayout | 'mixed';
 	tags?: boolean;
+	/** What is selected can be duplicated, deleted and put in order; with it, which grouping applies. */
+	arrange?: SelectionArrange;
 	/** Whether the selected block's page can be pictured, and whether one is being taken; left out, it isn't offered. */
 	screenshot?: 'ready' | 'busy';
 	/** The selected block is a PDF: its pages are offered in place of a screenshot. */
@@ -208,7 +230,7 @@ export interface TableContextState {
  * The canvas's right-click menu: everything the toolbar does, by the same names. What applies to
  * the selection comes first; layouts for the whole table, the tools and the rest follow.
  * Values: `layout:<scope>:<layout>`, `auto`, `tool:<id>`, `more:<More value>`, `voice[:<choice>]`,
- * `post:<as>`, and `area:<layout>`, `add`, `details`, `screenshot`, `pdf:<first|all>`, `crop`, `crop-reset`, `tags`, `mindmap`, `mindmap-keys`, `undo`, `redo`, `fit`, `publish`.
+ * `post:<as>`, and `area:<layout>`, `add`, `details`, `select:<SelectionAction>`, `screenshot`, `pdf:<first|all>`, `crop`, `crop-reset`, `tags`, `mindmap`, `mindmap-keys`, `undo`, `redo`, `fit`, `publish`.
  */
 export function contextItems(state: TableContextState): TableContextItem[] {
 	const scopes = layoutScopes(state.selection);
@@ -236,6 +258,13 @@ export function contextItems(state: TableContextState): TableContextItem[] {
 	if (state.crop) items.push({ value: 'crop', label: 'Crop', icon: 'crop', checked: state.crop === 'on' });
 	if (state.crop && state.cropped) items.push({ value: 'crop-reset', label: 'Reset crop', icon: 'image' });
 	if (state.tags && state.selection.length) items.push({ value: 'tags', label: 'Tags…', icon: 'hash' });
+	if (state.arrange && state.selection.length) {
+		items.push(
+			{ value: 'select:duplicate', label: 'Duplicate', icon: 'duplicate' },
+			...selectionMore(state.arrange).map(({ value, label, icon }) => ({ value: `select:${value}`, label, icon })),
+			{ value: 'select:delete', label: 'Delete', icon: 'trash', destructive: true }
+		);
+	}
 	items.push(
 		{ value: 'add', label: 'Add…', icon: 'plus', group: 'table' },
 		{ value: 'layout:table', label: 'Lay out the whole table', icon: 'layout', group: 'table', items: layouts('table') }

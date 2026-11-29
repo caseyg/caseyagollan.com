@@ -42,6 +42,13 @@
 	{/snippet}
 </Story>
 
+<!-- An icon that already says menu, such as ⋯, goes without the chevron and is a round button like its neighbours in a bar. -->
+<Story name="Icon alone" args={{ label: 'More', icon: 'more', iconOnly: true, chevron: false }}>
+	{#snippet template(args)}
+		<ActionMenu {...args} onaction={(value) => (last = value)} />
+	{/snippet}
+</Story>
+
 <!-- A scope at the top says what the actions apply to; changing it keeps the menu open. -->
 <Story name="With a scope">
 	{#snippet template(args)}

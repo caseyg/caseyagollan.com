@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { TABLE_ARRANGEMENTS } from '../src/lib/table-agent';
-import { AUTO_LAYOUT, autoLayoutOf, contextItems, layoutLabel, TOOLS, type TableContextItem, type TableContextState, layoutOp, layoutScopes, MORE_TOOLS, moreToolFor, TABLE_LAYOUTS, toolbarTools, toolChoice } from '../src/lib/table-menus';
+import { AUTO_LAYOUT, autoLayoutOf, contextItems, layoutLabel, TOOLS, type TableContextItem, type TableContextState, layoutOp, layoutScopes, MORE_TOOLS, moreToolFor, selectionMore, TABLE_LAYOUTS, toolbarTools, toolChoice } from '../src/lib/table-menus';
 
 describe('the Layout menu', () => {
 	test('offers every layout the chat can use', () => {
@@ -112,6 +112,25 @@ describe('the right-click menu', () => {
 		const pdf = contextItems({ ...full, selection: [{ id: 'a', type: 'link' }], screenshot: 'ready', pdf: true });
 		expect(pdf.find((one) => one.value === 'screenshot')).toBeUndefined();
 		expect(pdf.find((one) => one.value === 'pdf')?.items?.map((one) => [one.value, one.label, !!one.icon])).toEqual([['pdf:first', 'First page', true], ['pdf:all', 'All pages', true]]);
+	});
+
+	test('anything selected can be duplicated, put in order, grouped and deleted', () => {
+		expect(values({ ...full, arrange: {} }).filter((value) => value.startsWith('select:'))).toEqual([]);
+		const one = contextItems({ ...full, selection: [{ id: 'a' }], details: 'shown', arrange: {} });
+		expect(one.filter((item) => item.value.startsWith('select:')).map((item) => item.value)).toEqual(['select:duplicate', 'select:front', 'select:back', 'select:delete']);
+		expect(one.find((item) => item.value === 'select:delete')).toMatchObject({ destructive: true, icon: 'trash' });
+		// They follow what the kind of thing offers, ahead of the table's own rows.
+		expect(one.findIndex((item) => item.value === 'select:duplicate')).toBeGreaterThan(one.findIndex((item) => item.value === 'tags'));
+		expect(one.findIndex((item) => item.value === 'select:duplicate')).toBeLessThan(one.findIndex((item) => item.value === 'add'));
+		expect(values({ ...full, selection: [{ id: 'a' }, { id: 'b' }], arrange: { group: true } })).toContain('select:group');
+		expect(values({ ...full, selection: [{ id: 'g', type: 'group' }], arrange: { ungroup: true } })).toContain('select:ungroup');
+		expect(values({ ...base, selection: [{ id: 'a' }] }).some((value) => value.startsWith('select:'))).toBe(false);
+	});
+
+	test('the selection bar’s ⋯ menu holds order, and grouping when it applies', () => {
+		expect(selectionMore().map((item) => item.value)).toEqual(['front', 'back']);
+		expect(selectionMore({ group: true, ungroup: true }).map((item) => item.value)).toEqual(['front', 'back', 'group', 'ungroup']);
+		for (const item of selectionMore({ group: true, ungroup: true })) expect(item.icon).toBeTruthy();
 	});
 
 	test('what applies to the selection comes first', () => {
