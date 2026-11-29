@@ -71,6 +71,15 @@
 	</div>
 </Story>
 
+<!-- A PDF's pages are set down before they are drawn: each is an empty page the size its picture will be, until the picture arrives. -->
+<Story asChild name="Picture on its way">
+	<div class="tiles">
+		<div class="tile" style="width: 160px; height: 207px"><BlockCard block={{ kind: 'image', url: 'https://example.com/a.pdf#page=1', title: 'A paper, page 1', meta: 'Page 1 of 3' }} details={false} arriving /></div>
+		<div class="tile" style="width: 160px; height: 207px"><BlockCard block={{ kind: 'image', url: 'https://example.com/a.pdf#page=2', title: 'A paper, page 2', meta: 'Page 2 of 3' }} details={false} arriving /></div>
+		<div class="tile" style="width: 160px; height: 207px"><BlockCard block={blocks.image} details={false} arriving /></div>
+	</div>
+</Story>
+
 <!-- With details hidden, as the owner can choose per block: no source line and no kind tile. -->
 <Story asChild name="Details hidden">
 	<div class="tiles">

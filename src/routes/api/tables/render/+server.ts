@@ -2,9 +2,9 @@ import type { RequestHandler } from './$types';
 import { isOwner, ownerBucket, PRIVATE } from '$lib/server/tables-api';
 import { safePublicStream } from '$lib/server/publishing/public-fetch';
 import { PICTURE_HASH, pictureKey } from '$lib/server/maps/images';
-import { keepPdfPage, keptPdfPage, MAX_PAGE_BYTES, MAX_PDF_BYTES, pageNumber, pdfPageKey, renderAddress, renderKind, renderTarget } from '$lib/server/table-render';
+import { keepPdfPage, keepPdfPageCopy, keptPdfPage, keptPdfPages, MAX_PAGE_BYTES, MAX_PDF_BYTES, pageNumber, pdfPageCopyKey, pdfPageKey, renderAddress, renderKind, renderTarget } from '$lib/server/table-render';
 import { fullScreenshot, ScreenshotError } from '$lib/server/screenshot';
-import { fullScreenshotSrc, type RenderAnswer } from '$lib/table-render';
+import { fullScreenshotSrc, PDF_PAGE_COPY, type RenderAnswer } from '$lib/table-render';
 
 export const prerender = false;
 
@@ -14,7 +14,9 @@ const refuse = (error: string, status: number) => Response.json({ error }, { sta
  * The pages of a PDF as pictures, for tables (`table_render`, `$lib/table-render`):
  * - `?picture=<hash>` is a picture mirrored for a map's card.
  * - `?pdf=<address>&page=3` is the picture of page 3 once it has been kept, for anyone (a table is
- *   public); `&info` answers with its size and the PDF's page count instead of the picture.
+ *   public); `&info` answers with its size and the PDF's page count instead of the picture, and
+ *   `&w=640` with its lighter copy (the page itself where none was kept).
+ * - `?pdf=<address>&kept` lists every page of it already kept, with their sizes.
  * - `?pdf=<address>` alone hands Casey's table page the PDF itself, to draw with pdf.js: other
  *   sites rarely allow a browser to read their files. Only public https addresses are fetched, and
  *   on caseyagollan.com only for the signed-in owner; previews allow the `?owner=demo` table.
@@ -63,10 +65,14 @@ export const GET: RequestHandler = async ({ url, request, platform }) => {
 			const kept = await keptPdfPage(bucket, address, page);
 			return kept ? Response.json(kept, { headers: { 'cache-control': 'private, max-age=60' } }) : refuse('That page hasn’t been drawn yet.', 404);
 		}
-		const stored = await bucket?.get(await pdfPageKey(address, page));
+		// Drawn small (`&w=`), the lighter copy kept with the page; a page from before there were copies is sent as it is.
+		const copy = Number(url.searchParams.get('w')) === PDF_PAGE_COPY ? await bucket?.get(await pdfPageCopyKey(address, page)) : null;
+		const stored = copy ?? (await bucket?.get(await pdfPageKey(address, page)));
 		if (!stored) return refuse('That page hasn’t been drawn yet.', 404);
 		return new Response(stored.body, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=604800', 'x-content-type-options': 'nosniff' } });
 	}
+
+	if (url.searchParams.has('kept')) return Response.json({ pages: await keptPdfPages(bucket, address) }, { headers: { 'cache-control': 'private, no-store' } });
 
 	if (url.hostname === 'caseyagollan.com' && !(await isOwner(request, platform?.env))) return refuse('Only the owner can do that.', 403);
 	try {
@@ -86,7 +92,10 @@ export const GET: RequestHandler = async ({ url, request, platform }) => {
 	}
 };
 
-/** Keeps one page's picture, drawn on Casey's table page: `?pdf=<address>&page=3&w=1236&h=1600&pages=15`, a JPEG body. Owner only. */
+/**
+ * Keeps one page's picture, drawn on Casey's table page: `?pdf=<address>&page=3&w=1236&h=1600&pages=15`,
+ * a JPEG body. `?pdf=<address>&page=3&copy=640` keeps its lighter copy instead. Owner only.
+ */
 export const PUT: RequestHandler = async ({ url, request, platform }) => {
 	const allowed = await ownerBucket(request, platform?.env);
 	if (allowed instanceof Response) return allowed;
@@ -94,6 +103,18 @@ export const PUT: RequestHandler = async ({ url, request, platform }) => {
 	if (!bucket) return refuse('Pictures can’t be kept here.', 503);
 	const address = renderAddress(url.searchParams.get('pdf'));
 	const page = pageNumber(url.searchParams.get('page'));
+	if (url.searchParams.has('copy')) {
+		if (!address || !page || Number(url.searchParams.get('copy')) !== PDF_PAGE_COPY) return refuse('Say which page of which PDF.', 400);
+		if (Number(request.headers.get('content-length')) > MAX_PAGE_BYTES) return refuse('That picture is too large.', 413);
+		try {
+			await keepPdfPageCopy(bucket, address, page, await request.arrayBuffer());
+			return Response.json({ kept: true }, { headers: PRIVATE });
+		} catch (error) {
+			if (error instanceof RangeError) return refuse(error.message, 413);
+			if (error instanceof TypeError) return refuse(error.message, 415);
+			throw error;
+		}
+	}
 	const w = Math.round(Number(url.searchParams.get('w'))), h = Math.round(Number(url.searchParams.get('h'))), pages = pageNumber(url.searchParams.get('pages'));
 	if (!address || !page || !pages || page > pages || !(w > 0 && w <= 8000) || !(h > 0 && h <= 8000)) return refuse('Say which page of which PDF, and its size.', 400);
 	if (Number(request.headers.get('content-length')) > MAX_PAGE_BYTES) return refuse('That picture is too large.', 413);

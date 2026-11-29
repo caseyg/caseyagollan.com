@@ -20,7 +20,7 @@
 	import type { TableTool } from '$lib/components/tables/canvas/TableEditor';
 	import { blockPieces, pagePieces, pickPieces } from '$lib/table-pieces';
 	import { useClipContext } from '$lib/table-clipping';
-	import { PDF_PAGES_ALL, PDF_PAGES_AT_ONCE, askKind, askRender, canRender, namesPdf, type PdfPages, pdfName, pdfPageBlock, pdfPageSrc, pdfPages, renderBlock, renderSize, type PdfStore, type RenderedPage } from '$lib/table-render';
+	import { PDF_PAGE_COPY, PDF_PAGES_ALL, PDF_PAGES_AT_ONCE, askKind, askRender, canRender, namesPdf, type DrawPdf, type PdfPages, pdfName, pdfPageBlock, pdfPageSrc, pdfPages, pdfSource, renderBlock, renderSize, type PdfStore, type RenderedPage } from '$lib/table-render';
 	import { wikiHref } from '$lib/wiki/links';
 	import { blockKey, isBlockKind, type Block, type TableSummary } from '$lib/tables';
 	import { offerTable } from '$lib/site-chat.svelte';
@@ -247,12 +247,89 @@
 				const response = await fetch(`${pdfPageSrc(address, page)}&info`, { credentials: 'same-origin' });
 				return response.ok ? ((await response.json()) as RenderedPage) : null;
 			},
-			async keep(page, picture, size) {
-				const response = await fetch(`${pdfPageSrc(address, page)}&w=${size.w}&h=${size.h}&pages=${size.pages}`, { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'image/jpeg', 'x-csrf-token': csrf }, body: picture });
+			async all() {
+				const response = await fetch(`${pdfSource(address)}&kept`, { credentials: 'same-origin' });
+				if (!response.ok) throw new Error('The kept pages couldn’t be listed.');
+				return ((await response.json()) as { pages: RenderedPage[] }).pages;
+			},
+			async keep(page, picture, size, copy) {
+				const put = (query: string, body: Blob) => fetch(`${pdfPageSrc(address, page)}&${query}`, { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'image/jpeg', 'x-csrf-token': csrf }, body });
+				// The lighter copy goes first, so it is there when the page's picture is first asked for. Without it the page itself is shown.
+				if (copy) await put(`copy=${PDF_PAGE_COPY}`, copy).catch(() => null);
+				const response = await put(`w=${size.w}&h=${size.h}&pages=${size.pages}`, picture);
 				if (!response.ok) throw new Error(((await response.json().catch(() => ({}))) as { error?: string }).error || 'A page’s picture couldn’t be kept.');
 				return ((await response.json()) as RenderedPage).src;
 			}
 		};
+	}
+
+	/** A PDF's pages being drawn onto the table: how many are there of how many, for the bar above the tools. */
+	let drawing = $state<{ done: number; of?: number; stop: boolean } | null>(null);
+
+	/**
+	 * Sets a PDF's pages down as pictures (the `add_pdf_pages` op, and the PDF pages menu). Each
+	 * page's place is set down, empty, as soon as the first page's size and the PDF's length are
+	 * known (`placed` is told their ids then, to set them out), and takes its picture as that is
+	 * ready. A page left empty by an earlier go that didn't finish is filled where it stands.
+	 */
+	async function addPdfPages(op: Extract<TableOp, { op: 'add_pdf_pages' }>, most: number, placed?: (ids: string[]) => Promise<void>): Promise<TableOpResult> {
+		if (!api) return { ok: false, error: 'The table isn’t ready to edit yet.' };
+		if (drawing) return { ok: false, error: 'Pages are being drawn already.' };
+		const canvas = api;
+		const { items } = (await canvas.perform({ op: 'read' })) as { items: TableItem[] };
+		const from = op.block ? items.find((one) => one.id === op.block!.replace(/^shape:/, '')) : undefined;
+		const title = op.title || from?.title || pdfName(op.url);
+		const range = { from: Math.max(1, op.from ?? 1), count: Math.max(1, Math.min(most, op.count ?? most)) };
+		// The pages on the table already, by their addresses: one with no picture is waiting for it.
+		const there = new Map(items.filter((item) => item.type === 'image' && item.url).map((item) => [item.url!, item]));
+		const spots = new Map<number, string>();
+		const added: { id: string; page: number }[] = [];
+		let already = 0;
+		const state = { done: 0, of: undefined as number | undefined, stop: false };
+		const tell = () => (drawing = { ...state });
+		tell();
+		try {
+			const drawn = await pdfPages(op.url, range, pdfStore(op.url), undefined, () => !!drawing?.stop, {
+				async sized(first, total) {
+					const last = Math.min(total, range.from + range.count - 1);
+					const fresh: number[] = [];
+					for (let page = range.from; page <= last; page++) {
+						const on = there.get(pdfPageBlock(op.url, title, { page, pages: total }).url);
+						if (!on) fresh.push(page);
+						else if (on.image) already++;
+						else spots.set(page, on.id);
+					}
+					state.of = fresh.length + spots.size;
+					tell();
+					if (fresh.length) {
+						const near = from?.url && isBlockKind(from.type) ? ({ kind: from.type, url: from.url, title: from.title ?? from.url, image: from.image } satisfies Block) : undefined;
+						const size = renderSize(first);
+						const ids = canvas.addBlocks(fresh.map((page) => pdfPageBlock(op.url, title, { page, pages: total })), undefined, { near, columns: Math.min(fresh.length, 4), select: false, sizes: fresh.map(() => size), plain: true });
+						ids.forEach((id, index) => { spots.set(fresh[index], id.replace(/^shape:/, '')); added.push({ id: id.replace(/^shape:/, ''), page: fresh[index] }); });
+					}
+					canvas.arriving([...spots.values()], true);
+					if (added.length) await placed?.(added.map((one) => one.id));
+				},
+				page(page) {
+					const id = spots.get(page.page);
+					if (!id) return;
+					spots.delete(page.page);
+					canvas.setPicture(id, page.src, page);
+					state.done++;
+					tell();
+				}
+			});
+			if (!added.length && !state.done) return { ok: true, result: { added: [], pages: drawn.total, already_on_table: already, note: already ? 'Those pages are on the table already.' : `It has only ${drawn.total} page${drawn.total === 1 ? '' : 's'}.` } };
+			return { ok: true, result: { added, pages: drawn.total, drawn: drawn.drawn, ...(already ? { already_on_table: already } : {}), ...(drawn.stopped ? { stopped: `Stopped with ${spots.size} page${spots.size === 1 ? '' : 's'} not drawn.` } : {}) } };
+		} catch (error) {
+			return { ok: false, error: String((error as Error)?.message ?? error).slice(0, 200) };
+		} finally {
+			// Places whose pictures never came (stopped, or something failed) are taken away again.
+			const empty = [...spots.values()];
+			canvas.arriving(empty, false);
+			canvas.dropPlaces(empty.filter((id) => added.some((one) => one.id === id)));
+			drawing = null;
+		}
 	}
 
 	async function tableOp(event: TableOpEvent): Promise<TableOpResult> {
@@ -273,24 +350,8 @@
 				const ids = api.addBlocks(picked, undefined, { near: block, columns: Math.min(picked.length, 3), select: false });
 				return { ok: true, result: { source: item.title, added: ids.map((shapeId, index) => ({ id: shapeId.replace(/^shape:/, ''), kind: picked[index].kind, text: (picked[index].excerpt ?? picked[index].title).slice(0, 80) })), more } };
 			}
-			case 'add_pdf_pages': {
-				const { items } = (await api.perform({ op: 'read' })) as { items: TableItem[] };
-				const from = op.block ? items.find((one) => one.id === op.block!.replace(/^shape:/, '')) : undefined;
-				const title = op.title || from?.title || pdfName(op.url);
-				let drawn: Awaited<ReturnType<typeof pdfPages>>;
-				try {
-					drawn = await pdfPages(op.url, { from: Math.max(1, op.from ?? 1), count: Math.max(1, Math.min(PDF_PAGES_AT_ONCE, op.count ?? PDF_PAGES_AT_ONCE)) }, pdfStore(op.url));
-				} catch (error) {
-					return { ok: false, error: String((error as Error)?.message ?? error).slice(0, 200) };
-				}
-				const placed = new Set(view.placed);
-				const fresh = drawn.pages.map((page) => ({ page, block: pdfPageBlock(op.url, title, page) })).filter(({ block }) => !placed.has(blockKey(block)));
-				const already = drawn.pages.length - fresh.length;
-				if (!fresh.length) return { ok: true, result: { added: [], pages: drawn.total, already_on_table: already, note: drawn.pages.length ? 'Those pages are on the table already.' : `It has only ${drawn.total} page${drawn.total === 1 ? '' : 's'}.` } };
-				const near = from?.url && isBlockKind(from.type) ? ({ kind: from.type, url: from.url, title: from.title ?? from.url, image: from.image } satisfies Block) : undefined;
-				const ids = api.addBlocks(fresh.map(({ block }) => block), undefined, { near, columns: Math.min(fresh.length, 4), select: false, sizes: fresh.map(({ page }) => renderSize(page)), plain: true });
-				return { ok: true, result: { added: ids.map((shapeId, index) => ({ id: shapeId.replace(/^shape:/, ''), page: fresh[index].page.page })), pages: drawn.total, drawn: drawn.drawn, ...(already ? { already_on_table: already } : {}) } };
-			}
+			case 'add_pdf_pages':
+				return addPdfPages(op, PDF_PAGES_AT_ONCE);
 			case 'tag':
 				return tagOp(op);
 			case 'rename': {
@@ -600,7 +661,12 @@
 			const { items } = (await canvas.perform({ op: 'read' })) as { items: TableItem[] };
 			const item = items.find((one) => one.id === shape.replace(/^shape:/, ''));
 			if (!item?.url) return;
-			const { left } = await renderBlock(done, { ...item, url: item.url }, askRender, done, pages);
+			const draw: DrawPdf = async (op, placed) => {
+				const result = await addPdfPages(op, PDF_PAGES_ALL, placed);
+				if (!result.ok) throw new Error(result.error);
+				return (result.result ?? {}) as Record<string, unknown>;
+			};
+			const { left } = await renderBlock(done, { ...item, url: item.url }, askRender, draw, pages);
 			if (left) postError = `Its first ${PDF_PAGES_ALL} pages are on the table; ${left} more aren’t.`;
 		} catch (error) {
 			postError = String((error as Error)?.message ?? error).slice(0, 160);
@@ -802,6 +868,8 @@
 			onscreenshot={canShoot ? (pages) => void screenshot(pages) : undefined}
 			pdf={isPdf(view.selected)}
 			{shooting}
+			progress={drawing ?? undefined}
+			onstop={() => { if (drawing) drawing.stop = true; }}
 			onselection={(action) => api?.selectionAction(action)}
 			arrange={view.arrange}
 			{selectionBox}

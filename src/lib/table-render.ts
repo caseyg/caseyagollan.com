@@ -19,6 +19,12 @@ export const PDF_PAGES_AT_ONCE = 12;
 /** A page's picture is this many pixels on its long side: text stays readable zoomed in. */
 export const PAGE_SIDE = 1600;
 
+/**
+ * A page's picture is also kept this wide: the copy a table shows until a page is zoomed in on.
+ * A long PDF is dozens of pictures, and at full size each is some 8 MB once a browser has opened it.
+ */
+export const PDF_PAGE_COPY = 640;
+
 /** One page drawn: where its picture is served, the picture's size in pixels, and how many pages the PDF has. */
 export interface RenderedPage { page: number; src: string; w: number; h: number; pages: number }
 
@@ -42,6 +48,13 @@ export const TOUCH_PIXELS = 8_000_000;
 
 /** Whether a picture is a whole-page screenshot the site serves, which has lighter copies. */
 export const isFullScreenshot = (src: string | undefined): src is string => !!src && /^\/api\/screenshot\?(?:.*&)?full=1(?:&|$)/.test(src);
+/** Whether a picture is a PDF's page the site keeps, which has one lighter copy (`PDF_PAGE_COPY`). */
+export const isPdfPage = (src: string | undefined): src is string => !!src && /^\/api\/tables\/render\?pdf=[^&]+&page=\d+(?:&|$)/.test(src);
+/** Whether a picture has lighter copies to be shown at the size it is drawn. */
+export const hasCopies = (src: string | undefined): src is string => isFullScreenshot(src) || isPdfPage(src);
+
+/** The width of the copy of a picture to show (`hasCopies`) when it is drawn `drawn` device pixels wide: a page's one copy or the page itself, a screenshot's by `screenshotWidth`. */
+export const copyWidthFor = (src: string | undefined, drawn: number, tall = 1, touch = false): number => (isPdfPage(src) ? (drawn > PDF_PAGE_COPY ? SCREENSHOT_FULL : PDF_PAGE_COPY) : screenshotWidth(drawn, tall, touch));
 
 /**
  * The width of the copy to show: the lightest one at least `drawn` device pixels wide (the capture
@@ -56,10 +69,11 @@ export function screenshotWidth(drawn: number, tall = 1, touch = false): number 
 	return widths[at];
 }
 
-/** A whole-page screenshot's address at a width (`screenshotWidth`); any other picture's is left as it is. */
+/** A whole-page screenshot's address at a width (`screenshotWidth`), or a PDF page's lighter copy up to its width; any other picture's is left as it is. */
 export function sizedPicture(src: string | undefined, width: number = SCREENSHOT_COPIES[0]): string | undefined {
-	if (!isFullScreenshot(src)) return src;
+	if (!hasCopies(src)) return src;
 	const plain = src.replace(/&w=\d+/g, '');
+	if (isPdfPage(src)) return width > PDF_PAGE_COPY ? plain : `${plain}&w=${PDF_PAGE_COPY}`;
 	return width >= SCREENSHOT_FULL ? plain : `${plain}&w=${width}`;
 }
 
@@ -86,9 +100,9 @@ export function renderSize(picture: { w: number; h: number }, wide?: number): { 
 /** A whole-page screenshot is set down wider than a PDF page: it is a desktop layout. */
 export const SCREENSHOT_WIDE = 480;
 
-/** One page of a PDF as a picture block; it opens the PDF at that page. */
-export function pdfPageBlock(address: string, title: string, page: RenderedPage): Block {
-	return { kind: 'image', url: `${address.split('#')[0]}#page=${page.page}`, title: `${title}, page ${page.page}`.slice(0, 300), meta: `Page ${page.page} of ${page.pages}`, image: page.src };
+/** One page of a PDF as a picture block; it opens the PDF at that page. Without a `src` yet, it is the page's place on the table until its picture is made. */
+export function pdfPageBlock(address: string, title: string, page: Omit<RenderedPage, 'src' | 'w' | 'h'> & { src?: string }): Block {
+	return { kind: 'image', url: `${address.split('#')[0]}#page=${page.page}`, title: `${title}, page ${page.page}`.slice(0, 300), meta: `Page ${page.page} of ${page.pages}`, ...(page.src ? { image: page.src } : {}) };
 }
 
 /** A whole page's screenshot as a picture block; it opens the page. */
@@ -155,39 +169,43 @@ export async function askRender(address: string, title: string): Promise<RenderA
 	return data;
 }
 
+/** Draws a PDF's pages onto the table (the page's own `add_pdf_pages`); `placed` is told the pages' blocks as soon as they stand on the table, before their pictures are made. */
+export type DrawPdf = (op: Extract<TableOp, { op: 'add_pdf_pages' }>, placed?: (ids: string[]) => Promise<void>) => Promise<Record<string, unknown>>;
+
 /**
  * The Screenshot button: a block's page as a picture beside it, joined to it by an arrow, made the
  * way the chat's `table_render` makes one. A PDF becomes its first page, or with `pages: 'all'`
- * every page (up to `PDF_PAGES_ALL`), a dozen at a time. `ask` has the site find
- * the address and take the picture; `pdf` draws a PDF's pages onto the table (the page's own
- * `add_pdf_pages`). Answers the ids added, and how many of a PDF's pages were left off; throws with
- * what to tell the person.
+ * every page (up to `PDF_PAGES_ALL`). `ask` has the site find the address and take the picture;
+ * `pdf` draws a PDF's pages onto the table. The pages are set in their grid, framed and joined to
+ * the block as soon as their places are known, and their pictures arrive after. Answers the ids
+ * added, and how many of a PDF's pages were left off; throws with what to tell the person.
  */
-export async function renderBlock(run: RenderRun, block: RenderFrom & { url: string; title?: string }, ask: (address: string, title: string) => Promise<RenderAnswer>, pdf: (op: Extract<TableOp, { op: 'add_pdf_pages' }>) => Promise<Record<string, unknown>>, pages: PdfPages = 'first'): Promise<{ ids: string[]; left: number }> {
+export async function renderBlock(run: RenderRun, block: RenderFrom & { url: string; title?: string }, ask: (address: string, title: string) => Promise<RenderAnswer>, pdf: DrawPdf, pages: PdfPages = 'first'): Promise<{ ids: string[]; left: number }> {
 	const title = block.title && block.title !== block.url ? block.title : '';
 	const answer = await ask(block.url, title);
-	let ids: string[], to: string | undefined, left = 0;
+	const join = async (to: string | undefined) => {
+		await run({ op: 'tidy' });
+		if (to) await run({ op: 'connect', links: [{ from: block.id, to }] });
+	};
 	if (answer.kind === 'pdf') {
 		const name = answer.title || pdfName(answer.address);
-		ids = [];
 		const most = pages === 'all' ? PDF_PAGES_ALL : 1;
-		for (let from = 1, total = 1; from <= Math.min(total, most); from += PDF_PAGES_AT_ONCE) {
-			const drawn = await pdf({ op: 'add_pdf_pages', url: answer.address, title: name, block: block.id, from, count: Math.min(PDF_PAGES_AT_ONCE, most - from + 1) });
-			ids.push(...idsOf(drawn.added));
-			total = Number(drawn.pages) || total;
-			left = Math.max(0, total - most);
-		}
+		let set = false;
+		const place = async (placed: string[]) => {
+			if (set || !placed.length) return;
+			set = true;
+			await join(await placePdfPages(run, block, name, placed));
+		};
+		const drawn = await pdf({ op: 'add_pdf_pages', url: answer.address, title: name, block: block.id, from: 1, count: most }, place);
+		const ids = idsOf(drawn.added);
 		if (!ids.length) throw new Error('Those pages are on the table already.');
-		to = await placePdfPages(run, block, name, ids);
-	} else {
-		const id = await placeScreenshot(run, block, answer.address, answer.title, answer, answer.src);
-		if (!id) throw new Error('That screenshot is on the table already.');
-		ids = [id];
-		to = id;
+		await place(ids);
+		return { ids, left: pages === 'all' ? Math.max(0, (Number(drawn.pages) || 0) - most) : 0 };
 	}
-	await run({ op: 'tidy' });
-	if (to) await run({ op: 'connect', links: [{ from: block.id, to }] });
-	return { ids, left: pages === 'all' ? left : 0 };
+	const id = await placeScreenshot(run, block, answer.address, answer.title, answer, answer.src);
+	if (!id) throw new Error('That screenshot is on the table already.');
+	await join(id);
+	return { ids: [id], left: 0 };
 }
 
 /** A name for a PDF when nothing better is known: its file name, without the ending. */
@@ -205,47 +223,104 @@ export function pdfName(address: string): string {
 export interface PdfStore {
 	/** A page's picture if it is already kept. */
 	kept(page: number): Promise<RenderedPage | null>;
-	/** Keeps a page's picture; answers where it is served. */
-	keep(page: number, picture: Blob, size: { w: number; h: number; pages: number }): Promise<string>;
+	/** Every page already kept, in one asking, where the store can say; otherwise each is asked for with `kept`. */
+	all?(): Promise<RenderedPage[]>;
+	/** Keeps a page's picture, and its lighter copy where one was made; answers where it is served. */
+	keep(page: number, picture: Blob, size: { w: number; h: number; pages: number }, copy?: Blob): Promise<string>;
 	/** The long side to draw at, when not `PAGE_SIDE`. */
 	side?: number;
 }
 
 /** pdf.js, as little of it as is used here; tests pass their own. */
 export interface PdfReader {
-	open(address: string): Promise<{ pages: number; draw(page: number, side: number): Promise<{ picture: Blob; w: number; h: number }>; close(): void }>;
+	open(address: string): Promise<{
+		pages: number;
+		/** A page's size as it will be drawn, known without drawing it. */
+		size?(page: number, side: number): Promise<{ w: number; h: number }>;
+		draw(page: number, side: number): Promise<{ picture: Blob; w: number; h: number; copy?: Blob }>;
+		close(): void;
+	}>;
 }
 
 /** Whether a page was told to stop: the chat gave up waiting. */
 export class RenderCancelled extends Error {}
 
+/** What `pdfPages` says along the way, so pages can be shown as they are made. */
+export interface PdfProgress {
+	/** Once, as soon as the first page's size and the PDF's length are known: before any picture, and awaited. */
+	sized?(first: { w: number; h: number }, total: number): void | Promise<void>;
+	/** Each page as its picture is ready: kept ones first, then the rest as they are drawn. */
+	page?(page: RenderedPage): void;
+}
+
+/** How many pages' pictures are being sent to be kept while the next is drawn. */
+const KEEPING_AT_ONCE = 2;
+/** How many pages are asked after at once, where a store can't list what it keeps. */
+const ASKED_AT_ONCE = 12;
+
 /**
  * The pictures of `count` pages from page `from`, kept ones reused and the rest drawn and kept.
- * `pages` is how many the PDF has; `drawn` how many had to be drawn now.
+ * `pages` is how many the PDF has; `drawn` how many had to be drawn now. `on` hears of the first
+ * page's size and of each page as it is ready. Told to stop (`cancelled`), it answers with the
+ * pages made so far and `stopped`.
  */
-export async function pdfPages(address: string, range: { from: number; count: number }, store: PdfStore, reader: PdfReader = pdfjsReader, cancelled: () => boolean = () => false): Promise<{ pages: RenderedPage[]; total: number; drawn: number }> {
-	const first = await store.kept(range.from).catch(() => null);
+export async function pdfPages(address: string, range: { from: number; count: number }, store: PdfStore, reader: PdfReader = pdfjsReader, cancelled: () => boolean = () => false, on: PdfProgress = {}): Promise<{ pages: RenderedPage[]; total: number; drawn: number; stopped?: true }> {
+	const found = new Map<number, RenderedPage>();
+	const ready = (page: RenderedPage) => { found.set(page.page, page); on.page?.(page); };
+	let told = false;
+	const sized = async (first: { w: number; h: number }, total: number) => { if (!told) { told = true; await on.sized?.(first, total); } };
+	const answer = (total: number, drawn: number, stopped = false) => ({ pages: [...found.values()].sort((a, b) => a.page - b.page), total, drawn, ...(stopped ? { stopped: true as const } : {}) });
+
+	let listed: Promise<Map<number, RenderedPage>> | undefined;
+	const kept = async (page: number) => {
+		if (!store.all) return store.kept(page).catch(() => null);
+		listed ??= store.all().then((pages) => new Map(pages.map((one) => [one.page, one])), () => new Map());
+		return (await listed).get(page) ?? null;
+	};
+	/** Looks for the kept pages from `from` to `last`, a few at a time. */
+	const look = async (from: number, last: number) => {
+		for (let at = from; at <= last && !cancelled(); at += ASKED_AT_ONCE) {
+			const pages = await Promise.all(Array.from({ length: Math.min(ASKED_AT_ONCE, last - at + 1) }, (_, index) => kept(at + index)));
+			for (const page of pages) if (page) ready(page);
+		}
+	};
+
+	const first = await kept(range.from);
 	// A kept page knows how long its PDF is, so the rest can be looked for without opening it.
 	if (first) {
 		const last = Math.min(first.pages, range.from + range.count - 1);
-		const rest = await Promise.all(Array.from({ length: last - range.from }, (_, index) => store.kept(range.from + index + 1).catch(() => null)));
-		if (rest.every((page) => page)) return { pages: [first, ...(rest as RenderedPage[])], total: first.pages, drawn: 0 };
+		await sized(first, first.pages);
+		ready(first);
+		await look(range.from + 1, last);
+		if (found.size === last - range.from + 1) return answer(first.pages, 0);
+		if (cancelled()) return answer(first.pages, 0, true);
 	}
 	const pdf = await reader.open(address);
 	try {
-		if (range.from > pdf.pages) return { pages: [], total: pdf.pages, drawn: 0 };
+		if (range.from > pdf.pages) return answer(pdf.pages, 0);
 		const last = Math.min(pdf.pages, range.from + range.count - 1);
-		const pages: RenderedPage[] = [];
-		let drawn = 0;
-		for (let page = range.from; page <= last; page++) {
-			if (cancelled()) throw new RenderCancelled('Stopped.');
-			const kept = page === range.from ? first : await store.kept(page).catch(() => null);
-			if (kept) { pages.push(kept); continue; }
-			const { picture, w, h } = await pdf.draw(page, store.side ?? PAGE_SIDE);
-			pages.push({ page, src: await store.keep(page, picture, { w, h, pages: pdf.pages }), w, h, pages: pdf.pages });
-			drawn++;
+		const side = store.side ?? PAGE_SIDE;
+		if (!first) {
+			const size = await pdf.size?.(range.from, side);
+			if (size) await sized(size, pdf.pages);
+			await look(range.from + 1, last);
 		}
-		return { pages, total: pdf.pages, drawn };
+		let drawn = 0;
+		const keeping: Promise<void>[] = [];
+		for (let page = range.from; page <= last; page++) {
+			if (found.has(page)) continue;
+			if (cancelled()) { await Promise.all(keeping); return answer(pdf.pages, drawn, true); }
+			const { picture, w, h, copy } = await pdf.draw(page, side);
+			await sized({ w, h }, pdf.pages);
+			drawn++;
+			// The picture is sent to be kept while the next page is drawn.
+			const sent = store.keep(page, picture, { w, h, pages: pdf.pages }, copy).then((src) => ready({ page, src, w, h, pages: pdf.pages }));
+			sent.catch(() => {});
+			keeping.push(sent);
+			if (keeping.length >= KEEPING_AT_ONCE) await keeping.shift();
+		}
+		await Promise.all(keeping);
+		return answer(pdf.pages, drawn);
 	} finally {
 		pdf.close();
 	}
@@ -268,6 +343,12 @@ export const pdfjsReader: PdfReader = {
 		}
 		return {
 			pages: document.numPages,
+			async size(number, side) {
+				const page = await document.getPage(number);
+				const plain = page.getViewport({ scale: 1 });
+				const viewport = page.getViewport({ scale: side / Math.max(plain.width, plain.height) });
+				return { w: Math.round(viewport.width), h: Math.round(viewport.height) };
+			},
 			async draw(number, side) {
 				const page = await document.getPage(number);
 				const plain = page.getViewport({ scale: 1 });
@@ -277,13 +358,25 @@ export const pdfjsReader: PdfReader = {
 				canvas.height = Math.round(viewport.height);
 				await page.render({ canvas, canvasContext: canvas.getContext('2d')!, viewport }).promise;
 				page.cleanup();
-				const blob = (quality: number) => new Promise<Blob>((resolve, reject) => canvas.toBlob((made) => (made ? resolve(made) : reject(new Error('That page couldn’t be drawn.'))), 'image/jpeg', quality));
-				let picture = await blob(0.85);
+				const jpeg = (from: HTMLCanvasElement, quality: number) => new Promise<Blob>((resolve, reject) => from.toBlob((made) => (made ? resolve(made) : reject(new Error('That page couldn’t be drawn.'))), 'image/jpeg', quality));
+				let picture = await jpeg(canvas, 0.85);
 				// A page that is all photograph: lighter, rather than too large to keep.
-				if (picture.size > 1_800_000) picture = await blob(0.6);
+				if (picture.size > 1_800_000) picture = await jpeg(canvas, 0.6);
 				const size = { w: canvas.width, h: canvas.height };
+				// The lighter copy a table shows at arm's length, made here while the page is in hand.
+				let copy: Blob | undefined;
+				if (size.w > PDF_PAGE_COPY) {
+					const small = window.document.createElement('canvas');
+					small.width = PDF_PAGE_COPY;
+					small.height = Math.max(1, Math.round((PDF_PAGE_COPY * size.h) / size.w));
+					const context = small.getContext('2d')!;
+					context.imageSmoothingQuality = 'high';
+					context.drawImage(canvas, 0, 0, small.width, small.height);
+					copy = await jpeg(small, 0.8).catch(() => undefined);
+					small.width = small.height = 0;
+				}
 				canvas.width = canvas.height = 0;
-				return { picture, ...size };
+				return { picture, ...size, copy };
 			},
 			close: () => void task.destroy()
 		};

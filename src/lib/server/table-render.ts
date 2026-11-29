@@ -6,13 +6,15 @@
 import { addressHash } from './screenshot';
 import { publicUrl, safePublicStream } from './publishing/public-fetch';
 import { arenaFile, type SavesDeps } from './saves';
-import { MAX_PDF_BYTES, MAX_PDF_PAGE, pdfPageSrc, type RenderedPage } from '../table-render';
+import { MAX_PDF_BYTES, MAX_PDF_PAGE, PDF_PAGE_COPY, pdfPageSrc, type RenderedPage } from '../table-render';
 
 export { MAX_PDF_BYTES };
 /** The most one page's picture may weigh. */
 export const MAX_PAGE_BYTES = 2_000_000;
 
 export const pdfPageKey = async (address: string, page: number) => `renders/pdf/${await addressHash(address)}/${page}.jpg`;
+/** Where a page's lighter copy (`PDF_PAGE_COPY` wide) is kept, beside the page. */
+export const pdfPageCopyKey = async (address: string, page: number) => `renders/pdf/${await addressHash(address)}/${page}.w${PDF_PAGE_COPY}.jpg`;
 
 /** A public https address as it is kept, or null: the only kind fetched or captured for a table. */
 export function renderAddress(value: unknown): string | null {
@@ -28,15 +30,48 @@ export const pageNumber = (value: unknown): number | null => {
 /** A page's picture already kept: where it is served, its size, and how many pages its PDF has. */
 export async function keptPdfPage(bucket: R2Bucket | undefined, address: string, page: number): Promise<RenderedPage | null> {
 	const found = await bucket?.head(await pdfPageKey(address, page)).catch(() => null);
-	const w = Number(found?.customMetadata?.width), h = Number(found?.customMetadata?.height), pages = Number(found?.customMetadata?.pages);
-	return found && w > 0 && h > 0 ? { page, src: pdfPageSrc(address, page), w, h, pages: pages > 0 ? pages : page } : null;
+	return found ? metaOf(page, address, found.customMetadata) : null;
+}
+
+const metaOf = (page: number, address: string, meta: Record<string, string> | undefined): RenderedPage | null => {
+	const w = Number(meta?.width), h = Number(meta?.height), pages = Number(meta?.pages);
+	return w > 0 && h > 0 ? { page, src: pdfPageSrc(address, page), w, h, pages: pages > 0 ? pages : page } : null;
+};
+
+/** Every page of a PDF already kept, in one asking: a table setting down a long PDF needn't ask after each. */
+export async function keptPdfPages(bucket: R2Bucket | undefined, address: string): Promise<RenderedPage[]> {
+	if (!bucket) return [];
+	const prefix = `renders/pdf/${await addressHash(address)}/`;
+	const pages: RenderedPage[] = [];
+	let cursor: string | undefined;
+	do {
+		const listed = await bucket.list({ prefix, cursor, include: ['customMetadata'] } as R2ListOptions);
+		for (const object of listed.objects) {
+			// A page's lighter copy (`3.w640.jpg`) is not a page.
+			const number = /^(\d+)\.jpg$/.exec(object.key.slice(prefix.length));
+			const page = number && metaOf(Number(number[1]), address, object.customMetadata);
+			if (page) pages.push(page);
+		}
+		cursor = listed.truncated ? listed.cursor : undefined;
+	} while (cursor);
+	return pages.sort((a, b) => a.page - b.page);
+}
+
+const isJpeg = (bytes: Uint8Array) => bytes.length >= 4 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+
+/** Keeps a page's lighter copy, drawn with the page. The bytes must be a JPEG, and lighter than a page may be. */
+export async function keepPdfPageCopy(bucket: R2Bucket, address: string, page: number, image: ArrayBuffer): Promise<void> {
+	const bytes = new Uint8Array(image);
+	if (bytes.length > MAX_PAGE_BYTES) throw new RangeError('That picture is too large.');
+	if (!isJpeg(bytes)) throw new TypeError('A page’s picture must be a JPEG.');
+	await bucket.put(await pdfPageCopyKey(address, page), image, { httpMetadata: { contentType: 'image/jpeg' }, customMetadata: { url: address.slice(0, 1000), width: String(PDF_PAGE_COPY) } });
 }
 
 /** Keeps one page's picture. The bytes must be a JPEG no larger than `MAX_PAGE_BYTES`. */
 export async function keepPdfPage(bucket: R2Bucket, address: string, page: number, image: ArrayBuffer, size: { w: number; h: number; pages: number }): Promise<RenderedPage> {
 	const bytes = new Uint8Array(image);
 	if (bytes.length > MAX_PAGE_BYTES) throw new RangeError('That picture is too large.');
-	if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) throw new TypeError('A page’s picture must be a JPEG.');
+	if (!isJpeg(bytes)) throw new TypeError('A page’s picture must be a JPEG.');
 	await bucket.put(await pdfPageKey(address, page), image, {
 		httpMetadata: { contentType: 'image/jpeg' },
 		customMetadata: { url: address.slice(0, 1000), width: String(size.w), height: String(size.h), pages: String(size.pages), renderedAt: new Date().toISOString() }

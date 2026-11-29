@@ -8,6 +8,7 @@
 	import ClipOffer from './ClipOffer.svelte';
 	import type { PdfPages } from '$lib/table-render';
 	import type { AreaLayout } from '$lib/table-stack';
+	import TableProgress from './TableProgress.svelte';
 	import TableSelectionBar from './TableSelectionBar.svelte';
 	import TableToolbar from './TableToolbar.svelte';
 	import TableViewBar from './TableViewBar.svelte';
@@ -50,6 +51,9 @@
 		/** The selected block is a PDF: its pages are offered in place of a screenshot. */
 		pdf?: boolean;
 		shooting?: boolean;
+		/** Pages being drawn onto the table: how many are there of how many. With it, a bar above the tools shows how far along they are; `onstop` gives it a way to stop. */
+		progress?: { done: number; of?: number };
+		onstop?: () => void;
 		/** With it, Duplicate, Delete and a ⋯ menu show while anything is selected; `arrange` says which grouping applies. */
 		onselection?: (action: SelectionAction) => void;
 		arrange?: SelectionArrange;
@@ -70,7 +74,7 @@
 		compact?: boolean;
 	}
 
-	let { editable = false, canUndo, canRedo, onundo, onredo, onfit, details, ondetails, clipping, onclipping, clip, onclip, onclipwords, crop, oncrop, area, onarea, tagging, ontags, onscreenshot, pdf, shooting, onselection, arrange, selectionBox, bars = $bindable(), compact: forced, selection = [], ...tools }: Props = $props();
+	let { editable = false, canUndo, canRedo, onundo, onredo, onfit, details, ondetails, clipping, onclipping, clip, onclip, onclipwords, crop, oncrop, area, onarea, tagging, ontags, onscreenshot, pdf, shooting, progress, onstop, onselection, arrange, selectionBox, bars = $bindable(), compact: forced, selection = [], ...tools }: Props = $props();
 
 	let width = $state(0);
 	/** Below this the tools take the whole row, so history and view move up above them. */
@@ -103,7 +107,7 @@
 	});
 	$effect(() => {
 		// Again whenever the bars along the bottom change: the selection's own bar leaving them, zen, the width.
-		void [lane, compact, stacked, showing, selection.length, selectionBox === undefined];
+		void [lane, compact, stacked, showing, selection.length, selectionBox === undefined, !!progress];
 		measure();
 	});
 	const floating = $derived(selectionBox !== undefined);
@@ -149,6 +153,9 @@
 <div class="table-controls" class:stacked class:compact class:zen={showing === 'none'} bind:clientWidth={width} bind:this={root}>
 	<div class="view"><TableViewBar {canUndo} {canRedo} onundo={editable ? onundo : undefined} onredo={editable ? onredo : undefined} {onfit} bars={showing} onbars={turn} /></div>
 	{#if editable && showing !== 'none'}
+		{#if progress}
+			<div class="progress"><TableProgress label="Drawing pages" done={progress.done} of={progress.of} {onstop} /></div>
+		{/if}
 		{#if selection.length && showing === 'all' && !floating}
 			<div class="selection">{@render selectionBar()}</div>
 		{/if}
@@ -175,6 +182,7 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
 		grid-template-areas:
+			'. progress .'
 			'. selection .'
 			'view tools .';
 		align-items: end;
@@ -199,6 +207,11 @@
 		justify-self: center;
 	}
 
+	.progress {
+		grid-area: progress;
+		justify-self: center;
+	}
+
 	.tools {
 		grid-area: tools;
 		justify-self: center;
@@ -213,6 +226,7 @@
 		margin-inline: auto;
 		grid-template-columns: auto minmax(0, 1fr);
 		grid-template-areas:
+			'progress progress'
 			'view selection'
 			'tools tools';
 		padding: 0 var(--space-2);

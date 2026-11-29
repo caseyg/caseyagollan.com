@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { canRender, namesPdf, PDF_PAGES_ALL, pageRange, pdfName, pdfPageBlock, pdfPages, renderAsk, renderBlock, renderSize, screenshotBlock, screenshotWidth, sizedPicture, isFullScreenshot, SCREENSHOT_FULL, TOUCH_PIXELS, type RenderAnswer, type PdfReader, type PdfStore, type RenderedPage } from '../src/lib/table-render';
-import { keepPdfPage, keptPdfPage, pageNumber, renderAddress, renderKind, renderTarget } from '../src/lib/server/table-render';
+import { canRender, namesPdf, PDF_PAGES_ALL, pageRange, pdfName, pdfPageBlock, pdfPages, renderAsk, renderBlock, renderSize, screenshotBlock, screenshotWidth, sizedPicture, isFullScreenshot, isPdfPage, copyWidthFor, PDF_PAGE_COPY, SCREENSHOT_FULL, TOUCH_PIXELS, type RenderAnswer, type DrawPdf, type PdfReader, type PdfStore, type RenderedPage } from '../src/lib/table-render';
+import { keepPdfPage, keepPdfPageCopy, keptPdfPage, keptPdfPages, pageNumber, renderAddress, renderKind, renderTarget } from '../src/lib/server/table-render';
 import { copyWidth, fullScreenshotCopy, jpegSize, type ScreenshotEnvironment } from '../src/lib/server/screenshot';
 import { tableOpTimeout } from '../src/lib/server/chat/canvas';
 import type { TableOp } from '../src/lib/table-agent';
@@ -130,17 +130,17 @@ describe('rendering onto a table', () => {
 		const ask = async (address: string): Promise<RenderAnswer> => ({ kind: 'pdf', address, title: '' });
 		const pdf = { ...link, url: 'https://example.com/calm_tech.pdf', title: 'https://example.com/calm_tech.pdf' };
 		// A PDF of `total` pages, drawn as asked.
-		const draws = (total: number) => async (op: Extract<TableOp, { op: 'add_pdf_pages' }>) => { drew.push(op); return { pages: total, added: Array.from({ length: Math.min(op.count ?? 12, total - (op.from ?? 1) + 1) }, (_, index) => ({ id: `p${(op.from ?? 1) + index}`, page: (op.from ?? 1) + index })) }; };
+		const draws = (total: number): DrawPdf => async (op) => { drew.push(op); return { pages: total, added: Array.from({ length: Math.min(op.count ?? 12, total - (op.from ?? 1) + 1) }, (_, index) => ({ id: `p${(op.from ?? 1) + index}`, page: (op.from ?? 1) + index })) }; };
 		// The first page alone: no frame, the arrow goes to the page.
 		expect(await renderBlock(table(ran), pdf, ask, draws(30), 'first')).toEqual({ ids: ['p1'], left: 0 });
 		expect(drew).toEqual([{ op: 'add_pdf_pages', url: pdf.url, title: 'calm tech', block: 'b1', from: 1, count: 1 }]);
 		expect(ran.map((op) => op.op)).toEqual(['arrange', 'tidy', 'connect']);
 		expect(ran[2]).toEqual({ op: 'connect', links: [{ from: 'b1', to: 'p1' }] });
-		// All pages: a dozen at a time, in one frame.
+		// All pages: asked for in one go, in one frame.
 		ran.length = drew.length = 0;
 		const all = await renderBlock(table(ran), pdf, ask, draws(30), 'all');
 		expect(all.ids).toHaveLength(30);
-		expect(drew.map((op) => [op.from, op.count])).toEqual([[1, 12], [13, 12], [25, 12]]);
+		expect(drew.map((op) => [op.from, op.count])).toEqual([[1, PDF_PAGES_ALL]]);
 		expect(ran.map((op) => op.op)).toEqual(['arrange', 'frame', 'tidy', 'connect']);
 		expect(ran[1]).toMatchObject({ name: 'Pages of calm tech' });
 		expect(ran[3]).toEqual({ op: 'connect', links: [{ from: 'b1', to: 'f1' }] });
@@ -152,6 +152,83 @@ describe('rendering onto a table', () => {
 		expect(namesPdf('https://arxiv.org/pdf/1706.03762')).toBe(false);
 		const refused = async (): Promise<RenderAnswer> => { throw new Error('Screenshots aren’t set up here.'); };
 		expect(renderBlock(table([]), link, refused, async () => ({}))).rejects.toThrow('Screenshots aren’t set up here.');
+	});
+
+	test('a PDF’s pages are set out, framed and joined as soon as their places are known, before their pictures', async () => {
+		const ran: string[] = [];
+		const run = async (op: TableOp) => { ran.push(op.op); return op.op === 'frame' ? { added: [{ id: 'f1' }] } : {}; };
+		const ask = async (address: string): Promise<RenderAnswer> => ({ kind: 'pdf', address, title: 'A paper' });
+		const draw: DrawPdf = async (_op, placed) => {
+			await placed?.(['p1', 'p2', 'p3']);
+			ran.push('pictures');
+			return { pages: 3, added: [{ id: 'p1', page: 1 }, { id: 'p2', page: 2 }, { id: 'p3', page: 3 }] };
+		};
+		expect(await renderBlock(run, { ...link, url: 'https://example.com/a.pdf' }, ask, draw, 'all')).toEqual({ ids: ['p1', 'p2', 'p3'], left: 0 });
+		// Set out once, not again when the pictures are in.
+		expect(ran).toEqual(['arrange', 'frame', 'tidy', 'connect', 'pictures']);
+	});
+
+	test('pages are told of as they are ready: the first page’s size before any picture, kept pages before drawn ones', async () => {
+		const heard: string[] = [];
+		const on = { sized: async (first: { w: number; h: number }, total: number) => { await Promise.resolve(); heard.push(`sized ${first.w}x${first.h} of ${total}`); }, page: (page: RenderedPage) => void heard.push(`page ${page.page}`) };
+		const sizes: PdfReader = { open: async () => ({ pages: 4, size: async () => ({ w: 1236, h: 1600 }), draw: async (page) => { heard.push(`draw ${page}`); return { picture: new Blob([jpeg(1236, 1600)]), w: 1236, h: 1600 }; }, close() {} }) };
+		const store = memory();
+		store.held.set(3, { page: 3, src: 'kept/3', w: 1236, h: 1600, pages: 4 });
+		const made = await pdfPages('https://example.com/a.pdf', { from: 1, count: 96 }, store, sizes, () => false, on);
+		expect(made.pages.map((page) => page.page)).toEqual([1, 2, 3, 4]);
+		expect(made.drawn).toBe(3);
+		expect(heard.slice(0, 3)).toEqual(['sized 1236x1600 of 4', 'page 3', 'draw 1']);
+		expect(heard.filter((line) => line.startsWith('page')).sort()).toEqual(['page 1', 'page 2', 'page 3', 'page 4']);
+		// A reader that can't say a page's size without drawing it: the size is told once the first page is drawn.
+		heard.length = 0;
+		await pdfPages('https://example.com/b.pdf', { from: 1, count: 2 }, memory(), reader(2, [], []), () => false, on);
+		expect(heard).toEqual(['sized 1236x1600 of 2', 'page 1', 'page 2']);
+		// A kept first page knows the size and the length without the PDF being opened.
+		heard.length = 0;
+		const opened: string[] = [];
+		await pdfPages('https://example.com/a.pdf', { from: 1, count: 96 }, store, reader(4, opened, []), () => false, on);
+		expect(heard).toEqual(['sized 1236x1600 of 4', 'page 1', 'page 2', 'page 3', 'page 4']);
+		expect(opened).toEqual([]);
+	});
+
+	test('a store that can list what it keeps is asked once; stopping answers with the pages made so far', async () => {
+		const store = memory();
+		for (const page of [1, 2]) store.held.set(page, { page, src: `kept/${page}`, w: 1236, h: 1600, pages: 30 });
+		let listed = 0, asked = 0;
+		const listing: PdfStore = { ...store, kept: async (page) => { asked++; return store.kept(page); }, all: async () => { listed++; return [...store.held.values()]; } };
+		const drew: number[] = [];
+		const made = await pdfPages('https://example.com/a.pdf', { from: 1, count: 96 }, listing, reader(30, [], drew), () => drew.length >= 3);
+		expect([listed, asked]).toEqual([1, 0]);
+		expect(made.stopped).toBe(true);
+		expect(made.pages.map((page) => page.page)).toEqual([1, 2, 3, 4, 5]);
+		expect(made.total).toBe(30);
+	});
+
+	test('a page’s lighter copy: kept beside it, shown until the page is drawn larger, and never listed as a page', async () => {
+		const src = '/api/tables/render?pdf=https%3A%2F%2Fexample.com%2Fa.pdf&page=2';
+		expect(isPdfPage(src)).toBe(true);
+		expect(isPdfPage('/api/tables/render?picture=abc')).toBe(false);
+		expect(sizedPicture(src)).toBe(`${src}&w=${PDF_PAGE_COPY}`);
+		expect(sizedPicture(src, PDF_PAGE_COPY)).toBe(`${src}&w=${PDF_PAGE_COPY}`);
+		expect(sizedPicture(src, SCREENSHOT_FULL)).toBe(src);
+		expect(sizedPicture(`${src}&w=640`, SCREENSHOT_FULL)).toBe(src);
+		// A block 320 wide on a phone's screen (two device pixels each) is the copy; zoomed in, the page itself.
+		expect(copyWidthFor(src, 640)).toBe(PDF_PAGE_COPY);
+		expect(copyWidthFor(src, 900)).toBe(SCREENSHOT_FULL);
+		expect(copyWidthFor('/api/screenshot?url=x&full=1', 500)).toBe(640);
+
+		const objects = new Map<string, Record<string, string> | undefined>();
+		const bucket = {
+			put: async (key: string, _body: ArrayBuffer, options: { customMetadata?: Record<string, string> }) => void objects.set(key, options.customMetadata),
+			list: async ({ prefix }: { prefix: string }) => ({ truncated: false, objects: [...objects].filter(([key]) => key.startsWith(prefix)).map(([key, customMetadata]) => ({ key, customMetadata })) })
+		} as unknown as R2Bucket;
+		const address = 'https://example.com/a.pdf';
+		for (const page of [2, 1]) await keepPdfPage(bucket, address, page, jpeg(1236, 1600).buffer as ArrayBuffer, { w: 1236, h: 1600, pages: 15 });
+		await keepPdfPageCopy(bucket, address, 2, jpeg(640, 828).buffer as ArrayBuffer);
+		await keepPdfPage(bucket, 'https://example.com/other.pdf', 1, jpeg(1236, 1600).buffer as ArrayBuffer, { w: 1236, h: 1600, pages: 1 });
+		expect([...objects.keys()].some((key) => /\/2\.w640\.jpg$/.test(key))).toBe(true);
+		expect((await keptPdfPages(bucket, address)).map((page) => [page.page, page.w, page.pages])).toEqual([[1, 1236, 15], [2, 1236, 15]]);
+		expect(keepPdfPageCopy(bucket, address, 2, new TextEncoder().encode('<html>').buffer as ArrayBuffer)).rejects.toThrow('must be a JPEG');
 	});
 
 	test('what to render: this site’s pages in full, and only public https addresses', async () => {
