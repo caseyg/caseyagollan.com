@@ -2,7 +2,7 @@
  * Tags, read and changed from a table. A block can stand for something that has tags somewhere
  * else: one of the site's posts (its Micropub `category`, kept in the content repository), a
  * Raindrop bookmark, or something in Readwise (a Reader document, a highlight, a highlighted book).
- * Changes are staged in the browser first; nothing is written until Casey reviews and saves them.
+ * Changes are staged in the browser first; nothing is written until Casey saves them.
  * Shared by the browser, the `/api/tags` route and the chat.
  */
 import { POST_PATH } from './table-post-source';

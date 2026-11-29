@@ -26,9 +26,6 @@
 		/** How the selected lines are drawn; with `online`, the bar leads with their arrowheads and their stroke. Unset when something other than lines is selected. */
 		line?: LineStyle;
 		online?: (change: LineChange) => void;
-		/** Whether the tag panel is open; with `ontags`, the bar has Tags, for the selection. */
-		tagging?: boolean;
-		ontags?: () => void;
 		/** With it, the bar has Screenshot: the selected block's page as a picture beside it. */
 		onscreenshot?: (pages?: PdfPages) => void;
 		/** The selected block is a PDF: in place of Screenshot, a menu of which pages to set down as pictures. */
@@ -43,14 +40,14 @@
 		compact?: boolean;
 	}
 
-	let { details, ondetails, clipping, onclipping, crop, oncrop, area, onarea, line, online, tagging = false, ontags, onscreenshot, pdf = false, shooting = false, onaction, arrange, compact = false }: Props = $props();
+	let { details, ondetails, clipping, onclipping, crop, oncrop, area, onarea, line, online, onscreenshot, pdf = false, shooting = false, onaction, arrange, compact = false }: Props = $props();
 
-	const own = $derived(!!((details && ondetails) || (clipping && onclipping) || (crop && oncrop) || ontags || onscreenshot));
+	const own = $derived(!!((details && ondetails) || (clipping && onclipping) || (crop && oncrop) || onscreenshot));
 </script>
 
 <!--
 	What can be done to the things selected on a table: first what their kind offers (details, clipping, crop,
-	a screenshot, tags), then what any selection offers (a copy, removing it, and the rest under ⋯).
+	a screenshot), then what any selection offers (a copy, removing it, and the rest under ⋯).
 	It shows only while there is something to offer.
 -->
 {#snippet act(icon: IconName, label: string, onclick: () => void, more: { pressed?: boolean; expanded?: boolean; disabled?: boolean; busy?: boolean } = {})}
@@ -87,9 +84,6 @@
 			<ActionMenu label="PDF pages" icon="camera" iconOnly={compact} items={PDF_PAGE_CHOICES} side="top" disabled={shooting} onaction={(value) => onscreenshot(value as PdfPages)} />
 		{:else if onscreenshot}
 			{@render act('camera', 'Screenshot', () => onscreenshot(), { disabled: shooting, busy: shooting })}
-		{/if}
-		{#if ontags}
-			{@render act('hash', 'Tags', ontags, { pressed: tagging, expanded: tagging })}
 		{/if}
 		{#if onaction}
 			{#if own || (area && onarea) || (line && online)}<span class="floating-bar-divider" aria-hidden="true"></span>{/if}

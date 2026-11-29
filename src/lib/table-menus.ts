@@ -157,17 +157,19 @@ export const PDF_PAGE_CHOICES: TableMenuItem[] = [
 ];
 
 /** What can be done to whatever is selected on a table, whatever kind of thing it is. */
-export type SelectionAction = 'duplicate' | 'delete' | 'front' | 'back' | 'group' | 'ungroup';
+export type SelectionAction = 'duplicate' | 'delete' | 'front' | 'back' | 'group' | 'ungroup' | 'tags';
 
-/** Which of the less common ones apply: grouping needs two things, ungrouping a group. */
+/** Which of the less common ones apply: grouping needs two things, ungrouping a group, tags something that has them (a post, a bookmark, a Readwise item). */
 export interface SelectionArrange {
+	tags?: boolean;
 	group?: boolean;
 	ungroup?: boolean;
 }
 
-/** The selection bar's ⋯ menu, and the same rows in the right-click menu: order, then grouping. */
+/** The selection bar's ⋯ menu, and the same rows in the right-click menu: tags, order, then grouping. */
 export function selectionMore(arrange: SelectionArrange = {}): TableMenuItem[] {
 	return [
+		...(arrange.tags ? [{ value: 'tags', label: 'Tags', icon: 'hash' as const }] : []),
 		{ value: 'front', label: 'Bring to front', icon: 'bring-front' },
 		{ value: 'back', label: 'Send to back', icon: 'send-back' },
 		...(arrange.group ? [{ value: 'group', label: 'Group', icon: 'group' as const, group: 'Group' }] : []),
@@ -236,7 +238,6 @@ export interface TableContextState {
 	area?: AreaLayout | 'mixed';
 	/** How the selected lines are drawn; left out, something other than lines is selected. */
 	line?: LineStyle;
-	tags?: boolean;
 	/** What is selected can be duplicated, deleted and put in order; with it, which grouping applies. */
 	arrange?: SelectionArrange;
 	/** Whether the selected block's page can be pictured, and whether one is being taken; left out, it isn't offered. */
@@ -257,7 +258,7 @@ export interface TableContextState {
  * The canvas's right-click menu: everything the toolbar does, by the same names. What applies to
  * the selection comes first; layouts for the whole table, the tools and the rest follow.
  * Values: `layout:<scope>:<layout>`, `auto`, `tool:<id>`, `more:<More value>`, `voice[:<choice>]`,
- * `post:<as>`, and `area:<layout>`, `add`, `details`, `select:<SelectionAction>`, `screenshot`, `pdf:<first|all>`, `crop`, `crop-reset`, `tags`, `mindmap`, `mindmap-keys`, `undo`, `redo`, `fit`, `history`, `publish`.
+ * `post:<as>`, and `area:<layout>`, `add`, `details`, `select:<SelectionAction>`, `screenshot`, `pdf:<first|all>`, `crop`, `crop-reset`, `mindmap`, `mindmap-keys`, `undo`, `redo`, `fit`, `history`, `publish`.
  */
 export function contextItems(state: TableContextState): TableContextItem[] {
 	const scopes = layoutScopes(state.selection);
@@ -290,7 +291,6 @@ export function contextItems(state: TableContextState): TableContextItem[] {
 			{ value: 'dash', label: 'Line', icon: 'line-dashed', items: LINE_DASHES.map(({ value, label, icon }) => ({ value: `dash:${value}`, label, icon, radio: true, checked: state.line!.dash === value })) }
 		);
 	}
-	if (state.tags && state.selection.length) items.push({ value: 'tags', label: 'Tags…', icon: 'hash' });
 	if (state.arrange && state.selection.length) {
 		items.push(
 			{ value: 'select:duplicate', label: 'Duplicate', icon: 'duplicate' },
@@ -320,7 +320,6 @@ export function contextItems(state: TableContextState): TableContextItem[] {
 			]
 		});
 	}
-	if (state.tags && !state.selection.length) items.push({ value: 'tags', label: 'Tags…', icon: 'hash', group: 'table' });
 	items.push(
 		{ value: 'undo', label: 'Undo', icon: 'undo', disabled: !state.canUndo, group: 'view' },
 		{ value: 'redo', label: 'Redo', icon: 'redo', disabled: !state.canRedo, group: 'view' },
