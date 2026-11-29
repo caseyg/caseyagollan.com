@@ -10,6 +10,7 @@
 	import CursorChatField from './CursorChatField.svelte';
 	import CursorLayer from './CursorLayer.svelte';
 	import PresenceButton from './PresenceButton.svelte';
+	import PresencePeople from './PresencePeople.svelte';
 
 	const room: Record<string, Cursor> = {
 		a: { color: CURSOR_COLORS[0], position: { x: 0.18, y: 120 } },
@@ -58,6 +59,22 @@
 		<p>Five other visitors: four moving (one off the window, so hidden), two talking, one by the right edge.</p>
 		<CursorLayer cursors={room} {width} still self={{ x: 220, y: 420, color: CURSOR_COLORS[6] }} selfField={field} />
 		<PresenceButton others={5} canChat corner="bottom-right" />
+	</div>
+</Story>
+
+<!-- On a table the others stand beside the count, each a dot to press to follow their view; the third is being followed. -->
+<Story name="People to follow">
+	<div class="stack">
+		<PresencePeople people={[{ id: 'a', color: CURSOR_COLORS[0], following: false }]} />
+		<PresencePeople people={CURSOR_COLORS.slice(0, 4).map((color, index) => ({ id: color, color, following: index === 2 }))} />
+		<PresenceButton others={3} canChat people={CURSOR_COLORS.slice(3, 6).map((color, index) => ({ id: color, color, following: index === 0 }))} />
+		<PresenceButton others={9} people={CURSOR_COLORS.map((color) => ({ id: color, color, following: false }))} />
+	</div>
+</Story>
+
+<Story name="People to follow, on a table">
+	<div class="room">
+		<PresenceButton others={2} canChat corner="top-right" people={[{ id: 'a', color: CURSOR_COLORS[1], following: true }, { id: 'b', color: CURSOR_COLORS[4], following: false }]} />
 	</div>
 </Story>
 

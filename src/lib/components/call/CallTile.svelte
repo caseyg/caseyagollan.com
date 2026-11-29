@@ -13,9 +13,13 @@
 		self?: boolean;
 		/** Still being reached, or lost. */
 		state?: 'connecting' | 'connected' | 'failed';
+		/** Their view of the table can be followed: their cursor's color, and whether it is being followed now. */
+		follow?: { color: string; on: boolean };
+		/** The tile was pressed: follow their view, or stop. */
+		onfollow?: () => void;
 	}
 
-	let { name, stream, video = false, audio = true, self = false, state = 'connected' }: Props = $props();
+	let { name, stream, video = false, audio = true, self = false, state = 'connected', follow, onfollow }: Props = $props();
 
 	// One element plays both: with the camera off it is hidden and still heard.
 	function play(node: HTMLVideoElement, given: MediaStream | undefined) {
@@ -29,12 +33,13 @@
 </script>
 
 <!-- One person on a call: their camera's picture, or their initials when it is off, with their name along the bottom. -->
-<figure class="call-tile" class:call-tile--dim={state !== 'connected'} aria-label={name}>
+<figure class="call-tile" class:call-tile--dim={state !== 'connected'} class:call-tile--followed={follow?.on} style:--follow-color={follow?.color} aria-label={name}>
 	{#if stream}
 		<!-- svelte-ignore a11y_media_has_caption -->
 		<video use:play={stream} class:mirrored={self} class:hidden={!video} autoplay playsinline muted={self}></video>
 	{/if}
 	{#if !video || !stream}<span class="initials" aria-hidden="true">{initials(name)}</span>{/if}
+	{#if follow && onfollow}<button type="button" class="follow" aria-pressed={follow.on} aria-label="Follow {name}’s view" title={follow.on ? 'Stop following' : 'Follow'} onclick={onfollow}></button>{/if}
 	<figcaption>
 		{#if !audio}<Icon name="mic-off" size={12} />{/if}
 		<span class="name">{name}</span>
@@ -57,6 +62,28 @@
 		background: var(--surface-3);
 		color: var(--text-secondary);
 		font-size: var(--fs-xs);
+	}
+
+	/* While their view is followed, the tile is ringed in their color, like the canvas. */
+	.call-tile--followed {
+		outline: 3px solid var(--follow-color);
+		outline-offset: -3px;
+	}
+
+	/* The whole tile is the button. */
+	.follow {
+		position: absolute;
+		inset: 0;
+		padding: 0;
+		border: 0;
+		border-radius: inherit;
+		background: none;
+		cursor: pointer;
+	}
+
+	.follow:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: -2px;
 	}
 
 	.call-tile--dim .initials,
@@ -96,6 +123,8 @@
 		align-items: center;
 		gap: 2px var(--space-1);
 		min-width: 0;
+		/* Drawn over the tile's button, and pressed through to it. */
+		pointer-events: none;
 	}
 
 	figcaption > :global(*) {

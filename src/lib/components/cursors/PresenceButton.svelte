@@ -1,9 +1,15 @@
 <script lang="ts">
 	import { FloatingButton, type FloatingCorner } from '$lib/components/ui';
+	import type { Followable } from '$lib/here.svelte';
+	import PresencePeople from './PresencePeople.svelte';
 
 	interface Props {
 		/** Other visitors on the page. */
 		others: number;
+		/** On a table: the others whose view can be followed, each shown in their cursor's color. */
+		people?: Followable[];
+		/** One of them was pressed: follow their view, or stop if it is being followed. */
+		onfollow?: (id: string) => void;
 		/** Whether your pointer is on the page, so you can chat by it. Never on a touch screen. */
 		canChat?: boolean;
 		onclick?: () => void;
@@ -11,11 +17,13 @@
 		corner?: FloatingCorner;
 	}
 
-	let { others, canChat = false, onclick, corner }: Props = $props();
+	let { others, people = [], onfollow, canChat = false, onclick, corner }: Props = $props();
 </script>
 
-<!-- How many others are reading this page, and the key that opens cursor chat. -->
-<FloatingButton class="presence" icon="chat" {corner} beside {onclick} disabled={!canChat} aria-keyshortcuts={canChat ? 'C' : undefined}>
+{#snippet faces()}<PresencePeople {people} {onfollow} />{/snippet}
+
+<!-- How many others are reading this page, and the key that opens cursor chat. On a table, the others stand beside it, to follow. -->
+<FloatingButton class="presence" icon="chat" {corner} beside {onclick} disabled={!canChat} aria-keyshortcuts={canChat ? 'C' : undefined} lead={people.length ? faces : undefined}>
 	{others === 1 ? '1 other here' : `${others} others here`}{#if canChat}<span class="hint"> · Press C to chat</span>{/if}
 </FloatingButton>
 

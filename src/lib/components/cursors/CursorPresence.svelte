@@ -11,10 +11,11 @@
 		cursorRoom,
 		cursorsAllowed,
 		MOVE_INTERVAL_MS,
+		VIEW_INTERVAL_MS,
 		type ClientMessage,
-		type Cursor,
 		type ServerMessage
 	} from '$lib/cursors';
+	import { followable, here } from '$lib/here.svelte';
 	import CursorChatField from './CursorChatField.svelte';
 	import CursorLayer from './CursorLayer.svelte';
 	import PresenceButton from './PresenceButton.svelte';
@@ -31,7 +32,6 @@
 	let mounted = $state(false);
 	let connected = $state(false);
 	let selfId = $state('');
-	let cursors = $state<Record<string, Cursor>>({});
 	let width = $state(0);
 	let scrollY = $state(0);
 	/** Where your mouse is, in viewport pixels; unset on a touch screen or outside the window. */
@@ -45,6 +45,13 @@
 	let lastMove = 0;
 	let pendingMove: ReturnType<typeof setTimeout> | undefined;
 	let lapse: ReturnType<typeof setTimeout> | undefined;
+	let lastView = 0;
+	let pendingView: ReturnType<typeof setTimeout> | undefined;
+
+	/** Everyone else on the page, kept where the page itself can read it (`$lib/here`). */
+	const cursors = $derived(here.cursors);
+	/** On a table: the others whose view can be followed. */
+	const people = $derived(here.follow ? followable(cursors, here.following) : []);
 
 	const room = $derived(cursorRoom(page.url.pathname));
 	const active = $derived(mounted && !hidden && cursorsAllowed(page.url.pathname));
@@ -71,17 +78,21 @@
 		ws.addEventListener('open', () => {
 			connected = true;
 			if (pointer) sendMove(true);
+			sendView(true);
 		});
 		ws.addEventListener('close', () => {
 			connected = false;
-			cursors = {};
+			here.self = '';
+			here.cursors = {};
 		});
 		ws.addEventListener('message', (event) => receive(event.data));
 		return () => {
 			ws.close();
 			if (socket === ws) socket = null;
 			connected = false;
-			cursors = {};
+			here.self = '';
+			here.cursors = {};
+			clearTimeout(pendingView);
 			stopChat(true);
 		};
 	});
@@ -96,11 +107,12 @@
 		}
 		if (message.type === 'sync') {
 			selfId = message.self;
-			cursors = message.cursors;
+			here.self = message.self;
+			here.cursors = message.cursors;
 		} else if (message.type === 'update') {
-			cursors[message.id] = message.cursor;
+			here.cursors[message.id] = message.cursor;
 		} else if (message.type === 'remove') {
-			delete cursors[message.id];
+			delete here.cursors[message.id];
 		}
 	}
 
@@ -120,6 +132,24 @@
 		lastMove = Date.now();
 		send({ type: 'move', x: pointer.x / width, y: pointer.y + window.scrollY });
 	}
+
+	/** Sends what this page sees of its table, at most every `VIEW_INTERVAL_MS`, always ending on the latest. */
+	function sendView(now = false) {
+		clearTimeout(pendingView);
+		const view = here.view;
+		if (!view) return;
+		const wait = lastView + VIEW_INTERVAL_MS - Date.now();
+		if (!now && wait > 0) {
+			pendingView = setTimeout(() => sendView(true), wait);
+			return;
+		}
+		lastView = Date.now();
+		send({ type: 'view', view });
+	}
+
+	$effect(() => {
+		if (here.view && connected) sendView();
+	});
 
 	function onpointermove(event: PointerEvent) {
 		// Touches aren't a cursor: phones and tablets see others but don't show themselves.
@@ -230,5 +260,5 @@
 
 {#if active && connected}
 	<CursorLayer {cursors} {width} {scrollY} self={pointer ? { ...pointer, color, message: said } : undefined} selfField={chatting ? chatField : undefined} />
-	{#if others > 0}<PresenceButton {others} canChat={!!pointer} onclick={startChat} corner={onTable ? 'top-right' : 'bottom-right'} />{/if}
+	{#if others > 0}<PresenceButton {others} {people} onfollow={(id) => here.follow?.(id)} canChat={!!pointer} onclick={startChat} corner={onTable ? 'top-right' : 'bottom-right'} />{/if}
 {/if}

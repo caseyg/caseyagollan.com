@@ -31,6 +31,8 @@ export interface CallMember {
 	/** Whether their microphone and camera are on. */
 	audio: boolean;
 	video: boolean;
+	/** Their connection for the page's live cursors (`$lib/cursors`), which says what they see of the table, so their view can be followed. */
+	cursor?: string;
 }
 
 /** What two browsers pass each other to join up: a session description, or a network path to try. */
@@ -38,8 +40,8 @@ export type CallSignal = { description: { type: 'offer' | 'answer'; sdp: string 
 
 /** A page to its room. */
 export type CallClientMessage =
-	| { type: 'call:join'; name: string; audio: boolean; video: boolean }
-	| { type: 'call:state'; audio: boolean; video: boolean }
+	| { type: 'call:join'; name: string; audio: boolean; video: boolean; cursor?: string }
+	| { type: 'call:state'; audio: boolean; video: boolean; cursor?: string }
 	| { type: 'call:leave' }
 	| { type: 'call:signal'; to: string; signal: CallSignal };
 
@@ -80,8 +82,9 @@ export function parseCallMessage(raw: unknown): CallClientMessage | null {
 	if (!data || typeof data !== 'object') return null;
 	const message = data as Record<string, unknown>;
 	if (message.type === 'call:leave') return { type: 'call:leave' };
-	if (message.type === 'call:join') return { type: 'call:join', name: callName(message.name), audio: message.audio === true, video: message.video === true };
-	if (message.type === 'call:state') return { type: 'call:state', audio: message.audio === true, video: message.video === true };
+	const cursor = typeof message.cursor === 'string' && message.cursor && message.cursor.length <= 100 ? { cursor: message.cursor } : {};
+	if (message.type === 'call:join') return { type: 'call:join', name: callName(message.name), audio: message.audio === true, video: message.video === true, ...cursor };
+	if (message.type === 'call:state') return { type: 'call:state', audio: message.audio === true, video: message.video === true, ...cursor };
 	if (message.type === 'call:signal' && typeof message.to === 'string' && message.to.length <= 100) {
 		const read = signal(message.signal);
 		return read ? { type: 'call:signal', to: message.to, signal: read } : null;

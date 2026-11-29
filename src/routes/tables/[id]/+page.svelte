@@ -31,6 +31,7 @@
 	import { callIce, callInvite, callRoom } from '$lib/call-client';
 	import { CallVoices, inTurn } from '$lib/call-voices.svelte';
 	import CallDock from '$lib/components/call/CallDock.svelte';
+	import { here, yields } from '$lib/here.svelte';
 	import { browserSource, voiceLogger, voiceRefiner, voiceThread, voiceWords, workerSource } from '$lib/voice-source';
 	import type { TablePostAs } from '$lib/table-post';
 	import type { TableItem, TableOp, TableOpEvent, TableOpResult } from '$lib/table-agent';
@@ -264,6 +265,46 @@
 		// What a guest changes reaches the owner's canvas, and is saved from there like anything else.
 		return canvas.sync({ table: id, host, onremote: host ? () => onchange(() => canvas.document()) : undefined, onerror: (reason) => console.error('Table sync:', reason) });
 	});
+
+	/*
+	 * Following someone's view (`tables/canvas/follow.ts`): everyone on the table's page tells the
+	 * page's room what they see, and pressing a person (a dot beside who is here, or their tile on
+	 * a call) shows what they see until the view here is moved by hand, or they are pressed again.
+	 */
+	const following = $derived(view.following && here.cursors[view.following] ? view.following : '');
+	/** Whether the person followed was already following this page when it began; then they are the one to give way (`yields`). */
+	let mutual = false;
+	$effect(() => {
+		const canvas = api;
+		if (!canvas) return;
+		const stop = canvas.watchView((seen) => (here.view = { ...seen, ...(untrack(() => here.following) ? { following: here.following } : {}) }));
+		here.follow = (person) => {
+			const on = view.following === person;
+			mutual = !on && here.cursors[person]?.view?.following === here.self;
+			canvas.follow(on ? null : person);
+		};
+		return () => {
+			stop();
+			here.follow = null;
+			here.view = null;
+			here.following = '';
+		};
+	});
+	$effect(() => api?.setPeople($state.snapshot(here.cursors)));
+	$effect(() => {
+		here.following = following;
+		// The others learn whose view this one keeps to, so two never follow each other.
+		untrack(() => { if (here.view && (here.view.following ?? '') !== following) here.view = { ...here.view, following: following || undefined }; });
+	});
+	$effect(() => {
+		if (following && yields(here.cursors[following], here.self, mutual)) api?.follow(null);
+	});
+	// On a call, each person's tile is theirs to follow: the room is told which of the page's cursors is whose.
+	$effect(() => call.setCursor(here.self));
+	const callPeople = $derived(call.people.map((person) => {
+		const cursor = person.cursor ? here.cursors[person.cursor] : undefined;
+		return cursor?.view && api ? { ...person, follow: { color: cursor.color, on: following === person.cursor } } : person;
+	}));
 
 	// The owner's voice note: the Worker's speech model where there is one, the browser's dictation otherwise.
 	// A word corrected by hand on the table is a word the voice note should know next time.
@@ -932,7 +973,7 @@
 		<p class="missing">There’s no table at this address. <a href={listHref}>See all tables</a>.</p>
 	{:else if session}
 		{#key guest}
-			<TableCanvas {document} {editable} keeper={session?.mode === 'owner' ? session.csrf : undefined} {onchange} {onready} onmenu={(point) => { if (!history) void contextMenu?.openAt(point); }} />
+			<TableCanvas {document} {editable} following={following ? here.cursors[following]?.color : undefined} keeper={session?.mode === 'owner' ? session.csrf : undefined} {onchange} {onready} onmenu={(point) => { if (!history) void contextMenu?.openAt(point); }} />
 		{/key}
 		{#if working}
 			<TableContextMenu
@@ -1089,7 +1130,8 @@
 				<CallDock
 					status={call.status}
 					role={callAs}
-					people={call.people}
+					people={callPeople}
+					onfollow={(person) => { const cursor = call.people.find((one) => one.id === person)?.cursor; if (cursor) here.follow?.(cursor); }}
 					self={{ name: 'You', audio: call.audio, video: call.video, stream: call.stream }}
 					name={call.name}
 					full={call.full}

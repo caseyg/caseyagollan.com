@@ -16,6 +16,9 @@ export const CHAT_MAX_LENGTH = 64;
 /** How often a page sends its cursor, at most. */
 export const MOVE_INTERVAL_MS = 50;
 
+/** How often a page sends what it sees of a table, at most. */
+export const VIEW_INTERVAL_MS = 100;
+
 /** How long a sent chat message stays up after its sender stops typing. */
 export const CHAT_LINGER_MS = 5000;
 
@@ -37,19 +40,37 @@ export interface CursorPosition {
 	y: number;
 }
 
+/**
+ * What a visitor sees of a table: their canvas's camera (`x`, `y` and zoom `z`, as tldraw keeps
+ * it) and the size of their view in screen pixels. Whoever follows them shows the same part of
+ * the table (`tables/canvas/follow.ts`).
+ */
+export interface CursorView {
+	x: number;
+	y: number;
+	z: number;
+	w: number;
+	h: number;
+	/** Whose view theirs is following, by connection. */
+	following?: string;
+}
+
 export interface Cursor {
 	/** Unset while the pointer is outside the window or the visitor is on a touch screen. */
 	position?: CursorPosition;
 	color: string;
 	/** What the visitor is typing or just said. */
 	message?: string;
+	/** On a table: the part of it they see. */
+	view?: CursorView;
 }
 
 /** A page to its room. */
 export type ClientMessage =
 	| { type: 'move'; x: number; y: number }
 	| { type: 'leave' }
-	| { type: 'chat'; message: string };
+	| { type: 'chat'; message: string }
+	| { type: 'view'; view: CursorView };
 
 /** A room to its pages. */
 export type ServerMessage =
@@ -77,8 +98,30 @@ export function parseClientMessage(raw: unknown): ClientMessage | null {
 		if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) return null;
 		return { type: 'move', x: clamp(x, 0, 1), y: clamp(y, 0, MAX_Y) };
 	}
+	if (message.type === 'view') {
+		const view = cleanView(message.view);
+		return view ? { type: 'view', view } : null;
+	}
 	if (message.type === 'chat' && typeof message.message === 'string') return { type: 'chat', message: cleanChat(message.message) };
 	return null;
+}
+
+/** The farthest a camera can be from a table's middle, and the largest view, that a room passes on. */
+const MAX_REACH = 10_000_000;
+const MAX_SCREEN = 20_000;
+
+/** A view as a room passes it on: every number finite and within reason, or `null`. */
+export function cleanView(raw: unknown): CursorView | null {
+	if (!raw || typeof raw !== 'object') return null;
+	const { x, y, z, w, h, following } = raw as Record<string, unknown>;
+	if (![x, y, z, w, h].every((value) => typeof value === 'number' && Number.isFinite(value))) return null;
+	const n = (value: unknown) => value as number;
+	if (n(z) <= 0 || n(w) < 1 || n(h) < 1) return null;
+	return {
+		x: clamp(n(x), -MAX_REACH, MAX_REACH), y: clamp(n(y), -MAX_REACH, MAX_REACH), z: clamp(n(z), 0.01, 64),
+		w: clamp(n(w), 1, MAX_SCREEN), h: clamp(n(h), 1, MAX_SCREEN),
+		...(typeof following === 'string' && following && following.length <= 100 ? { following } : {})
+	};
 }
 
 /** One line of plain text: control characters and runs of space collapsed, cut to the limit. */

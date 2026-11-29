@@ -28,10 +28,12 @@
 		onready?: (api: TableApi) => void;
 		/** The canvas was right-clicked (or long-pressed) while editable: where, in the viewport. Whatever was under the pointer is selected by then. */
 		onmenu?: (point: { x: number; y: number }) => void;
+		/** Someone else's view is being followed: their color, drawn round the canvas for as long as it is. */
+		following?: string;
 		class?: string;
 	}
 
-	let { document, editable = false, embedded = false, keeper, onchange, onready, onmenu, class: className = '' }: Props = $props();
+	let { document, editable = false, embedded = false, keeper, onchange, onready, onmenu, following, class: className = '' }: Props = $props();
 
 	let host: HTMLDivElement;
 	let api: TableApi | undefined;
@@ -152,6 +154,7 @@
 		<div class="standin" out:fade={{ duration: 150 }}><TableWireframe {document} /></div>
 	{/if}
 	<div class="host" class:ready bind:this={host}></div>
+	{#if following}<div class="following" style:--following-color={following}></div>{/if}
 	{#if failed || unlicensed}
 		<div class="message">
 			<Notice tone={failed ? 'error' : 'info'}>
@@ -194,6 +197,15 @@
 		.host.ready {
 			transition: none;
 		}
+	}
+
+	/* Round the canvas while it shows what someone else sees, in their color. */
+	.following {
+		position: absolute;
+		inset: 0;
+		z-index: 1;
+		border: 3px solid var(--following-color);
+		pointer-events: none;
 	}
 
 	.dropping::after {

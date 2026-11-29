@@ -51,7 +51,7 @@ export class CursorRoom extends Server {
 			if (other.id !== connection.id && other.state) cursors[other.id] = other.state as Cursor;
 		}
 		send(connection, { type: 'sync', self: connection.id, cursors });
-		// Others learn of a visitor once they move; an unmoved cursor has nothing to show.
+		// Others learn of a visitor once they move or, on a table, say what they see; until then there is nothing to show.
 	}
 
 	onMessage(connection: Connection, raw: WSMessage) {
@@ -64,6 +64,7 @@ export class CursorRoom extends Server {
 		let next: Cursor;
 		if (message.type === 'move') next = { ...current, position: { x: message.x, y: message.y } };
 		else if (message.type === 'leave') next = { ...current, position: undefined };
+		else if (message.type === 'view') next = { ...current, view: message.view };
 		else next = { ...current, message: message.message || undefined };
 
 		connection.setState(next);
@@ -106,13 +107,13 @@ export class CursorRoom extends Server {
 		if (message.type === 'call:join') {
 			if (!seat.member && Object.keys(this.#members()).length >= CALL_CAPACITY) return send(connection, { type: 'call:full' });
 			// The name is theirs to give; who they are (the owner, a guest) is the Worker's word alone.
-			const member: CallMember = { name: message.name, role: seat.role, audio: message.audio, video: message.video };
+			const member: CallMember = { name: message.name, role: seat.role, audio: message.audio, video: message.video, ...(message.cursor ? { cursor: message.cursor } : {}) };
 			connection.setState({ ...seat, member });
 			return this.#tell(CALL, { type: 'call:member', id: connection.id, member }, connection.id);
 		}
 		if (!seat.member) return;
 		if (message.type === 'call:state') {
-			const member = { ...seat.member, audio: message.audio, video: message.video };
+			const member: CallMember = { ...seat.member, audio: message.audio, video: message.video, cursor: message.cursor };
 			connection.setState({ ...seat, member });
 			return this.#tell(CALL, { type: 'call:member', id: connection.id, member }, connection.id);
 		}
