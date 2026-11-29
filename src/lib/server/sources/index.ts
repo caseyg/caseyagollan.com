@@ -452,8 +452,8 @@ export class SourceIndex {
 		).map((row) => ({ ...row, summary: row.summary ?? '', image: row.image ?? undefined, seen: row.seen || undefined, private: !!row.private }));
 	}
 
-	/** Records that a document's words or picture were embedded (or couldn't be: `failed` isn't tried again). */
-	embedded(what: 'text' | 'image', keys: string[], value: string): void {
+	/** Records that a document's words or picture were embedded (or couldn't be: `failed` isn't tried again; `null` leaves it to be tried). */
+	embedded(what: 'text' | 'image', keys: string[], value: string | null): void {
 		for (const key of keys) this.sql.all(`UPDATE docs SET ${what === 'text' ? 'embedded' : 'image_embedded'} = ? WHERE key = ?`, value, key);
 	}
 

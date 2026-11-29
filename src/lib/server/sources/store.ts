@@ -93,7 +93,7 @@ export class SourceStore extends DurableObject<SourceStoreEnv> {
 	/** How far reading the words in pictures has got, what it has cost in tokens, and the latest read. */
 	pictures(): PictureReading {
 		const vectors = this.index.vectorCounts(), spent = this.index.state<EmbedUsage>(EMBED_USAGE);
-		return { ...this.index.pictureCounts(), kept: this.index.keptCounts(), likeness: { text: { ...vectors.text, counted: spent?.text.count ?? 0, tokens: spent?.text.tokens ?? 0 }, images: { ...vectors.images, counted: spent?.images.count ?? 0, tokens: spent?.images.tokens ?? 0 } }, asked: this.index.state<number>(READ_BUDGET) ?? 0, usage: this.index.state<ReadUsage>(READ_USAGE) ?? { pictures: 0, input: 0, output: 0 }, recent: this.index.recentImageText(20), ...(this.index.state<string>(READ_ERROR) ? { error: this.index.state<string>(READ_ERROR) } : {}) };
+		return { ...this.index.pictureCounts(), kept: this.index.keptCounts(), likeness: { text: { ...vectors.text, counted: spent?.text.count ?? 0, tokens: spent?.text.tokens ?? 0 }, images: { ...vectors.images, counted: spent?.images.count ?? 0, tokens: spent?.images.tokens ?? 0, shrunk: spent?.images.shrunk ?? 0 } }, asked: this.index.state<number>(READ_BUDGET) ?? 0, usage: this.index.state<ReadUsage>(READ_USAGE) ?? { pictures: 0, input: 0, output: 0 }, recent: this.index.recentImageText(20), ...(this.index.state<string>(READ_ERROR) ? { error: this.index.state<string>(READ_ERROR) } : {}) };
 	}
 
 	/** The file kept for the picture at an address (its key in the bucket is `pictureFile(hash)`), for the owner's own pages. */

@@ -14,7 +14,7 @@
 			{ url: cover('0000000000'), text: '', at: '2026-11-28T18:30:00Z', failed: true }
 		]
 	};
-	const done: PictureReading = { ...tried, likeness: { text: { total: 61_240, done: 18_420, counted: 2_880, tokens: 3_960_000 }, images: { total: 54_662, done: 7_130, failed: 412, counted: 96, tokens: 24_900 } }, kept: { kept: 6871, bytes: 842_000_000, failed: 41 }, read: 6890, withWords: 3120, described: 6890, failed: 22, usage: { pictures: 6890, input: 8_950_000, output: 830_000 } };
+	const done: PictureReading = { ...tried, likeness: { text: { total: 61_240, done: 18_420, counted: 2_880, tokens: 3_960_000 }, images: { total: 54_662, done: 7_130, failed: 412, counted: 96, tokens: 24_900, shrunk: 7 } }, kept: { kept: 6871, bytes: 842_000_000, failed: 41 }, read: 6890, withWords: 3120, described: 6890, failed: 22, usage: { pictures: 6890, input: 8_950_000, output: 830_000 } };
 
 	/** A pass that gets ten pictures further each time it is asked, as the real one does. */
 	const live = () => {

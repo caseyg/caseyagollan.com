@@ -23,7 +23,9 @@ export const EMBED_DIMENSIONS = 256;
 const TEXT_BATCH = 16;
 /** Documents embedded in one round, as several calls at once: reading pictures queues documents far faster than one call a round clears them. */
 export const TEXT_ROUND = 96;
-const IMAGE_BATCH = 2;
+/** Pictures embedded in one round, `IMAGE_AT_ONCE` at a time. */
+export const IMAGE_BATCH = 48;
+const IMAGE_AT_ONCE = 4;
 /** Characters of a document that are embedded: its title, summary, highlights and opening. */
 const TEXT_CHARS = 6000;
 
@@ -60,12 +62,12 @@ async function counted(env: EmbedEnv, input: Omit<EmbedInput, 'dimensions'>): Pr
 const run = async (env: EmbedEnv, input: Omit<EmbedInput, 'dimensions'>): Promise<number[][]> => (await counted(env, input)).vectors;
 
 /** What embedding has used since it began being counted, as the model counts it; kept in the index's state under `EMBED_USAGE`. */
-export interface EmbedUsage { text: { count: number; tokens: number }; images: { count: number; tokens: number } }
+export interface EmbedUsage { text: { count: number; tokens: number }; images: { count: number; tokens: number; shrunk?: number } }
 export const EMBED_USAGE = 'embed:usage';
-function used(index: SourceIndex, what: 'text' | 'images', count: number, spent: number): void {
+function used(index: SourceIndex, what: 'text' | 'images', count: number, spent: number, shrunk = 0): void {
 	const had = index.state<EmbedUsage>(EMBED_USAGE) ?? { text: { count: 0, tokens: 0 }, images: { count: 0, tokens: 0 } };
 	// Counted only when the model said what it used, so the average a document stays true.
-	if (spent > 0) index.setState(EMBED_USAGE, { ...had, [what]: { count: had[what].count + count, tokens: had[what].tokens + spent } });
+	if (spent > 0) index.setState(EMBED_USAGE, { ...had, [what]: { count: had[what].count + count, tokens: had[what].tokens + spent, ...(what === 'images' ? { shrunk: (had.images.shrunk ?? 0) + shrunk } : {}) } });
 }
 
 /** The model's own way of marking what is a document and what is a question. */
@@ -88,7 +90,7 @@ const base64 = (bytes: Uint8Array) => {
  * its address once and still read after that address has gone. `asIs` hands over a small stored
  * copy without shrinking it.
  */
-async function picture(env: EmbedEnv, url: string, index?: SourceIndex, { asIs = false } = {}): Promise<string> {
+async function picture(env: EmbedEnv, url: string, index?: SourceIndex, { asIs = false, shrunk }: { asIs?: boolean; shrunk?: () => void } = {}): Promise<string> {
 	try {
 		return await inTurn(async () => {
 			if (env.see) return await env.see(url);
@@ -99,6 +101,7 @@ async function picture(env: EmbedEnv, url: string, index?: SourceIndex, { asIs =
 			}
 			if (kept && asIs && AS_IS.test(kept.type) && kept.bytes <= AS_IS_BYTES) return `data:${kept.type};base64,${base64(kept.data)}`;
 			const copy = kept;
+			shrunk?.();
 			const image = await viewImage(url, { origin: 'https://caseyagollan.com/', images: env.IMAGES, fetcher: copy ? async () => new Response(copy.data, { headers: { 'content-type': copy.type } }) : fetchPictureBytes });
 			return `data:${image.mimeType};base64,${image.data}`;
 		});
@@ -326,23 +329,37 @@ export async function embedPending(index: SourceIndex, env: EmbedEnv): Promise<{
 	if (failed) throw failed.reason;
 	const pictured = index.unembedded('image', IMAGE_BATCH);
 	let images = 0;
-	// One at a time: a picture that can't be fetched or read is marked and not tried again.
-	for (const document of pictured) {
+	// Each on its own: a picture that can't be fetched or read is marked and not tried again.
+	const one = async (document: (typeof pictured)[number]) => {
 		// Marked before it is tried, like a thin link's page: a picture that takes the Worker down is not tried again.
 		index.embedded('image', [document.key], 'failed');
 		try {
-			const data = await picture(env, document.image!, index);
-			const { vectors: [vector], tokens: spent } = await counted(env, { messages: [[{ role: 'user', content: [{ type: 'image_url', image_url: { url: data } }] }]] });
-			used(index, 'images', 1, spent);
+			let shrunk = 0;
+			const embed = async (data: string) => counted(env, { messages: [[{ role: 'user', content: [{ type: 'image_url', image_url: { url: data } }] }]] });
+			// The site's own copy as it is when it is small, which costs nothing to prepare; shrunk only when the model won't take that.
+			let data = await picture(env, document.image!, index, { asIs: true, shrunk: () => shrunk++ });
+			const { vectors: [vector], tokens: spent } = await embed(data).catch(async (error) => {
+				if (shrunk || BUSY.test(String((error as Error)?.message ?? error))) throw error;
+				data = await picture(env, document.image!, index, { shrunk: () => shrunk++ });
+				return embed(data);
+			});
+			if (!vector) throw new Error('No vector');
+			used(index, 'images', 1, spent, shrunk ? 1 : 0);
 			index.saveVector(document.key, 'image', vector);
 			index.embedded('image', [document.key], stamp);
 			images++;
 			// While the picture is in hand its words are read too, so it is found by them. A picture that can't be read still has its vector.
 			await imageWords(index, env, document.image!, { data }).catch(() => undefined);
-		} catch {
-			index.embedded('image', [document.key], 'failed');
+		} catch (error) {
+			// A busy model is no fault of the picture: it is left to be tried in a later round, and this round asks for no more.
+			const later = BUSY.test(String((error as Error)?.message ?? error));
+			if (later) busy = true;
+			index.embedded('image', [document.key], later ? null : 'failed');
 		}
-	}
+	};
+	let busy = false;
+	const waiting = [...pictured];
+	await Promise.all(Array.from({ length: IMAGE_AT_ONCE }, async () => { for (let next = waiting.shift(); next && !busy; next = waiting.shift()) await one(next); }));
 	return { text: documents.length, images, left: documents.length === TEXT_ROUND || pictured.length === IMAGE_BATCH };
 }
 

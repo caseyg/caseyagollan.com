@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { pictureKey } from '../src/lib/server/sources/index';
-import { EMBED_DIMENSIONS, EMBED_MODEL, EMBED_USAGE, FETCH_AT_ONCE, READ_MODEL, READ_USAGE, TEXT_ROUND, alike, embedPending, gathered, imageWords, readAbout, readPending, readWords, saidIn, shapeOf, similar, unlooped } from '../src/lib/server/sources/embed';
+import { EMBED_DIMENSIONS, EMBED_MODEL, EMBED_USAGE, FETCH_AT_ONCE, IMAGE_BATCH, READ_MODEL, READ_USAGE, TEXT_ROUND, alike, embedPending, gathered, imageWords, readAbout, readPending, readWords, saidIn, shapeOf, similar, unlooped } from '../src/lib/server/sources/embed';
 import { document, memoryIndex } from './helpers/sources';
 
 /** A stand-in for the embedding model: one direction for tea, one for boats, so likeness can be told. */
@@ -31,6 +31,29 @@ describe('likeness between saved things', () => {
 		// A changed document is embedded again.
 		index.upsert([document({ id: 'boat', title: 'Sailing', text: 'A boat, rewritten.' })], '2026-11-27T13:00:00.000Z');
 		expect((await embedPending(index, env)).text).toBe(1);
+	});
+
+	test('a round embeds many pictures, a few at a time, and leaves the ones a busy model turned away', async () => {
+		const index = memoryIndex();
+		index.upsert(Array.from({ length: 60 }, (_, at) => document({ id: `p${at}`, title: `Picture ${at}`, text: 'tea', image: `https://example.com/${at}.jpg` })), '2026-11-27T12:00:00.000Z');
+		let open = 0, most = 0, turnAway = false;
+		const AI = { run: async (_: string, input: { input?: string[]; messages?: unknown[] }) => {
+			if (!input.messages) return { data: (input.input ?? []).map((_, index) => ({ index, embedding: new Array(EMBED_DIMENSIONS).fill(0.1) })) };
+			if (turnAway) throw new Error('3040: Capacity temporarily exceeded');
+			most = Math.max(most, ++open);
+			await new Promise((resolve) => setTimeout(resolve, 1));
+			open--;
+			return { data: [{ index: 0, embedding: new Array(EMBED_DIMENSIONS).fill(0.1) }], usage: { prompt_tokens: 260 } };
+		} };
+		const env = { AI: AI as never, see: async () => 'data:image/jpeg;base64,AAAA' };
+		expect(await embedPending(index, env)).toMatchObject({ images: IMAGE_BATCH, left: true });
+		expect(most).toBeGreaterThan(1);
+		expect(most).toBeLessThanOrEqual(4);
+		expect(index.vectorCounts().images).toEqual({ total: 60, done: IMAGE_BATCH, failed: 0 });
+		expect(index.state<{ images: unknown }>(EMBED_USAGE)?.images).toEqual({ count: IMAGE_BATCH, tokens: 260 * IMAGE_BATCH, shrunk: 0 });
+		turnAway = true;
+		expect((await embedPending(index, env)).images).toBe(0);
+		expect(index.vectorCounts().images).toEqual({ total: 60, done: IMAGE_BATCH, failed: 0 });
 	});
 
 	test('a round embeds many documents as several calls, and keeps what answered when one call fails', async () => {
