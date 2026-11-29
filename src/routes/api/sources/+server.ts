@@ -18,7 +18,8 @@ const PRIVATE = { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex
  * With `?since=` (an ISO time; optionally `until`, `offset`) it lists what was saved in that time,
  * newest first, as `{ total, items }` for the tables Add menu's feed. What is like the things
  * selected on a table is asked of `/api/sources/alike`. With `?pictures` it answers how far reading
- * the words in stored pictures has got (`PictureReading`). With `?picture=<address>` it answers the
+ * the words in stored pictures has got (`PictureReading`), and with `?pictures=failed` the pictures that
+ * couldn't be fetched, counted by why, source, year and host (`PictureFailures`). With `?picture=<address>` it answers the
  * site's own copy of the picture saved from that address, exactly as it was fetched, or 404.
  *
  * `POST` starts a sync; with a JSON body `{ read: <count> }` it instead has the words read in that
@@ -52,6 +53,10 @@ export const GET: RequestHandler = async ({ request, url, platform }) => {
 			'content-type': kept.type.startsWith('image/') ? kept.type : 'application/octet-stream', 'content-length': String(kept.bytes), etag: `"${kept.hash}"`,
 			'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox", 'cache-control': 'private, max-age=86400', 'x-robots-tag': 'noindex, nofollow'
 		} });
+	}
+	if (url.searchParams.get('pictures') === 'failed') {
+		const failures = await Promise.resolve(backend.pictureFailures?.()).catch(() => null);
+		return Response.json(failures ? { available: true, failures } : { available: true, updating: true }, { status: failures ? 200 : 503, headers: PRIVATE });
 	}
 	if (url.searchParams.has('pictures')) {
 		// For a few minutes after a deploy the copy still runs the version before, which may not know this question.

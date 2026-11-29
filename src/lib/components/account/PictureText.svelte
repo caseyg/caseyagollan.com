@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { Button, Disclosure, Notice, ProgressBar, Row, RowList, Section } from '$lib/components/ui';
-	import type { PictureReading } from '$lib/source-status';
+	import type { PictureFailures as Failures, PictureReading } from '$lib/source-status';
+	import PictureFailures from './PictureFailures.svelte';
 	import LikenessProgress from './LikenessProgress.svelte';
 
 	interface Props {
@@ -12,9 +13,10 @@
 		/** Stand-ins for the requests, for stories. */
 		load?: () => Promise<PictureReading | 'updating' | null>;
 		read?: (count: number) => Promise<PictureReading | 'updating' | null>;
+		loadFailures?: () => Promise<Failures | null>;
 	}
 
-	let { csrf, price = { input: 0.3, output: 1 }, load, read }: Props = $props();
+	let { csrf, price = { input: 0.3, output: 1 }, load, read, loadFailures }: Props = $props();
 
 	const ENDPOINT = '/api/sources';
 	/** A first look at how well the model reads, before the rest. */
@@ -26,6 +28,14 @@
 	let busy = $state(false);
 	let failed = $state('');
 	let timer: ReturnType<typeof setTimeout> | undefined;
+	// Which pictures couldn't be fetched: asked once, as it counts every one of them.
+	let failures = $state<Failures | null>(null);
+
+	async function requestFailures(): Promise<Failures | null> {
+		const response = await fetch(`${ENDPOINT}?pictures=failed`, { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
+		const body = ((await response?.json().catch(() => ({}))) ?? {}) as { failures?: Failures };
+		return response?.ok ? body.failures ?? null : null;
+	}
 
 	async function request(count?: number): Promise<PictureReading | 'updating' | null> {
 		const asking = count !== undefined;
@@ -60,6 +70,7 @@
 			info = loaded === 'updating' ? null : loaded;
 			checked = true;
 			watch();
+			if (info?.kept?.failed) void (loadFailures ? loadFailures() : load ? Promise.resolve(null) : requestFailures()).then((counted) => { failures = counted; });
 		});
 		return () => clearTimeout(timer);
 	});
@@ -102,6 +113,7 @@
 	{:else}
 		<p class="count" aria-live="polite">{counts}</p>
 		{#if kept}<p class="count">{kept}</p>{/if}
+		{#if failures}<PictureFailures {failures} />{/if}
 		{#if info.error && !info.asked}<Notice tone="error">The last reading stopped because the model didn’t answer: {info.error}</Notice>{/if}
 		{#if info.asked > 0}
 			<span class="progress">

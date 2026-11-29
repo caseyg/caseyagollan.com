@@ -119,7 +119,7 @@ async function keepLarge(index: SourceIndex, env: PictureEnv, bucket: PictureBuc
  * there, else fetched from the address, stored and recorded. A picture that can't be fetched throws
  * `PictureGone` and the try is recorded. Callers fetching many take a place with `inTurn` first.
  */
-export async function keepPicture(index: SourceIndex, env: PictureEnv, address: string, now = new Date().toISOString(), { large = true }: { large?: boolean } = {}): Promise<KeptPicture & { data?: Uint8Array<ArrayBuffer> }> {
+export async function keepPicture(index: SourceIndex, env: PictureEnv, address: string, now = new Date().toISOString(), { large = true, referer }: { large?: boolean; /** The page that shows the picture, named as where the request comes from: many hosts answer no one else. */ referer?: string } = {}): Promise<KeptPicture & { data?: Uint8Array<ArrayBuffer> }> {
 	const bucket = env.PUBLISHING_STATE;
 	if (!bucket) throw new Error('There is nowhere to keep pictures here.');
 	const had = index.keptPicture(address);
@@ -132,7 +132,7 @@ export async function keepPicture(index: SourceIndex, env: PictureEnv, address: 
 	try {
 		const url = fetched(address);
 		// Many picture hosts refuse a request that names no browser at all.
-		const response = await (env.fetchPicture ?? fetchPictureBytes)(url.href, { headers: ASKING, redirect: 'follow' });
+		const response = await (env.fetchPicture ?? fetchPictureBytes)(url.href, { headers: referer ? { ...ASKING, referer } : ASKING, redirect: 'follow' });
 		if (!response.ok) { await response.body?.cancel(); throw new PictureGone(`${url.host} answered ${response.status}.`); }
 		type = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
 		if (!type.startsWith('image/')) { await response.body?.cancel(); throw new PictureGone(`${url.host} sent ${type || 'something'} rather than a picture.`); }
