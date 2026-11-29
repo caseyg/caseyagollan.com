@@ -16,6 +16,8 @@
 		onmindmapkeys?: () => void;
 		onadd?: () => void;
 		ondetails?: (shown: boolean) => void;
+		oncrop?: (on: boolean) => void;
+		onresetcrop?: () => void;
 		ontags?: () => void;
 		/** Screenshot, or for a PDF which of its pages. */
 		onscreenshot?: (pages?: PdfPages) => void;
@@ -28,7 +30,7 @@
 		onpublish?: (published: boolean) => void;
 	}
 
-	let { state: table, ontool, onmedia, onlayout, onautolayout, onmindmap, onmindmapkeys, onadd, ondetails, ontags, onscreenshot, onundo, onredo, onfit, onvoice, onvoicechoice, onpost, onpublish }: Props = $props();
+	let { state: table, ontool, onmedia, onlayout, onautolayout, onmindmap, onmindmapkeys, onadd, ondetails, oncrop, onresetcrop, ontags, onscreenshot, onundo, onredo, onfit, onvoice, onvoicechoice, onpost, onpublish }: Props = $props();
 
 	let menu = $state<ContextMenu>();
 	let picker = $state<HTMLInputElement>();
@@ -65,6 +67,8 @@
 		} else if (kind === 'post') onpost?.(arg as TablePostAs);
 		else if (kind === 'publish') onpublish?.(!table.published);
 		else if (kind === 'details') ondetails?.(table.details !== 'shown');
+		else if (kind === 'crop') oncrop?.(table.crop !== 'on');
+		else if (kind === 'crop-reset') onresetcrop?.();
 		else if (kind === 'add') onadd?.();
 		else if (kind === 'tags') ontags?.();
 		else if (kind === 'screenshot') onscreenshot?.();

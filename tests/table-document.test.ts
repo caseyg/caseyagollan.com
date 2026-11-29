@@ -7,7 +7,7 @@ import { tablePlanSvg } from '../src/lib/table-plan';
 import { tablePictureJpeg } from '../src/lib/server/table-picture';
 
 // The canvas's own schema: tldraw's shapes and the site's block (`SiteBlockShapeUtil.props`).
-const blockProps = { w: T.nonZeroNumber, h: T.nonZeroNumber, kind: T.string, url: T.string, title: T.string, meta: T.string, excerpt: T.string, image: T.string, icon: T.string, hideMeta: T.boolean, ref: T.string, form: T.string, quote: T.string, marked: T.boolean };
+const blockProps = { w: T.nonZeroNumber, h: T.nonZeroNumber, kind: T.string, url: T.string, title: T.string, meta: T.string, excerpt: T.string, image: T.string, icon: T.string, hideMeta: T.boolean, ref: T.string, form: T.string, quote: T.string, marked: T.boolean, crop: T.object({ topLeft: T.object({ x: T.number, y: T.number }), bottomRight: T.object({ x: T.number, y: T.number }) }).nullable() };
 const schema = createTLSchema({ shapes: { ...defaultShapeSchemas, 'site-block': { props: blockProps } } as never, bindings: defaultBindingSchemas });
 /** Every record must be one tldraw would load: the same check its store makes. */
 const valid = (document: unknown) => {
@@ -53,6 +53,13 @@ describe('a table changed where it is saved', () => {
 		const table = documentTable(old);
 		expect(table.perform({ op: 'move', moves: [{ id, x: 400, y: 400 }] })).toMatchObject({ moved: 1 });
 		expect(() => table.perform({ op: 'add_note', text: 'New' })).toThrow('table_open');
+	});
+
+	test('a table from before pictures could be cropped still takes blocks', () => {
+		const made = fresh();
+		const old = { ...(made.document() as { store: object }), schema: { schemaVersion: 2, sequences: { ...SCHEMA.sequences, 'com.tldraw.shape.site-block': 3 } } };
+		const table = documentTable(old);
+		expect((table.perform({ op: 'add_blocks', blocks: [post] }) as { added: string[] }).added).toHaveLength(1);
 	});
 
 	test('reads sizes for text, which the document doesn’t keep', () => {

@@ -597,6 +597,8 @@
 					auto: true,
 					mindMap: view.mindMap,
 					details: view.details,
+					crop: view.crop,
+					cropped: view.cropped,
 					tags: session.mode !== 'pass',
 					screenshot: canShoot ? (shooting ? 'busy' : 'ready') : undefined,
 					pdf: isPdf(view.selected),
@@ -613,6 +615,8 @@
 				onmindmapkeys={() => (mindKeys = !mindKeys)}
 				onadd={add}
 				ondetails={(shown) => api?.setDetails(shown)}
+				oncrop={(on) => api?.setCrop(on)}
+				onresetcrop={() => api?.resetCrop()}
 				ontags={tags}
 				onscreenshot={(pages) => void screenshot(pages)}
 				onundo={() => api?.undo()}
@@ -633,6 +637,8 @@
 			{adding}
 			details={view.details}
 			ondetails={(shown) => api?.setDetails(shown)}
+			crop={view.crop}
+			oncrop={(on) => api?.setCrop(on)}
 			ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)}
 			geo={view.geo}
 			onmedia={(files) => void api?.addMedia(files)}

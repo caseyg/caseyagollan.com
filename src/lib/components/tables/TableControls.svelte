@@ -19,6 +19,9 @@
 		/** Whether the selected blocks show their details; with `ondetails`, a Details switch shows while blocks are selected. */
 		details?: 'shown' | 'hidden' | 'mixed';
 		ondetails?: (shown: boolean) => void;
+		/** Whether the one picture selected is being cropped; with `oncrop`, Crop shows while a picture is selected. */
+		crop?: 'off' | 'on';
+		oncrop?: (on: boolean) => void;
 		/** Whether the tag panel is open. With `ontags`, Tags shows while something is selected. */
 		tagging?: boolean;
 		ontags?: () => void;
@@ -37,7 +40,7 @@
 		compact?: boolean;
 	}
 
-	let { editable = false, canUndo, canRedo, onundo, onredo, onfit, details, ondetails, tagging, ontags, onscreenshot, pdf, shooting, bars = $bindable(), compact: forced, selection = [], ...tools }: Props = $props();
+	let { editable = false, canUndo, canRedo, onundo, onredo, onfit, details, ondetails, crop, oncrop, tagging, ontags, onscreenshot, pdf, shooting, bars = $bindable(), compact: forced, selection = [], ...tools }: Props = $props();
 
 	let width = $state(0);
 	/** Below this the tools take the whole row, so history and view move up above them. */
@@ -78,7 +81,7 @@
 	<div class="view"><TableViewBar {canUndo} {canRedo} onundo={editable ? onundo : undefined} onredo={editable ? onredo : undefined} {onfit} bars={showing} onbars={turn} /></div>
 	{#if editable && showing !== 'none'}
 		{#if selection.length && showing === 'all'}
-			<div class="selection"><TableSelectionBar {details} {ondetails} {tagging} {ontags} {onscreenshot} {pdf} {shooting} /></div>
+			<div class="selection"><TableSelectionBar {details} {ondetails} {crop} {oncrop} {tagging} {ontags} {onscreenshot} {pdf} {shooting} /></div>
 		{/if}
 		<div class="tools"><TableToolbar {...tools} {selection} {compact} fill={stacked} /></div>
 	{/if}

@@ -24,9 +24,15 @@ export const MADE_FOR: Record<string, number> = {
 	'com.tldraw.shape.arrow': 8,
 	'com.tldraw.shape.frame': 1,
 	'com.tldraw.shape.group': 0,
-	'com.tldraw.shape.site-block': 3,
+	'com.tldraw.shape.site-block': 4,
 	'com.tldraw.binding.arrow': 1
 };
+
+/**
+ * Older versions a shape made here still loads as: a block from before pictures could be cropped
+ * (3) differs only in having no `crop`, which the canvas's own migration sets to null on loading.
+ */
+const STILL_WRITTEN: Record<string, number[]> = { 'com.tldraw.shape.site-block': [3] };
 
 /** A table as boxes and lines, for drawing a picture of it without a canvas. */
 export interface TablePlan {
@@ -36,7 +42,7 @@ export interface TablePlan {
 }
 
 /** The schema an empty table starts with: the canvas's own, as tldraw writes it (`tests/table-document.test.ts` holds it to that). */
-export const SCHEMA = { schemaVersion: 2, sequences: { 'com.tldraw.store': 5, 'com.tldraw.asset': 1, 'com.tldraw.camera': 1, 'com.tldraw.document': 2, 'com.tldraw.instance': 26, 'com.tldraw.instance_page_state': 5, 'com.tldraw.page': 1, 'com.tldraw.instance_presence': 6, 'com.tldraw.pointer': 1, 'com.tldraw.shape': 4, 'com.tldraw.user': 1, 'com.tldraw.asset.image': 6, 'com.tldraw.asset.video': 5, 'com.tldraw.asset.bookmark': 2, 'com.tldraw.shape.arrow': 8, 'com.tldraw.shape.bookmark': 2, 'com.tldraw.shape.draw': 5, 'com.tldraw.shape.embed': 4, 'com.tldraw.shape.frame': 1, 'com.tldraw.shape.geo': 12, 'com.tldraw.shape.group': 0, 'com.tldraw.shape.highlight': 4, 'com.tldraw.shape.image': 5, 'com.tldraw.shape.line': 5, 'com.tldraw.shape.note': 13, 'com.tldraw.shape.text': 4, 'com.tldraw.shape.video': 4, 'com.tldraw.shape.site-block': 3, 'com.tldraw.binding.arrow': 1 } };
+export const SCHEMA = { schemaVersion: 2, sequences: { 'com.tldraw.store': 5, 'com.tldraw.asset': 1, 'com.tldraw.camera': 1, 'com.tldraw.document': 2, 'com.tldraw.instance': 26, 'com.tldraw.instance_page_state': 5, 'com.tldraw.page': 1, 'com.tldraw.instance_presence': 6, 'com.tldraw.pointer': 1, 'com.tldraw.shape': 4, 'com.tldraw.user': 1, 'com.tldraw.asset.image': 6, 'com.tldraw.asset.video': 5, 'com.tldraw.asset.bookmark': 2, 'com.tldraw.shape.arrow': 8, 'com.tldraw.shape.bookmark': 2, 'com.tldraw.shape.draw': 5, 'com.tldraw.shape.embed': 4, 'com.tldraw.shape.frame': 1, 'com.tldraw.shape.geo': 12, 'com.tldraw.shape.group': 0, 'com.tldraw.shape.highlight': 4, 'com.tldraw.shape.image': 5, 'com.tldraw.shape.line': 5, 'com.tldraw.shape.note': 13, 'com.tldraw.shape.text': 4, 'com.tldraw.shape.video': 4, 'com.tldraw.shape.site-block': 4, 'com.tldraw.binding.arrow': 1 } };
 
 export const NEEDS_CANVAS = 'That needs the table open on a canvas. Open it with table_open (or ask Casey to open it on the site), then try again.';
 
@@ -174,7 +180,7 @@ export function documentTable(source: unknown, options: DocumentTableOptions = {
 	const lowIndex = (parent: string) => shapes().filter((shape) => shape.parentId === parent).reduce<string | undefined>((low, shape) => (!low || shape.index < low ? shape.index : low), undefined);
 	const madeFor = (...kinds: string[]) => {
 		const saved = doc.schema?.sequences;
-		if (!saved || kinds.some((kind) => saved[kind] !== MADE_FOR[kind])) throw new Error(`This table was saved by another version of the canvas, so new things can’t be added to it from here. ${NEEDS_CANVAS}`);
+		if (!saved || kinds.some((kind) => saved[kind] !== MADE_FOR[kind] && !STILL_WRITTEN[kind]?.includes(saved[kind]))) throw new Error(`This table was saved by another version of the canvas, so new things can’t be added to it from here. ${NEEDS_CANVAS}`);
 	};
 	const create = (type: string, at: Point, props: Record<string, unknown>, meta: Record<string, unknown> = {}): Shape => {
 		madeFor('com.tldraw.shape', `com.tldraw.shape.${type}`);

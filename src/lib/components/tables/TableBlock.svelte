@@ -2,6 +2,7 @@
 	import { tagRef } from '$lib/tag-edits';
 	import { tagsOn, tagStore } from '$lib/tag-edits.svelte';
 	import type { Block } from '$lib/tables';
+	import type { PictureCrop } from '$lib/table-crop';
 	import TagChips from '../tags/TagChips.svelte';
 	import BlockCard from './BlockCard.svelte';
 
@@ -9,9 +10,11 @@
 		block: Block;
 		/** Shows the block's details: its source line, its kind tile, and (for whoever edits the table) its tags. */
 		details?: boolean;
+		/** The part of a picture block's picture that shows. */
+		crop?: PictureCrop | null;
 	}
 
-	let { block, details = true }: Props = $props();
+	let { block, details = true, crop = null }: Props = $props();
 
 	// Tags are read by whoever can change them (the owner); everyone else sees the card alone.
 	const ref = $derived(details && tagStore.enabled ? tagRef(block) : null);
@@ -22,7 +25,7 @@
 <!-- A block as it sits on a table: its card, and along its bottom edge the tags it has where it lives
      (a post's categories, a bookmark's tags), with staged changes marked. -->
 <div class="table-block" class:staged>
-	<BlockCard {block} {details} />
+	<BlockCard {block} {details} {crop} />
 	{#if tags.length}
 		<div class="tags"><TagChips {tags} clip label="Tags{staged ? ', with changes not saved yet' : ''}" /></div>
 	{/if}

@@ -36,7 +36,7 @@ import { MIND_MAP, mindMapOf } from '$lib/table-mindmap';
 import { arrange, clustersBy, labelIssues, routeArrows, usesArrows, type ArrangeResult, type Edge } from '$lib/table-arrange';
 import { GRID, onGrid, arrowCrossings, columnLayout, columnsLayout, gridLayout, layoutIssues, rowLayout, tidyLayout, type Box, type Placement } from '$lib/table-layout';
 import { tagRef } from '$lib/tag-edits';
-import { SiteBlockShapeUtil, blockOf, blockProps, fitsToPost, openBlock, type SiteBlockShape } from './SiteBlockShapeUtil';
+import { SiteBlockShapeUtil, TableImageShapeUtil, blockOf, blockProps, fitsToPost, openBlock, trimToPicture, uncrop, type SiteBlockShape } from './SiteBlockShapeUtil';
 import { addMarkdownTree, installTextBlocks, reveal, voiceCanvas, type VoiceCanvas } from './textBlocks';
 import { installMindMap, setOutTreeOf } from './mindMap';
 import { installDropLinks, joinToNote, noteAt, type DropLinkDeps } from './dropLinks';
@@ -64,6 +64,10 @@ export interface TableState {
 	selected?: Block;
 	/** Whether the selected blocks show their details (source line and kind tile); unset when none are selected. */
 	details?: 'shown' | 'hidden' | 'mixed';
+	/** Whether the one picture selected is being cropped; unset when what is selected can't be cropped. */
+	crop?: 'off' | 'on';
+	/** Whether that picture has a crop to take off. */
+	cropped?: boolean;
 	/** Everything selected, briefly (id, kind, title or first words), for the chat to act on. */
 	selection: ChatSelectionItem[];
 	/** Every block whose tags can be read and changed (`tagRef`), in reading order, with whether it is selected. */
@@ -113,6 +117,10 @@ export interface TableApi {
 	setMindMap(on: boolean): void;
 	/** Shows or hides the selected blocks' details, for everyone who sees the table. */
 	setDetails(shown: boolean): void;
+	/** Starts or ends cropping the one picture selected, with tldraw's crop tool (`select.crop`). */
+	setCrop(on: boolean): void;
+	/** Shows the selected picture whole again. */
+	resetCrop(): void;
 	/**
 	 * Everything selected, to find the like of: blocks as they are, stickies, text boxes, shapes and
 	 * areas by their words, pictures set down from this device by their address.
@@ -144,7 +152,7 @@ export interface TableEditorProps {
 	onReady?: (api: TableApi) => void;
 }
 
-const shapeUtils = [SiteBlockShapeUtil, TableTextShapeUtil];
+const shapeUtils = [SiteBlockShapeUtil, TableTextShapeUtil, TableImageShapeUtil];
 const overlayUtils = [TableSelectionOverlayUtil];
 /** The dot grid's spacing; blocks snap to it, and are set out a grid step apart. */
 export { GRID };
@@ -188,6 +196,12 @@ function taggableBlocks(editor: Editor): TaggableBlock[] {
 		if (ref) blocks.push({ id: shape.id.replace(/^shape:/, ''), ref, title: (props.kind === 'quote' && props.excerpt ? props.excerpt : props.title).slice(0, 120), selected: selected.has(shape.id), details: !props.hideMeta });
 	}
 	return blocks;
+}
+
+/** The one thing selected, when it is a picture that can be cropped here. */
+function croppable(editor: Editor): TLShape | undefined {
+	const only = editor.getOnlySelectedShape();
+	return only && !editor.getIsReadonly() && editor.canCropShape(only) ? only : undefined;
 }
 
 function detailsOf(blocks: SiteBlockShape[]): TableState['details'] {
@@ -273,6 +287,27 @@ function apiFor(editor: Editor): TableApi {
 			editor.markHistoryStoppingPoint('toggle details');
 			editor.updateShapes(blocks.map((shape) => ({ id: shape.id, type: BLOCK_SHAPE, props: { hideMeta: !shown } })));
 		},
+		setCrop(on) {
+			if (!on) {
+				if (!editor.isIn('select.crop')) return;
+				editor.setCroppingShape(null);
+				editor.setCurrentTool('select.idle');
+				return;
+			}
+			const only = croppable(editor);
+			if (!only || editor.isIn('select.crop')) return;
+			// One undo takes back the trim and the crop together.
+			editor.markHistoryStoppingPoint('crop picture');
+			if (editor.isShapeOfType<SiteBlockShape>(only, BLOCK_SHAPE)) trimToPicture(editor, only);
+			editor.setCurrentTool('select.crop.idle');
+			editor.focus();
+		},
+		resetCrop() {
+			const only = croppable(editor);
+			if (!only) return;
+			editor.markHistoryStoppingPoint('reset crop');
+			uncrop(editor, only);
+		},
 		setAutoLayout(layout) {
 			const { [AUTO_LAYOUT]: _was, ...meta } = editor.getDocumentSettings().meta;
 			editor.updateDocumentSettings({ meta: layout ? { ...meta, [AUTO_LAYOUT]: layout } : meta });
@@ -315,6 +350,7 @@ function apiFor(editor: Editor): TableApi {
 		subscribe(listener) {
 			return react('table state', () => {
 				const only = editor.getOnlySelectedShape();
+				const picture = croppable(editor);
 				listener({
 					tool: editor.getCurrentToolId(),
 					geo: editor.getStyleForNextShape(GeoShapeGeoStyle),
@@ -329,6 +365,7 @@ function apiFor(editor: Editor): TableApi {
 						.flatMap((shape) => placedKeys(blockOf((shape as SiteBlockShape).props))),
 					selected: only && editor.isShapeOfType(only, BLOCK_SHAPE) ? blockOf((only as SiteBlockShape).props) : undefined,
 					details: detailsOf(selectedBlocks(editor)),
+					...(picture ? { crop: editor.isIn('select.crop') ? ('on' as const) : ('off' as const), cropped: !!(picture.props as { crop?: unknown }).crop } : {}),
 					selection: editor.getSelectedShapes().map((shape) => selectionItem(editor, shape)),
 					taggable: taggableBlocks(editor)
 				});

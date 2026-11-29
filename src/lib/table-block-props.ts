@@ -3,6 +3,7 @@
  * (`SiteBlockShapeUtil`) and the server's changes to a saved table (`table-document.ts`) share them.
  */
 import type { Block } from './tables';
+import type { PictureCrop } from './table-crop';
 import { quoteSize } from './table-pieces';
 import { cardSize, isCard } from './table-card';
 import { isSocialPiece, isSourcePost, socialSize } from './table-post-source';
@@ -27,6 +28,8 @@ export interface SiteBlockProps {
 	/** A source card's quote, and whether it is Casey's own highlight. */
 	quote: string;
 	marked: boolean;
+	/** The part of a picture block's picture that shows (`table-crop`), or null for all of it. */
+	crop: PictureCrop | null;
 }
 
 /** The size a block starts at: covers are portrait, pictures landscape, text square. */
@@ -42,7 +45,7 @@ export function blockSize(block: Block): { w: number; h: number } {
 }
 
 export function blockProps(block: Block): SiteBlockProps {
-	return { ...blockSize(block), kind: block.kind, url: block.url, title: block.title, meta: block.meta ?? '', excerpt: block.excerpt ?? '', image: block.image ?? '', icon: block.icon ?? '', hideMeta: false, ref: block.ref ?? '', form: block.form ?? '', quote: block.quote ?? '', marked: !!block.marked };
+	return { ...blockSize(block), kind: block.kind, url: block.url, title: block.title, meta: block.meta ?? '', excerpt: block.excerpt ?? '', image: block.image ?? '', icon: block.icon ?? '', hideMeta: false, ref: block.ref ?? '', form: block.form ?? '', quote: block.quote ?? '', marked: !!block.marked, crop: null };
 }
 
 /** Whether a block just set down should grow to fit the post it draws (see `fitToPost`). */
