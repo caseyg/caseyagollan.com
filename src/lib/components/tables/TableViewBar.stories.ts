@@ -10,3 +10,11 @@ export const Owner: Story = {};
 export const NothingToUndo: Story = { args: { canUndo: false } };
 /** Visitors can only fit the view; they pan and zoom on the canvas itself. */
 export const Visitor: Story = { args: { onundo: undefined, onredo: undefined } };
+
+const onbars = () => {};
+/** With the switch for which bars show: all of them, here. */
+export const AllBars: Story = { args: { bars: 'all', onbars } };
+/** Only the tools are left: the bar is the switch alone, faint. */
+export const ToolsOnly: Story = { args: { bars: 'tools', onbars } };
+/** Zen: no bars, and the switch that brings them back. */
+export const Zen: Story = { args: { bars: 'none', onbars } };

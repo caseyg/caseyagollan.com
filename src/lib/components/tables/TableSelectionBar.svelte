@@ -22,13 +22,13 @@
 {#if (details && ondetails) || ontags || onscreenshot}
 	<FloatingBar label="Selection" size="sm" class="table-selection-bar">
 		{#if details && ondetails}
-			<Button variant="quiet" size="sm" icon="properties" pressed={details === 'shown'} onclick={() => ondetails(details !== 'shown')}>Details</Button>
+			<Button variant="quiet" icon="properties" pressed={details === 'shown'} onclick={() => ondetails(details !== 'shown')}>Details</Button>
 		{/if}
 		{#if onscreenshot}
 			<Button variant="quiet" size="sm" icon="camera" disabled={shooting} aria-busy={shooting} onclick={onscreenshot}>Screenshot</Button>
 		{/if}
 		{#if ontags}
-			<Button variant="quiet" size="sm" icon="hash" pressed={tagging} aria-expanded={tagging} onclick={ontags}>Tags</Button>
+			<Button variant="quiet" icon="hash" pressed={tagging} aria-expanded={tagging} onclick={ontags}>Tags</Button>
 		{/if}
 	</FloatingBar>
 {/if}

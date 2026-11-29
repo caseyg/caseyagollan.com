@@ -1,10 +1,11 @@
 <script lang="ts">
-	import type { ComponentProps } from 'svelte';
+	import { onMount, type ComponentProps } from 'svelte';
+	import { keepBars, keptBars, nextBars, type TableBars } from '$lib/table-bars';
 	import TableSelectionBar from './TableSelectionBar.svelte';
 	import TableToolbar from './TableToolbar.svelte';
 	import TableViewBar from './TableViewBar.svelte';
 
-	type Tools = Omit<ComponentProps<typeof TableToolbar>, 'compact'>;
+	type Tools = Omit<ComponentProps<typeof TableToolbar>, 'compact' | 'fill'>;
 
 	interface Props extends Tools {
 		/** The owner gets the tools; visitors only fit the view. */
@@ -23,31 +24,60 @@
 		/** With it, Screenshot shows while a block with a page is selected. */
 		onscreenshot?: () => void;
 		shooting?: boolean;
+		/**
+		 * Which bars show: all of them, the tools alone, or none (zen). The button leading the corner
+		 * bar goes round them, as does ⌘. (Ctrl+.), and the choice is kept on the device. Left out,
+		 * the bars start as they were last left.
+		 */
+		bars?: TableBars;
 		/** Draws the narrow arrangement whatever the width, for a story. */
 		compact?: boolean;
 	}
 
-	let { editable = false, canUndo, canRedo, onundo, onredo, onfit, details, ondetails, tagging, ontags, onscreenshot, shooting, compact: forced, selection = [], ...tools }: Props = $props();
+	let { editable = false, canUndo, canRedo, onundo, onredo, onfit, details, ondetails, tagging, ontags, onscreenshot, shooting, bars = $bindable(), compact: forced, selection = [], ...tools }: Props = $props();
 
 	let width = $state(0);
 	/** Below this the tools take the whole row, so history and view move up above them. */
 	const stacked = $derived(forced || (width > 0 && width < 860));
-	/** Below this the bar keeps fewer tools as buttons. */
+	/** Below this the bar keeps fewer tools as buttons, and the bars run from edge to edge. */
 	const compact = $derived(forced || (width > 0 && width < 560));
+
+	onMount(() => {
+		bars ??= keptBars();
+	});
+	/** A visitor has no tools to be left with. */
+	const showing = $derived<TableBars>(!bars || (bars === 'tools' && !editable) ? 'all' : bars);
+
+	function turn() {
+		bars = nextBars(showing, editable);
+		keepBars(bars);
+	}
+
+	function onkeydown(event: KeyboardEvent) {
+		if (event.key !== '.' || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.isComposing) return;
+		event.preventDefault();
+		turn();
+	}
 </script>
+
+<svelte:window {onkeydown} />
 
 <!--
 	Everything that floats along the bottom of a table: the tools in the middle, history and view
 	in the left corner, and, while something is selected, what can be done to it just above the
-	tools. On a narrow table the corner bar moves up above the tools.
+	tools. On a narrow table the corner bar moves up above the tools, and the three share the tools'
+	edges: the corner bar starts where the tools start, the selection's bar ends where they end.
+
+	The corner bar leads with the switch for zen: all the bars, the tools alone, or none. Whatever
+	is put away, that button stays where it was.
 -->
-<div class="table-controls" class:stacked bind:clientWidth={width}>
-	<div class="view"><TableViewBar {canUndo} {canRedo} onundo={editable ? onundo : undefined} onredo={editable ? onredo : undefined} {onfit} /></div>
-	{#if editable}
-		{#if selection.length}
+<div class="table-controls" class:stacked class:compact class:zen={showing === 'none'} bind:clientWidth={width}>
+	<div class="view"><TableViewBar {canUndo} {canRedo} onundo={editable ? onundo : undefined} onredo={editable ? onredo : undefined} {onfit} bars={showing} onbars={turn} /></div>
+	{#if editable && showing !== 'none'}
+		{#if selection.length && showing === 'all'}
 			<div class="selection"><TableSelectionBar {details} {ondetails} {tagging} {ontags} {onscreenshot} {shooting} /></div>
 		{/if}
-		<div class="tools"><TableToolbar {...tools} {selection} {compact} /></div>
+		<div class="tools"><TableToolbar {...tools} {selection} {compact} fill={stacked} /></div>
 	{/if}
 </div>
 
@@ -91,7 +121,12 @@
 		max-width: 100%;
 	}
 
+	/* Stacked, the bars are one block as wide as the tools, in the middle. */
 	.table-controls.stacked {
+		box-sizing: border-box;
+		width: fit-content;
+		max-width: 100%;
+		margin-inline: auto;
 		grid-template-columns: auto minmax(0, 1fr);
 		grid-template-areas:
 			'view selection'
@@ -101,6 +136,21 @@
 
 	.stacked .selection {
 		justify-self: end;
+	}
+
+	.stacked .tools {
+		justify-self: stretch;
+	}
+
+	/* With the tools away, their row is kept, so the button that brings them back does not move. */
+	.stacked.zen {
+		grid-template-rows: auto var(--floating-bar-height);
+	}
+
+	/* On a phone the block is the page's width, inset as the navigation above it is. */
+	.table-controls.compact {
+		width: auto;
+		padding: 0 var(--nav-inset);
 	}
 
 	@media (max-width: 600px) {
