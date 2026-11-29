@@ -14,6 +14,7 @@ import {
 	GeoShapeGeoStyle,
 	Tldraw,
 	b64Vecs,
+	computed,
 	createShapeId,
 	fitFrameToContent,
 	getArrowBindings,
@@ -55,6 +56,7 @@ import { addMarkdownTree, installTextBlocks, reveal, voiceCanvas, writeOver, typ
 import { installMindMap, setOutTreeOf } from './mindMap';
 import { dropOnto, dropTarget, installDropLinks, type DropLinkDeps } from './dropLinks';
 import { homeArrows, installArrowHomes } from './arrowHomes';
+import { tableChanged } from './tableChanges';
 import { AreaDropOverlayUtil, installAreaStacks, selectedAreaLayout, setAreaLayout, stacks } from './areaStacks';
 import type { AreaLayout } from '$lib/table-stack';
 import { TableSelectionOverlayUtil, TableTextShapeUtil } from './TableTextShapeUtil';
@@ -230,7 +232,8 @@ export interface TableEditorProps {
 	embedded?: boolean;
 	licenseKey?: string;
 	/** Called with the document after each change a person makes. */
-	onChange?: (document: unknown) => void;
+	/** Told at each change the person makes; `document` reads the canvas as it then is, when it is wanted (to save it). */
+	onChange?: (document: () => unknown) => void;
 	onReady?: (api: TableApi) => void;
 }
 
@@ -268,17 +271,36 @@ function openSpot(editor: Editor, size: { w: number; h: number }, near?: Block |
 
 const selectedBlocks = (editor: Editor) => editor.getSelectedShapes().filter((shape) => editor.isShapeOfType(shape, BLOCK_SHAPE)) as SiteBlockShape[];
 
+/**
+ * What a block's props say of it, worked out once: a block's props are replaced when it changes,
+ * never changed, so on a large table only the blocks that changed are read again.
+ */
+const blockFacts = new WeakMap<SiteBlockShape['props'], { keys: string[]; ref: string | undefined; title: string }>();
+function factsOf(props: SiteBlockShape['props']) {
+	let facts = blockFacts.get(props);
+	if (!facts) {
+		const block = blockOf(props);
+		facts = { keys: placedKeys(block), ref: tagRef(block) ?? undefined, title: (props.kind === 'quote' && props.excerpt ? props.excerpt : props.title).slice(0, 120) };
+		blockFacts.set(props, facts);
+	}
+	return facts;
+}
+
 function taggableBlocks(editor: Editor): TaggableBlock[] {
 	const selected = new Set<string>(editor.getSelectedShapeIds());
 	const blocks: TaggableBlock[] = [];
 	for (const shape of editor.getCurrentPageShapesSorted()) {
 		if (!editor.isShapeOfType(shape, BLOCK_SHAPE)) continue;
 		const props = (shape as SiteBlockShape).props;
-		const ref = tagRef(blockOf(props));
-		if (ref) blocks.push({ id: shape.id.replace(/^shape:/, ''), ref, title: (props.kind === 'quote' && props.excerpt ? props.excerpt : props.title).slice(0, 120), selected: selected.has(shape.id), details: !props.hideMeta });
+		const { ref, title } = factsOf(props);
+		if (ref) blocks.push({ id: shape.id.replace(/^shape:/, ''), ref, title, selected: selected.has(shape.id), details: !props.hideMeta });
 	}
 	return blocks;
 }
+
+const sameStrings = (a: string[], b: string[]) => a.length === b.length && a.every((value, at) => value === b[at]);
+const sameTaggable = (a: TaggableBlock[], b: TaggableBlock[]) =>
+	a.length === b.length && a.every((one, at) => { const other = b[at]; return one.id === other.id && one.ref === other.ref && one.title === other.title && one.selected === other.selected && one.details === other.details; });
 
 function clippingState(blocks: SiteBlockShape[]): TableState['clipping'] {
 	const quotes = blocks.filter((shape) => canClip(blockOf(shape.props)));
@@ -555,6 +577,7 @@ function apiFor(editor: Editor): TableApi {
 			}
 			// As a change from outside: nothing here is the person's own, so nothing listens to it as one.
 			editor.store.mergeRemoteChanges(() => loadSnapshot(editor.store, { document: (document ?? view.live) as TLEditorSnapshot['document'] }));
+			tableChanged(editor);
 			if (document === null) {
 				versionViews.delete(editor);
 				editor.setCurrentTool('select');
@@ -565,6 +588,7 @@ function apiFor(editor: Editor): TableApi {
 			const view = versionViews.get(editor);
 			versionViews.delete(editor);
 			loadSnapshot(editor.store, { document: document as TLEditorSnapshot['document'] });
+			tableChanged(editor);
 			editor.updateInstanceState({ isReadonly: view?.readonly ?? editor.getIsReadonly() });
 			editor.setCurrentTool('select');
 		},
@@ -608,6 +632,9 @@ function apiFor(editor: Editor): TableApi {
 			});
 		},
 		subscribe(listener) {
+			// The lists that name every block are kept until a block changes: the rest of the state changes far more often.
+			const placed = computed('table placed', () => editor.getCurrentPageShapes().filter((shape) => editor.isShapeOfType(shape, BLOCK_SHAPE)).flatMap((shape) => factsOf((shape as SiteBlockShape).props).keys), { isEqual: sameStrings });
+			const taggable = computed('table taggable', () => taggableBlocks(editor), { isEqual: sameTaggable });
 			return react('table state', () => {
 				const only = editor.getOnlySelectedShape();
 				const picture = croppable(editor);
@@ -619,10 +646,7 @@ function apiFor(editor: Editor): TableApi {
 					canUndo: editor.getCanUndo(),
 					canRedo: editor.getCanRedo(),
 					empty: editor.getCurrentPageShapeIds().size === 0,
-					placed: editor
-						.getCurrentPageShapes()
-						.filter((shape) => editor.isShapeOfType(shape, BLOCK_SHAPE))
-						.flatMap((shape) => placedKeys(blockOf((shape as SiteBlockShape).props))),
+					placed: placed.get(),
 					selected: only && editor.isShapeOfType(only, BLOCK_SHAPE) ? blockOf((only as SiteBlockShape).props) : undefined,
 					details: detailsOf(selectedBlocks(editor)),
 					clipping: clippingState(selectedBlocks(editor)),
@@ -632,7 +656,7 @@ function apiFor(editor: Editor): TableApi {
 					...(lineStyle(editor) && !editor.getIsReadonly() ? { line: lineStyle(editor) } : {}),
 					arrange: { group: editor.getSelectedShapeIds().length > 1, ungroup: editor.getSelectedShapes().some((shape) => shape.type === 'group') },
 					selection: editor.getSelectedShapes().map((shape) => selectionItem(editor, shape)),
-					taggable: taggableBlocks(editor)
+					taggable: taggable.get()
 				});
 			});
 		}
@@ -1679,6 +1703,9 @@ function keepLaidOut(editor: Editor, api: TableApi) {
 	return () => { stop(); clearTimeout(timer); };
 }
 
+/** tldraw stops adding things at 4,000 a page unless told otherwise. */
+const OPTIONS = { maxShapesPerPage: 20_000 };
+
 /** A table's canvas: tldraw without its own interface, drawn in the site's colours. */
 export function TableEditor({ document, editable, embedded = false, licenseKey, onChange, onReady }: TableEditorProps) {
 	const onMount = useCallback(
@@ -1720,7 +1747,13 @@ export function TableEditor({ document, editable, embedded = false, licenseKey, 
 			});
 
 			// While an old version is shown, the canvas isn't the table: whatever tidies it then is not a change to save.
-			const stop = editor.store.listen(() => { if (!versionViews.has(editor)) onChange?.(getSnapshot(editor.store).document); }, { scope: 'document', source: 'user' });
+			// The whole canvas is read when it is saved, not at each change: a drag is a change a frame.
+			let read: unknown, stale = true;
+			const current = () => {
+				if (stale) { read = versionViews.get(editor)?.live ?? getSnapshot(editor.store).document; stale = false; }
+				return read;
+			};
+			const stop = editor.store.listen(() => { if (!versionViews.has(editor)) { stale = true; onChange?.(current); } }, { scope: 'document', source: 'user' });
 			const api = apiFor(editor);
 			// Pasted or dropped Markdown, as text or as .md files, becomes a tree: a block per heading and
 			// list item, arrows from each to what it sits under. Other text and files go tldraw's own way.
@@ -1774,6 +1807,8 @@ export function TableEditor({ document, editable, embedded = false, licenseKey, 
 			}
 			return () => {
 				offCopyKey?.();
+				// What is still waiting to be saved is read now, while the canvas is whole.
+				current();
 				stop();
 				areaStacks.off();
 				offArrowHomes();
@@ -1792,5 +1827,5 @@ export function TableEditor({ document, editable, embedded = false, licenseKey, 
 	);
 
 	const snapshot = document ? ({ document } as unknown as TLEditorSnapshot) : undefined;
-	return <Tldraw hideUi shapeUtils={shapeUtils} overlayUtils={overlayUtils} components={components} snapshot={snapshot} licenseKey={licenseKey} onMount={onMount} />;
+	return <Tldraw hideUi options={OPTIONS} shapeUtils={shapeUtils} overlayUtils={overlayUtils} components={components} snapshot={snapshot} licenseKey={licenseKey} onMount={onMount} />;
 }

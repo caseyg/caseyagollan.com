@@ -117,11 +117,11 @@
 	}
 
 	// Changes save a moment after they stop, one save at a time; the latest document always wins.
-	let pending: unknown;
+	let pending: (() => unknown) | undefined;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let saving: Promise<void> | undefined;
 
-	function onchange(next: unknown) {
+	function onchange(next: () => unknown) {
 		if (replaced || !editable) return;
 		pending = next;
 		status = 'unsaved';

@@ -11,6 +11,7 @@
  * put right after every change rather than from the pointer, so anything that changes a table (a
  * drop, typing that makes a note taller, the chat, undo) leaves it in order.
  */
+import { onTableChange } from './tableChanges';
 import { Box, OverlayUtil, createShapeId, renderPlaintextFromRichText, type Editor, type TLEventInfo, type TLOverlay, type TLShape, type TLShapeId, type TLShapePartial } from 'tldraw';
 import { AREA_LAYOUT, STACK_GAP, STACK_PAD, areaLayoutOf, settleStacks, sharedAreaLayout, stackMark, type AreaLayout, type StackBox, type StackNode } from '$lib/table-stack';
 
@@ -250,9 +251,13 @@ export function installAreaStacks(editor: Editor): { off: () => void; settle: ()
 		try { editor.run(() => editor.updateShapes(updates), { history: 'ignore' }); } finally { busy = false; }
 	}
 
+	// Only a change to the table's things can put a stack out of order: moving the view or the pointer can't.
+	let changed = true;
+	const offMark = onTableChange(editor, () => { changed = true; });
 	const offChange = editor.sideEffects.registerOperationCompleteHandler(() => {
 		// A table only looked at is as it was saved; a drag, a resize or a turn is settled when it ends.
-		if (busy || editor.getIsReadonly() || editor.isInAny('select.translating', 'select.resizing', 'select.rotating')) return;
+		if (!changed || busy || editor.getIsReadonly() || editor.isInAny('select.translating', 'select.resizing', 'select.rotating')) return;
+		changed = false;
 		settle(true);
 	});
 	// Let go, a thing is no longer in hand: it goes to the place kept for it.
@@ -268,7 +273,7 @@ export function installAreaStacks(editor: Editor): { off: () => void; settle: ()
 	editor.on('tick', tick);
 
 	return {
-		off: () => { offChange(); editor.off('event', onEvent); editor.off('tick', tick); clearTimeout(timer); travels.clear(); },
+		off: () => { offMark(); offChange(); editor.off('event', onEvent); editor.off('tick', tick); clearTimeout(timer); travels.clear(); },
 		settle: () => settle(false)
 	};
 }

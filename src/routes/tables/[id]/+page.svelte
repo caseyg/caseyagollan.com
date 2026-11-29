@@ -48,7 +48,8 @@
 	let missing = $state(false);
 
 	let api = $state<TableApi>();
-	let view = $state<TableState>({ tool: 'select', mindMap: false, canUndo: false, canRedo: false, empty: true, placed: [], selection: [], taggable: [] });
+	// Replaced whole at each change and never changed in place: kept as given, so a list that didn't change is the same list.
+	let view = $state.raw<TableState>({ tool: 'select', mindMap: false, canUndo: false, canRedo: false, empty: true, placed: [], selection: [], taggable: [] });
 	let adding = $state(false);
 	/**
 	 * The Add menu kept open as a sidebar down the right of the table, which this browser remembers
@@ -464,11 +465,11 @@
 	}
 
 	// Changes save a moment after they stop, one save at a time; the latest document always wins.
-	let pending: unknown;
+	let pending: (() => unknown) | undefined;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let saving: Promise<void> | undefined;
 
-	function onchange(next: unknown) {
+	function onchange(next: () => unknown) {
 		if (!editable) return;
 		pending = next;
 		postError = '';
@@ -487,7 +488,7 @@
 		status = 'saving';
 		const keep = keepReplaced;
 		keepReplaced = false;
-		saving = saveTable(session, id, { document: next, ...(keep ? { keep } : {}) })
+		saving = saveTable(session, id, { document: next(), ...(keep ? { keep } : {}) })
 			.then((saved) => {
 				// The site may have named the table while it sat open.
 				if (isUntitled({ name }) && !isUntitled(saved)) name = saved.name;
@@ -591,7 +592,8 @@
 			versions = undefined;
 			keepReplaced = true;
 			api.adoptVersion(document);
-			onchange(api.document());
+			const adopted = api.document();
+			onchange(() => adopted);
 			await flush();
 		} catch (error) {
 			if (history) {

@@ -21,7 +21,8 @@
 		editable?: boolean;
 		/** Framed in a post: the page keeps the scroll wheel, and dragging pans. */
 		embedded?: boolean;
-		onchange?: (document: unknown) => void;
+		/** Told at each change; `document` reads the canvas as it then is, when it is wanted (to save it). */
+		onchange?: (document: () => unknown) => void;
 		onready?: (api: TableApi) => void;
 		/** The canvas was right-clicked (or long-pressed) while editable: where, in the viewport. Whatever was under the pointer is selected by then. */
 		onmenu?: (point: { x: number; y: number }) => void;
@@ -65,7 +66,7 @@
 						editable,
 						embedded,
 						licenseKey: tldrawLicenseKey(location.hostname),
-						onChange: (next: unknown) => onchange?.(next),
+						onChange: (next: () => unknown) => onchange?.(next),
 						onReady: (ready: TableApi) => {
 							api = ready;
 							onready?.(ready);

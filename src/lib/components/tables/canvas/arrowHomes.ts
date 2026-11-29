@@ -4,6 +4,7 @@
  */
 import type { Editor, TLArrowShape, TLShapePartial } from 'tldraw';
 import { arrowHome } from '$lib/table-arrows';
+import { onTableChange } from './tableChanges';
 
 /** Brings home every arrow tied at both ends whose place has been left behind; says how many. */
 export function homeArrows(editor: Editor): number {
@@ -30,9 +31,14 @@ export function homeArrows(editor: Editor): number {
 /** Arrows are brought home after each change, but not under a drag: the arrow would be chased across the table. */
 export function installArrowHomes(editor: Editor): () => void {
 	let busy = false;
-	return editor.sideEffects.registerOperationCompleteHandler(() => {
-		if (busy || editor.isInAny('select.translating', 'select.resizing', 'select.rotating', 'select.dragging_handle', 'arrow.dragging')) return;
+	// Only a change to the table's things leaves an arrow behind: moving the view or the pointer can't.
+	let changed = true;
+	const offMark = onTableChange(editor, () => { changed = true; });
+	const offChange = editor.sideEffects.registerOperationCompleteHandler(() => {
+		if (!changed || busy || editor.isInAny('select.translating', 'select.resizing', 'select.rotating', 'select.dragging_handle', 'arrow.dragging')) return;
+		changed = false;
 		busy = true;
 		try { homeArrows(editor); } finally { busy = false; }
 	});
+	return () => { offMark(); offChange(); };
 }
