@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { flushSync, onMount, tick, untrack } from 'svelte';
+	import { watchKeyboardGhost } from '$lib/keyboard-ghost';
 	import type { PageData } from './$types';
 	import Nav from '$lib/components/Nav.svelte';
 	import { BlockPicker, MindMapHelp, RenameTable, TableCanvas, TableContextMenu, TableControls, TableDocumentMenu, TableHistoryBar, TableWireframe, TagDock, TABLES_CRUMB, type HistoryMoment, type TableApi, type TableState } from '$lib/components/tables';
@@ -378,6 +379,8 @@
 	name = data.table?.name ?? '';
 	published = data.table?.published !== false;
 	document = data.table?.document ?? null;
+
+	onMount(() => watchKeyboardGhost());
 
 	onMount(() => {
 		// A clipping's words are chosen again from its page's paragraphs, read as the Add menu reads a page.
@@ -953,6 +956,8 @@
 	.stage {
 		position: fixed;
 		inset: 0;
+		/* A phone that still leaves room for a keyboard that has gone: the canvas takes that room back. */
+		bottom: calc(0px - var(--keyboard-ghost, 0px));
 		font-size: var(--fs-base);
 	}
 
@@ -1029,7 +1034,7 @@
 	}
 
 	:global(html[data-chat-dock='sheet']) .stage {
-		bottom: var(--chat-sheet-rest, 0px);
+		bottom: calc(var(--chat-sheet-rest, 0px) - var(--keyboard-ghost, 0px));
 	}
 
 	.missing {
