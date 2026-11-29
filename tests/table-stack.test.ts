@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { STACK_GAP, STACK_LABEL, STACK_PAD, areaLayoutOf, settleStacks, sharedAreaLayout, stackIndex, stackMark, stackOrder, stackSlots, type StackNode } from '../src/lib/table-stack';
+import { STACK_GAP, STACK_LABEL, STACK_PAD, areaLayoutOf, settleStacks, sharedAreaLayout, stackDropOnto, stackIndex, stackMark, stackOrder, stackSlots, type StackNode } from '../src/lib/table-stack';
 
 const card = (id: string, x: number, y: number, w = 100, h = 60): StackNode => ({ id, x, y, w, h });
 const area = (id: string, layout: StackNode['layout'], children: StackNode[], box = { x: 0, y: 0, w: 400, h: 300 }): StackNode => ({ id, layout, children, ...box });
@@ -60,6 +60,18 @@ describe('the mark where a held thing would go', () => {
 		const column = [card('a', 20, 20), card('b', 20, 100)];
 		expect(stackMark(column, 'column', 90, { w: 140, h: 180 })).toEqual({ a: { x: 20, y: 90 }, b: { x: 120, y: 90 } });
 		expect(stackMark([], 'column', 90, { w: 300, h: 200 })).toEqual({ a: { x: 20, y: 20 }, b: { x: 280, y: 20 } });
+	});
+});
+
+describe('a drop over a thing in a line', () => {
+	test('lands on it in the middle, and beside it by its edges', () => {
+		const box = card('a', 100, 40, 200, 80);
+		expect(stackDropOnto(box, 'row', 200)).toBe(true);
+		expect(stackDropOnto(box, 'row', 120)).toBe(false);
+		expect(stackDropOnto(box, 'row', 280)).toBe(false);
+		expect(stackDropOnto(box, 'column', 80)).toBe(true);
+		expect(stackDropOnto(box, 'column', 45)).toBe(false);
+		expect(stackDropOnto(box, 'column', 115)).toBe(false);
 	});
 });
 

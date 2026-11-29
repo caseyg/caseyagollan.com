@@ -61,7 +61,8 @@ const middleOf = (editor: Editor, shapes: TLShape[]) => Box.Common(shapes.map((s
  * on the page, across the gap they would open if let go now.
  */
 export function dropMark(editor: Editor): { a: { x: number; y: number }; b: { x: number; y: number } } | undefined {
-	if (!editor.isIn('select.translating')) return undefined;
+	// Over a block that would take what is held (it is outlined, `./dropLinks`), nothing joins the line.
+	if (!editor.isIn('select.translating') || editor.getHintingShapeIds().length) return undefined;
 	const carried = editor.getSelectedShapes().filter(SOLID);
 	const area = carried.length ? editor.getShape(carried[0].parentId as TLShapeId) : undefined;
 	if (!area || !stacks(area) || area.rotation !== 0 || !carried.every((shape) => shape.parentId === area.id)) return undefined;
