@@ -64,9 +64,57 @@ export function selectedPassage(selected: string, excerpt: string): string | nul
 	return words.slice(0, CLIP_MAX_TEXT);
 }
 
+/**
+ * Which of some words (a page's, in order) a passage is: its first and last, counted from 0. A
+ * passage that starts or ends inside a word takes the whole word; one that isn't there is all of them.
+ */
+export function wordRange(words: string[], passage: string): [number, number] {
+	const all = words.join(' ');
+	const wanted = squash(passage);
+	const at = wanted ? all.indexOf(wanted) : -1;
+	if (at < 0) return [0, Math.max(0, words.length - 1)];
+	let first = 0, last = words.length - 1, seen = 0;
+	for (const [index, word] of words.entries()) {
+		if (seen <= at) first = index;
+		if (seen < at + wanted.length) last = index;
+		seen += word.length + 1;
+	}
+	return [first, last];
+}
+
 /** The block for a passage selected in a quote: a clipping of those words, from the same page. */
 export function clippingOf(block: Pick<Block, 'url' | 'title' | 'meta'>, passage: string): Block {
 	return { kind: 'quote', url: clipUrl(block.url, passage), title: block.title, ...(block.meta ? { meta: block.meta } : {}), excerpt: passage, form: 'clip' };
+}
+
+/** A clipping given other words from its page: the same block, at those words. */
+export function reclipped<T extends Pick<Block, 'url' | 'excerpt'>>(block: T, passage: string): T {
+	return { ...block, url: clipUrl(block.url, passage), excerpt: passage };
+}
+
+/**
+ * The words around a clipping's own, for changing which of them it holds: of a page's paragraphs,
+ * the one its words are in and the one on either side. Words found in none (cut short, or across
+ * two paragraphs) come back alone.
+ */
+export function wordsAround(paragraphs: string[], words: string): string[] {
+	const wanted = squash(words);
+	const all = paragraphs.map(squash).filter(Boolean);
+	const at = all.findIndex((paragraph) => paragraph.includes(wanted));
+	return at < 0 ? [wanted] : all.slice(Math.max(0, at - 1), at + 2);
+}
+
+/** Reads a page's paragraphs for `clipContext`; the table page gives the way it reads pages, stories a stand-in. */
+let paragraphs: ((block: Pick<Block, 'kind' | 'url'>) => Promise<string[]>) | undefined;
+export function useClipContext(read: typeof paragraphs) {
+	paragraphs = read;
+}
+
+/** The paragraphs a clipping's words can be chosen from again (`wordsAround`); its own words alone when its page can't be read. */
+export async function clipContext(block: Pick<Block, 'kind' | 'url' | 'excerpt'>): Promise<string[]> {
+	const words = block.excerpt ?? '';
+	const read = await paragraphs?.({ kind: block.kind, url: clipPage(block.url) }).catch(() => []);
+	return wordsAround(read ?? [], words);
 }
 
 /** A clipping's size on a table before its picture has arrived: a guess from how many words it holds, at the width the page is drawn. */

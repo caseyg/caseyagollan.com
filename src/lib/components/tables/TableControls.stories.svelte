@@ -1,6 +1,7 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import TableControls from './TableControls.svelte';
+	import { blocks, clippingParagraphs } from '$lib/storybook/fixtures';
 
 	const { Story } = defineMeta({ title: 'Tables/TableControls', parameters: { layout: 'fullscreen' } });
 
@@ -41,6 +42,11 @@
 <!-- Words selected inside a quote: Clip is offered just under them, and sets them down as a clipping of their own. -->
 <Story name="Words selected" asChild>
 	<div class="table"><TableControls {...owner} {tool} {geo} ontool={pick} clip={{ x: 320, y: 180, top: 150 }} onclip={noop} /></div>
+</Story>
+
+<!-- A quote or clipping opened for choosing its words: the chooser is laid over the block (see Tables/ClipChooser). -->
+<Story name="Words being chosen" asChild>
+	<div class="table"><TableControls {...owner} {tool} {geo} ontool={pick} clip={{ x: 320, y: 180, top: 120, left: 160, words: { paragraphs: clippingParagraphs, selected: blocks.clippingLine.excerpt ?? '' } }} onclip={noop} onclipwords={noop} /></div>
 </Story>
 
 <!-- One block with a page selected, for Casey: Screenshot sets a picture of the whole page beside it, joined by an arrow. -->
