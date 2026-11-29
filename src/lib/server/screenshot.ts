@@ -1,8 +1,11 @@
 /** Screenshots of cited pages, captured with Browser Rendering and kept in R2 without expiry. */
 import { httpUrl } from '../graph-curation';
 import { publicUrl } from './publishing/public-fetch';
+import { SCREENSHOT_COPIES } from '../table-render';
 export interface ScreenshotEnvironment {
 	SCREENSHOTS?: R2Bucket;
+	/** Makes a whole-page screenshot's lighter copies; without it the capture itself is served. */
+	IMAGES?: ImagesBinding;
 	CLOUDFLARE_ACCOUNT_ID?: string;
 	CLOUDFLARE_API_TOKEN?: string;
 }
@@ -107,6 +110,8 @@ export async function warmScreenshot(env: ScreenshotEnvironment, url: string): P
 
 /** The widest a page is drawn, in CSS pixels: a desktop layout. */
 export const FULL_WIDTH = 1280;
+/** The longest a kept capture is, in pixels: the most `IMAGES` will read, so every capture can have lighter copies. */
+export const FULL_MAX_HEIGHT = 12_000;
 /** How long a whole-page capture may take to load, in milliseconds (Browser Rendering's most is 60,000). */
 const FULL_TIMEOUT = 30_000;
 
@@ -157,13 +162,13 @@ export async function fullScreenshot(env: ScreenshotEnvironment, normalizedUrl: 
 	if (!options.refresh) { const kept = await cachedFullScreenshot(env, normalizedUrl); if (kept) return kept; }
 	const accountId = env.CLOUDFLARE_ACCOUNT_ID, apiToken = env.CLOUDFLARE_API_TOKEN;
 	if (!accountId || !apiToken) throw new ScreenshotError('Screenshots aren’t set up here: this deployment has no Browser Rendering token (CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN).');
-	const capture = (waitUntil: string) => (options.fetcher ?? fetch)(`https://api.cloudflare.com/client/v4/accounts/${accountId}/browser-rendering/screenshot`, {
+	const capture = (waitUntil: string, shot: Record<string, unknown> = { fullPage: true }) => (options.fetcher ?? fetch)(`https://api.cloudflare.com/client/v4/accounts/${accountId}/browser-rendering/screenshot`, {
 		method: 'POST',
 		headers: { Authorization: `Bearer ${apiToken}`, 'Content-Type': 'application/json' },
 		body: JSON.stringify({
 			url: normalizedUrl,
 			viewport: { width: FULL_WIDTH, height: 800 },
-			screenshotOptions: { type: 'jpeg', quality: 80, fullPage: true },
+			screenshotOptions: { type: 'jpeg', quality: 80, ...shot },
 			gotoOptions: { waitUntil, timeout: FULL_TIMEOUT }
 		})
 	});
@@ -176,13 +181,58 @@ export async function fullScreenshot(env: ScreenshotEnvironment, normalizedUrl: 
 		console.error('Browser Rendering API error:', response.status, (await response.text()).slice(0, 300));
 		throw new ScreenshotError(response.status === 429 ? 'Too many screenshots just now; try again in a minute.' : 'That page couldn’t be captured.');
 	}
-	const image = await response.arrayBuffer();
-	const size = jpegSize(image);
+	let image = await response.arrayBuffer();
+	let size = jpegSize(image);
 	if (!size) throw new ScreenshotError('That page couldn’t be captured.');
+	// A page longer than lighter copies can be made of is taken again from its top to that length;
+	// if that can't be done, the long capture stands.
+	if (size.height > FULL_MAX_HEIGHT) {
+		const top = await capture('load', { clip: { x: 0, y: 0, width: size.width, height: FULL_MAX_HEIGHT } }).catch(() => null);
+		const cut = top?.ok ? await top.arrayBuffer() : null;
+		const cutSize = cut && jpegSize(cut);
+		if (cut && cutSize && cutSize.height <= FULL_MAX_HEIGHT) { image = cut; size = cutSize; }
+	}
 	const key = await fullScreenshotKey(normalizedUrl);
+	// Copies of an earlier capture are of a page that has since changed.
+	await env.SCREENSHOTS.delete(SCREENSHOT_COPIES.map((width) => copyKey(key, width))).catch(() => {});
 	await env.SCREENSHOTS.put(key, image, {
 		httpMetadata: { contentType: 'image/jpeg' },
 		customMetadata: { url: normalizedUrl.slice(0, 1000), capturedAt: new Date().toISOString(), width: String(size.width), height: String(size.height) }
 	});
 	return { key, ...size, bytes: image.byteLength, cached: false };
+}
+
+const copyKey = (key: string, width: number) => `${key.replace(/\.jpg$/, '')}.w${width}.jpg`;
+
+/** The copy width asked for by `&w=`: the narrowest kept copy at least that wide, or null for the capture itself. */
+export function copyWidth(asked: string | null): number | null {
+	const wanted = Number(asked);
+	if (!asked || !Number.isFinite(wanted) || wanted <= 0) return null;
+	return SCREENSHOT_COPIES.find((width) => width >= wanted) ?? null;
+}
+
+/**
+ * A kept whole-page screenshot at a lighter width (one of `SCREENSHOT_COPIES`), for drawing it
+ * small: a phone can't hold the capture itself. A copy is made once, by `IMAGES`, and kept beside
+ * the capture. Where it can't be made (no `IMAGES`, or a capture too long for it), the capture
+ * itself is answered, and `copy` says which was.
+ */
+export async function fullScreenshotCopy(env: ScreenshotEnvironment, kept: FullScreenshot, width: number): Promise<{ body: ReadableStream | ArrayBuffer; copy: boolean } | null> {
+	if (!env.SCREENSHOTS) return null;
+	const key = copyKey(kept.key, width);
+	const copy = width < kept.width ? await env.SCREENSHOTS.get(key).catch(() => null) : null;
+	if (copy) return { body: copy.body, copy: true };
+	const stored = await env.SCREENSHOTS.get(kept.key);
+	if (!stored) return null;
+	if (!env.IMAGES || width >= kept.width) return { body: stored.body, copy: false };
+	const capture = await stored.arrayBuffer();
+	try {
+		const made = await (await env.IMAGES.input(new Blob([capture]).stream()).transform({ width }).output({ format: 'image/jpeg', quality: 80 })).response().arrayBuffer();
+		if (!jpegSize(made)) throw new Error('not a JPEG');
+		await env.SCREENSHOTS.put(key, made, { httpMetadata: { contentType: 'image/jpeg' }, customMetadata: { of: kept.key, width: String(width) } });
+		return { body: made, copy: true };
+	} catch (error) {
+		console.warn(JSON.stringify({ event: 'full_screenshot_copy_failed', width, height: kept.height, detail: String(error).slice(0, 200) }));
+		return { body: capture, copy: false };
+	}
 }

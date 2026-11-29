@@ -28,6 +28,42 @@ export const pdfPageSrc = (address: string, page: number) => `/api/tables/render
 export const fullScreenshotSrc = (address: string) => `/api/screenshot?url=${encodeURIComponent(address)}&full=1`;
 
 /**
+ * A whole-page screenshot is a very long picture (a desktop page can be 1280 by 11,000 pixels, some
+ * 56 MB once a browser has opened it, however small it is drawn), which is more than a phone's
+ * browser will hold. So the site keeps lighter copies at these widths, and a picture is asked for
+ * at the width it is drawn: the first copy on a table at arm's length, the capture itself only
+ * when zoomed in on a screen that can take it.
+ */
+export const SCREENSHOT_COPIES = [320, 640, 960] as const;
+/** The width a whole page is captured at: the capture itself, wider than any copy. */
+export const SCREENSHOT_FULL = 1280;
+/** The most pixels of one screenshot a touch screen (a phone, a tablet) is given. */
+export const TOUCH_PIXELS = 8_000_000;
+
+/** Whether a picture is a whole-page screenshot the site serves, which has lighter copies. */
+export const isFullScreenshot = (src: string | undefined): src is string => !!src && /^\/api\/screenshot\?(?:.*&)?full=1(?:&|$)/.test(src);
+
+/**
+ * The width of the copy to show: the lightest one at least `drawn` device pixels wide (the capture
+ * itself past the widest copy). On a touch screen the copy is also kept under `TOUCH_PIXELS`,
+ * reckoned from the picture's proportions (`tall`: its height over its width).
+ */
+export function screenshotWidth(drawn: number, tall = 1, touch = false): number {
+	const widths = [...SCREENSHOT_COPIES, SCREENSHOT_FULL];
+	let at = widths.findIndex((width) => width >= drawn);
+	if (at < 0) at = widths.length - 1;
+	if (touch) while (at > 0 && widths[at] * widths[at] * Math.max(tall, 0.01) > TOUCH_PIXELS) at--;
+	return widths[at];
+}
+
+/** A whole-page screenshot's address at a width (`screenshotWidth`); any other picture's is left as it is. */
+export function sizedPicture(src: string | undefined, width: number = SCREENSHOT_COPIES[0]): string | undefined {
+	if (!isFullScreenshot(src)) return src;
+	const plain = src.replace(/&w=\d+/g, '');
+	return width >= SCREENSHOT_FULL ? plain : `${plain}&w=${width}`;
+}
+
+/**
  * Which pages are meant by “3”, “13-24”, “5-” or a number: at most `PDF_PAGES_AT_ONCE` from the
  * first named, the first pages when nothing (or nonsense) is given.
  */
