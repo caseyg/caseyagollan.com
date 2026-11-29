@@ -76,6 +76,8 @@
 		<TextField label="Setup token" type="password" hint="Provided by your site operator." />
 		<TextField label="Draft · maximum 300 characters" multiline value="A small observation about design, technology, and working together." />
 		<TextField label="Access token" mono multiline readonly value="cg_pat_8f2e…41ab" />
+		<!-- selectOnFocus: focusing the field selects its value, so typing replaces it. -->
+		<TextField label="Table name" selectOnFocus value="Untitled table" />
 		<Checkbox checked><strong>create</strong> — Create posts.</Checkbox>
 		<Checkbox><strong>media</strong> — Upload images and other media.</Checkbox>
 		<Checkbox disabled><strong>delete</strong> — Delete posts.</Checkbox>
