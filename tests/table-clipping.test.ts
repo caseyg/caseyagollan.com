@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { CLIP_MARK, CLIP_MAX_TEXT, canClip, clipPage, clipScript, clipUrl, clippingOf, clippingSize, clippingSrc, isClipping, pngSize, selectedPassage, useClippingPictures } from '../src/lib/table-clipping';
+import { CLIP_MARK, CLIP_MAX_TEXT, canClip, clipPage, clipScript, clipUrl, clippingOf, clippingSize, clippingSrc, isClipping, pngSize, reclipped, selectedPassage, wordRange, useClipContext, clipContext, useClippingPictures, wordsAround } from '../src/lib/table-clipping';
 import { cleanBlock, type Block } from '../src/lib/tables';
 import { blockProps } from '../src/lib/table-block-props';
 import { cachedClipping, clipping, clippingKey, clippingRequest, clippingTarget } from '../src/lib/server/clipping';
@@ -147,5 +147,46 @@ describe('taking a clipping', () => {
 
 	test('says so where there is no browser to ask', async () => {
 		await expect(clipping({ SCREENSHOTS: bucket() as unknown as R2Bucket }, 'https://example.com/a', 'some words')).rejects.toThrow('Browser Rendering');
+	});
+});
+
+describe('changing a clipping\'s words', () => {
+	const page = ['First paragraph of the page.', 'The second one holds the  words wanted, and some more.', 'A third follows.', 'And a fourth.'];
+
+	test('the words are offered with the paragraph on either side', () => {
+		expect(wordsAround(page, 'holds the words wanted')).toEqual(['First paragraph of the page.', 'The second one holds the words wanted, and some more.', 'A third follows.']);
+		expect(wordsAround(page, 'First paragraph')).toEqual(page.slice(0, 2).map((text) => text.replace(/\s+/g, ' ')));
+	});
+
+	test('words the page does not hold are offered alone', () => {
+		expect(wordsAround(page, 'nowhere to be found')).toEqual(['nowhere to be found']);
+		expect(wordsAround([], ' some  words ')).toEqual(['some words']);
+	});
+
+	test('a passage is found among a page\'s words by its first and last', () => {
+		const words = 'The second one holds the words wanted, and some more.'.split(' ');
+		expect(wordRange(words, 'holds the  words wanted,')).toEqual([3, 6]);
+		expect(wordRange(words, 'The')).toEqual([0, 0]);
+		expect(wordRange(words, 'more.')).toEqual([9, 9]);
+		expect(wordRange(words, 'olds the wor')).toEqual([3, 5]);
+		expect(wordRange(words, 'not there')).toEqual([0, 9]);
+	});
+
+	test('the page is read at its own address, without the passage', async () => {
+		const asked: string[] = [];
+		useClipContext(async (block) => { asked.push(block.url); return page; });
+		expect(await clipContext({ kind: 'quote', url: 'https://example.com/a#:~:text=A%20third', excerpt: 'A third follows.' })).toEqual(page.slice(1).map((text) => text.replace(/\s+/g, ' ')));
+		expect(asked).toEqual(['https://example.com/a']);
+		useClipContext(async () => { throw new Error('down'); });
+		expect(await clipContext({ kind: 'quote', url: '/a/', excerpt: 'A third follows.' })).toEqual(['A third follows.']);
+		useClipContext(undefined);
+	});
+
+	test('new words keep the block and move its link and picture to them', () => {
+		const block = { kind: 'quote' as const, url: '/a/#:~:text=old', title: 'A', excerpt: 'old', form: 'clip' as const };
+		const next = reclipped(block, 'the words wanted, and some more');
+		expect(next).toMatchObject({ kind: 'quote', title: 'A', form: 'clip', excerpt: 'the words wanted, and some more' });
+		expect(next.url).toBe('/a/#:~:text=the%20words%20wanted%2C%20and%20some%20more');
+		expect(clippingSrc(next)).toContain(encodeURIComponent('the words wanted, and some more'));
 	});
 });

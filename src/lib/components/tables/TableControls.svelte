@@ -4,6 +4,7 @@
 	import Anchored from '../ui/Anchored.svelte';
 	import { keepBars, keptBars, nextBars, type TableBars } from '$lib/table-bars';
 	import type { SelectionAction, SelectionArrange } from '$lib/table-menus';
+	import ClipChooser from './ClipChooser.svelte';
 	import ClipOffer from './ClipOffer.svelte';
 	import type { PdfPages } from '$lib/table-render';
 	import type { AreaLayout } from '$lib/table-stack';
@@ -27,9 +28,14 @@
 		/** Whether the selected quotes are drawn as clippings; with `onclipping`, a Clipping switch shows while quotes are selected. */
 		clipping?: 'on' | 'off' | 'mixed';
 		onclipping?: (on: boolean) => void;
-		/** Words selected inside a quote and where their block is in the window; with `onclip`, Clip is offered under it. */
-		clip?: { x: number; y: number; top?: number };
+		/**
+		 * Words ready to clip and where their block is in the window; with `onclip`, Clip is offered under it.
+		 * With `words` (a quote or clipping opened for choosing) the chooser is laid over the block instead,
+		 * and `onclipwords` is told the words as its handles move.
+		 */
+		clip?: { x: number; y: number; top?: number; left?: number; words?: { paragraphs: string[]; selected: string } };
 		onclip?: () => void;
+		onclipwords?: (words: string) => void;
 		/** Whether the one picture selected is being cropped; with `oncrop`, Crop shows while a picture is selected. */
 		crop?: 'off' | 'on';
 		oncrop?: (on: boolean) => void;
@@ -64,7 +70,7 @@
 		compact?: boolean;
 	}
 
-	let { editable = false, canUndo, canRedo, onundo, onredo, onfit, details, ondetails, clipping, onclipping, clip, onclip, crop, oncrop, area, onarea, tagging, ontags, onscreenshot, pdf, shooting, onselection, arrange, selectionBox, bars = $bindable(), compact: forced, selection = [], ...tools }: Props = $props();
+	let { editable = false, canUndo, canRedo, onundo, onredo, onfit, details, ondetails, clipping, onclipping, clip, onclip, onclipwords, crop, oncrop, area, onarea, tagging, ontags, onscreenshot, pdf, shooting, onselection, arrange, selectionBox, bars = $bindable(), compact: forced, selection = [], ...tools }: Props = $props();
 
 	let width = $state(0);
 	/** Below this the tools take the whole row, so history and view move up above them. */
@@ -131,7 +137,11 @@
 	<TableSelectionBar {details} {ondetails} {clipping} {onclipping} {crop} {oncrop} {area} {onarea} {tagging} {ontags} {onscreenshot} {pdf} {shooting} onaction={onselection} {arrange} {compact} />
 {/snippet}
 
-{#if editable && clip && onclip}<ClipOffer x={clip.x} y={clip.y} top={clip.top} {onclip} />{/if}
+{#if editable && clip?.words && onclip}
+	{#key clip.words.selected}<ClipChooser left={clip.left ?? clip.x} top={clip.top ?? clip.y} paragraphs={clip.words.paragraphs} selected={clip.words.selected} onchange={onclipwords} {onclip} />{/key}
+{:else if editable && clip && onclip}
+	<ClipOffer x={clip.x} y={clip.y} top={clip.top} {onclip} />
+{/if}
 {#if editable && showing === 'all' && selection.length && selectionBox && bounds}
 	<Anchored box={selectionBox} {bounds} {gap}>{@render selectionBar()}</Anchored>
 {/if}

@@ -19,6 +19,7 @@
 	import { layoutLabel, layoutOp, type LayoutScope } from '$lib/table-menus';
 	import type { TableTool } from '$lib/components/tables/canvas/TableEditor';
 	import { pagePieces, pickPieces } from '$lib/table-pieces';
+	import { useClipContext } from '$lib/table-clipping';
 	import { PDF_PAGES_ALL, PDF_PAGES_AT_ONCE, askKind, askRender, canRender, namesPdf, type PdfPages, pdfName, pdfPageBlock, pdfPageSrc, pdfPages, renderBlock, renderSize, type PdfStore, type RenderedPage } from '$lib/table-render';
 	import { wikiHref } from '$lib/wiki/links';
 	import { blockKey, isBlockKind, type Block, type TableSummary } from '$lib/tables';
@@ -302,6 +303,8 @@
 	document = data.table?.document ?? null;
 
 	onMount(() => {
+		// A clipping's words are chosen again from its page's paragraphs, read as the Add menu reads a page.
+		useClipContext((block) => pagePieces(block, wikiHref).then((pieces) => pieces.filter((piece) => piece.kind === 'quote' && piece.excerpt).map((piece) => piece.excerpt!)));
 		void (async () => {
 			const found = await tablesSession();
 			// Opened from the Claude connector with a pass to change this table: it saves, but isn't the owner.
@@ -770,6 +773,7 @@
 			onclipping={(on) => api?.setClipping(on)}
 			clip={view.clip}
 			onclip={() => api?.clipSelection()}
+			onclipwords={(words) => api?.chooseClipWords(words)}
 			crop={view.crop}
 			oncrop={(on) => api?.setCrop(on)}
 			area={view.area}
