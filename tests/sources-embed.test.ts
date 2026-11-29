@@ -185,7 +185,7 @@ describe('likeness between saved things', () => {
 				return { answer: input.image === old ? 'Old words' : 'NONE', usage: { input_tokens: 700, output_tokens: 5 } };
 			} }
 		};
-		expect(await readPending(index, env, 10)).toEqual({ read: 3, failed: 1, gone: 1, left: false });
+		expect(await readPending(index, env, 10)).toEqual({ read: 3, failed: 1, gone: 1, busy: 0, left: false });
 		expect(reads.filter((url) => url.includes('/cat'))).toHaveLength(1);
 		expect(index.recentImageText(5).find((entry) => entry.url.includes('/cat'))?.copies).toBe(2);
 		expect(index.recentImageText(5)).toHaveLength(3);
@@ -205,20 +205,32 @@ describe('likeness between saved things', () => {
 		// The newest picture can't be fetched; the model counts its tokens for the rest.
 		const env = { see, AI: { run: async (name: string, input: { image?: string }) => { if (input.image === address(10)) throw new Error('gone'); const answer = await model.run(name, input as never); return name === READ_MODEL ? { ...answer, usage: { input_tokens: 1200, output_tokens: 100 } } : answer; } } };
 		expect(index.pictureCounts()).toEqual({ total: 13, read: 0, withWords: 0, described: 0, failed: 0 });
-		expect(await readPending(index, env, 3)).toEqual({ read: 2, failed: 1, gone: 0, left: true, error: 'Error: gone' });
+		expect(await readPending(index, env, 3)).toEqual({ read: 2, failed: 1, gone: 0, busy: 0, left: true, error: 'Error: gone' });
 		expect(index.pictureCounts()).toEqual({ total: 13, read: 2, withWords: 1, described: 0, failed: 1 });
 		expect(index.state<unknown>(READ_USAGE)).toEqual({ pictures: 2, input: 4800, output: 400 });
 		expect(index.search({ owner: true, query: 'moss' }).hits.map((hit) => hit.key)).toEqual(['arena:p12']);
 		expect(index.recentImageText(5).map((entry) => entry.failed).sort()).toEqual([false, false, true]);
 		// The rest, ten at a time, and never the failed one again.
-		expect(await readPending(index, env, 100)).toEqual({ read: 10, failed: 0, gone: 0, left: false });
-		expect(await readPending(index, env, 100)).toEqual({ read: 0, failed: 0, gone: 0, left: false });
+		expect(await readPending(index, env, 100)).toEqual({ read: 10, failed: 0, gone: 0, busy: 0, left: false });
+		expect(await readPending(index, env, 100)).toEqual({ read: 0, failed: 0, gone: 0, busy: 0, left: false });
 		expect(reads.filter((url) => url === address(10))).toHaveLength(0);
 		expect(index.pictureCounts()).toEqual({ total: 13, read: 12, withWords: 1, described: 0, failed: 1 });
 		// Asked about on a table, the one that failed is tried again; and a failed model's marks can be cleared.
 		expect(index.imageText(address(10))).toBeUndefined();
 		index.forgetFailedPictures();
 		expect(index.unreadPictures(5)).toEqual([address(10)]);
-		expect(await readPending(index, {}, 5)).toEqual({ read: 0, failed: 0, gone: 0, left: false });
+		expect(await readPending(index, {}, 5)).toEqual({ read: 0, failed: 0, gone: 0, busy: 0, left: false });
+	});
+
+	test('a picture the model was too busy for is left unread, not marked', async () => {
+		const index = memoryIndex();
+		index.upsert([0, 1].map((at) => document({ id: `b${at}`, source: 'arena', kind: 'image', title: `Picture ${at}`, image: `https://images.example/b${at}.png`, created: `2026-11-1${at}T12:00:00.000Z` })), '2026-11-27T12:00:00.000Z');
+		const model = sightedAI({}, []);
+		let full = true;
+		const env = { see, AI: { run: async (name: string, input: { image?: string }) => { if (full && input.image?.includes('/b1')) throw new Error('3040: Capacity temporarily exceeded, please try again.'); return model.run(name, input as never); } } };
+		expect(await readPending(index, env, 10)).toMatchObject({ read: 1, failed: 0, busy: 1, left: true });
+		expect(index.pictureCounts()).toMatchObject({ read: 1, failed: 0 });
+		full = false;
+		expect(await readPending(index, env, 10)).toMatchObject({ read: 1, failed: 0, busy: 0, left: false });
 	});
 });
