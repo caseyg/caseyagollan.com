@@ -85,8 +85,10 @@ async function picture(env: EmbedEnv, url: string, index?: SourceIndex, { asIs =
 				// The bucket's own trouble is no reason not to read the picture from its address.
 				kept = await keepPicture(index, env as PictureEnv, url).catch((error) => { if (error instanceof PictureGone) throw error; return undefined; });
 			}
-			if (kept && asIs && AS_IS.test(kept.type) && kept.bytes <= AS_IS_BYTES) return `data:${kept.type};base64,${base64(kept.data)}`;
-			const copy = kept;
+			// One too large to hold is kept without its bytes coming here, and is too large to read too.
+			if (kept && !kept.data) throw new PictureGone('That picture is too large to look at here.');
+			const copy = kept?.data ? { type: kept.type, data: kept.data } : undefined;
+			if (copy && asIs && AS_IS.test(copy.type) && copy.data.length <= AS_IS_BYTES) return `data:${copy.type};base64,${base64(copy.data)}`;
 			const image = await viewImage(url, { origin: 'https://caseyagollan.com/', images: env.IMAGES, fetcher: copy ? async () => new Response(copy.data, { headers: { 'content-type': copy.type } }) : fetchPictureBytes });
 			return `data:${image.mimeType};base64,${image.data}`;
 		});
