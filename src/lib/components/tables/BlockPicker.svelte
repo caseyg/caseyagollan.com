@@ -161,7 +161,7 @@
 		{ label: 'Books', value: 'book', icon: '📚' },
 		{ label: 'Wiki', value: 'wiki', icon: '🌱' },
 		{ label: 'Are.na', value: 'arena', icon: '✳️' },
-		...(owner ? [{ label: 'Raindrop', value: 'raindrop', icon: '💧' }] : [])
+		...(owner ? [{ label: 'Raindrop', value: 'raindrop', icon: '💧' }, { label: 'Readwise', value: 'readwise', icon: '📖' }] : [])
 	]);
 
 	// Each keystroke starts a search; only the latest one's results are shown.
@@ -221,7 +221,7 @@
 	{:else}
 		<!-- One box for both: words search, and an address is added as a link. -->
 		<form class="search" onsubmit={addLink}>
-			<TextField label={owner ? 'Search posts, books, wiki, Are.na and Raindrop, or paste a link' : 'Search posts, books, wiki and Are.na, or paste a link'} hideLabel type="search" bind:value={query} placeholder="Search or paste a link" autocomplete="off" autocapitalize="off" />
+			<TextField label={owner ? 'Search posts, books, wiki, Are.na, Raindrop and Readwise, or paste a link' : 'Search posts, books, wiki and Are.na, or paste a link'} hideLabel type="search" bind:value={query} placeholder="Search or paste a link" autocomplete="off" autocapitalize="off" />
 			{#if linking}<Button type="submit" variant="secondary" size="sm" icon="link">Add link</Button>{/if}
 		</form>
 		<div class="filters">

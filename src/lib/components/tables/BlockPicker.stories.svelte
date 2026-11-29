@@ -11,8 +11,15 @@
 	/** Stands in for site search: filters the fixtures by kind and title. */
 	async function search(query: string, filter: SourceFilter): Promise<Block[]> {
 		if (!query.trim() && filter === 'all') return [];
+		if (filter === 'readwise') return saved.filter((block) => block.title.toLowerCase().includes(query.trim().toLowerCase()));
 		return all.filter((block) => (filter === 'all' || block.kind === filter) && block.title.toLowerCase().includes(query.trim().toLowerCase()));
 	}
+	/** Articles saved to Readwise, as the site's own copy answers them. */
+	const saved: Block[] = [
+		{ kind: 'link', url: 'https://www.robinsloan.com/lab/new-avenues/', title: 'New avenues for the internet', meta: 'Readwise · robinsloan.com · 2026-10-02', icon: '📖', excerpt: 'Notes on small, homemade software and the web as a place you can still build a house.', ref: 'readwise:document:01a' },
+		{ kind: 'link', url: 'https://maggieappleton.com/garden-history', title: 'A brief history of digital gardens', meta: 'Readwise · maggieappleton.com · 2026-09-18', icon: '📖', excerpt: 'The phrase goes back to hypertext gardens in the nineties, and came round again with personal wikis.', ref: 'readwise:document:01b' },
+		{ kind: 'link', url: 'https://readwise.io/bookreview/101', title: 'How Buildings Learn', meta: 'Readwise · 2026-08-30', icon: '📖', excerpt: 'All buildings are predictions. All predictions are wrong.', ref: 'readwise:book:101' }
+	];
 	const unavailable = async () => null;
 	/** Stands in for reading a page: a picture, a social post and paragraphs. */
 	const pieces = async (): Promise<Block[]> => [blocks.image, blocks.socialPost, blocks.quote, { ...blocks.quote, url: '/wiki/aesthetic-crisis#:~:text=Second', excerpt: 'A second paragraph, long enough to be taken on its own and set out beside the first.' }];
@@ -40,6 +47,11 @@
 <!-- Signed in, the owner also gets Raindrop. -->
 <Story asChild name="Owner, Raindrop">
 	<div class="dock"><BlockPicker {search} onadd={add} onclose={() => {}} owner filter="raindrop" /></div>
+</Story>
+
+<!-- And what was saved to Readwise: articles by their whole text, and books highlighted elsewhere. -->
+<Story asChild name="Owner, Readwise">
+	<div class="dock"><BlockPicker {search} onadd={add} onclose={() => {}} owner filter="readwise" /></div>
 </Story>
 
 <!-- An address typed or pasted in the search box is offered as a link; Enter adds it too. -->
