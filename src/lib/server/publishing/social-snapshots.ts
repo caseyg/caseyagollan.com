@@ -199,6 +199,14 @@ async function snapshot(url: string, fetcher: PublicFetcher, signal: AbortSignal
  return saved;
 }
 
+/**
+ * A public Bluesky or Mastodon post as it reads now, with its link card and the post it quotes, and none
+ * of its media: nothing is saved. Undefined for other addresses, and for posts that are gone or restricted.
+ */
+export async function readSocialPost(url: string, fetcher: PublicFetcher = safePublicFetch, timeoutMs = 6000): Promise<SocialSnapshot | undefined> {
+ try { return await snapshot(url,fetcher,AbortSignal.timeout(timeoutMs),{bytes:0},{}); } catch { return undefined; }
+}
+
 /** Enrich only at publication/backfill, never during reads or page rendering. */
 export async function enrichSocialSnapshots(markdown: string, fetcher: PublicFetcher = safePublicFetch, options: { threadMetadataOnly?: boolean; refresh?: boolean; storeImage?: SocialImageStore; storeVideo?: SocialVideoStore; timeoutMs?: number; mastodonInstance?: string } = {}): Promise<string> {
  const match = markdown.match(/^\uFEFF?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);

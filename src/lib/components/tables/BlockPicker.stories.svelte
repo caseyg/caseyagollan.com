@@ -3,6 +3,8 @@
 	import { blocks, feedItems } from '$lib/storybook/fixtures';
 	import type { Block } from '$lib/tables';
 	import type { SourceFilter } from '$lib/table-sources';
+	import { socialLinks } from '$lib/table-pieces';
+	import { renderSocialSnapshotBody, type SocialSnapshot } from '$lib/social-snapshots';
 	import BlockPicker from './BlockPicker.svelte';
 
 	const { Story } = defineMeta({ title: 'Tables/BlockPicker', component: BlockPicker, tags: ['!autodocs'] });
@@ -23,6 +25,20 @@
 	const unavailable = async () => null;
 	/** Stands in for reading a page: a picture, a social post and paragraphs. */
 	const pieces = async (): Promise<Block[]> => [blocks.image, blocks.socialPost, blocks.quote, { ...blocks.quote, url: '/wiki/aesthetic-crisis#:~:text=Second', excerpt: 'A second paragraph, long enough to be taken on its own and set out beside the first.' }];
+	/** A liked Bluesky post with two links in its words, a link card for the first, and a post it quotes. */
+	const likedPost: SocialSnapshot = {
+		version: 1, url: 'https://bsky.app/profile/octothorp.es/post/3xyz', platform: 'bluesky', published: '2026-11-19T12:00:00Z', fetchedAt: '2026-11-20T12:00:00Z', images: [],
+		author: { name: 'Octothorpes Protocol', handle: '@octothorp.es', url: 'https://bsky.app/profile/octothorp.es' },
+		html: '<p>beware of Brain Meth and aspire to Brain Coffee <a href="https://www.mmmx.cloud/brain-meth">www.mmmx.cloud/brain-meth</a> vs <a href="https://www.mmmx.cloud/brain-coffee">www.mmmx.cloud/brain-coffee</a></p>',
+		preview: { url: 'https://www.mmmx.cloud/brain-meth', title: 'Brain Meth', description: 'Brain Meth is distinct from [[Brain Crack]] because it is productive. Not in the sense that it enables you to work logically towards your goals.' },
+		quote: { version: 1, url: 'https://bsky.app/profile/shannonmattern.bsky.social/post/3abc', platform: 'bluesky', published: '2026-11-18T12:00:00Z', fetchedAt: '2026-11-20T12:00:00Z', images: [], author: { name: 'Shannon Mattern', handle: '@shannonmattern.bsky.social', url: 'https://bsky.app/profile/shannonmattern.bsky.social' }, html: '<p>Small, weird, local: a torch worth carrying.</p>' }
+	};
+	const liked: Block = { kind: 'post', url: '/2026/11/19/liked/', title: 'Post by Octothorpes Protocol', meta: 'like · 2026-11-19', icon: '⭐', excerpt: 'beware of Brain Meth and aspire to Brain Coffee' };
+	/** Stands in for reading the like's page: the post it saved, then what that post leads to. */
+	const postPieces = async (): Promise<Block[]> => {
+		const body = new DOMParser().parseFromString(`<div class="body">${renderSocialSnapshotBody(likedPost)}</div>`, 'text/html').body;
+		return [{ kind: 'post', url: likedPost.url, title: likedPost.author.name, meta: likedPost.author.handle, icon: '🦋', excerpt: 'beware of Brain Meth and aspire to Brain Coffee' }, ...socialLinks(body, location.origin)];
+	};
 	const add = (added: Block[]) => console.log('add', added);
 	/** Stands in for the week's posts and saves. */
 	const recent = async (since: Date) => feedItems().filter((item) => Date.parse(item.at) >= since.getTime());
@@ -86,6 +102,11 @@
 <!-- Opened with a block selected: its page's pieces come first, and the ones already on the table are gray. -->
 <Story asChild name="Pieces of the selected page">
 	<div class="dock"><BlockPicker {search} {pieces} source={blocks.wiki} placed={[blocks.quote.url]} onadd={add} onclose={() => {}} /></div>
+</Story>
+
+<!-- A social post's pieces are also what it leads to: the links in its words, its link card and the post it quotes. One is on the table already. -->
+<Story asChild name="Links in a social post">
+	<div class="dock"><BlockPicker {search} pieces={postPieces} source={liked} placed={['= mmmx.cloud/brain-coffee']} onscreenshot={() => {}} onadd={add} onclose={() => {}} /></div>
 </Story>
 
 <!-- Blocks already on the table are gray in the results. -->
