@@ -54,6 +54,12 @@ describe('likeness between saved things', () => {
 		turnAway = true;
 		expect((await embedPending(index, env)).images).toBe(0);
 		expect(index.vectorCounts().images).toEqual({ total: 60, done: IMAGE_BATCH, failed: 0 });
+		// A picture whose own host is busy is gone, not a reason to wait: the ones behind it are still embedded.
+		turnAway = false;
+		const { PictureGone } = await import('../src/lib/server/sources/embed');
+		let first = true;
+		expect((await embedPending(index, { AI: AI as never, see: async () => { if (first) { first = false; throw new PictureGone('(host) answered 503'); } return 'data:image/jpeg;base64,AAAA'; } })).images).toBe(11);
+		expect(index.vectorCounts().images).toEqual({ total: 60, done: 59, failed: 1 });
 	});
 
 	test('a round embeds many documents as several calls, and keeps what answered when one call fails', async () => {

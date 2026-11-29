@@ -355,7 +355,8 @@ export async function embedPending(index: SourceIndex, env: EmbedEnv): Promise<{
 			await imageWords(index, env, document.image!, { data }).catch(() => undefined);
 		} catch (error) {
 			// A busy model is no fault of the picture: it is left to be tried in a later round, and this round asks for no more.
-			const later = BUSY.test(String((error as Error)?.message ?? error));
+			// Only the model's own trouble counts: a picture whose host answered 429 or 503, or timed out, is gone, and waiting on it once held every picture behind it.
+			const later = !(error instanceof PictureGone) && BUSY.test(String((error as Error)?.message ?? error));
 			if (later) busy = true;
 			index.embedded('image', [document.key], later ? null : 'failed');
 		}
