@@ -20,6 +20,9 @@ export const tableAddress = (id: string) => `${SITE_URL}/tables/${id}/`;
 export const TABLE_PICTURE_MAX_SIDE = 2400;
 export const TABLE_PICTURE_MAX_BYTES = 12 * 1024 * 1024;
 
+/** Where the table page reads another site's picture from, to draw it into a picture of the table (`/api/tables/picture`). */
+export const tablePictureSrc = (src: string) => `/api/tables/picture?src=${encodeURIComponent(src)}`;
+
 /**
  * The composer fields a table's post starts with: a note holding the table's address on its own
  * line, or a photo post with the picture. A picture links back only to a table visitors can open.
