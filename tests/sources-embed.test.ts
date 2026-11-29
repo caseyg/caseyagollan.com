@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { pictureKey } from '../src/lib/server/sources/index';
-import { EMBED_DIMENSIONS, EMBED_MODEL, READ_MODEL, READ_USAGE, alike, embedPending, gathered, imageWords, readAbout, readPending, readWords, saidIn, shapeOf, similar, unlooped } from '../src/lib/server/sources/embed';
+import { EMBED_DIMENSIONS, EMBED_MODEL, FETCH_AT_ONCE, READ_MODEL, READ_USAGE, alike, embedPending, gathered, imageWords, readAbout, readPending, readWords, saidIn, shapeOf, similar, unlooped } from '../src/lib/server/sources/embed';
 import { document, memoryIndex } from './helpers/sources';
 
 /** A stand-in for the embedding model: one direction for tea, one for boats, so likeness can be told. */
@@ -220,6 +220,16 @@ describe('likeness between saved things', () => {
 		index.forgetFailedPictures();
 		expect(index.unreadPictures(5)).toEqual([address(10)]);
 		expect(await readPending(index, {}, 5)).toEqual({ read: 0, failed: 0, gone: 0, busy: 0, left: false });
+	});
+
+	test('pictures fetched here take turns, a few at once', async () => {
+		const index = memoryIndex();
+		index.upsert(Array.from({ length: 30 }, (_, at) => document({ id: `q${at}`, source: 'arena', kind: 'image', title: `Picture ${at}`, image: `https://images.example/q${at}.png`, created: `2026-10-${String(1 + at).padStart(2, '0')}T12:00:00.000Z` })), '2026-11-27T12:00:00.000Z');
+		const model = sightedAI({}, []);
+		let open = 0, most = 0;
+		const env = { see: async (url: string) => { most = Math.max(most, ++open); await new Promise((later) => setTimeout(later, 2)); open--; if (url.endsWith('q3.png')) throw new Error('Public fetch failed'); return url; }, AI: model };
+		expect(await readPending(index, env, 30)).toMatchObject({ read: 29, failed: 1, gone: 1, left: false });
+		expect(most).toBe(FETCH_AT_ONCE);
 	});
 
 	test('a picture the model was too busy for is left unread, not marked', async () => {
