@@ -21,6 +21,8 @@
 		editable?: boolean;
 		/** Framed in a post: the page keeps the scroll wheel, and dragging pans. */
 		embedded?: boolean;
+		/** The owner's token for changes: with it, files set down on the table are kept on the site. */
+		keeper?: string;
 		/** Told at each change; `document` reads the canvas as it then is, when it is wanted (to save it). */
 		onchange?: (document: () => unknown) => void;
 		onready?: (api: TableApi) => void;
@@ -29,7 +31,7 @@
 		class?: string;
 	}
 
-	let { document, editable = false, embedded = false, onchange, onready, onmenu, class: className = '' }: Props = $props();
+	let { document, editable = false, embedded = false, keeper, onchange, onready, onmenu, class: className = '' }: Props = $props();
 
 	let host: HTMLDivElement;
 	let api: TableApi | undefined;
@@ -65,6 +67,7 @@
 						document: $state.snapshot(document),
 						editable,
 						embedded,
+						keeper: keeper ? { csrf: keeper } : undefined,
 						licenseKey: tldrawLicenseKey(location.hostname),
 						onChange: (next: () => unknown) => onchange?.(next),
 						onReady: (ready: TableApi) => {

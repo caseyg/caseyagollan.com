@@ -80,6 +80,10 @@ Tradeoff: none to speak of. Gain: about a fifth of panning time on big boards, m
 - Serve sized copies for all block pictures, as screenshots already have.
 - Move existing inlined pictures out of saved boards.
 
+Built for pictures set down from a device (`$lib/table-assets`, `canvas/tableAssets.ts`, `/api/tables/assets/<name>`): they are kept in the bucket under the SHA-256 of what they hold, with one 640 px copy drawn in the browser (nothing on the site resizes them, so Cloudflare Images isn't used), and tldraw is given the copy while a picture is drawn small. A table that still holds pictures inside itself has them moved when the owner next opens it; the one such table went from 847 KB to 38 KB in a local trial. Anyone who knows a file's name can read it, as with any published table's pictures; names can't be guessed.
+
+Not built: sized copies of block pictures that come from other sites (Are.na, Readwise, link previews). Those need something to resize them, which means Cloudflare Images (billed per picture) or copies made as each is first seen. That is a spending choice for Casey.
+
 Tradeoff: a one-off migration of saved boards; Cloudflare Images use needs watching (zone transforms are off, so copies would be made once and kept). Gain: this is the most likely real limit on the phone, since decoded pictures are what Safari runs out of room for. It also shrinks saves.
 
 ### 3. Draw less when far away (medium, gain unproven)

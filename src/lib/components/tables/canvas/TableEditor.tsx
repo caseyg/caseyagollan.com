@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { attend, attending, bring, bringLast, cameraOf, setCamera } from './camera';
 import type { TableCamera } from '$lib/table-camera';
 import {
@@ -57,6 +57,7 @@ import { installMindMap, setOutTreeOf } from './mindMap';
 import { dropOnto, dropTarget, installDropLinks, type DropLinkDeps } from './dropLinks';
 import { homeArrows, installArrowHomes } from './arrowHomes';
 import { tableChanged } from './tableChanges';
+import { keepInlineFiles, tableAssetStore, type AssetKeeper } from './tableAssets';
 import { AreaDropOverlayUtil, installAreaStacks, selectedAreaLayout, setAreaLayout, stacks } from './areaStacks';
 import type { AreaLayout } from '$lib/table-stack';
 import { TableSelectionOverlayUtil, TableTextShapeUtil } from './TableTextShapeUtil';
@@ -232,6 +233,8 @@ export interface TableEditorProps {
 	embedded?: boolean;
 	licenseKey?: string;
 	/** Called with the document after each change a person makes. */
+	/** Lets files set down on the table be kept on the site (the owner's); without it they stay inside the table. */
+	keeper?: AssetKeeper;
 	/** Told at each change the person makes; `document` reads the canvas as it then is, when it is wanted (to save it). */
 	onChange?: (document: () => unknown) => void;
 	onReady?: (api: TableApi) => void;
@@ -1707,7 +1710,11 @@ function keepLaidOut(editor: Editor, api: TableApi) {
 const OPTIONS = { maxShapesPerPage: 20_000 };
 
 /** A table's canvas: tldraw without its own interface, drawn in the site's colours. */
-export function TableEditor({ document, editable, embedded = false, licenseKey, onChange, onReady }: TableEditorProps) {
+export function TableEditor({ document, editable, embedded = false, licenseKey, keeper, onChange, onReady }: TableEditorProps) {
+	// The owner may be known only after the canvas is made: the store asks each time.
+	const keeperNow = useRef(keeper);
+	keeperNow.current = keeper;
+	const assets = useMemo(() => tableAssetStore(() => keeperNow.current), []);
 	const onMount = useCallback(
 		(editor: Editor) => {
 			editor.user.updateUserPreferences({ colorScheme: 'dark' });
@@ -1786,6 +1793,8 @@ export function TableEditor({ document, editable, embedded = false, licenseKey, 
 			// Read-only once the page has set anything out, so a seeded table can still be shown to visitors.
 			editor.updateInstanceState({ isReadonly: !editable });
 			if (editable) void upgradeLinkBlocks(editor);
+			// Pictures a table still holds inside itself are moved to the site.
+			if (editable && keeperNow.current) void keepInlineFiles(editor, keeperNow.current);
 			// Text blocks combine when one is dropped on another, and divide on Enter.
 			const offText = editable ? installTextBlocks(editor, { pushAside }) : undefined;
 			const offMind = editable
@@ -1827,5 +1836,5 @@ export function TableEditor({ document, editable, embedded = false, licenseKey, 
 	);
 
 	const snapshot = document ? ({ document } as unknown as TLEditorSnapshot) : undefined;
-	return <Tldraw hideUi options={OPTIONS} shapeUtils={shapeUtils} overlayUtils={overlayUtils} components={components} snapshot={snapshot} licenseKey={licenseKey} onMount={onMount} />;
+	return <Tldraw hideUi options={OPTIONS} assets={assets} shapeUtils={shapeUtils} overlayUtils={overlayUtils} components={components} snapshot={snapshot} licenseKey={licenseKey} onMount={onMount} />;
 }
