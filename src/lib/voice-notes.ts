@@ -28,6 +28,8 @@ export const VOICE_LISTEN_PATH = '/api/tables/voice/listen';
 export const VOICE_REFINE_PATH = '/api/tables/voice';
 /** Where the browser sends what it noticed about a voice note (timings, what was done), for the Worker's log. */
 export const VOICE_LOG_PATH = '/api/tables/voice/log';
+/** Where a voice note's passages are sent to be kept as a chat (`voice-thread.ts`). */
+export const VOICE_THREAD_PATH = '/api/tables/voice/thread';
 /** Where the owner's known words are kept, the same on every device. */
 export const VOICE_WORDS_PATH = '/api/tables/voice/words';
 /** A pause this long ends a block when the transcriber doesn't mark pauses itself. */

@@ -19,7 +19,7 @@ import { PiHarness } from 'agents/harness/pi';
 import { createRegistry, Harness, type ConversationWatch, type Extension } from '@earendil-works/pi-durable';
 import { createCodemodeExtension } from '@earendil-works/pi-durable/codemode';
 import { createInlineCodemodeSandbox } from '@earendil-works/pi-codemode/cloudflare';
-import { CHAT_MAX_MESSAGE, chatAuthor, chatPage, chatSayId, chatSelection, chatTitle, sayPrefix, SELECTION_LISTED, threadTitle, type ChatAuthor, type ChatClientEvent, type ChatPage, type ChatMessage, type ChatServerEvent, type ChatSnapshot, type ChatThreadSummary, type ChatViewer } from '../../chat';
+import { addVisit, CHAT_MAX_MESSAGE, chatAuthor, chatPage, chatSayId, chatSelection, chatTitle, chatVisits, sayPrefix, SELECTION_LISTED, threadTitle, type ChatVisit, type ChatAuthor, type ChatClientEvent, type ChatPage, type ChatMessage, type ChatServerEvent, type ChatSnapshot, type ChatThreadSummary, type ChatViewer } from '../../chat';
 import { canvasOrder, tableOpTimeout, unansweredTable } from './canvas';
 import { RemoteCanvas, type ViewTurn } from './remote-canvas';
 import { publishingConfig } from '../publishing/config';
@@ -42,6 +42,7 @@ import { cleanOff, groupKey, mcpGroupId, toolKey, toolWords, type ChatToolChoice
 import { OWN_TOOL_GROUPS } from './tools';
 import { itemsFromDocument, tableThreadId, type TableCancelEvent, type TableOp, type TableOpReply } from '../../table-agent';
 import { emptyTable, validId } from '../../tables';
+import { cleanVoiceTurns, mergeByTime, voiceBrief, voiceMessages, voiceTitle, VOICE_TURNS_MAX, type VoiceTurn } from '../../voice-thread';
 import { readTable, writeTable } from '../tables';
 
 export interface ChatAgentEnv extends PublishingEnvironment, McpEnv {
@@ -81,6 +82,8 @@ const TABLE_OPEN_WAIT = 20_000;
 const TABLE_RESULT_MAX = 2_000_000;
 
 const MAX_MESSAGES = 300;
+/** What the assistant asks of a table page that leaves the table as it was. */
+const TABLE_READS = new Set<TableOp['op']>(['read', 'look', 'select']);
 const PER_PERSON_PER_HOUR = 20;
 /** Tool rounds one answer may take. The last request of a run is made without tools (`chatExtension`), so it ends in an answer. */
 const MAX_TURNS = 8;
@@ -323,6 +326,7 @@ export class ChatThread extends Agent<ChatAgentEnv & Cloudflare.Env> {
 				if (!this.env.PUBLISHING_STATE) throw new Error('Tables aren’t available here.');
 				const table = emptyTable(name.trim() || 'Untitled table');
 				await writeTable(this.env.PUBLISHING_STATE, table);
+				this.visit({ path: `/tables/${table.id}`, title: table.name, table: table.id, edited: true });
 				return { id: table.id, url: `/tables/${table.id}`, note: 'A draft: only Casey sees it until it’s published. go_to it to open it and fill it in.' };
 			},
 			tableOpened: (id) => this.tableOpened(id),
@@ -331,6 +335,7 @@ export class ChatThread extends Agent<ChatAgentEnv & Cloudflare.Env> {
 			navigate: async (path) => {
 				const to = this.meta('last_speaker');
 				if (!to) return false;
+				this.visit({ path });
 				if (this.sendNavigate(to, path)) return true;
 				// Their page may still be on its way: a new chat's first answer starts while the
 				// browser is following the redirect to the thread, before its socket connects.
@@ -412,7 +417,11 @@ export class ChatThread extends Agent<ChatAgentEnv & Cloudflare.Env> {
 		let hidden = false;
 		for (const connection of next ? [first, next] : [first]) {
 			const answer = await this.tableOpOn(connection, op);
-			if (answer.answered) return answer.result;
+			if (answer.answered) {
+				const page = connection.state?.page;
+				if (page?.table && !TABLE_READS.has(op.op)) this.visit({ path: page.path, title: page.title, table: page.table, edited: true });
+				return answer.result;
+			}
 			hidden ||= !!connection.state?.page?.hidden;
 		}
 		throw new Error(unansweredTable(hidden));
@@ -457,7 +466,12 @@ export class ChatThread extends Agent<ChatAgentEnv & Cloudflare.Env> {
 	async viewNext(view: string, wait?: number): Promise<ViewTurn> { return this.remote.next(view, wait); }
 	async viewDone(view: string, reply: TableOpReply): Promise<void> { this.remote.done(view, reply); }
 	async viewOpen(): Promise<boolean> { return this.remote.open(); }
-	async viewOp(op: TableOp): Promise<unknown> { return this.remote.perform(op); }
+	async viewOp(op: TableOp): Promise<unknown> {
+		const result = await this.remote.perform(op);
+		const table = this.meta('table');
+		if (table && !TABLE_READS.has(op.op)) this.visit({ path: `/tables/${table}`, table, edited: true });
+		return result;
+	}
 	async viewExpect(): Promise<void> { this.remote.expect(); }
 	async viewReady(): Promise<boolean> { return this.remote.ready(); }
 	async viewHolds(view: string): Promise<boolean> { return this.remote.holds(view); }
@@ -487,6 +501,8 @@ export class ChatThread extends Agent<ChatAgentEnv & Cloudflare.Env> {
 		if (this.ready) return;
 		this.sql`CREATE TABLE IF NOT EXISTS chat_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`;
 		this.sql`CREATE TABLE IF NOT EXISTS chat_said (id TEXT PRIMARY KEY, author_id TEXT NOT NULL, author TEXT NOT NULL, created_at INTEGER NOT NULL)`;
+		// A voice note's passages: said aloud on a table, never part of the assistant's transcript.
+		this.sql`CREATE TABLE IF NOT EXISTS chat_voice (id TEXT PRIMARY KEY, at INTEGER NOT NULL, turn TEXT NOT NULL)`;
 		this.ready = true;
 	}
 
@@ -540,7 +556,91 @@ export class ChatThread extends Agent<ChatAgentEnv & Cloudflare.Env> {
 	private async messages(): Promise<ChatMessage[]> {
 		if (!this.meta('id')) return [];
 		const { live, queued } = await this.now();
-		return projectMessages(await this.entries(), live, Date.now(), queued);
+		return mergeByTime(projectMessages(await this.entries(), live, Date.now(), queued), this.voiceTurns().flatMap((turn) => voiceMessages(turn, this.voiceAuthor())));
+	}
+
+	// ------------------------------------------------------------------ the pages a chat has been to
+
+	private visits(): ChatVisit[] {
+		try { return chatVisits(JSON.parse(this.meta('visits') ?? '[]')); } catch { return []; }
+	}
+
+	/** The chat was written from a page, took Casey to one, or changed a table: kept for its own page and for the table's list of chats. */
+	private visit(visit: Omit<ChatVisit, 'at'>) {
+		const before = this.visits();
+		const next = addVisit(before, visit);
+		this.setMeta('visits', JSON.stringify(next));
+		// A page's place in the order moving isn't news; a new page, a new title or a first change to a table is.
+		const key = (list: ChatVisit[]) => JSON.stringify(list.map((one) => [one.path, one.title, one.edited]));
+		if (key(before) === key(next)) return;
+		this.send({ type: 'chat:visits', visits: next });
+		// A table lists the chats that changed it from their summaries; an answer under way writes its summary when it ends.
+		if (visit.edited && !before.some((one) => one.table === visit.table && one.edited) && !this.watch) this.ctx.waitUntil(this.index());
+	}
+
+	// ------------------------------------------------------------------ voice notes kept as chats
+
+	private voiceTurns(after = 0): VoiceTurn[] {
+		return this.sql<{ turn: string }>`SELECT turn FROM chat_voice WHERE at > ${after} ORDER BY at, rowid`.flatMap((row) => { try { return [JSON.parse(row.turn) as VoiceTurn]; } catch { return []; } });
+	}
+
+	private voiceAuthor(): ChatAuthor {
+		try { return JSON.parse(this.meta('voice_author') ?? '') as ChatAuthor; } catch { return { id: 'owner', name: 'Casey', via: 'owner' }; }
+	}
+
+	/**
+	 * Passages of a voice note Casey is taking on a table, as its page reports them. The first makes
+	 * the thread; `end` says the note is over, and the thread is named for what was said. The
+	 * assistant isn't asked anything: it reads an account of the note when Casey next writes here (`say`).
+	 */
+	async voice(id: string, origin: string, viewer: ChatViewer, table: { id: string; name?: string }, sent: unknown, end = false): Promise<{ ok: true } | { error: string }> {
+		this.setup();
+		if (!viewer.owner || !validId(table.id)) return { error: 'Only Casey’s voice notes are kept.' };
+		const turns = cleanVoiceTurns(sent);
+		if (!this.meta('id')) {
+			if (!turns.length) return { error: 'Nothing was said.' };
+			this.setMeta('id', id);
+			this.setMeta('origin', origin);
+			this.setMeta('created', String(turns[0].at));
+			this.setMeta('title', voiceTitle(table.name));
+			this.setMeta('table', table.id);
+			this.setMeta('voice', '1');
+		}
+		if (this.meta('id') !== id || !this.meta('voice') || this.meta('table') !== table.id) return { error: 'That isn’t this voice note’s chat.' };
+		const author = chatAuthor(viewer);
+		this.setMeta('voice_author', JSON.stringify(author));
+		// Casey is its only author, which is what offers Casey's tools when the chat is taken up.
+		this.sql`INSERT OR IGNORE INTO chat_said (id, author_id, author, created_at) VALUES ('voice', ${author.id}, ${JSON.stringify(author)}, ${Date.now()})`;
+		const kept = this.sql<{ n: number }>`SELECT COUNT(*) AS n FROM chat_voice`[0]?.n ?? 0;
+		const fresh: VoiceTurn[] = [];
+		for (const turn of turns.slice(0, Math.max(0, VOICE_TURNS_MAX - kept))) {
+			if (this.sql<{ n: number }>`SELECT COUNT(*) AS n FROM chat_voice WHERE id = ${turn.id}`[0]?.n) continue;
+			this.sql`INSERT INTO chat_voice (id, at, turn) VALUES (${turn.id}, ${turn.at}, ${JSON.stringify(turn)})`;
+			fresh.push(turn);
+		}
+		if (fresh.length) {
+			this.setMeta('updated', String(Date.now()));
+			this.visit({ path: `/tables/${table.id}`, title: table.name, table: table.id, edited: true });
+			if (this.watch) await this.publish(false).catch(() => undefined);
+			else for (const message of fresh.flatMap((turn) => voiceMessages(turn, author))) this.send({ type: 'chat:message', message });
+		}
+		if (end && !this.meta('titled')) {
+			this.setMeta('titled', '1');
+			this.ctx.waitUntil(this.nameThread());
+		}
+		if (fresh.length) await this.index();
+		return { ok: true };
+	}
+
+	/** The passages said since the assistant was last told of them, as an account to read before Casey's message. */
+	private voiceNews(): string {
+		if (!this.meta('voice')) return '';
+		const told = Number(this.meta('voice_told')) || 0;
+		const turns = this.voiceTurns(told);
+		if (!turns.length) return '';
+		this.setMeta('voice_told', String(turns.at(-1)!.at));
+		const table = this.meta('table');
+		return voiceBrief(turns, table ? new URL(`/tables/${table}`, this.origin()).href : undefined);
 	}
 
 	private summary(messages: ChatMessage[]): ChatThreadSummary {
@@ -555,7 +655,9 @@ export class ChatThread extends Agent<ChatAgentEnv & Cloudflare.Env> {
 			createdAt: Number(this.meta('created') ?? first?.createdAt ?? Date.now()),
 			updatedAt: Number(this.meta('updated')) || (messages.at(-1)?.createdAt ?? Date.now()),
 			messageCount: messages.length, ...(first?.author ? { startedBy: first.author } : {}), participants: [...people.values()].slice(0, 6),
-			...(Number(this.meta('archived')) ? { archivedAt: Number(this.meta('archived')) } : {})
+			...(Number(this.meta('archived')) ? { archivedAt: Number(this.meta('archived')) } : {}),
+			...(this.visits().length ? { visits: this.visits() } : {}),
+			...(this.meta('voice') ? { voice: true } : {})
 		};
 	}
 
@@ -657,8 +759,13 @@ export class ChatThread extends Agent<ChatAgentEnv & Cloudflare.Env> {
 		await this.follow();
 		await this.applyModel().catch((error) => console.warn(JSON.stringify({ event: 'chat_model_apply_failed', detail: String(error).slice(0, 200) })));
 		this.setMeta('selection', JSON.stringify(selection?.items.map((item) => item.id) ?? []));
-		await this.harness.submit(`${sayPrefix(who, this.origin(), page, selection)}\n\n${text}${skill ? `\n\n${skill.text}` : ''}`, { operationId: id, whenBusy: options.queue === true ? 'followUp' : 'steer', entry: { kind: SAY_KIND, data: data as never } }).catch((error) => {
+		if (page) this.visit({ path: page.path, title: page.title, table: page.table });
+		// A voice note taken here since the assistant last heard of it: it reads what was said and done first.
+		const told = this.meta('voice_told');
+		const news = this.voiceNews();
+		await this.harness.submit(`${news ? `${news}\n\n` : ''}${sayPrefix(who, this.origin(), page, selection)}\n\n${text}${skill ? `\n\n${skill.text}` : ''}`, { operationId: id, whenBusy: options.queue === true ? 'followUp' : 'steer', entry: { kind: SAY_KIND, data: data as never } }).catch((error) => {
 			this.sql`DELETE FROM chat_said WHERE id = ${id}`;
+			if (news) this.setMeta('voice_told', told ?? '0');
 			throw error;
 		});
 		this.setMeta('updated', String(at));
@@ -762,7 +869,8 @@ export class ChatThread extends Agent<ChatAgentEnv & Cloudflare.Env> {
 		if (!apiKey) return;
 		try {
 			const messages = await this.messages();
-			const asked = messages.find((message) => message.role === 'user')?.content ?? '';
+			// A voice note is all Casey's words: it is named for the first few things said.
+			const asked = this.meta('voice') ? messages.filter((message) => message.role === 'user').slice(0, 8).map((message) => message.content).join('\n') : messages.find((message) => message.role === 'user')?.content ?? '';
 			const answer = messages.find((message) => message.role === 'assistant' && message.content)?.content ?? '';
 			const completion = await streamCompletion({
 				apiKey, model: this.env.CHAT_MODEL || DEFAULT_CHAT_MODEL, baseUrl: this.env.CHAT_INFERENCE_URL || undefined, maxTokens: 400,

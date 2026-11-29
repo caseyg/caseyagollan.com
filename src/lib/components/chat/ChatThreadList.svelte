@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { chatAgo, chatHref, type ChatThreadSummary } from '$lib/chat';
-	import { Avatar, Count } from '$lib/components/ui';
+	import { Avatar, Count, Icon } from '$lib/components/ui';
 
 	interface Props {
 		threads: ChatThreadSummary[];
@@ -11,9 +11,15 @@
 		current?: string;
 		/** One line per chat: title and when it last moved, no people or counts. */
 		compact?: boolean;
+		/** Chats to do with where the list is opened, such as the ones that changed the table beside it: set apart at the top, and left out of the rest. */
+		here?: ChatThreadSummary[];
+		/** What sets them apart, such as “This table”. */
+		hereLabel?: string;
 	}
 
-	let { threads, now = Date.now(), onselect, current, compact = false }: Props = $props();
+	let { threads, now = Date.now(), onselect, current, compact = false, here = [], hereLabel = 'Here' }: Props = $props();
+
+	const rest = $derived(here.length ? threads.filter((thread) => !here.some((one) => one.id === thread.id)) : threads);
 
 	function select(event: MouseEvent, id: string) {
 		if (!onselect || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
@@ -25,12 +31,12 @@
 </script>
 
 <!-- Chat threads, most recently active first: title, who's in it, and when it last moved. -->
-{#if threads.length}
+{#snippet list(chats: ChatThreadSummary[])}
 	<ul class="chat-thread-list" class:compact>
-		{#each threads as thread (thread.id)}
+		{#each chats as thread (thread.id)}
 			<li>
 				<a href={chatHref(thread.id)} aria-current={thread.id === current ? 'true' : undefined} onclick={(event) => select(event, thread.id)}>
-					<span class="title">{thread.title}</span>
+					<span class="title">{#if thread.voice}<span class="kind" role="img" aria-label="Voice note"><Icon name="mic" size={14} /></span>{/if}<span class="words">{thread.title}</span></span>
 					<span class="meta">
 						{#if !compact}
 							<span class="people" aria-label="{thread.participants?.length ?? 0} people">
@@ -44,7 +50,17 @@
 			</li>
 		{/each}
 	</ul>
-{:else}
+{/snippet}
+
+{#if here.length}
+	<section class="here" aria-label={hereLabel}>
+		<h3>{hereLabel}</h3>
+		{@render list(here)}
+	</section>
+{/if}
+{#if rest.length}
+	{@render list(rest)}
+{:else if !here.length}
 	<p class="empty">No chats yet.</p>
 {/if}
 
@@ -76,8 +92,37 @@
 	}
 
 	.title {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
 		min-width: 0;
 		font-weight: var(--fw-medium);
+	}
+
+	.kind {
+		display: inline-flex;
+		flex-shrink: 0;
+		color: var(--text-muted);
+	}
+
+	.words {
+		min-width: 0;
+	}
+
+	/* The chats to do with this place, set apart in gray: blue stays the navigation's. */
+	.here {
+		margin-bottom: var(--space-3);
+		padding: var(--space-2) var(--space-3);
+		border-radius: var(--radius-md);
+		background: var(--surface-sunken);
+	}
+
+	.here h3 {
+		margin: 0;
+		padding-bottom: var(--space-1);
+		color: var(--text-muted);
+		font-size: var(--fs-xs);
+		font-weight: var(--fw-regular);
 	}
 
 	.meta {
@@ -114,7 +159,7 @@
 		font-size: var(--fs-sm);
 	}
 
-	.compact .title {
+	.compact .words {
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;

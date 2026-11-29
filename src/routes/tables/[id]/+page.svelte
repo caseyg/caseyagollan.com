@@ -21,7 +21,7 @@
 	import { blockKey, isBlockKind, type Block, type TableSummary } from '$lib/tables';
 	import { offerTable } from '$lib/site-chat.svelte';
 	import { VoiceNotes, type VoiceDrawer } from '$lib/voice-session.svelte';
-	import { browserSource, voiceLogger, voiceRefiner, voiceWords, workerSource } from '$lib/voice-source';
+	import { browserSource, voiceLogger, voiceRefiner, voiceThread, voiceWords, workerSource } from '$lib/voice-source';
 	import type { TablePostAs } from '$lib/table-post';
 	import type { TableItem, TableOp, TableOpEvent, TableOpResult } from '$lib/table-agent';
 
@@ -147,7 +147,10 @@
 	$effect(() => api?.voice.edits((before, after) => void voice.learn(before, after)));
 	// The owner's known words come from the site, so they are the same on every device.
 	$effect(() => { if (session?.mode === 'owner') void voice.syncWords(); });
-	const voice: VoiceNotes = new VoiceNotes({ drawer: () => (editable ? drawer : undefined), canvas: () => api?.voice, sources: () => [workerSource(undefined, () => voice.words), browserSource()], refine: refineVoice, log: voiceLogger(() => session?.csrf ?? ''), wordsStore: voiceWords(() => session?.csrf ?? ''), storage: typeof localStorage === 'undefined' ? undefined : localStorage });
+	const logVoice = voiceLogger(() => session?.csrf ?? '');
+	// Each voice note is kept as a chat: what was said, and what was made of it.
+	const keepVoice = voiceThread(() => session?.csrf ?? '', () => (session?.mode === 'owner' && data.chat?.viewer?.owner ? { id, name } : undefined));
+	const voice: VoiceNotes = new VoiceNotes({ drawer: () => (editable ? drawer : undefined), canvas: () => api?.voice, sources: () => [workerSource(undefined, () => voice.words), browserSource()], refine: refineVoice, log: (entry) => { logVoice(entry); keepVoice(entry); }, wordsStore: voiceWords(() => session?.csrf ?? ''), storage: typeof localStorage === 'undefined' ? undefined : localStorage });
 
 	// Casey's chat (SiteChat, in the root layout) follows them here: this page offers it the
 	// table, the table's own thread for when no chat is going, and the changes the assistant asks for.

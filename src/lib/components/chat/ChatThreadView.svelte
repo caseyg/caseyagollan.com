@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { chatHref, type ChatSendOptions } from '$lib/chat';
+	import { chatHref, type ChatSendOptions, type ChatVisit } from '$lib/chat';
 	import type { LiveThread } from '$lib/chat-client.svelte';
 	import { Button, Notice, PageHeader } from '$lib/components/ui';
 	import { usePageCommands } from '$lib/page-commands.svelte';
@@ -10,6 +10,7 @@
 	import ChatPromptInput from './ChatPromptInput.svelte';
 	import ChatSidebarToggle from './ChatSidebarToggle.svelte';
 	import ChatSignIn from './ChatSignIn.svelte';
+	import ChatVisits from './ChatVisits.svelte';
 	import { CHAT_CRUMB } from './crumb';
 	import { useChatManage } from './manage.svelte';
 
@@ -25,9 +26,11 @@
 		posts?: boolean;
 		/** Casey chose Sidebar or Floating: the chat leaves full screen. */
 		onplace?: (choice: ChatPlace) => void;
+		/** Casey followed one of the chat's pages: go there with the chat beside it. Left out, they are plain links. */
+		onvisit?: (visit: ChatVisit) => void;
 	}
 
-	let { live, text = $bindable(''), error = '', signinError = null, posts = false, onplace }: Props = $props();
+	let { live, text = $bindable(''), error = '', signinError = null, posts = false, onplace, onvisit }: Props = $props();
 
 	// Casey's Archive and Delete, where the layout offers them and once the chat has an address.
 	const manage = useChatManage();
@@ -62,6 +65,7 @@
 </PageHeader>
 
 <ChatPane>
+	{#snippet header()}{#if thread.visits?.length}<ChatVisits visits={thread.visits} onopen={viewer?.owner ? onvisit : undefined} />{/if}{/snippet}
 	<ChatConversation messages={live.messages} viewerId={viewer?.id} />
 	{#snippet footer()}
 		{#if live.error || error}<Notice tone="error">{live.error || error}</Notice>{/if}
