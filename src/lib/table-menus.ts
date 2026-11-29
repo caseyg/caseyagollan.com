@@ -178,6 +178,10 @@ export interface TableContextState {
 	mindMap?: boolean;
 	/** Whether the selected blocks show their details. */
 	details?: 'shown' | 'hidden' | 'mixed';
+	/** Whether the one picture selected is being cropped; left out, the selection can't be cropped. */
+	crop?: 'off' | 'on';
+	/** Whether that picture has a crop to take off. */
+	cropped?: boolean;
 	tags?: boolean;
 	/** Pictures and videos can be added from this device. */
 	media?: boolean;
@@ -191,7 +195,7 @@ export interface TableContextState {
  * The canvas's right-click menu: everything the toolbar does, by the same names. What applies to
  * the selection comes first; layouts for the whole table, the tools and the rest follow.
  * Values: `layout:<scope>:<layout>`, `auto`, `tool:<id>`, `more:<More value>`, `voice[:<choice>]`,
- * `post:<as>`, and `add`, `details`, `tags`, `mindmap`, `mindmap-keys`, `undo`, `redo`, `fit`, `publish`.
+ * `post:<as>`, and `add`, `details`, `crop`, `crop-reset`, `tags`, `mindmap`, `mindmap-keys`, `undo`, `redo`, `fit`, `publish`.
  */
 export function contextItems(state: TableContextState): TableContextItem[] {
 	const scopes = layoutScopes(state.selection);
@@ -213,6 +217,8 @@ export function contextItems(state: TableContextState): TableContextItem[] {
 	const items: TableContextItem[] = [];
 	if (scopes.selection) items.push({ value: 'layout:selection', label: scopes.label === 'Inside this area' ? 'Lay out inside this area' : 'Lay out the selection', icon: 'layout', items: layouts('selection') });
 	if (state.details) items.push({ value: 'details', label: state.details === 'shown' ? 'Hide details' : 'Show details', icon: 'properties' });
+	if (state.crop) items.push({ value: 'crop', label: 'Crop', icon: 'crop', checked: state.crop === 'on' });
+	if (state.crop && state.cropped) items.push({ value: 'crop-reset', label: 'Reset crop', icon: 'image' });
 	if (state.tags && state.selection.length) items.push({ value: 'tags', label: 'Tags…', icon: 'hash' });
 	items.push(
 		{ value: 'add', label: 'Add…', icon: 'plus', group: 'table' },

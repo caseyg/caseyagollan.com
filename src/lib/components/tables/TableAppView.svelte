@@ -179,6 +179,8 @@
 			onadd={() => (adding = !adding)}
 			details={view.details}
 			ondetails={(shown) => api?.setDetails(shown)}
+			crop={view.crop}
+			oncrop={(on) => api?.setCrop(on)}
 			ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)}
 			geo={view.geo}
 			onmedia={(files) => void api?.addMedia(files)}

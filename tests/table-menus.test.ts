@@ -99,7 +99,7 @@ describe('the right-click menu', () => {
 
 	test('leaves out what the table can’t do here', () => {
 		const all = values(base);
-		for (const value of ['auto', 'tags', 'voice', 'more:media', 'post:embed', 'publish', 'details', 'layout:selection']) expect(all).not.toContain(value);
+		for (const value of ['auto', 'tags', 'voice', 'more:media', 'post:embed', 'publish', 'details', 'crop', 'crop-reset', 'layout:selection']) expect(all).not.toContain(value);
 		expect(all).toContain('layout:table:grid');
 	});
 
@@ -109,6 +109,11 @@ describe('the right-click menu', () => {
 		expect(items[0].items?.map((item) => item.value)).toContain('layout:selection:outline');
 		expect(items[1].label).toBe('Hide details');
 		expect(contextItems({ ...full, selection: [{ id: 'f', type: 'frame' }] })[0].label).toBe('Lay out inside this area');
+		// One picture selected can be cropped; a cropped one can also be shown whole again.
+		const picture = contextItems({ ...full, selection: [{ id: 'p', type: 'image' }], details: 'shown', crop: 'on', cropped: true });
+		expect(picture.slice(0, 4).map((item) => item.value)).toEqual(['details', 'crop', 'crop-reset', 'tags']);
+		expect(picture[1].checked).toBe(true);
+		expect(values({ ...full, selection: [{ id: 'p', type: 'image' }], crop: 'off' })).not.toContain('crop-reset');
 		expect(values({ ...full, selection: [{ id: 'a' }] })).not.toContain('layout:selection');
 	});
 

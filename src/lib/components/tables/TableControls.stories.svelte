@@ -38,6 +38,11 @@
 	<div class="table phone"><TableControls {...owner} {tool} {geo} ontool={pick} selection={[{ id: 'a', type: 'post' }]} details="hidden" /></div>
 </Story>
 
+<!-- One picture selected: Crop joins what can be done to it. -->
+<Story name="Phone, picture selected" asChild>
+	<div class="table phone"><TableControls {...owner} {tool} {geo} ontool={pick} selection={[{ id: 'a', type: 'image' }]} details="shown" crop="off" oncrop={noop} /></div>
+</Story>
+
 <!-- Only the tools: history, view and the selection's bar are put away, and the switch stays, faint, where it was. -->
 <Story name="Tools only" asChild>
 	<div class="table"><TableControls {...owner} {tool} {geo} ontool={pick} bars="tools" selection={[{ id: 'a', type: 'post' }]} details="shown" /></div>

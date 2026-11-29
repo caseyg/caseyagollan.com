@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { blockIcon, KIND_LABEL, type Block } from '$lib/tables';
+	import { cropPlacement, type PictureCrop } from '$lib/table-crop';
 	import { fetchSourcePost, isSitePostLink, isSocialPiece, isSourcePost, sourceView, type SourceView } from '$lib/table-post-source';
 	import ArenaBlock from './ArenaBlock.svelte';
 	import SocialBlock from './SocialBlock.svelte';
@@ -21,10 +22,12 @@
 		 * stories pass it in, and null keeps the plain tile.
 		 */
 		source?: SourceView;
+		/** The part of the picture a tile shows (`$lib/table-crop`); without one, a picture block shows all of it. */
+		crop?: PictureCrop | null;
 		class?: string;
 	}
 
-	let { block, layout = 'tile', bare = false, details = true, source, class: className = '' }: Props = $props();
+	let { block, layout = 'tile', bare = false, details = true, source, crop = null, class: className = '' }: Props = $props();
 
 	// A tile draws a block like its source where it has one: a Bluesky or Mastodon post as that post, the site's
 	// notes as they read on the site, Are.na as Are.na. Rows (the picker) and bare thumbnails stay plain.
@@ -53,6 +56,8 @@
 	}
 	const image = $derived(failed ? undefined : block.image);
 	const tone = $derived(image ? 'picture' : 'text');
+	// The whole picture, set behind the window its crop leaves.
+	const placed = $derived(crop && image && layout === 'tile' ? cropPlacement(crop) : null);
 	// A quote leads with its words and names the page they come from underneath.
 	const quote = $derived(block.kind === 'quote' && !!block.excerpt);
 	const heading = $derived(quote ? block.excerpt! : block.title);
@@ -68,8 +73,8 @@
 {:else}
 <article class="block-card block-card--{layout} block-card--{tone} block-card--{block.kind} {className}" class:bare class:plain={!details} data-kind={block.kind}>
 	{#if image}
-		<div class="media">
-			<img src={image} alt="" loading="lazy" decoding="async" draggable="false" class:loaded use:arrive onload={() => (loaded = true)} onerror={() => (failed = true)} />
+		<div class="media" class:cropped={!!placed}>
+			<img src={image} alt="" loading="lazy" decoding="async" draggable="false" class:loaded style:width={placed?.width} style:height={placed?.height} style:left={placed?.left} style:top={placed?.top} use:arrive onload={() => (loaded = true)} onerror={() => (failed = true)} />
 		</div>
 	{/if}
 	<!-- With details hidden a picture is only itself; text blocks keep their words. -->
@@ -145,6 +150,18 @@
 	.block-card--image .media img {
 		object-fit: contain;
 		object-position: center;
+	}
+
+	/* A cropped picture: the media box is a window on the part kept. */
+	.block-card--tile .media.cropped {
+		position: relative;
+		overflow: hidden;
+	}
+
+	.block-card--tile .media.cropped img {
+		position: absolute;
+		max-width: none;
+		object-fit: cover;
 	}
 
 	.block-card--tile .body {

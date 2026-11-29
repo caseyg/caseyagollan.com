@@ -1,7 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { mount, unmount } from 'svelte';
-import { BaseBoxShapeUtil, HTMLContainer, T, useEditor, type Editor, type TLShapeId, createShapePropsMigrationIds, createShapePropsMigrationSequence, type RecordProps, type TLShape } from 'tldraw';
+import { BaseBoxShapeUtil, HTMLContainer, ImageShapeUtil, T, Vec, getCropBox, useEditor, useValue, type Editor, type TLCropInfo, type TLImageShape, type TLShapeId, createShapePropsMigrationIds, createShapePropsMigrationSequence, type RecordProps, type TLShape } from 'tldraw';
 import TableBlock from '../TableBlock.svelte';
+import { blockState } from './blockState.svelte';
+import { cleanCrop, containedPicture, cropPlacement, croppedHeight, cropsAsPicture, uncropped, type PictureCrop } from '$lib/table-crop';
 import { BLOCK_SHAPE, blockHref, isBlockKind, type Block } from '$lib/tables';
 import { blockProps, blockSize, fitsToPost, type SiteBlockProps } from '$lib/table-block-props';
 
@@ -39,7 +41,7 @@ export function openBlock(shape: SiteBlockShape) {
 	window.open(new URL(wikiHref(block.url) ?? blockHref(block, location.origin), location.origin).href, '_blank', 'noopener');
 }
 
-const versions = createShapePropsMigrationIds(BLOCK_SHAPE, { AddHideMeta: 1, AddRef: 2, AddCard: 3 });
+const versions = createShapePropsMigrationIds(BLOCK_SHAPE, { AddHideMeta: 1, AddRef: 2, AddCard: 3, AddCrop: 4 });
 
 /** Blocks saved before details could be hidden show them. */
 export const siteBlockMigrations = createShapePropsMigrationSequence({
@@ -75,6 +77,16 @@ export const siteBlockMigrations = createShapePropsMigrationSequence({
 				delete props.form;
 				delete props.quote;
 				delete props.marked;
+			}
+		},
+		{
+			// Pictures from before they could be cropped show all of themselves.
+			id: versions.AddCrop,
+			up(props: Record<string, unknown>) {
+				props.crop = null;
+			},
+			down(props: Record<string, unknown>) {
+				delete props.crop;
 			}
 		}
 	]
@@ -183,7 +195,8 @@ export function fullHeight(shape: SiteBlockShape, root: Element | null = documen
 		const block = root.querySelector<HTMLElement>('.block-card, .arena-block')?.getBoundingClientRect();
 		const scale = block && block.width ? block.width / shape.props.w : 1;
 		const rest = box && block ? (block.height - box.height) / scale : 0;
-		return Math.ceil((shape.props.w * picture.naturalHeight) / picture.naturalWidth + rest);
+		// A cropped picture is whole when the part kept has its own proportions.
+		return Math.ceil(croppedHeight(shape.props.w, { w: picture.naturalWidth, h: picture.naturalHeight }, shape.props.crop) + rest);
 	}
 	return null;
 }
@@ -201,21 +214,114 @@ export function fitToContent(editor: Editor, shape: SiteBlockShape, root?: Eleme
 	return true;
 }
 
+const rootOf = (shape: SiteBlockShape) => document.querySelector(`.tl-shape[data-shape-id="${shape.id}"]`);
+
+/** The height of what a picture block draws under its picture (its title and source line), which no crop touches. */
+export function restHeight(root: Element | null): number {
+	return root?.querySelector<HTMLElement>('.block-card .body')?.offsetHeight ?? 0;
+}
+
+/** A block as tldraw's crop sums need it: its picture's box alone, without what sits under it. */
+const pictureOf = (shape: SiteBlockShape, rest: number): SiteBlockShape => ({ ...shape, props: { ...shape.props, h: Math.max(1, shape.props.h - rest) } });
+
+/**
+ * The table's grid moves crop handles a square at a time, too coarse to cut a picture by, so a
+ * crop follows the pointer itself. With ⌘/Ctrl held tldraw's own snapping to other shapes stands.
+ */
+function freeCrop<S extends TLShape>(editor: Editor, info: TLCropInfo<S>): TLCropInfo<S> {
+	if (!editor.getInstanceState().isGridMode || editor.inputs.getAccelKey()) return info;
+	const change = Vec.Sub(editor.inputs.getCurrentPagePoint(), editor.inputs.getOriginPagePoint()).rot(-editor.getSelectionRotation());
+	return { ...info, change };
+}
+
+/**
+ * Before a block's first crop it is trimmed to its picture: a picture drawn whole in a box of other
+ * proportions has bars beside it, and the crop's edges should be the picture's.
+ */
+export function trimToPicture(editor: Editor, shape: SiteBlockShape, root: Element | null = rootOf(shape)) {
+	if (shape.props.crop) return;
+	const picture = root?.querySelector<HTMLImageElement>('.block-card .media img');
+	if (!picture?.naturalWidth || !picture.naturalHeight) return;
+	const rest = restHeight(root);
+	const box = { w: shape.props.w, h: shape.props.h - rest };
+	const drawn = containedPicture(box, { w: picture.naturalWidth, h: picture.naturalHeight });
+	if (Math.abs(drawn.w - box.w) < 1 && Math.abs(drawn.h - box.h) < 1) return;
+	const moved = new Vec(drawn.x, drawn.y).rot(shape.rotation);
+	editor.updateShape<SiteBlockShape>({ id: shape.id, type: BLOCK_SHAPE, x: shape.x + moved.x, y: shape.y + moved.y, props: { w: drawn.w, h: drawn.h + rest } });
+}
+
+/** Shows a cropped picture whole again, where it was: the block grows back around the part it kept. */
+export function uncrop(editor: Editor, shape: TLShape) {
+	const props = shape.props as { w: number; h: number; crop?: PictureCrop | null };
+	if (!props.crop) return;
+	const rest = editor.isShapeOfType<SiteBlockShape>(shape, BLOCK_SHAPE) ? restHeight(rootOf(shape)) : 0;
+	const whole = uncropped({ w: props.w, h: props.h - rest }, props.crop);
+	const moved = new Vec(props.crop.topLeft.x * whole.w, props.crop.topLeft.y * whole.h).rot(shape.rotation);
+	editor.updateShape({ id: shape.id, type: shape.type, x: shape.x - moved.x, y: shape.y - moved.y, props: { w: whole.w, h: whole.h + rest, crop: null } } as Parameters<Editor['updateShape']>[0]);
+}
+
+/** While a block is being cropped, the whole picture shows faintly behind it, as tldraw draws its own images then. */
+function CropGhost({ shape, target }: { shape: SiteBlockShape; target: React.RefObject<HTMLDivElement | null> }) {
+	const [rest, setRest] = useState(0);
+	useLayoutEffect(() => {
+		const measured = restHeight(target.current);
+		if (measured !== rest) setRest(measured);
+	});
+	const crop = shape.props.crop;
+	if (!crop) return null;
+	const placed = cropPlacement(crop);
+	const tall = `(100% - ${rest}px)`;
+	return <img className="site-block-ghost" src={shape.props.image} alt="" draggable={false} style={{ width: placed.width, left: placed.left, height: `calc(${tall} * ${parseFloat(placed.height) / 100})`, top: `calc(${tall} * ${parseFloat(placed.top) / 100})` }} />;
+}
+
 /** Renders the design system's `BlockCard` (Svelte, inside `TableBlock`, which adds its tags) in the canvas, so a block looks the same everywhere. */
 function BlockCardView({ shape }: { shape: SiteBlockShape }) {
 	const props = shape.props;
 	const target = useRef<HTMLDivElement>(null);
 	useFitToPost(shape, target);
-	const { kind, url, title, meta, excerpt, image, icon, hideMeta, ref, form, quote, marked } = props;
+	const editor = useEditor();
+	const { kind, url, title, meta, excerpt, image, icon, hideMeta, ref, form, quote, marked, crop } = props;
+	const live = useRef<ReturnType<typeof blockState> | null>(null);
 	useEffect(() => {
 		if (!target.current) return;
-		const component = mount(TableBlock, { target: target.current, props: { block: blockOf({ ...props }), details: !hideMeta } });
+		const state = blockState({ block: blockOf({ ...props }), details: !hideMeta, crop });
+		live.current = state;
+		const component = mount(TableBlock, { target: target.current, props: state });
 		return () => {
+			live.current = null;
 			void unmount(component);
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [kind, url, title, meta, excerpt, image, icon, hideMeta, ref, form, quote, marked]);
-	return <div ref={target} className="site-block" />;
+	// A crop changes with every move of its handles, so the card is told rather than drawn again.
+	useEffect(() => {
+		if (live.current) live.current.crop = crop;
+	}, [crop]);
+	const cropping = useValue('cropping', () => editor.getCroppingShapeId() === shape.id && editor.isIn('select.crop'), [editor, shape.id]);
+	// Between drags the block is as tall as the part kept plus what sits under it: a title that wraps
+	// differently as the block narrows changes that, and the picture must not be squeezed for it.
+	const resting = useValue('crop resting', () => editor.getCroppingShapeId() === shape.id && editor.isIn('select.crop.idle'), [editor, shape.id]);
+	useEffect(() => {
+		const root = target.current;
+		if (!resting || !root) return;
+		const settle = () => {
+			const current = editor.getShape<SiteBlockShape>(shape.id);
+			const needed = current && fullHeight(current, root);
+			if (current && needed && Math.abs(needed - current.props.h) >= 1) editor.updateShape<SiteBlockShape>({ id: current.id, type: BLOCK_SHAPE, props: { h: needed } });
+		};
+		settle();
+		const body = root.querySelector('.block-card .body');
+		if (!body) return;
+		const watch = new ResizeObserver(settle);
+		watch.observe(body);
+		return () => watch.disconnect();
+	}, [editor, resting, shape.id]);
+	return (
+		<>
+			{cropping && <CropGhost shape={shape} target={target} />}
+			<div ref={target} className="site-block" />
+		</>
+	);
 }
 
 export class SiteBlockShapeUtil extends BaseBoxShapeUtil<SiteBlockShape> {
@@ -235,11 +341,32 @@ export class SiteBlockShapeUtil extends BaseBoxShapeUtil<SiteBlockShape> {
 		ref: T.string,
 		form: T.string,
 		quote: T.string,
-		marked: T.boolean
+		marked: T.boolean,
+		crop: T.object({ topLeft: T.object({ x: T.number, y: T.number }), bottomRight: T.object({ x: T.number, y: T.number }) }).nullable()
 	};
 
 	override getDefaultProps(): SiteBlockProps {
-		return { w: 240, h: 240, kind: 'link', url: '/', title: 'Untitled', meta: '', excerpt: '', image: '', icon: '', hideMeta: false, ref: '', form: '', quote: '', marked: false };
+		return { w: 240, h: 240, kind: 'link', url: '/', title: 'Untitled', meta: '', excerpt: '', image: '', icon: '', hideMeta: false, ref: '', form: '', quote: '', marked: false, crop: null };
+	}
+
+	/** A picture drawn as itself can be cropped with tldraw's crop tool (`select.crop`); cards and posts can't. */
+	override canCrop(shape: SiteBlockShape) {
+		return cropsAsPicture(shape.props);
+	}
+
+	private rests = new WeakMap<object, number>();
+
+	/**
+	 * tldraw's crop, worked on the picture's box alone: what the block draws under its picture keeps
+	 * its height. The height is read once a drag, from the block as it was when the drag began.
+	 */
+	override onCrop(shape: SiteBlockShape, info: TLCropInfo<SiteBlockShape>) {
+		let rest = this.rests.get(info.initialShape);
+		if (rest === undefined) this.rests.set(info.initialShape, (rest = restHeight(rootOf(shape))));
+		const picture = pictureOf(shape, rest);
+		const made = getCropBox(picture, { ...freeCrop(this.editor, info), uncroppedSize: uncropped(picture.props, info.crop) });
+		if (!made) return;
+		return { x: made.x, y: made.y, props: { w: made.props.w, h: made.props.h + rest, crop: cleanCrop(made.props.crop) } };
 	}
 
 	override canEdit() {
@@ -258,8 +385,12 @@ export class SiteBlockShapeUtil extends BaseBoxShapeUtil<SiteBlockShape> {
 		return { id: shape.id, type: shape.type };
 	}
 
-	/** An edge's double-click does the same. */
+	/** An edge's double-click does the same; while the block is being cropped, it shows the whole picture again, as on tldraw's images. */
 	override onDoubleClickEdge(shape: SiteBlockShape) {
+		if (this.editor.getCroppingShapeId() === shape.id) {
+			uncrop(this.editor, shape);
+			return { id: shape.id, type: shape.type };
+		}
 		return this.onDoubleClickCorner(shape);
 	}
 
@@ -279,5 +410,12 @@ export class SiteBlockShapeUtil extends BaseBoxShapeUtil<SiteBlockShape> {
 		const path = new Path2D();
 		path.roundRect(0, 0, shape.props.w, shape.props.h, 4);
 		return path;
+	}
+}
+
+/** tldraw's image shape (a picture set down from this device), with crops that follow the pointer rather than the grid. */
+export class TableImageShapeUtil extends ImageShapeUtil {
+	override onCrop(shape: TLImageShape, info: TLCropInfo<TLImageShape>) {
+		return getCropBox(shape, freeCrop(this.editor, info));
 	}
 }
