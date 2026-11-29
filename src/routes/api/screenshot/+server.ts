@@ -39,7 +39,11 @@ export const GET: RequestHandler = async ({ url, platform, request }) => {
 			if (width) {
 				const sized = await fullScreenshotCopy(env, kept, width);
 				if (!sized) return failure('No screenshot of that page has been taken.', 404);
-				return picture(sized.body, kept.cached ? 'HIT' : 'MISS', 'image/jpeg');
+				const response = picture(sized.body, kept.cached ? 'HIT' : 'MISS', 'image/jpeg');
+				// Which was sent: the copy asked for, or the capture itself and why. A capture sent in a copy's place isn't kept by browsers, so the copy is asked for again.
+				response.headers.set('X-Screenshot-Copy', sized.copy ? String(width) : `capture; ${(sized.why ?? '').replace(/[^\x20-\x7e]/g, '?')}`);
+				if (!sized.copy) response.headers.set('Cache-Control', 'no-store');
+				return response;
 			}
 			const stored = await env.SCREENSHOTS?.get(kept.key);
 			if (!stored) return failure('No screenshot of that page has been taken.', 404);

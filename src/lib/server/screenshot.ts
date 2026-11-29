@@ -217,14 +217,14 @@ export function copyWidth(asked: string | null): number | null {
  * the capture. Where it can't be made (no `IMAGES`, or a capture too long for it), the capture
  * itself is answered, and `copy` says which was.
  */
-export async function fullScreenshotCopy(env: ScreenshotEnvironment, kept: FullScreenshot, width: number): Promise<{ body: ReadableStream | ArrayBuffer; copy: boolean } | null> {
+export async function fullScreenshotCopy(env: ScreenshotEnvironment, kept: FullScreenshot, width: number): Promise<{ body: ReadableStream | ArrayBuffer; copy: boolean; why?: string } | null> {
 	if (!env.SCREENSHOTS) return null;
 	const key = copyKey(kept.key, width);
 	const copy = width < kept.width ? await env.SCREENSHOTS.get(key).catch(() => null) : null;
 	if (copy) return { body: copy.body, copy: true };
 	const stored = await env.SCREENSHOTS.get(kept.key);
 	if (!stored) return null;
-	if (!env.IMAGES || width >= kept.width) return { body: stored.body, copy: false };
+	if (!env.IMAGES || width >= kept.width) return { body: stored.body, copy: false, why: env.IMAGES ? 'no narrower' : 'no IMAGES' };
 	const capture = await stored.arrayBuffer();
 	try {
 		const made = await (await env.IMAGES.input(new Blob([capture]).stream()).transform({ width }).output({ format: 'image/jpeg', quality: 80 })).response().arrayBuffer();
@@ -233,6 +233,6 @@ export async function fullScreenshotCopy(env: ScreenshotEnvironment, kept: FullS
 		return { body: made, copy: true };
 	} catch (error) {
 		console.warn(JSON.stringify({ event: 'full_screenshot_copy_failed', width, height: kept.height, detail: String(error).slice(0, 200) }));
-		return { body: capture, copy: false };
+		return { body: capture, copy: false, why: String(error).slice(0, 200) };
 	}
 }
