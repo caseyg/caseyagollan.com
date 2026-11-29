@@ -143,4 +143,14 @@ describe('source index', () => {
 		expect(index.nearest([1, 0, 0], { what: 'image', not: 'readwise:a' }).map((entry) => entry.key)).toEqual(['readwise:c']);
 		expect(index.nearest([1, 0, 0])[0].score).toBeCloseTo(1, 5);
 	});
+
+	test('nearest reads more vectors than it holds at once, and finds the nearest wherever they are', () => {
+		const index = memoryIndex();
+		// Three pages' worth, the nearest ones first, in the middle and last.
+		for (let n = 0; n < 9000; n++) index.saveVector(`readwise:${n}`, n % 2 ? 'image' : 'text', n === 0 ? [1, 0.01] : n === 4500 ? [1, 0.02] : n === 8999 ? [1, 0] : [Math.cos(1 + (n % 7) / 10), Math.sin(1 + (n % 7) / 10)]);
+		expect(index.nearest([1, 0], { limit: 3 }).map((entry) => entry.key)).toEqual(['readwise:8999', 'readwise:0', 'readwise:4500']);
+		expect(index.nearest([1, 0], { limit: 2, what: 'text', not: 'readwise:0' }).map((entry) => entry.key)[0]).toBe('readwise:4500');
+		expect(index.vectorOf('readwise:8999', 'image')?.[0]).toBeCloseTo(1, 5);
+		expect(index.vectorOf('readwise:8999', 'text')).toBeUndefined();
+	});
 });

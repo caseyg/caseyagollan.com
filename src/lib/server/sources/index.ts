@@ -131,6 +131,11 @@ export function ftsTerms(query: string): string[] {
 	return [...new Set((query.toLowerCase().normalize('NFKC').match(/[\p{L}\p{N}]+/gu) ?? []).filter((word) => word.length > 1 || /\p{N}/u.test(word)))].slice(0, 12).map((word) => `"${word}"`);
 }
 
+/** Vectors compared at a time in `nearest`: a few megabytes. */
+const VECTOR_PAGE = 4000;
+/** A stored vector as numbers. Copied, since a blob needn't start where four-byte numbers can. */
+const floats = (blob: ArrayBuffer | Uint8Array) => { const bytes = blob instanceof Uint8Array ? blob : new Uint8Array(blob); return new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)); };
+
 export class SourceIndex {
 	constructor(private readonly sql: Sql) {}
 
@@ -261,7 +266,6 @@ export class SourceIndex {
 			this.sql.all('DELETE FROM docs_fts WHERE rowid = ?', row.rowid);
 			this.sql.all('DELETE FROM docs WHERE rowid = ?', row.rowid);
 			this.sql.all('DELETE FROM vectors WHERE key = ?', documentKey(source, id));
-			this.matrix = undefined;
 			gone.push(documentKey(source, id));
 		}
 		return gone;
@@ -547,45 +551,42 @@ export class SourceIndex {
 		norm = Math.sqrt(norm) || 1;
 		for (let index = 0; index < vector.length; index++) vector[index] /= norm;
 		this.sql.all('INSERT OR REPLACE INTO vectors (key, what, v) VALUES (?, ?, ?)', key, what, new Uint8Array(vector.buffer));
-		this.matrix = undefined;
-	}
-
-	/** Every vector, read once and kept until one changes: a few megabytes for some thousands of documents. */
-	private matrix?: { keys: string[]; whats: string[]; vectors: Float32Array[] };
-	private loadVectors() {
-		if (this.matrix) return this.matrix;
-		const rows = this.sql.all<{ key: string; what: string; v: ArrayBuffer | Uint8Array }>('SELECT key, what, v FROM vectors');
-		const floats = (blob: ArrayBuffer | Uint8Array) => { const bytes = blob instanceof Uint8Array ? blob : new Uint8Array(blob); return new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)); };
-		return (this.matrix = { keys: rows.map((row) => row.key), whats: rows.map((row) => row.what), vectors: rows.map((row) => floats(row.v)) });
 	}
 
 	vectorOf(key: string, what: 'text' | 'image'): Float32Array | undefined {
-		const { keys, whats, vectors } = this.loadVectors();
-		const at = keys.findIndex((one, index) => one === key && whats[index] === what);
-		return at < 0 ? undefined : vectors[at];
+		const row = this.sql.all<{ v: ArrayBuffer | Uint8Array }>('SELECT v FROM vectors WHERE key = ? AND what = ?', key, what)[0];
+		return row ? floats(row.v) : undefined;
 	}
 
 	/**
 	 * The documents whose vectors lie nearest `query`, nearest first, each once (by its better
-	 * vector). Compared one by one: at this size that is a few milliseconds and needs no other service.
+	 * vector). Compared one by one, a few thousand rows at a time: every vector at once is more
+	 * memory than the object has once there are tens of thousands, and reset it.
 	 */
 	nearest(query: ArrayLike<number>, options: { what?: 'text' | 'image'; not?: string; limit?: number } = {}): { key: string; score: number; what: string }[] {
-		const { keys, whats, vectors } = this.loadVectors();
 		let norm = 0;
 		for (let index = 0; index < query.length; index++) norm += query[index] * query[index];
 		norm = Math.sqrt(norm) || 1;
-		const best = new Map<string, { key: string; score: number; what: string }>();
-		for (let row = 0; row < vectors.length; row++) {
-			if ((options.what && whats[row] !== options.what) || keys[row] === options.not) continue;
-			const vector = vectors[row];
-			if (vector.length !== query.length) continue;
-			let dot = 0;
-			for (let index = 0; index < vector.length; index++) dot += vector[index] * query[index];
-			const score = dot / norm;
-			const had = best.get(keys[row]);
-			if (!had || score > had.score) best.set(keys[row], { key: keys[row], score, what: whats[row] });
+		const limit = options.limit ?? 20;
+		let best = new Map<string, { key: string; score: number; what: string }>();
+		for (let after = 0; ; ) {
+			const rows = this.sql.all<{ id: number; key: string; what: string; v: ArrayBuffer | Uint8Array }>(`SELECT rowid AS id, key, what, v FROM vectors WHERE rowid > ?${options.what ? ' AND what = ?' : ''} ORDER BY rowid LIMIT ${VECTOR_PAGE}`, ...(options.what ? [after, options.what] : [after]));
+			for (const row of rows) {
+				if (row.key === options.not) continue;
+				const vector = floats(row.v);
+				if (vector.length !== query.length) continue;
+				let dot = 0;
+				for (let index = 0; index < vector.length; index++) dot += vector[index] * query[index];
+				const score = dot / norm;
+				const had = best.get(row.key);
+				if (!had || score > had.score) best.set(row.key, { key: row.key, score, what: row.what });
+			}
+			// Only the nearest are kept between pages.
+			if (best.size > limit * 4) best = new Map([...best.values()].sort((a, b) => b.score - a.score).slice(0, limit).map((entry) => [entry.key, entry]));
+			if (rows.length < VECTOR_PAGE) break;
+			after = rows[rows.length - 1].id;
 		}
-		return [...best.values()].sort((a, b) => b.score - a.score).slice(0, options.limit ?? 20);
+		return [...best.values()].sort((a, b) => b.score - a.score).slice(0, limit);
 	}
 
 	// ------------------------------------------------------------ reading
