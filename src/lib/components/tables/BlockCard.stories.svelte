@@ -1,6 +1,6 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
-	import { blocks, blueskyRepost, mastodonLike, note, reply } from '$lib/storybook/fixtures';
+	import { blocks, blueskyRepost, clippingPictures, mastodonLike, note, reply } from '$lib/storybook/fixtures';
 	import { sourceView } from '$lib/table-post-source';
 	import BlockCard from './BlockCard.svelte';
 
@@ -32,6 +32,20 @@
 	</div>
 </Story>
 
+
+<!--
+	A quote two ways: its words as plain text, and as a clipping, photographed on their page in the
+	page's own type and cut to their shape (a whole passage, and a single line). The last is a
+	clipping whose picture can't be taken: it stays the plain quote.
+-->
+<Story asChild name="Quote and clipping">
+	<div class="tiles">
+		<div class="tile" style="width: 300px; height: 200px"><BlockCard block={{ ...blocks.clipping, form: undefined }} /></div>
+		<div class="tile" style="width: 320px; height: 85px"><BlockCard block={blocks.clipping} clipSrc={clippingPictures(blocks.clipping)} /></div>
+		<div class="tile" style="width: 320px; height: 45px"><BlockCard block={blocks.clippingLine} clipSrc={clippingPictures(blocks.clippingLine)} /></div>
+		<div class="tile" style="width: 300px; height: 200px"><BlockCard block={blocks.clipping} clipSrc="/missing-clipping.png" /></div>
+	</div>
+</Story>
 
 <!-- An older table's plain link to one of the site's posts draws as that post, and upgrades to it when Casey opens the table. -->
 <Story asChild name="Link to a site post">

@@ -10,6 +10,9 @@
 		/** Whether the selected blocks show their source line and kind tile; with `ondetails`, the bar has the Details switch. */
 		details?: 'shown' | 'hidden' | 'mixed';
 		ondetails?: (shown: boolean) => void;
+		/** Whether the selected quotes are drawn as clippings (as their page prints them); with `onclipping`, the bar has the Clipping switch. */
+		clipping?: 'on' | 'off' | 'mixed';
+		onclipping?: (on: boolean) => void;
 		/** Whether the one picture selected is being cropped; with `oncrop`, the bar has Crop. Unset when the selection can't be cropped. */
 		crop?: 'off' | 'on';
 		oncrop?: (on: boolean) => void;
@@ -30,13 +33,13 @@
 		compact?: boolean;
 	}
 
-	let { details, ondetails, crop, oncrop, tagging = false, ontags, onscreenshot, pdf = false, shooting = false, onaction, arrange, compact = false }: Props = $props();
+	let { details, ondetails, clipping, onclipping, crop, oncrop, tagging = false, ontags, onscreenshot, pdf = false, shooting = false, onaction, arrange, compact = false }: Props = $props();
 
-	const own = $derived(!!((details && ondetails) || (crop && oncrop) || ontags || onscreenshot));
+	const own = $derived(!!((details && ondetails) || (clipping && onclipping) || (crop && oncrop) || ontags || onscreenshot));
 </script>
 
 <!--
-	What can be done to the things selected on a table: first what their kind offers (details, crop,
+	What can be done to the things selected on a table: first what their kind offers (details, clipping, crop,
 	a screenshot, tags), then what any selection offers (a copy, removing it, and the rest under ⋯).
 	It shows only while there is something to offer.
 -->
@@ -52,6 +55,9 @@
 	<FloatingBar label="Selection" size="sm" class="table-selection-bar">
 		{#if details && ondetails}
 			{@render act('properties', 'Details', () => ondetails(details !== 'shown'), { pressed: details === 'shown' })}
+		{/if}
+		{#if clipping && onclipping}
+			{@render act('scissors', 'Clipping', () => onclipping(clipping !== 'on'), { pressed: clipping === 'on' })}
 		{/if}
 		{#if crop && oncrop}
 			{@render act('crop', 'Crop', () => oncrop(crop !== 'on'), { pressed: crop === 'on' })}

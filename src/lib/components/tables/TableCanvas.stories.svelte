@@ -1,6 +1,7 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
-	import { blocks } from '$lib/storybook/fixtures';
+	import { blocks, clippingPictures } from '$lib/storybook/fixtures';
+	import { useClippingPictures } from '$lib/table-clipping';
 	import TableCanvas from './TableCanvas.svelte';
 	import TableControls from './TableControls.svelte';
 	import MindMapHelp from './MindMapHelp.svelte';
@@ -162,6 +163,22 @@ Each morning starts with a short demo, then people work on their own sites.
 		}
 		ready.zoomToFit();
 		await ready.perform({ op: 'select', ids: made.slice(1, 2), zoom: false });
+	}
+
+	const short = (id: string) => id.replace(/^shape:/, '');
+	// A page's block, a quote taken from it (plain), a clipping of one of its sentences, and a text block of its words.
+	async function onclippings(ready: TableApi) {
+		useClippingPictures(clippingPictures);
+		api = ready;
+		ready.subscribe((state) => (view = state));
+		const [page] = ready.addBlocks([{ kind: 'post', url: '/2026/11/06/changelog/', title: 'Changelog', meta: 'article · 2026-11-06', icon: '📄' }], { x: 0, y: 0 }, { page: true, select: false });
+		const [quote] = ready.addBlocks([{ ...blocks.clipping, form: undefined }], { x: 320, y: 0 }, { page: true, select: false, linkFrom: [short(page)] });
+		ready.addBlocks([blocks.clippingLine], { x: 700, y: 0 }, { page: true, select: false, linkFrom: [short(quote)] });
+		// Words of the page written into a text block joined to it clip the same way.
+		const text = (await ready.perform({ op: 'add_note', text: blocks.clippingLine.excerpt, style: 'text', w: 300, at: { x: 0, y: 320 } })) as { added: { id: string }[] };
+		await ready.perform({ op: 'connect', links: [{ from: short(page), to: text.added[0].id }] });
+		ready.zoomToFit();
+		await ready.perform({ op: 'select', ids: [short(quote)], zoom: false });
 	}
 
 	async function onareas(ready: TableApi) {
@@ -430,6 +447,20 @@ Each morning starts with a short demo, then people work on their own sites.
 				onaddlinked={(added, from) => api?.addBlocks(added, undefined, { near: source, linkFrom: from })}
 			/>
 		</div>
+	</div>
+</Story>
+
+<!--
+	Clippings: a quote can be drawn as plain text or as its page prints it (Clipping, in the bar over
+	the tools while a quote is selected). Double-click the plain quote to select some of its words,
+	with the device's own selection handles, and Clip sets just those down as a clipping joined to it.
+	Double-clicking a clipping opens its page at the passage. Words selected in a text block clip
+	too, when an arrow joins it to the block of the page they are from.
+-->
+<Story asChild name="Clippings">
+	<div class="frame tall">
+		<TableCanvas document={null} editable onready={onclippings} />
+		<TableControls editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} selection={view.selection} details={view.details} ondetails={(shown) => api?.setDetails(shown)} clipping={view.clipping} onclipping={(on) => api?.setClipping(on)} clip={view.clip} onclip={() => api?.clipSelection()} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()} />
 	</div>
 </Story>
 

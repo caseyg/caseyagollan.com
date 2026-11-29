@@ -2,6 +2,7 @@
 	import { onMount, type ComponentProps } from 'svelte';
 	import { keepBars, keptBars, nextBars, type TableBars } from '$lib/table-bars';
 	import type { SelectionAction, SelectionArrange } from '$lib/table-menus';
+	import ClipOffer from './ClipOffer.svelte';
 	import type { PdfPages } from '$lib/table-render';
 	import TableSelectionBar from './TableSelectionBar.svelte';
 	import TableToolbar from './TableToolbar.svelte';
@@ -20,6 +21,12 @@
 		/** Whether the selected blocks show their details; with `ondetails`, a Details switch shows while blocks are selected. */
 		details?: 'shown' | 'hidden' | 'mixed';
 		ondetails?: (shown: boolean) => void;
+		/** Whether the selected quotes are drawn as clippings; with `onclipping`, a Clipping switch shows while quotes are selected. */
+		clipping?: 'on' | 'off' | 'mixed';
+		onclipping?: (on: boolean) => void;
+		/** Words selected inside a quote and where their block is in the window; with `onclip`, Clip is offered under it. */
+		clip?: { x: number; y: number; top?: number };
+		onclip?: () => void;
 		/** Whether the one picture selected is being cropped; with `oncrop`, Crop shows while a picture is selected. */
 		crop?: 'off' | 'on';
 		oncrop?: (on: boolean) => void;
@@ -44,7 +51,7 @@
 		compact?: boolean;
 	}
 
-	let { editable = false, canUndo, canRedo, onundo, onredo, onfit, details, ondetails, crop, oncrop, tagging, ontags, onscreenshot, pdf, shooting, onselection, arrange, bars = $bindable(), compact: forced, selection = [], ...tools }: Props = $props();
+	let { editable = false, canUndo, canRedo, onundo, onredo, onfit, details, ondetails, clipping, onclipping, clip, onclip, crop, oncrop, tagging, ontags, onscreenshot, pdf, shooting, onselection, arrange, bars = $bindable(), compact: forced, selection = [], ...tools }: Props = $props();
 
 	let width = $state(0);
 	/** Below this the tools take the whole row, so history and view move up above them. */
@@ -81,11 +88,12 @@
 	The corner bar leads with the switch for zen: all the bars, the tools alone, or none. Whatever
 	is put away, that button stays where it was.
 -->
+{#if editable && clip && onclip}<ClipOffer x={clip.x} y={clip.y} top={clip.top} {onclip} />{/if}
 <div class="table-controls" class:stacked class:compact class:zen={showing === 'none'} bind:clientWidth={width}>
 	<div class="view"><TableViewBar {canUndo} {canRedo} onundo={editable ? onundo : undefined} onredo={editable ? onredo : undefined} {onfit} bars={showing} onbars={turn} /></div>
 	{#if editable && showing !== 'none'}
 		{#if selection.length && showing === 'all'}
-			<div class="selection"><TableSelectionBar {details} {ondetails} {crop} {oncrop} {tagging} {ontags} {onscreenshot} {pdf} {shooting} onaction={onselection} {arrange} {compact} /></div>
+			<div class="selection"><TableSelectionBar {details} {ondetails} {clipping} {onclipping} {crop} {oncrop} {tagging} {ontags} {onscreenshot} {pdf} {shooting} onaction={onselection} {arrange} {compact} /></div>
 		{/if}
 		<div class="tools"><TableToolbar {...tools} {selection} {compact} fill={stacked} /></div>
 	{/if}
