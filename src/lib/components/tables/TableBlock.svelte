@@ -48,8 +48,9 @@
 		inset: auto 0 0;
 		padding: var(--space-1);
 		border-radius: 0 0 var(--radius-sm) var(--radius-sm);
-		background: color-mix(in srgb, var(--bg-primary) 88%, transparent);
-		backdrop-filter: blur(3px);
+		/* No blur behind it: a blurred strip under arrows made iPhone Safari keep whole tables in graphics
+		   memory, and a table with a long screenshot on it closed the page. */
+		background: color-mix(in srgb, var(--bg-primary) 94%, transparent);
 		font-size: var(--fs-xs);
 		pointer-events: none;
 	}
