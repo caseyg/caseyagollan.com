@@ -797,7 +797,7 @@ describe('the chat’s tools', () => {
 	test('table_render screenshots a whole web page once, keeps it, and refuses addresses that aren’t public', async () => {
 		const ops: { op: string; blocks?: { kind: string; url: string; image?: string; title: string }[]; sizes?: unknown[]; plain?: boolean; links?: unknown[] }[] = [];
 		const kept = new Map<string, { size: number; customMetadata?: Record<string, string> }>();
-		const SCREENSHOTS = { head: async (key: string) => kept.get(key) ?? null, put: async (key: string, body: ArrayBuffer, options: { customMetadata?: Record<string, string> }) => { kept.set(key, { size: body.byteLength, customMetadata: options.customMetadata }); } };
+		const SCREENSHOTS = { head: async (key: string) => kept.get(key) ?? null, put: async (key: string, body: ArrayBuffer, options: { customMetadata?: Record<string, string> }) => { kept.set(key, { size: body.byteLength, customMetadata: options.customMetadata }); }, delete: async (keys: string | string[]) => { for (const key of [keys].flat()) kept.delete(key); } };
 		const asked: { url: string; body?: { url: string; screenshotOptions: { fullPage: boolean } } }[] = [];
 		const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, 5400 >> 8, 5400 & 255, 1280 >> 8, 1280 & 255, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1, 0xff, 0xd9]);
 		const renderFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
