@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { flushSync, onMount, tick, untrack } from 'svelte';
 	import type { PageData } from './$types';
 	import Nav from '$lib/components/Nav.svelte';
 	import { BlockPicker, MindMapHelp, RenameTable, TableCanvas, TableContextMenu, TableControls, TableDocumentMenu, TableHistoryBar, TableWireframe, TagDock, TABLES_CRUMB, type HistoryMoment, type TableApi, type TableState } from '$lib/components/tables';
@@ -84,6 +84,8 @@
 		api?.goToBlock(block);
 	}
 	/** The block that was selected when Add opened; the picker offers its page's pieces. */
+	/** The Add menu, while it is open. */
+	let picker = $state<{ focusSearch: () => void }>();
 	let source = $state<Block>();
 	// Everything selected when Add was pressed: what Similar finds the like of.
 	let like = $state<LikeThing[]>([]);
@@ -565,6 +567,16 @@
 		if (turned) return;
 		showAdding(!adding);
 		if (adding && !pinned) tagging = null;
+		// Opened to search (nothing selected to show pieces or the like of): the cursor goes to the search box.
+		if (adding && !selected.length) {
+			// Drawn at once, so the focus is made during the tap and a phone raises its keyboard.
+			try {
+				flushSync();
+				picker?.focusSearch();
+			} catch {
+				void tick().then(() => picker?.focusSearch());
+			}
+		}
 	}
 
 	/** A whole-page screenshot can be taken of the block selected on its own, by Casey: it runs a browser and keeps a file. */
@@ -822,6 +834,7 @@
 			<!-- One picker in two places: a menu over the table, or a sidebar the table makes room for. It keeps what it was showing when it moves. -->
 			<div class={pinned ? 'sidebar' : 'dock dock--picker'} data-covers={pinned ? undefined : 'top-right'}>
 				<BlockPicker
+					bind:this={picker}
 					search={session.mode === 'owner' ? ownerSearch : searchBlocks}
 					owner={session.mode === 'owner'}
 					placed={view.placed}

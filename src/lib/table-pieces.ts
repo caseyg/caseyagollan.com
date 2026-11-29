@@ -18,6 +18,18 @@ export function piecesPath(block: Pick<Block, 'kind' | 'url'>, wikiHref: (url: s
 	return null;
 }
 
+/** The channel an are.na address is of (`are.na/<owner>/<channel>`), by its slug; null for a block or any other page there. */
+export function arenaChannelSlug(address: string): string | null {
+	try {
+		const url = new URL(address);
+		if (!/^(www\.)?are\.na$/i.test(url.hostname)) return null;
+		const [owner, channel, ...rest] = url.pathname.split('/').filter(Boolean);
+		return owner && channel && !rest.length && owner !== 'block' ? decodeURIComponent(channel) : null;
+	} catch {
+		return null;
+	}
+}
+
 /** The web page a link's pieces come from: links, Raindrop and Are.na blocks, and pieces taken from them. */
 export function remotePiecesUrl(block: Pick<Block, 'kind' | 'url'>): string | null {
 	// A Bluesky or Mastodon post taken out of a page is read where it was posted.
@@ -26,9 +38,10 @@ export function remotePiecesUrl(block: Pick<Block, 'kind' | 'url'>): string | nu
 		const url = new URL(block.url);
 		if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
 		if (url.hostname === 'caseyagollan.com' || url.hostname === 'www.caseyagollan.com') return null;
-		// An are.na page is an app's shell, placeholder words until its script runs: nothing to take from it.
-		if (/^(www\.)?are\.na$/i.test(url.hostname)) return null;
 		url.hash = '';
+		// An are.na page is an app's shell, placeholder words until its script runs: nothing to take from it.
+		// A channel's pieces are its blocks, asked of Are.na itself.
+		if (/^(www\.)?are\.na$/i.test(url.hostname)) return arenaChannelSlug(url.href) ? url.href : null;
 		return url.href;
 	} catch {
 		return null;
