@@ -77,7 +77,7 @@ For media, POST multipart `file` to `/micropub/media`; expect 201 and a public m
 
 ## Durable delivery
 
-`worker.mjs` preserves SvelteKit's fetch handler and adds a scheduled handler. Production config has a five-minute cron, but processing requires persistent `PUBLISHING_ENABLED=true` and `PUBLISHING_DELIVERY_ENABLED=true` settings. Preview never enables delivery during these checks.
+`worker.mjs` preserves SvelteKit's fetch handler and adds a scheduled handler. Production config has a five-minute cron, and processing requires persistent `PUBLISHING_ENABLED=true` and `PUBLISHING_DELIVERY_ENABLED=true` settings; both are checked in for production. With delivery off, posts published with "Also post to" or `mp-syndicate-to` queue and are never sent. Preview never enables delivery.
 
 A private R2 outbox stores immutable canonical jobs, a separate actionable index, recoverable transition intents, CAS leases, checkpoints and bounded retry state. Terminal history cannot delay active jobs. Micropub commits and manifest recovery share a transition identity; delete/restore still produces new Webmention transitions. First scan seeds old history without broadcasting old links. Explicit syndication requests are retained.
 

@@ -46,7 +46,8 @@
 		"PUBLISHING_AUTH_MODE": "internal",
 		"PUBLISHING_ENABLED": "true",
 		"PESOS_ENABLED": "true",
-		"PUBLISHING_DELIVERY_ENABLED": "false",
+		/** Sends queued Webmentions and the social copies a post asks for ("Also post to", mp-syndicate-to). Previews keep this off. */
+		"PUBLISHING_DELIVERY_ENABLED": "true",
 		"WEBSUB_ENABLED": "true",
 		/** The source cache keeps itself in sync here; previews sync only when the owner asks (/account). */
 		"SOURCES_SYNC": "true",
