@@ -13,6 +13,7 @@
 	let empty = $state<TableContextMenu>();
 	let some = $state<TableContextMenu>();
 	let picture = $state<TableContextMenu>();
+	let areaMenu = $state<TableContextMenu>();
 	let chosen = $state('nothing yet');
 	const open = (menu: TableContextMenu | undefined) => (event: MouseEvent) => { event.preventDefault(); void menu?.openAt({ x: event.clientX, y: event.clientY }); };
 </script>
@@ -33,6 +34,12 @@
 <Story asChild name="A cropped picture">
 	<div class="area" role="presentation" oncontextmenu={open(picture)}>Right-click anywhere in this box. Chose: {chosen}</div>
 	<TableContextMenu bind:this={picture} state={{ ...table, selection: [{ id: 'a', type: 'image' }], details: 'shown', crop: 'off', cropped: true }} oncrop={(on) => (chosen = on ? 'crop' : 'done cropping')} onresetcrop={() => (chosen = 'reset crop')} />
+</Story>
+
+<!-- An area selected (or something inside one): Area layout opens the three ways it sets out what it holds, the one in effect checked. -->
+<Story asChild name="An area">
+	<div class="area" role="presentation" oncontextmenu={open(areaMenu)}>Right-click anywhere in this box. Chose: {chosen}</div>
+	<TableContextMenu bind:this={areaMenu} state={{ ...table, selection: [{ id: 'f', type: 'frame' }], area: 'row' }} onarea={(layout) => (chosen = `area ${layout}`)} onlayout={(layout, scope) => (chosen = `${layout} for the ${scope}`)} />
 </Story>
 
 <style>

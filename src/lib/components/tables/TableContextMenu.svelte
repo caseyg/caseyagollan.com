@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { AreaLayout } from '$lib/table-stack';
 	import { contextItems, toolChoice, type LayoutScope, type TableContextState } from '$lib/table-menus';
 	import type { TablePostAs } from '$lib/table-post';
 	import ContextMenu from '../ui/ContextMenu.svelte';
@@ -16,6 +17,7 @@
 		onadd?: () => void;
 		ondetails?: (shown: boolean) => void;
 		oncrop?: (on: boolean) => void;
+		onarea?: (layout: AreaLayout) => void;
 		onresetcrop?: () => void;
 		ontags?: () => void;
 		onundo?: () => void;
@@ -27,7 +29,7 @@
 		onpublish?: (published: boolean) => void;
 	}
 
-	let { state: table, ontool, onmedia, onlayout, onautolayout, onmindmap, onmindmapkeys, onadd, ondetails, oncrop, onresetcrop, ontags, onundo, onredo, onfit, onvoice, onvoicechoice, onpost, onpublish }: Props = $props();
+	let { state: table, ontool, onmedia, onlayout, onautolayout, onmindmap, onmindmapkeys, onadd, ondetails, oncrop, onresetcrop, onarea, ontags, onundo, onredo, onfit, onvoice, onvoicechoice, onpost, onpublish }: Props = $props();
 
 	let menu = $state<ContextMenu>();
 	let picker = $state<HTMLInputElement>();
@@ -66,6 +68,7 @@
 		else if (kind === 'details') ondetails?.(table.details !== 'shown');
 		else if (kind === 'crop') oncrop?.(table.crop !== 'on');
 		else if (kind === 'crop-reset') onresetcrop?.();
+		else if (kind === 'area') onarea?.(arg as AreaLayout);
 		else if (kind === 'add') onadd?.();
 		else if (kind === 'tags') ontags?.();
 		else if (kind === 'undo') onundo?.();

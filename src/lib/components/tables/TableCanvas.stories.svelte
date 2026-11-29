@@ -170,6 +170,25 @@ Each morning starts with a short demo, then people work on their own sites.
 		ready.zoomToFit();
 	}
 
+	// A horizontal area holding two notes and a vertical area of three; a loose note and a block below it to drag in.
+	async function onstacks(ready: TableApi) {
+		api = ready;
+		ready.subscribe((state) => (view = state));
+		const made = async (text: string, x: number, y: number) => ((await ready.perform({ op: 'add_note', text, at: { x, y } })) as { added: { id: string }[] }).added[0].id;
+		const framed = async (name: string, ids: string[]) => ((await ready.perform({ op: 'frame', name, ids })) as { added: string[] }).added[0];
+		const layout = async (id: string, as: 'row' | 'column') => { await ready.perform({ op: 'select', ids: [id], zoom: false }); ready.setAreaLayout(as); };
+		// (Made first: a note made once the areas are there would start inside one.)
+		await made('Drag me in', 0, 760);
+		const sources = [await made('Books', 700, 0), await made('Wiki', 700, 260), await made('Saves', 700, 520)];
+		const column = await framed('Sources', sources);
+		await layout(column, 'column');
+		const row = await framed('Reading', [await made('Now', 0, 0), await made('Next', 300, 60), column]);
+		await layout(row, 'row');
+		ready.addBlocks([blocks.book], { x: 300, y: 760 }, { page: true, select: false, plain: true });
+		ready.deselect();
+		ready.zoomToFit();
+	}
+
 	// Two stickies and a picture to drop on one another; two text blocks with an arrow each from the same sticky, to combine.
 	// Two pictures taken out of a page, one with its details and one without; the first is selected, ready to crop.
 	async function oncrop(ready: TableApi) {
@@ -268,6 +287,22 @@ Each morning starts with a short demo, then people work on their own sites.
 <Story asChild name="Areas">
 	<div class="frame">
 		<TableCanvas document={null} editable onready={onareas} />
+	</div>
+</Story>
+
+<!--
+	Areas that stack: with an area selected (or anything inside one), the selection bar leads with
+	its layout: Freeform, Horizontal or Vertical. A stacked area keeps what it holds in a line, evenly
+	apart, and is exactly as large as the line. Drag a note or a block over it and a bar marks
+	the place it would take; let go and it drops into that place. Drag one along the line to reorder it, or
+	off the area to take it out. Areas inside areas each keep their own layout: add to the vertical
+	one here and the horizontal one around it grows. Freeform is an ordinary area again, with things
+	left where they stood. The right-click menu has the same three under Area layout.
+-->
+<Story asChild name="Stacking areas">
+	<div class="frame">
+		<TableCanvas document={null} editable onready={onstacks} />
+		<TableControls editable tool={view.tool} canUndo={view.canUndo} canRedo={view.canRedo} geo={view.geo} ontool={(tool, geo) => api?.setTool(tool as TableTool, geo)} selection={view.selection} details={view.details} ondetails={(shown) => api?.setDetails(shown)} area={view.area} onarea={(layout) => api?.setAreaLayout(layout)} onundo={() => api?.undo()} onredo={() => api?.redo()} onfit={() => api?.zoomToFit()} />
 	</div>
 </Story>
 

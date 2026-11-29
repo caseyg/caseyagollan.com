@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, type ComponentProps } from 'svelte';
 	import { keepBars, keptBars, nextBars, type TableBars } from '$lib/table-bars';
+	import type { AreaLayout } from '$lib/table-stack';
 	import TableSelectionBar from './TableSelectionBar.svelte';
 	import TableToolbar from './TableToolbar.svelte';
 	import TableViewBar from './TableViewBar.svelte';
@@ -21,6 +22,9 @@
 		/** Whether the one picture selected is being cropped; with `oncrop`, Crop shows while a picture is selected. */
 		crop?: 'off' | 'on';
 		oncrop?: (on: boolean) => void;
+		/** How the selected areas set out what they hold; with `onarea`, the three layouts show while an area (or something in one) is selected. */
+		area?: AreaLayout | 'mixed';
+		onarea?: (layout: AreaLayout) => void;
 		/** Whether the tag panel is open. With `ontags`, Tags shows while something is selected. */
 		tagging?: boolean;
 		ontags?: () => void;
@@ -34,7 +38,7 @@
 		compact?: boolean;
 	}
 
-	let { editable = false, canUndo, canRedo, onundo, onredo, onfit, details, ondetails, crop, oncrop, tagging, ontags, bars = $bindable(), compact: forced, selection = [], ...tools }: Props = $props();
+	let { editable = false, canUndo, canRedo, onundo, onredo, onfit, details, ondetails, crop, oncrop, area, onarea, tagging, ontags, bars = $bindable(), compact: forced, selection = [], ...tools }: Props = $props();
 
 	let width = $state(0);
 	/** Below this the tools take the whole row, so history and view move up above them. */
@@ -75,7 +79,7 @@
 	<div class="view"><TableViewBar {canUndo} {canRedo} onundo={editable ? onundo : undefined} onredo={editable ? onredo : undefined} {onfit} bars={showing} onbars={turn} /></div>
 	{#if editable && showing !== 'none'}
 		{#if selection.length && showing === 'all'}
-			<div class="selection"><TableSelectionBar {details} {ondetails} {crop} {oncrop} {tagging} {ontags} /></div>
+			<div class="selection"><TableSelectionBar {details} {ondetails} {crop} {oncrop} {area} {onarea} {tagging} {ontags} /></div>
 		{/if}
 		<div class="tools"><TableToolbar {...tools} {selection} {compact} fill={stacked} /></div>
 	{/if}

@@ -15,6 +15,13 @@ export const PictureSelected: Story = { args: { crop: 'off', oncrop: () => {} } 
 export const Cropping: Story = { args: { crop: 'on', oncrop: () => {} } };
 /** A picture set down from this device has no details to show or hide. */
 export const DevicePicture: Story = { args: { details: undefined, crop: 'off', oncrop: () => {} } };
+/** An area selected, or something inside one: how the area sets out what it holds. Freeform leaves things where they are put; Horizontal and Vertical stack them in a line. */
+export const AreaSelected: Story = { args: { details: undefined, area: 'free', onarea: () => {} } };
+export const AreaStackedInARow: Story = { args: { details: undefined, area: 'row', onarea: () => {} } };
+/** A block inside a vertical area: the area's layout beside the block's own controls. */
+export const BlockInAnArea: Story = { args: { area: 'column', onarea: () => {} } };
+/** Areas with different layouts selected together: none is pressed. */
+export const AreasMixed: Story = { args: { details: undefined, area: 'mixed', onarea: () => {} } };
 /** Notes or drawings selected: nothing to show or hide, only tags. */
 export const TagsOnly: Story = { args: { details: undefined } };
 /** A table opened with a pass has no tags. */

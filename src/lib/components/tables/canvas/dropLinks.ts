@@ -6,6 +6,7 @@
 import { getArrowBindings, type Editor, type TLArrowShape, type TLEventInfo, type TLNoteShape, type TLShape, type TLShapeId } from 'tldraw';
 import { BLOCK_SHAPE } from '$lib/tables';
 import { besideSpot, type Box } from '$lib/table-layout';
+import { stacks } from './areaStacks';
 
 export interface DropLinkDeps {
 	/** Ties two things with an arrow. */
@@ -20,9 +21,12 @@ export interface DropLinkDeps {
 const JOINS = (shape: TLShape) => shape.type === 'note' || shape.type === 'image' || shape.type === BLOCK_SHAPE;
 const short = (id: string) => id.replace(/^shape:/, '');
 
-/** The sticky note under a point, topmost first, leaving out what is being carried. */
+/**
+ * The sticky note under a point, topmost first, leaving out what is being carried. A note in an
+ * area that stacks what it holds takes no drops: something let go there is joining the line.
+ */
 export function noteAt(editor: Editor, point: { x: number; y: number }, carried: TLShapeId[] = []): TLNoteShape | undefined {
-	return editor.getCurrentPageShapesSorted().findLast((shape): shape is TLNoteShape => shape.type === 'note' && !carried.includes(shape.id) && !!editor.getShapePageBounds(shape)?.containsPoint(point));
+	return editor.getCurrentPageShapesSorted().findLast((shape): shape is TLNoteShape => shape.type === 'note' && !carried.includes(shape.id) && !stacks(editor.getShape(shape.parentId as TLShapeId)) && !!editor.getShapePageBounds(shape)?.containsPoint(point));
 }
 
 /** Whether an arrow already runs between two things, either way. */
