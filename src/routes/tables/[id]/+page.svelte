@@ -683,7 +683,7 @@
 		{/if}
 		{#if editable && adding}
 			<!-- One picker in two places: a menu over the table, or a sidebar the table makes room for. It keeps what it was showing when it moves. -->
-			<div class={pinned ? 'sidebar' : 'dock dock--picker'}>
+			<div class={pinned ? 'sidebar' : 'dock dock--picker'} data-covers={pinned ? undefined : 'top-right'}>
 				<BlockPicker
 					search={session.mode === 'owner' ? ownerSearch : searchBlocks}
 					owner={session.mode === 'owner'}
@@ -711,7 +711,7 @@
 			</div>
 		{/if}
 		{#if editable && tagging}
-			<div class="dock dock--picker dock--tags">
+			<div class="dock dock--picker dock--tags" data-covers={narrow ? undefined : 'top-right'}>
 				<TagDock taggable={view.taggable} bind:mode={() => tagging ?? "edit", (next) => (tagging = next)} onclose={() => (tagging = null)} />
 			</div>
 		{/if}
@@ -753,6 +753,13 @@
 	@media (min-width: 900px) {
 		.stage.with-sidebar {
 			right: calc(var(--block-picker-width) + 2 * var(--nav-inset));
+		}
+	}
+
+	/* The chat's button and who is here stand beside the sidebar, not on it. (On a phone the sidebar lies along the bottom.) */
+	@media (min-width: 601px) {
+		:global(html:has(.stage.with-sidebar)) {
+			--floating-clear-right: calc(22rem + var(--nav-inset));
 		}
 	}
 
