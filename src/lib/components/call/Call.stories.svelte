@@ -29,6 +29,9 @@
 	<div class="tiles">
 		<CallTile name="Casey Gollan" />
 		<CallTile name="Robin Sloan" audio={false} />
+		<!-- Their view of the table can be followed by pressing the tile; the second is being followed. -->
+		<CallTile name="Robin Sloan" follow={{ color: '#2ee66b', on: false }} onfollow={() => {}} />
+		<CallTile name="Ada" follow={{ color: '#ff8a00', on: true }} onfollow={() => {}} />
 		<CallTile name="Ada" state="connecting" />
 		<CallTile name="A very long name that has to be cut short" state="failed" />
 	</div>

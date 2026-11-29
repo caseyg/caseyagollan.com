@@ -59,6 +59,8 @@ import { dropOnto, dropTarget, installDropLinks, type DropLinkDeps } from './dro
 import { homeArrows, installArrowHomes } from './arrowHomes';
 import { tableChanged } from './tableChanges';
 import { tableSync, type TableSyncOptions } from './tableSync';
+import { followingOf, followPerson, setPeople, watchView } from './follow';
+import type { Cursor, CursorView } from '$lib/cursors';
 import { keepInlineFiles, tableAssetStore, type AssetKeeper } from './tableAssets';
 import { AreaDropOverlayUtil, installAreaStacks, selectedAreaLayout, setAreaLayout, stacks } from './areaStacks';
 import type { AreaLayout } from '$lib/table-stack';
@@ -104,6 +106,8 @@ export interface TableState {
 	selection: ChatSelectionItem[];
 	/** Every block whose tags can be read and changed (`tagRef`), in reading order, with whether it is selected. */
 	taggable: TaggableBlock[];
+	/** Whose view the canvas is following (`./follow`), by their connection to the page's room. */
+	following?: string;
 }
 
 /** A block with tags somewhere: one of the site's posts, a Raindrop bookmark, something in Readwise. */
@@ -134,6 +138,12 @@ export interface TableApi {
 	voice: VoiceCanvas;
 	/** Keeps the table in step with everyone else changing it, until the function returned is called (`./tableSync`). */
 	sync(options: TableSyncOptions): () => void;
+	/** Says who else is on the table and what each sees (`./follow`), so their views can be followed. */
+	setPeople(people: Record<string, Cursor>): void;
+	/** Follows that person's view until the view here is moved by hand; null lets go. `TableState.following` says whose. */
+	follow(id: string | null): void;
+	/** Tells `listener` what this canvas sees, now and at each change, for the others to follow. */
+	watchView(listener: (view: CursorView) => void): () => void;
 	/** Takes up a tool; `geo` is the shape the geo tool draws. */
 	setTool(tool: TableTool, geo?: string): void;
 	/** Sets pictures or videos from this device down in the middle of the view. */
@@ -405,6 +415,9 @@ function apiFor(editor: Editor): TableApi {
 			return attend(editor, 'zoom' in op && op.zoom === false, () => performOp(editor, op, this));
 		},
 		sync: (options) => tableSync(editor, options),
+		setPeople: (people) => setPeople(editor, people),
+		follow: (id) => followPerson(editor, id),
+		watchView: (listener) => watchView(editor, listener),
 		voice: voiceCanvas(editor, { openSpot, pushAside, perform: (op, quiet) => (quiet ? quietly(() => api.perform(op)) : api.perform(op)) }),
 		setTool(tool, geo) {
 			if (tool === 'geo' && geo) editor.setStyleForNextShapes(GeoShapeGeoStyle, geo as TLGeoShapeGeoStyle);
@@ -659,7 +672,8 @@ function apiFor(editor: Editor): TableApi {
 					...(lineStyle(editor) && !editor.getIsReadonly() ? { line: lineStyle(editor) } : {}),
 					arrange: { group: editor.getSelectedShapeIds().length > 1, ungroup: editor.getSelectedShapes().some((shape) => shape.type === 'group') },
 					selection: editor.getSelectedShapes().map((shape) => selectionItem(editor, shape)),
-					taggable: taggable.get()
+					taggable: taggable.get(),
+					following: followingOf(editor)
 				});
 			});
 		}

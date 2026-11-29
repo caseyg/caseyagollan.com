@@ -7,6 +7,8 @@
 		video: boolean;
 		stream?: MediaStream;
 		state?: 'connecting' | 'connected' | 'failed';
+		/** Their view of the table can be followed: their cursor's color, and whether it is being followed now. */
+		follow?: { color: string; on: boolean };
 	}
 </script>
 
@@ -47,9 +49,11 @@
 		onend?: () => void;
 		/** The owner's: takes someone off the call and takes their invitation back. */
 		onremove?: (id: string) => void;
+		/** Someone's tile was pressed: follow their view of the table, or stop. */
+		onfollow?: (id: string) => void;
 	}
 
-	let { status, role, people, self, name = $bindable(''), full = false, listening = false, notice = '', onjoin, onleave, onaudio, onvideo, oninvite, onend, onremove }: Props = $props();
+	let { status, role, people, self, name = $bindable(''), full = false, listening = false, notice = '', onjoin, onleave, onaudio, onvideo, oninvite, onend, onremove, onfollow }: Props = $props();
 
 	let asking = $state(false);
 	let invited = $state<'' | 'copied' | 'failed'>('');
@@ -115,7 +119,7 @@
 		<div class="call-tiles" class:call-tiles--one={(joined ? 1 : 0) + here === 1}>
 			{#if joined && self}<CallTile name={self.name} stream={self.stream} audio={self.audio} video={self.video} self />{/if}
 			{#each people as person (person.id)}
-				<CallTile name={person.name} stream={joined ? person.stream : undefined} audio={person.audio} video={joined && person.video} state={joined ? person.state : 'connected'} onremove={onremove ? () => onremove(person.id) : undefined} />
+				<CallTile name={person.name} stream={joined ? person.stream : undefined} audio={person.audio} video={joined && person.video} state={joined ? person.state : 'connected'} onremove={onremove ? () => onremove(person.id) : undefined} follow={person.follow} onfollow={onfollow ? () => onfollow(person.id) : undefined} />
 			{/each}
 		</div>
 	{/if}

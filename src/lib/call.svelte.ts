@@ -73,6 +73,7 @@ export class Call {
 	#options: CallOptions;
 	#room: CallRoomLink | undefined;
 	#self = '';
+	#cursor = '';
 	#members = new Map<string, CallMember>();
 	#links = new Map<string, { link: PeerLink; stream?: MediaStream; state: PeerState }>();
 	#ice: RTCIceServer[] = STUN_SERVERS;
@@ -202,12 +203,23 @@ export class Call {
 	}
 
 	#tell() {
-		this.#room?.send({ type: 'call:state', audio: this.audio, video: this.video });
+		this.#room?.send({ type: 'call:state', audio: this.audio, video: this.video, ...this.#seen() });
+	}
+
+	/** Says which of the page's live cursors is this person's, so the others can follow what they see. */
+	setCursor(id: string) {
+		if (id === this.#cursor) return;
+		this.#cursor = id;
+		if (this.joined) this.#tell();
+	}
+
+	#seen() {
+		return this.#cursor ? { cursor: this.#cursor } : {};
 	}
 
 	/** Tells the room this page is on the call, and connects to everyone there. */
 	#enter() {
-		this.#room?.send({ type: 'call:join', name: callName(this.name, this.role === 'owner' ? 'Host' : 'Guest'), audio: this.audio, video: this.video });
+		this.#room?.send({ type: 'call:join', name: callName(this.name, this.role === 'owner' ? 'Host' : 'Guest'), audio: this.audio, video: this.video, ...this.#seen() });
 		for (const id of this.#members.keys()) this.#link(id);
 		this.#show();
 	}

@@ -39,6 +39,18 @@ While on a call, everyone changes the table by hand at once, through tldraw sync
 - A viewer's canvas stays read-only and is connected to the room read-only (`isReadonly`), so it shows every change live and can make none.
 - A guest's canvas has the drawing tools and the Add menu's public search. Publishing, history, tags, renaming and voice notes stay the owner's.
 
+## Following someone's view
+
+Anyone on a table's page can follow what another person there sees, on a call or not.
+
+- Every table page tells the page's `CursorRoom` what it sees: its canvas's camera and the size of its view (a `view` message, `src/lib/cursors.ts`, at most ten a second). The room keeps it on the visitor's cursor and passes it on like a pointer's position.
+- The layout's `CursorPresence` holds that connection; the table's page reads who is there through `src/lib/here.svelte.ts`.
+- The canvas turns each person into one of tldraw's own presence records (`tables/canvas/follow.ts`), with no pointer, so tldraw draws nothing for them, and the following is tldraw's `startFollowingUser`: it eases to their view, fits it inside this window, and lets go at the first pan or zoom here.
+- To follow: press a person's dot beside "others here" (`cursors/PresencePeople`), or their tile on a call (`call/CallTile`). Pressing again stops. The canvas is ringed in their color meanwhile.
+- On a call, each person tells the room which of the page's cursors is theirs (`cursor` on `call:join` and `call:state`), which is how a tile finds a view.
+- Two people never follow each other: when the person followed starts following back, whoever was following first stops (`yields`).
+- Someone who has hidden live cursors has no connection to the room, so they can neither follow nor be followed.
+
 ## Voice notes for everyone on the call
 
 When the owner's voice note is on during a call, each guest is written down too (`src/lib/call-voices.svelte.ts`).

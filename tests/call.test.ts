@@ -41,6 +41,8 @@ describe('call messages', () => {
 
 	test('a room reads only well-formed messages', () => {
 		expect(parseCallMessage(JSON.stringify({ type: 'call:join', name: ' Robin ', audio: true, video: 'yes' }))).toEqual({ type: 'call:join', name: 'Robin', audio: true, video: false });
+		expect(parseCallMessage(JSON.stringify({ type: 'call:state', audio: true, video: false, cursor: 'abc' }))).toEqual({ type: 'call:state', audio: true, video: false, cursor: 'abc' });
+		expect(parseCallMessage(JSON.stringify({ type: 'call:join', name: 'Robin', audio: true, video: false, cursor: 7 }))).toEqual({ type: 'call:join', name: 'Robin', audio: true, video: false });
 		expect(parseCallMessage(JSON.stringify({ type: 'call:signal', to: 'abc', signal: { description: { type: 'offer', sdp: 'v=0' }, extra: 1 } }))).toEqual({ type: 'call:signal', to: 'abc', signal: { description: { type: 'offer', sdp: 'v=0' } } });
 		expect(parseCallMessage(JSON.stringify({ type: 'call:signal', to: 'abc', signal: { candidate: null } }))).toEqual({ type: 'call:signal', to: 'abc', signal: { candidate: null } });
 		expect(parseCallMessage(JSON.stringify({ type: 'call:signal', to: 'abc', signal: { description: { type: 'rollback', sdp: '' } } }))).toBeNull();

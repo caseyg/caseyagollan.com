@@ -30,10 +30,12 @@
 		class?: string;
 		/** Words after the icon, for a button that says something, such as who else is here. */
 		children?: Snippet;
+		/** Something that goes with the button and floats beside it, on the side away from the corner: the people a count is of. */
+		lead?: Snippet;
 		[key: string]: unknown;
 	}
 
-	let { icon, label, corner, beside = false, round = false, pressed, busy = false, busyLabel = 'working', onclick, class: className = '', children, ...rest }: Props = $props();
+	let { icon, label, corner, beside = false, round = false, pressed, busy = false, busyLabel = 'working', onclick, class: className = '', children, lead, ...rest }: Props = $props();
 </script>
 
 <!--
@@ -43,6 +45,7 @@
 	to the page's edges reads as one set. Gray, since it controls the page rather than going somewhere.
 -->
 <span class="floating-button {className}" class:floating-button--labelled={!!children} class:floating-button--round={round} data-corner={corner} data-beside={beside ? '' : undefined}>
+	{@render lead?.()}
 	{#if children}
 		<Button {icon} {pressed} {onclick} {...rest}>{@render children()}</Button>
 	{:else}
@@ -55,6 +58,7 @@
 	.floating-button {
 		position: relative;
 		display: inline-flex;
+		gap: var(--nav-inset);
 		/* Its own type size, whatever the page around it uses (a table's page is scaled for its canvas). */
 		font-size: var(--fs-base);
 	}
