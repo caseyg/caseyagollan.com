@@ -433,6 +433,16 @@ export class SourceIndex {
 
 	// ------------------------------------------------------------ embeddings
 
+	/** How far likeness has got: documents with a vector for their words, and those with a picture that have one for it. */
+	vectorCounts(): { text: { total: number; done: number }; images: { total: number; done: number; failed: number } } {
+		const [row] = this.sql.all<{ total: number; text: number | null; pictured: number | null; images: number | null; failed: number | null }>(
+			`SELECT COUNT(*) AS total, SUM(embedded IS NOT NULL) AS text, SUM(image IS NOT NULL AND image != '') AS pictured,
+			 SUM(image IS NOT NULL AND image != '' AND image_embedded IS NOT NULL AND image_embedded != 'failed') AS images,
+			 SUM(image IS NOT NULL AND image != '' AND image_embedded IS 'failed') AS failed FROM docs`
+		);
+		return { text: { total: row?.total ?? 0, done: row?.text ?? 0 }, images: { total: row?.pictured ?? 0, done: row?.images ?? 0, failed: row?.failed ?? 0 } };
+	}
+
 	/** Documents whose words (or picture) have no vector yet, newest first. */
 	unembedded(what: 'text' | 'image', limit: number): { key: string; title: string; summary: string; text: string; highlights: string; image?: string; seen?: string; private: boolean; source: string; kind: string }[] {
 		const where = what === 'text' ? 'd.embedded IS NULL' : "d.image_embedded IS NULL AND d.image IS NOT NULL AND d.image != ''";

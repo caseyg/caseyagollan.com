@@ -9,7 +9,7 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 import { readableMarkdown } from '../chat/fetch-page';
-import { alike, embedPending, readPending, similar, READ_BATCH, READ_BATCH_MOST, READ_USAGE, type AlikeOptions, type EmbedEnv, type ReadUsage, type SimilarOptions } from './embed';
+import { alike, embedPending, readPending, similar, EMBED_USAGE, READ_BATCH, READ_BATCH_MOST, READ_USAGE, type AlikeOptions, type EmbedEnv, type EmbedUsage, type ReadUsage, type SimilarOptions } from './embed';
 import { keepPending, type KeptPicture } from './pictures';
 import { SourceIndex, type SearchOptions, type SearchResult, type SourceHit, type StoredDocument } from './index';
 import { readPageText } from './page';
@@ -92,7 +92,8 @@ export class SourceStore extends DurableObject<SourceStoreEnv> {
 
 	/** How far reading the words in pictures has got, what it has cost in tokens, and the latest read. */
 	pictures(): PictureReading {
-		return { ...this.index.pictureCounts(), kept: this.index.keptCounts(), asked: this.index.state<number>(READ_BUDGET) ?? 0, usage: this.index.state<ReadUsage>(READ_USAGE) ?? { pictures: 0, input: 0, output: 0 }, recent: this.index.recentImageText(20), ...(this.index.state<string>(READ_ERROR) ? { error: this.index.state<string>(READ_ERROR) } : {}) };
+		const vectors = this.index.vectorCounts(), spent = this.index.state<EmbedUsage>(EMBED_USAGE);
+		return { ...this.index.pictureCounts(), kept: this.index.keptCounts(), likeness: { text: { ...vectors.text, counted: spent?.text.count ?? 0, tokens: spent?.text.tokens ?? 0 }, images: { ...vectors.images, counted: spent?.images.count ?? 0, tokens: spent?.images.tokens ?? 0 } }, asked: this.index.state<number>(READ_BUDGET) ?? 0, usage: this.index.state<ReadUsage>(READ_USAGE) ?? { pictures: 0, input: 0, output: 0 }, recent: this.index.recentImageText(20), ...(this.index.state<string>(READ_ERROR) ? { error: this.index.state<string>(READ_ERROR) } : {}) };
 	}
 
 	/** The file kept for the picture at an address (its key in the bucket is `pictureFile(hash)`), for the owner's own pages. */

@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { Button, Disclosure, Notice, ProgressBar, Row, RowList, Section } from '$lib/components/ui';
 	import type { PictureReading } from '$lib/source-status';
+	import LikenessProgress from './LikenessProgress.svelte';
 
 	interface Props {
 		/** The owner's CSRF token, sent when a reading is asked for. */
@@ -42,12 +43,15 @@
 	/** While pictures are being read, look again every couple of seconds. */
 	function watch() {
 		clearTimeout(timer);
-		if (!info?.asked) return;
+		// Vectors are made whether or not a reading was asked for: looked at less often.
+		const vectors = info?.likeness;
+		const embedding = vectors ? vectors.text.done < vectors.text.total || vectors.images.done + vectors.images.failed < vectors.images.total : false;
+		if (!info || (!info.asked && !embedding)) return;
 		timer = setTimeout(async () => {
 			const next = await (load ? load() : request());
 			if (next && next !== 'updating') info = next;
 			watch();
-		}, 2000);
+		}, info.asked ? 2000 : 15_000);
 	}
 
 	onMount(() => {
@@ -141,6 +145,7 @@
 		{/if}
 	{/if}
 </Section>
+{#if info?.likeness}<LikenessProgress likeness={info.likeness} />{/if}
 
 <style>
 	.count {
