@@ -13,6 +13,7 @@
  */
 import { createBindingId, createShapeId, getArrowBindings, renderPlaintextFromRichText, startEditingShapeWithRichText, toRichText, type Editor, type TLArrowBinding, type TLArrowShape, type TLEventInfo, type TLNoteShape, type TLShape, type TLShapeId, type TLTextShape } from 'tldraw';
 import { BLOCK_SHAPE } from '$lib/tables';
+import { bring, cameraOf, worked } from './camera';
 import type { TableOp } from '$lib/table-agent';
 import { autoLayoutOf, layoutOp } from '$lib/table-menus';
 import { mindMapOf } from '$lib/table-mindmap';
@@ -124,6 +125,8 @@ const plain = (editor: Editor, shape: TLShape) => {
  * so what was said before stays on screen. The table's toolbar floats over the bottom of the view.
  */
 export function reveal(editor: Editor, id: TLShapeId) {
+	worked(editor, [id]);
+	if (cameraOf(editor) !== 'follow') return bring(editor, [id]);
 	const bounds = editor.getShapePageBounds(id);
 	if (!bounds) return;
 	const view = editor.getViewportPageBounds(), zoom = editor.getZoomLevel();
@@ -137,6 +140,8 @@ export function reveal(editor: Editor, id: TLShapeId) {
 
 /** Brings a whole group into view when part of it isn't, zooming out if it has outgrown the view. Never zooms in. */
 function revealAll(editor: Editor, ids: TLShapeId[]) {
+	worked(editor, ids);
+	if (cameraOf(editor) !== 'follow') return bring(editor, ids);
 	const bounds = editor.getShapesPageBounds(ids);
 	if (!bounds) return;
 	const view = editor.getViewportPageBounds(), zoom = editor.getZoomLevel();
