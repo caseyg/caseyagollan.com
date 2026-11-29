@@ -50,5 +50,12 @@ export function blockProps(block: Block): SiteBlockProps {
 	return { ...blockSize(block), kind: block.kind, url: block.url, title: block.title, meta: block.meta ?? '', excerpt: block.excerpt ?? '', image: block.image ?? '', icon: block.icon ?? '', hideMeta: false, ref: block.ref ?? '', form: block.form ?? '', quote: block.quote ?? '', marked: !!block.marked, crop: null };
 }
 
-/** Whether a block just set down should grow to fit the post it draws (see `fitToPost`). */
+/** Whether a block draws a social post, which arrives after the block does. */
 export const fitsToPost = (block: Block) => isSourcePost(block) || isSocialPiece(block);
+
+/**
+ * What a block just set down carries so the canvas sizes it to what it draws once that has drawn
+ * (`useFitOnArrival`; a clipping takes its picture's shape, `useFitToClipping`). A block given its
+ * size on purpose (`sized`: a rendered page) keeps it.
+ */
+export const arrivalMeta = (block: Block, sized = false): { fit?: true; fitClip?: true } => (sized ? {} : isClipping(block) ? { fitClip: true } : { fit: true });

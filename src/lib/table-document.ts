@@ -12,7 +12,8 @@
  */
 import { plainText, type TableItem, type TableLink, type TableNote, type TableOp, type TablePlace } from './table-agent';
 import { arrange, clustersBy, labelIssues, routeArrows, usesArrows, type ArrowRoute, type DrawnArrow, type Edge } from './table-arrange';
-import { blockProps, fitsToPost } from './table-block-props';
+import { arrivalMeta, blockProps } from './table-block-props';
+import { isClipping } from './table-clipping';
 import { GRID, arrowCrossings, columnLayout, columnsLayout, gridLayout, layoutIssues, onGrid, rowLayout, tidyLayout, type Box, type Placement } from './table-layout';
 import { BLOCK_SHAPE, type Block } from './tables';
 
@@ -421,7 +422,7 @@ export function documentTable(source: unknown, options: DocumentTableOptions = {
 					if (index && index % columns === 0) { x = origin.x; y += row + GAP; row = 0; }
 					const size = op.sizes?.[index];
 					const props = { ...blockProps(block), ...(size ? { w: Math.max(40, Math.round(size.w)), h: Math.max(40, Math.round(size.h)) } : {}), ...(op.plain ? { hideMeta: true } : {}) };
-					const shape = create(BLOCK_SHAPE, { x, y }, props, fitsToPost(block) ? { fit: true } : {});
+					const shape = create(BLOCK_SHAPE, { x, y }, props, arrivalMeta(block, !!size));
 					x += props.w + GAP; row = Math.max(row, props.h);
 					return shape;
 				});
@@ -503,7 +504,7 @@ export function documentTable(source: unknown, options: DocumentTableOptions = {
 					if (!shape || shape.type !== BLOCK_SHAPE) { skipped.push(id); continue; }
 					const { w: _w, h: _h, hideMeta: _hideMeta, ...props } = blockProps({ ...block, ref: block.ref ?? (shape.props.ref || undefined) });
 					Object.assign(shape.props, props);
-					if (fitsToPost(block)) shape.meta = { ...shape.meta, fit: true };
+					if (!isClipping(block)) shape.meta = { ...shape.meta, fit: true };
 					relinked++;
 				}
 				dirty ||= relinked > 0;
