@@ -27,10 +27,12 @@
 		marks?: { icon: string; label: string; href?: string }[];
 		/** Shows the avatar and the name, handle, time and links line. Off, only the post's content is drawn, as a table block with its details hidden. */
 		byline?: boolean;
+		/** More chips beside the links out, such as the post's response counts. */
+		actions?: Snippet;
 		children: Snippet;
 	}
 
-	let { author, date, url, sources = [], editHref, connected = false, hEntry = false, context, marks = [], byline = true, children }: Props = $props();
+	let { author, date, url, sources = [], editHref, connected = false, hEntry = false, context, marks = [], byline = true, actions, children }: Props = $props();
 </script>
 
 <article class="social-post" class:h-entry={hEntry} class:connected class:content-only={!byline}>
@@ -55,12 +57,13 @@
 				<svelte:element this={mark.href ? 'a' : 'span'} class="mark" href={mark.href}><span aria-hidden="true">{mark.icon}</span> {mark.label}</svelte:element>
 			{/each}
 			</span>
-			{#if sources.length || editHref}
+			{#if sources.length || editHref || actions}
 				<span class="links">
 					{#each firstPerNetwork(sources) as source (source.url)}
 						{#if source.hidden}<a class={source.className} href={source.url} hidden aria-hidden="true" tabindex="-1">{source.title}</a>
 						{:else}<Chip href={source.url} size="sm" class={source.className} title={source.title} aria-label={source.title} target="_blank" rel="noopener">{source.label}</Chip>{/if}
 					{/each}
+					{@render actions?.()}
 					{#if editHref}<Chip href={editHref} size="sm" class="edit-post" rel="nofollow" title="Edit this post" aria-label="Edit this post">✏️</Chip>{/if}
 				</span>
 			{/if}

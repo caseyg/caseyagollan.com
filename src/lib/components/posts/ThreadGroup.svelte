@@ -8,9 +8,10 @@
  import { getPostPermalink, postAnchors, type Post } from '$lib/posts-types';
  import { buildThreadEntries, type ThreadReaction } from '$lib/utils/thread-entries';
  import { ownerSignedIn } from '$lib/owner';
+ import type { MentionCounts } from '$lib/webmentions';
  /** A rolled-up conversation: every reply, like and repost in one card, as one thread joined by a line. */
  const REACTION = { like: ['♥', 'liked'], repost: ['🔁', 'reposted'] } as const;
- let { post }: {post: Post; showType?: boolean; activeTag?: string} = $props();
+ let { post, counts }: {post: Post; showType?: boolean; activeTag?: string; /** Response counts already known, by permalink, such as in Storybook; otherwise each post loads its own. */ counts?: Record<string, MentionCounts>} = $props();
  const members = $derived(post.indexThreadPosts ?? []);
  const entries = $derived(buildThreadEntries(members));
  // The rollup links to this thread on its day page. The id matches PostCard's, since the day page may show only one of its posts.
@@ -37,7 +38,7 @@
    {@const connected = i < entries.length - 1}
    {#if entry.kind === 'own'}
     {@const permalink = getPostPermalink(entry.post)}
-    <SiteSocialPost post={entry.post} hEntry {connected} replyTo={entry.replyTo} editHref={owner ? `${permalink}edit/` : undefined} />
+    <SiteSocialPost post={entry.post} hEntry {connected} replyTo={entry.replyTo} counts={counts?.[permalink] ?? true} editHref={owner ? `${permalink}edit/` : undefined} />
    {:else if entry.kind === 'saved'}
     <SavedSocialPost snapshot={entry.snapshot} {connected} marks={marks(entry.reactions)} />
    {:else}
