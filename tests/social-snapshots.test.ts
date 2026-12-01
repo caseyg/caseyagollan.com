@@ -252,7 +252,27 @@ test('missing and restricted quoted originals never reuse a saved quote on refre
  for(const [blocked,status] of [[true,200],[false,404]] as const){
   const after=await enrich(saved,run(blocked,status),{refresh:true,storeImage:async()=>imageUrl});
   expect(after).not.toContain('Must disappear');expect(after).toContain('Hello');
+  // A restricted quote leaves only where it is; a deleted one leaves nothing.
+  expect(after.includes('quoteLink: https://bsky.app/profile/did:plc:quote/post/quoted1')).toBe(blocked);
  }
+});
+
+test('a quoted post whose author opts out of public display is never requested and renders as a link to it',async()=>{
+ const uri='at://did:plc:quote/app.bsky.feed.post/quoted1';
+ const view={uri,author:{did:'did:plc:quote',handle:'quote.example',displayName:'Private name',labels:[{val:'!no-unauthenticated'}]},value:{text:'Private words'}};
+ const requested:string[]=[];
+ for(const embed of [{$type:'app.bsky.embed.record#view',record:view},{$type:'app.bsky.embed.recordWithMedia#view',record:{record:view},media:{}}]){
+  const outer={...blueskyPost,record:{...blueskyPost.record,embed:embed.$type.includes('WithMedia')?{record:{record:{uri}}}:{record:{uri}}},embed};
+  const saved=await enrich(source(),async(url)=>{requested.push(url);return url.includes('getProfile')?Response.json({did:new URL(url).searchParams.get('actor')}):Response.json({thread:{post:outer}});},{storeImage:async()=>imageUrl});
+  expect(saved).toContain('quoteLink: https://bsky.app/profile/did:plc:quote/post/quoted1');
+  expect(saved).not.toContain('Private');expect(saved).not.toContain('quote.example');
+  const post=parsePost(saved,'likes','2026-11-06-quote.md');
+  expect(post.socialSnapshots![0].quote).toBeUndefined();
+  const html=renderPostDetails(post);
+  expect(html).toContain('<a class="social-link-preview social-quote-link" href="https://bsky.app/profile/did:plc:quote/post/quoted1">');
+  expect(html).toContain('Quoted post on Bluesky');
+ }
+ expect(requested.some(url=>url.includes('quoted1')||url.includes('did%3Aplc%3Aquote'))).toBe(false);
 });
 
 test('nested saved data has a finite depth and rejects cycles',async()=>{
