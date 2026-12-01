@@ -12,6 +12,8 @@ import { blueskyHtml } from './bluesky-richtext';
 
 const key = '_micropubSocialSnapshots';
 export class SocialSnapshotUnavailable extends Error {}
+/** The post is there, and its author asks that it not be shown outside its network. */
+export class SocialSnapshotRestricted extends SocialSnapshotUnavailable {}
 
 /** Preserve exact API strings without whitespace-sensitive YAML block scalars. */
 export function formatSnapshotScalars(node:any):void {
@@ -43,6 +45,7 @@ interface Stores { image?: SocialImageStore; video?: SocialVideoStore }
 async function snapshot(url: string, fetcher: PublicFetcher, signal: AbortSignal, budget: {bytes: number}, stores: Stores, previous?: SocialSnapshot, mastodonSource?: {instance:string;id:string}, depth=0, ancestors=new Set<string>()): Promise<SocialSnapshot | undefined> {
  if(depth>MAX_QUOTE_DEPTH||ancestors.has(url))return;
  const visited=new Set([...ancestors,url]);
+ let quoteRestricted=false;
  let quoteUrl:string|undefined;let quoteSource:{instance:string;id:string}|undefined;
  const target = publicUrl(mastodonSource?.instance ?? url);
  const get = (u: string) => { publicUrl(u); return fetcher(u, {headers:{accept:'application/json'},signal}); };
@@ -71,14 +74,17 @@ async function snapshot(url: string, fetcher: PublicFetcher, signal: AbortSignal
   const post = data?.thread?.post;
   if(['app.bsky.feed.defs#notFoundPost','app.bsky.feed.defs#blockedPost'].includes(data?.thread?.$type))throw new SocialSnapshotUnavailable('Original unavailable');
   if(typeof post?.record?.text !== 'string' || typeof post?.author?.handle !== 'string' || !post.author.handle) return;
-  if(!publicBluesky(post)||!publicBluesky(post.author)||typeof post.author.did!=='string')throw new SocialSnapshotUnavailable('Original restricted');
+  if(!publicBluesky(post)||!publicBluesky(post.author)||typeof post.author.did!=='string')throw new SocialSnapshotRestricted('Original restricted');
   const profileResponse=await get(`https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(post.author.did)}`);
   if([404,410].includes(profileResponse.status))throw new SocialSnapshotUnavailable('Author unavailable');
   if(!profileResponse.ok)return;
   const profile=await profileResponse.json() as any;
-  if(profile.did!==post.author.did||!publicBluesky(profile))throw new SocialSnapshotUnavailable('Author restricted');
+  if(profile.did!==post.author.did||!publicBluesky(profile))throw new SocialSnapshotRestricted('Author restricted');
   const quoted=post.record.embed?.record?.record?.uri ?? post.record.embed?.record?.uri;
   if(typeof quoted==='string')try{quoteUrl=blueUrl(quoted);}catch{}
+  // The post's own view already says when the quoted author opts out of public display: such a quote is never requested.
+  const quotedView=post.embed?.$type==='app.bsky.embed.recordWithMedia#view' ? post.embed.record?.record : post.embed?.record;
+  if(quoteUrl&&quotedView?.uri===quoted&&(!publicBluesky(quotedView)||(quotedView.author&&!publicBluesky(quotedView.author))))quoteRestricted=true;
   // Older/manual quotes are links in the text rather than native record embeds.
   // Prefer native quotes; follow only the first explicit Bluesky post link.
   if(!quoteUrl && Array.isArray(post.record.facets)) for(const facet of post.record.facets) {
@@ -139,7 +145,7 @@ async function snapshot(url: string, fetcher: PublicFetcher, signal: AbortSignal
   const post = status.reblog ?? status;
   if(mastodonSource && post.url !== url) return;
   // Unlisted posts deliberately excluded from this public archive.
-  if(post.account?.locked !== false || post.visibility !== 'public')throw new SocialSnapshotUnavailable('Original or author restricted');
+  if(post.account?.locked !== false || post.visibility !== 'public')throw new SocialSnapshotRestricted('Original or author restricted');
   if(typeof post.content !== 'string' || typeof post.account?.acct !== 'string')return;
   const quoted=post.quote?.state==='accepted' ? post.quote.quoted_status : undefined;
   if(typeof quoted?.url==='string'&&typeof quoted.id==='string'){quoteUrl=quoted.url;quoteSource={instance:target.origin,id:quoted.id};}
@@ -160,7 +166,8 @@ async function snapshot(url: string, fetcher: PublicFetcher, signal: AbortSignal
   if(post.sensitive && !result.warning) result.warning = 'Sensitive content';
  } else return;
  const saved: SocialSnapshot = {...result,images:[]};
- if(quoteUrl&&depth<MAX_QUOTE_DEPTH)try{const quote=await snapshot(quoteUrl,fetcher,signal,budget,stores,previous?.quote,quoteSource,depth+1,visited);if(quote)saved.quote=quote;}catch{/* Missing/restricted quotes never reuse archived copies. */}
+ if(quoteUrl&&quoteRestricted)saved.quoteLink=quoteUrl;
+ else if(quoteUrl&&depth<MAX_QUOTE_DEPTH)try{const quote=await snapshot(quoteUrl,fetcher,signal,budget,stores,previous?.quote,quoteSource,depth+1,visited);if(quote)saved.quote=quote;}catch(error){if(error instanceof SocialSnapshotRestricted)saved.quoteLink=quoteUrl;/* Missing/restricted quotes never reuse archived copies. */}
  if(!socialSnapshots([saved]).length) return;
  const storeImage = stores.image;
  if(!storeImage) return saved;
@@ -195,7 +202,7 @@ async function snapshot(url: string, fetcher: PublicFetcher, signal: AbortSignal
   if(src || poster) saved.video = {...(src ? {src} : {}),...(poster ? {poster} : {}),alt:video.alt,...(video.presentation ? {presentation:video.presentation} : {})};
   else mediaComplete=false;
  }
- if(!mediaComplete&&previous){const {quote:_old,...base}=previous;return {...base,...(saved.quote?{quote:saved.quote}:{})};}
+ if(!mediaComplete&&previous){const {quote:_old,quoteLink:_link,...base}=previous;return {...base,...(saved.quote?{quote:saved.quote}:{}),...(saved.quoteLink?{quoteLink:saved.quoteLink}:{})};}
  return saved;
 }
 

@@ -36,6 +36,10 @@
  <SavedSocialPost snapshot={{ ...base, platform: 'mastodon', url: 'https://mastodon.social/@friend/1', author: { name: 'Friend', handle: '@friend@mastodon.social', url: 'https://mastodon.social/@friend' }, video: { poster: frame, alt: '' } }} />
 </Story>
 
+<Story name="Quoted post not shown" asChild>
+ <SavedSocialPost snapshot={{ ...base, html: '<p>Really informative piece on canning history.</p>', quoteLink: 'https://bsky.app/profile/did:plc:ddkwwmygvai35ieoxu53ge6h/post/3n3lpaod56c2x' }} />
+</Story>
+
 <Story name="Text only" asChild>
  <SavedSocialPost snapshot={base} />
 </Story>

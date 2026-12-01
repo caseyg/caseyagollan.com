@@ -21,6 +21,8 @@ export interface SocialSnapshot {
  video?: { src?: string; poster?: string; alt: string; presentation?: 'gif' };
  images: { src: string; alt: string }[];
  quote?: SocialSnapshot;
+ /** The address of a quoted post whose author asks that it not be shown outside its network: nothing of it is read or saved, only where it is. */
+ quoteLink?: string;
 }
 
 const bluePost = (value: unknown): value is string => typeof value === 'string' && /^https:\/\/bsky\.app\/profile\/did:[^/?#]+\/post\/[a-zA-Z0-9]+$/.test(value);
@@ -54,12 +56,18 @@ export function socialSnapshots(value: unknown, depth = 0, seen = new Set<unknow
   (s.preview === undefined || validPreview(s.preview)) &&
   (s.video === undefined || (!!s.video && typeof s.video === 'object' && (s.video.src !== undefined || s.video.poster !== undefined) && (s.video.src === undefined || savedVideoUrl(s.video.src)) && (s.video.poster === undefined || savedImageUrl(s.video.poster)) && typeof s.video.alt === 'string' && (s.video.presentation === undefined || s.video.presentation === 'gif'))) &&
   s.images.every((i: {src?: unknown; alt?: unknown}) => savedImageUrl(i?.src) && typeof i.alt === 'string') &&
+  (s.quoteLink === undefined || (https(s.quoteLink) && s.quote === undefined)) &&
   (s.quote === undefined || socialSnapshots([s.quote],depth+1,new Set([...seen,s])).length === 1));
 }
 const escape = (s: string) => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 export function renderLinkPreview(preview: LinkPreview): string {
  if (!validPreview(preview)) return '';
  return `<a class="social-link-preview" href="${escape(preview.url)}">${preview.image ? `<img src="${escape(preview.image)}" alt="" loading="lazy">` : ''}<span class="social-link-preview-text"><span class="social-link-preview-site">${escape(preview.site || new URL(preview.url).hostname)}</span><strong>${escape(preview.title || preview.url)}</strong>${preview.description ? `<span class="social-link-preview-description">${escape(preview.description)}</span>` : ''}</span></a>`;
+}
+/** A quoted post that is not shown here, as a card that leads to it where it lives. */
+export function renderQuoteLink(url: string, platform: SocialSnapshot['platform']): string {
+ if (!https(url)) return '';
+ return `<a class="social-link-preview social-quote-link" href="${escape(url)}"><span class="social-link-preview-text"><span class="social-link-preview-site">${escape(new URL(url).hostname)}</span><strong>Quoted post on ${platform === 'bluesky' ? 'Bluesky' : 'Mastodon'}</strong></span></a>`;
 }
 /** All remote markup is sanitized again at the render boundary. Media uses saved bytes only. */
 export function renderSocialSnapshot(snapshot: SocialSnapshot, options: { omitSource?: boolean } = {}): string {
@@ -80,7 +88,7 @@ function snapshotBody(s: SocialSnapshot): string {
  const gallery = images ? `<div class="social-images social-images-${s.images.length}">${images}</div>` : '';
  const video = s.video ? renderVideo(s) : '';
  const card = s.preview ? renderLinkPreview(s.preview) : '';
- const quote = s.quote ? `<div class="social-quoted-post">${renderSocialSnapshot(s.quote)}</div>` : '';
+ const quote = s.quote ? `<div class="social-quoted-post">${renderSocialSnapshot(s.quote)}</div>` : s.quoteLink ? renderQuoteLink(s.quoteLink,s.platform) : '';
  const content = `<div class="social-post-content">${body}</div>${gallery}${video}${card}${quote}`;
  return s.warning ? `<details><summary>${escape(s.warning)}</summary>${content}</details>` : content;
 }

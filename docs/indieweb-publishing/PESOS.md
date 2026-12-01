@@ -81,6 +81,10 @@ Mastodon `card` and Bluesky external embeds are saved with their title,
 description, site name (when supplied), and archived preview image. Existing
 snapshots can be refreshed with
 `bun run backfill-social-snapshots --refresh --write --remote-media`.
+A quoted post whose author opts out of public display (Bluesky's
+`!no-unauthenticated` label, a locked or non-public Mastodon account) is not
+requested or saved: the snapshot keeps only its address as `quoteLink`, drawn
+as a card that links to the post where it lives.
 Videos in liked, reposted and quoted posts are saved with their poster frame:
 Bluesky videos (up to 100 MB) stream from the author's PDS straight into R2,
 which checks the bytes against the blob CID's SHA-256, and Mastodon videos and
