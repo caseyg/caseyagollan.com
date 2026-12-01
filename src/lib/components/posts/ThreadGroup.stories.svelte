@@ -1,6 +1,7 @@
 <script module lang="ts">
  import { defineMeta } from '@storybook/addon-svelte-csf';
  import ThreadGroup from './ThreadGroup.svelte';
+ import { getPostPermalink } from '$lib/posts-types';
  const { Story } = defineMeta({title:'Posts/ThreadGroup',component:ThreadGroup});
  const first = 'https://bsky.app/profile/example.com/post/first', second = 'https://bsky.app/profile/example.com/post/second';
  const saved = (url: string, html: string) => ({version: 1 as const, url, platform: 'bluesky' as const, author: {name: 'Example Reader', handle: '@example.com', url: 'https://bsky.app/profile/example.com'}, published: '2026-11-11T13:00:00-05:00', fetchedAt: '2026-11-11T18:31:00Z', html, images: []});
@@ -22,5 +23,6 @@
 <Story name="Reply thread" args={{post:{...anneHi,indexThreadPosts:[hi,anneHi]}}} />
 <Story name="Liked and reposted" args={{post:{...base,indexThreadPosts:[base,{...next,type:'repost',properties:{'repost-of':[second]}}]}}} />
 <Story name="Reply thread with a like" args={{post:{...anneHi,indexThreadPosts:[hi,liked,anneHi]}}} />
+<Story name="Reply thread with counts" args={{post:{...anneHi,indexThreadPosts:[hi,anneHi]},counts:{[getPostPermalink(hi)]:{like:3,repost:1,reply:2},[getPostPermalink(anneHi)]:{like:1,repost:0,reply:0}}}} />
 <Story name="Long reply" args={{post:{...long,indexThreadPosts:[hi,anneHi,long]}}} />
 <Story name="Parent not saved" args={{post:{...unsaved,indexThreadPosts:[unsaved]}}} />
