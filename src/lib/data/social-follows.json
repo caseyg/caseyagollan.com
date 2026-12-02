@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-01T10:29:31.340Z",
+  "updatedAt": "2026-12-02T10:29:20.805Z",
   "accounts": [
     {
       "service": "mastodon",
@@ -703,6 +703,11 @@
     },
     {
       "service": "mastodon",
+      "handle": "birming@social.lol",
+      "name": "Robert Birming"
+    },
+    {
+      "service": "mastodon",
       "handle": "bjmbraun@mastodon.social",
       "name": "Benjamin Braun"
     },
@@ -1093,8 +1098,18 @@
     },
     {
       "service": "bluesky",
+      "handle": "colibri.social",
+      "name": "Colibri Social"
+    },
+    {
+      "service": "bluesky",
       "handle": "colin-fraser.net",
       "name": "Colin"
+    },
+    {
+      "service": "bluesky",
+      "handle": "comail.at",
+      "name": "Comail"
     },
     {
       "service": "bluesky",
@@ -2569,7 +2584,7 @@
     {
       "service": "bluesky",
       "handle": "jennschiffer.com",
-      "name": "jenn schiffer 😈"
+      "name": "jenn schiffer 🌲🕯️"
     },
     {
       "service": "bluesky",
