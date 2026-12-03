@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
+	import { browser } from '$app/environment';
 	import { page } from '$app/state';
 	import { rememberOwner } from '$lib/owner';
-	import { CITE_KINDS, COMPOSER_KINDS, fieldsFromForm, isCiteKind, type ComposerFields, type ComposerKind, type LegFields } from '$lib/composer-kinds';
+	import { CITE_KINDS, COMPOSER_KINDS, fieldsFromForm, isCiteKind, isComposerKind, type ComposerFields, type ComposerKind, type LegFields } from '$lib/composer-kinds';
 	import { convertFields } from '$lib/post-type-change';
 	import { formEntries, postEntries } from '$lib/post-form';
 	import PostTypeMenu from '$lib/components/composer/PostTypeMenu.svelte';
@@ -13,6 +14,7 @@
 	import HillMenu from '$lib/components/composer/HillMenu.svelte';
 	import ComposerMore from '$lib/components/composer/ComposerMore.svelte';
 	import { composerDraftKey } from '$lib/draft-hill';
+	import { autosaver, blankFields, composerKey, dropLocalDraft, markSent, pruneComposerDrafts, readLocalDraft, sentAccepted, takeSent, writeLocalDraft } from '$lib/local-draft';
 	import { DEFAULT_POSTING_SETTINGS } from '$lib/posting-settings';
 	import Button from '$lib/components/ui/Button.svelte';
 	import ComposerToolbar from '$lib/components/composer/ComposerToolbar.svelte';
@@ -34,8 +36,24 @@
 
 	const kind = $derived(data.kind);
 	const info = $derived(COMPOSER_KINDS[data.kind]);
-	// A failed submit keeps what was typed; otherwise start from the draft or the share link.
-	const initial: ComposerFields = untrack(() => (form && 'fields' in form ? form.fields as ComposerFields : undefined) ?? (data.signedIn ? data.fields : {}));
+	// What is written here is kept in this browser as it is typed (src/lib/local-draft.ts), under the open draft or as the one new post.
+	const localKey = untrack(() => composerKey(data.signedIn ? data.draft?.id : undefined));
+	const kept = untrack(() => {
+		if (!browser || !data.signedIn) return undefined;
+		// A post the server has just taken leaves no copy behind.
+		const sent = takeSent();
+		if (sent && sentAccepted(sent, { href: window.location.href, base: data.draft?.sha })) dropLocalDraft(sent.key);
+		if (form && 'fields' in form) return undefined;
+		// A copy of a draft is good only for the version it was started from; a share link starts a post of its own.
+		if (data.draft) return readLocalDraft<ComposerFields>(localKey, data.draft.sha);
+		return Object.keys(data.fields).length ? undefined : readLocalDraft<ComposerFields>(localKey);
+	});
+	const keptKind = untrack(() => (kept?.kind && isComposerKind(kept.kind) && kept.kind !== data.kind ? kept.kind : undefined));
+	// The new post was being written as another type: it opens on that type's page. A draft's copy is carried to the type the draft is stored as.
+	const elsewhere = untrack(() => (keptKind && !(data.signedIn && data.draft) ? keptKind : undefined));
+	const restored = untrack(() => (!kept || elsewhere ? undefined : keptKind ? convertFields(keptKind, data.kind, kept.fields).fields : kept.fields));
+	// A failed submit keeps what was typed; otherwise start from what was kept here, the draft or the share link.
+	const initial: ComposerFields = untrack(() => (form && 'fields' in form ? form.fields as ComposerFields : undefined) ?? restored ?? (data.signedIn ? data.fields : {}));
 	const value = (key: string) => typeof initial[key] === 'string' ? initial[key] as string : '';
 	const emptyLeg = (): LegFields => ({ 'transit-type': 'air', operator: '', number: '', origin: '', destination: '', departure: '', arrival: '' });
 	const startKind = untrack(() => data.kind);
@@ -86,9 +104,29 @@
 	const draftTitle = $derived((data.signedIn && data.draft ? data.drafts.find(draft => draft.id === data.draft?.id)?.title : undefined) ?? 'Untitled');
 	const bookmarklet = $derived(`javascript:(()=>{location.href=${JSON.stringify(`${page.url.origin}/new/bookmark/?url=`)}+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title)+'&selection='+encodeURIComponent(String(getSelection()))})()`);
 
+	const keep = autosaver(() => {
+		if (!data.signedIn) return;
+		const fields = fieldsFromForm(new URLSearchParams(formEntries('composer')));
+		if (!data.draft && blankFields(fields)) dropLocalDraft(localKey);
+		else writeLocalDraft(localKey, fields, { kind, base: data.draft?.sha });
+	});
+	// Uploads, removed attachments and the rich editor change the post without an input event on the form.
+	let watching = false;
+	$effect(() => {
+		JSON.stringify([content, format, location, category, replyTo, rating, syndicateTo, photos, videos, audio, children, legs]);
+		if (watching) keep.touch();
+	});
+
 	onMount(() => {
 		if (!data.signedIn) return;
 		rememberOwner(true);
+		if (elsewhere) { window.location.replace(`/new/${elsewhere}/`); return; }
+		if (data.draftsEnabled && !data.draftsError) pruneComposerDrafts(data.drafts.map(draft => draft.id));
+		void tick().then(() => {
+			watching = true;
+			// What a failed submit or a change of type handed back has not been saved anywhere.
+			if (form && 'fields' in form) keep.touch();
+		});
 		void Promise.all([import('$lib/components/MarkdownEditor.svelte'), import('$lib/markdown-editor')]).then(([module, markdown]) => {
 			source = format === 'markdown' && !!content && !markdown.roundTrips(content);
 			Editor = module.default;
@@ -138,6 +176,9 @@
 	}
 </script>
 
+<svelte:window onpagehide={keep.flush} />
+<svelte:document onvisibilitychange={() => { if (document.hidden) keep.flush(); }} />
+
 <svelte:head>
 	<title>New {info.label.toLowerCase()} — Casey Gollan</title>
 	<meta name="robots" content="noindex,nofollow" />
@@ -170,7 +211,7 @@
 		{:else if page.url.searchParams.has('saved')}<Notice>Draft saved.</Notice>
 		{:else if page.url.searchParams.has('deleted')}<Notice>Draft deleted.</Notice>{/if}
 
-		<form id="composer" class="composer" method="POST" action="?/submit" onsubmit={event => { intent = (event.submitter as HTMLButtonElement | null)?.value ?? 'publish'; submitting = true; }}>
+		<form id="composer" class="composer" method="POST" action="?/submit" oninput={keep.touch} onchange={keep.touch} onsubmit={event => { keep.flush(); markSent({ key: localKey, from: window.location.href, base: data.signedIn ? data.draft?.sha : undefined }); intent = (event.submitter as HTMLButtonElement | null)?.value ?? 'publish'; submitting = true; }}>
 			{#if intent}<input type="hidden" name="intent" value={intent} />{/if}
 			<input type="hidden" name="csrf" value={data.csrf} />
 			{#if data.draft}
