@@ -11,6 +11,7 @@ A long post often goes to Bluesky or Mastodon as a thread: several short posts, 
 | Piece | Name | Where |
 |---|---|---|
 | The thread's text, one value per post, in order | `syndication-thread` | post property |
+| One network's own copy, where it differs from the shared one | `syndication-thread-<network>` | post property |
 | Which post each photo goes on, parallel to `photo` | `syndication-photo-post` | post property |
 | The server stores threads, and the limits to split by | `syndication-thread` | `q=config` |
 | Every post of a sent thread, first post first | `syndication` | post property (existing) |
@@ -57,7 +58,7 @@ Diffs are against the [Micropub living standard](https://micropub.spec.indieweb.
 
 ### §3.4 Update: nothing new
 
-`replace`, `add` and `delete` work on both properties as on any other. Replacing `syndication-thread` with one value, or deleting it, turns the social copy back into a single post.
+`replace`, `add` and `delete` work on both properties as on any other. Replacing `syndication-thread` with one value makes the social copy that single post, as written; deleting it turns the copy back into the one the server writes itself.
 
 ```diff
  3.4.1 Replace
@@ -86,6 +87,8 @@ Diffs are against the [Micropub living standard](https://micropub.spec.indieweb.
 +If the server sends syndication threads, an object in a property called
 +syndication-thread, with:
 +  property:             the post property that holds the thread (syndication-thread)
++  network-properties:   per network, the post property that holds that network's own
++                        copy (syndication-thread-bluesky, …)
 +  photo-property:       the post property that places photos (syndication-photo-post)
 +  max-posts:            the most posts a thread can have
 +  max-photos-per-post:  the most photos one post of the thread can carry
@@ -106,6 +109,7 @@ Example response from this site:
   ],
   "syndication-thread": {
     "property": "syndication-thread",
+    "network-properties": { "bluesky": "syndication-thread-bluesky", "mastodon": "syndication-thread-mastodon" },
     "photo-property": "syndication-photo-post",
     "max-posts": 20,
     "max-photos-per-post": 4,
@@ -138,6 +142,23 @@ A server that imports its own social posts SHOULD treat a social post as already
 - **Old servers:** they ignore or store the properties (§3.3.5) and send their usual single post.
 - **Shared editing:** the site's own syndicate page reads and writes the same two properties ("Save thread"), so a thread started in an iOS client can be finished on the web, and the reverse.
 
+## A copy per network
+
+Networks differ: 300 characters against 500, and a person's handle on one is not their handle on another. A post can carry one network's own copy beside the shared one:
+
+```
+syndication-thread[]=Shared text, cc @someone.example
+syndication-thread-mastodon[]=Shared text, cc @someone@social.example
+syndication-thread-mastodon[]=…and a second post only Mastodon gets.
+```
+
+- The property is `syndication-thread-` followed by the last path segment of the network's `syndicate-to` uid (`https://example.com/syndication/mastodon` gives `syndication-thread-mastodon`). `q=config` lists them under `network-properties`.
+- Values follow the rules of `syndication-thread`: plain text, one value per post, in order.
+- When a network has its own copy the server sends that there; otherwise the shared `syndication-thread`; otherwise the copy it writes itself. A copy of one value is a single post, sent as written.
+- Like the shared thread, a network's copy is not part of what makes a post new, so changing it never sends again.
+
+On this site the `/new` composer writes these: Customize, beside the networks, opens the copy, shared by both networks or one each, and each can grow into a thread (`composer/SocialCopies`, `src/lib/social-copies.ts`).
+
 ## Implementation on this site
 
 - `src/lib/server/publishing/syndication-thread.ts`: property names, validation, `q=config` entry.
@@ -148,6 +169,6 @@ A server that imports its own social posts SHOULD treat a social post as already
 
 ## Open questions
 
-1. Should the thread be allowed to differ per network (for example a shorter Bluesky split)? One shared thread keeps clients simple; per-network threads could use `syndication-thread` keyed by uid in the JSON syntax.
+1. A copy per network is a property per network here (see above), because form-encoded clients can send it; `syndication-thread` keyed by uid in the JSON syntax would read better but they could not.
 2. Should a server add numbering (“1/3”) itself, or leave that to the text the client writes? This proposal leaves it to the text.
 3. Is `syndication-photo-post` better as a nested property on each photo object (`{ "value": "…", "alt": "…", "post": 1 }`)? That reads better in JSON, but form-encoded clients can't send it.

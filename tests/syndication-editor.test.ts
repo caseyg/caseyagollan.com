@@ -287,3 +287,21 @@ test('a sent thread is kept on the post with its links', async () => {
  expect(properties['syndication-thread']).toEqual(['Sent one', 'Sent two']);
  expect(properties.syndication).toHaveLength(2); expect(app.writes()).toBe(1);
 });
+
+test('a network’s own stored copy is sent there, a one-post copy as a single post, and the page starts from them', async () => {
+ const stored = `---\ndate: 2026-11-06T12:00:00-05:00\nsyndication-thread:\n  - Shared by hand\nsyndication-thread-mastodon:\n  - Mastodon one\n  - Mastodon two\n---\nOriginal post`;
+ const app = setup(stored), saved = parsePost(stored, 'notes', '2026-11-06-note.md');
+ const publication = await publicationForPost(saved, app.config.me);
+ expect(publication.thread).toEqual(['Shared by hand']);
+ expect(publication.threads).toEqual({ mastodon: ['Mastodon one', 'Mastodon two'] });
+ expect(Object.fromEntries((await editorDestinations(app.config, saved)).map(d => [d.service, d.thread]))).toEqual({ bluesky: ['Shared by hand'], mastodon: ['Mastodon one', 'Mastodon two'] });
+ const event: DeliveryEvent = { source: publication.url, revision: publication.revision, action: 'publish', targets: [], syndicateTo: ['mastodon', 'bluesky'], text: publication.text, published: publication.published, thread: publication.thread, threads: publication.threads };
+ const sent: string[] = [];
+ await syndicationOnce(app.bucket, event, 'mastodon', app.config.syndication!, async (_url, init) => { sent.push(new URLSearchParams(String(init?.body)).get('status')!); return Response.json({ id: `m${sent.length}`, url: `https://social.coop/@caseyg/${sent.length}` }); }, () => 1);
+ expect(sent).toEqual(['Mastodon one', 'Mastodon two']);
+ const skeets: string[] = [];
+ await syndicationOnce(app.bucket, event, 'bluesky', app.config.syndication!, async (url, init) => { if (url.endsWith('createSession')) return Response.json({ did: 'did:plc:test', accessJwt: 'fake' }); skeets.push(JSON.parse(String(init?.body)).record.text); return Response.json({ uri: 'at://x', cid: 'c' }); }, () => 1);
+ expect(skeets).toEqual(['Shared by hand']);
+ // Copies are not part of the revision, so writing one never starts another send.
+ expect(publication.revision).toBe((await publicationForPost(parsePost(`---\ndate: 2026-11-06T12:00:00-05:00\n---\nOriginal post`, 'notes', '2026-11-06-note.md'), app.config.me)).revision);
+});

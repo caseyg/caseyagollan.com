@@ -428,6 +428,10 @@ describe('Micropub post list (q=source without url)', () => {
     expect((await app.send({ action: 'update', url, replace: { 'syndication-thread': ['One', 'Two', 'Three'] } })).status).toBe(204);
     const source = await (await app.query(`q=source&url=${encodeURIComponent(url)}&properties[]=syndication-thread`)).json() as { properties: Record<string, unknown> };
     expect(source.properties['syndication-thread']).toEqual(['One', 'Two', 'Three']);
+    // A network's own copy is stored the same way, and one value is a single post written by hand.
+    expect((await app.send({ action: 'update', url, replace: { 'syndication-thread-bluesky': ['Just Bluesky'] } })).status).toBe(204);
+    expect(readDocument(app.files.get('notes/2026-11-06-thread.md')!.content).properties['syndication-thread-bluesky']).toEqual(['Just Bluesky']);
+    expect((await app.send({ properties: { content: ['x'], 'syndication-thread-mastodon': [''] } })).status).toBe(400);
     for (const bad of [{ 'syndication-thread': [''] }, { 'syndication-thread': Array(21).fill('x') }, { 'syndication-thread': [{ html: 'x' }] }, { 'syndication-photo-post': [-1] }, { 'syndication-photo-post': ['first'] }])
       expect((await app.send({ properties: { content: ['x'], ...bad } })).status).toBe(400);
   });

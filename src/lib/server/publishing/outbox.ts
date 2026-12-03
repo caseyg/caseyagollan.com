@@ -8,6 +8,8 @@ export type DeliveryEvent = {
  photos?: { url: string; alt: string; post?: number }[];
  /** The post's stored thread; automatic sends post it as a reply chain. */
  thread?: string[];
+ /** A network's own stored copy, sent there in place of `thread`. */
+ threads?: Partial<Record<'mastodon' | 'bluesky', string[]>>;
 };
 export interface DeliveryProgress {
  webmentions: string[];

@@ -7,6 +7,13 @@ import { maxThreadPosts } from './syndication';
 
 /** The posts of the social copy, in order; each later one replies to the one before. */
 export const THREAD_PROPERTY = 'syndication-thread';
+/**
+ * One network's own copy, when it differs from the shared one: `syndication-thread-bluesky`,
+ * `syndication-thread-mastodon`. The name ends with the last part of the network's syndicate-to uid.
+ */
+export const NETWORK_THREAD_PROPERTIES = { bluesky: `${THREAD_PROPERTY}-bluesky`, mastodon: `${THREAD_PROPERTY}-mastodon` } as const;
+export type ThreadNetwork = keyof typeof NETWORK_THREAD_PROPERTIES;
+const threadProperties: string[] = [THREAD_PROPERTY, ...Object.values(NETWORK_THREAD_PROPERTIES)];
 /** Parallel to `photo`: which post of the thread each photo goes on, counted from 0. */
 export const PHOTO_POST_PROPERTY = 'syndication-photo-post';
 /** Longest text of one post accepted in storage; each network's own limit is checked when sending. */
@@ -14,7 +21,7 @@ const maxPostText = 10000;
 
 /** The `q=config` entry that tells clients the endpoint stores threads, and their limits. */
 export function threadConfig() {
-	return { property: THREAD_PROPERTY, 'photo-property': PHOTO_POST_PROPERTY, 'max-posts': maxThreadPosts, 'max-photos-per-post': 4,
+	return { property: THREAD_PROPERTY, 'network-properties': NETWORK_THREAD_PROPERTIES, 'photo-property': PHOTO_POST_PROPERTY, 'max-posts': maxThreadPosts, 'max-photos-per-post': 4,
 		limits: { bluesky: { characters: 300, 'link-length': 'actual' }, mastodon: { characters: 500, 'link-length': 23 } } };
 }
 
@@ -26,18 +33,28 @@ function postIndex(value: Json): number | undefined {
 
 /** Check thread properties sent by a client. Returns an error message, or nothing when they are valid. */
 export function invalidThreadProperty(key: string, values: Json[]): string | undefined {
-	if (key === THREAD_PROPERTY) {
-		if (values.length > maxThreadPosts) return `A ${THREAD_PROPERTY} has at most ${maxThreadPosts} posts`;
-		if (values.some(value => typeof value !== 'string' || !value.trim() || value.length > maxPostText)) return `Each ${THREAD_PROPERTY} value is the text of one post`;
+	if (threadProperties.includes(key)) {
+		if (values.length > maxThreadPosts) return `A ${key} has at most ${maxThreadPosts} posts`;
+		if (values.some(value => typeof value !== 'string' || !value.trim() || value.length > maxPostText)) return `Each ${key} value is the text of one post`;
 	}
 	if (key === PHOTO_POST_PROPERTY && values.some(value => postIndex(value) === undefined)) return `Each ${PHOTO_POST_PROPERTY} value is a post number from 0 to ${maxThreadPosts - 1}`;
 }
 
-/** The stored thread, when the post has one. */
-export function storedThread(properties: Record<string, unknown> | undefined): string[] | undefined {
-	const values = properties?.[THREAD_PROPERTY];
+/** The stored thread, when the post has one; with a network, that network's own copy. */
+export function storedThread(properties: Record<string, unknown> | undefined, network?: ThreadNetwork): string[] | undefined {
+	const values = properties?.[network ? NETWORK_THREAD_PROPERTIES[network] : THREAD_PROPERTY];
 	const thread = Array.isArray(values) ? values.filter((value): value is string => typeof value === 'string' && !!value.trim()).slice(0, maxThreadPosts) : [];
 	return thread.length ? thread : undefined;
+}
+
+/** Each network's own stored copy, for the networks that have one. */
+export function storedNetworkThreads(properties: Record<string, unknown> | undefined): Partial<Record<ThreadNetwork, string[]>> {
+	const threads: Partial<Record<ThreadNetwork, string[]>> = {};
+	for (const network of Object.keys(NETWORK_THREAD_PROPERTIES) as ThreadNetwork[]) {
+		const thread = storedThread(properties, network);
+		if (thread) threads[network] = thread;
+	}
+	return threads;
 }
 
 /** Each photo's post, in the order of `photo`; missing entries mean the first post. */

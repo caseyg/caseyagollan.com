@@ -72,7 +72,7 @@ export async function editorDestinations(config: PublishingConfig, post: Post): 
   const links = recordedLinks({ ...post, syndication: [...saved, ...sent] }, service, config);
   const limit = service === 'bluesky' ? 300 : 500;
   // A send in progress shows what it is sending; otherwise the post's stored thread, or one generated post.
-  const thread = receipt?.thread?.length ? receipt.thread : receipt?.draft === undefined && publication.thread ? publication.thread : [receipt?.draft ?? syndicationText({ ...publication, idempotencyKey: 'preview', template: templates[service] }, limit, service === 'bluesky' ? 3000 : Infinity)];
+  const thread = receipt?.thread?.length ? receipt.thread : receipt?.draft === undefined && (publication.threads?.[service] ?? publication.thread) ? (publication.threads?.[service] ?? publication.thread)! : [receipt?.draft ?? syndicationText({ ...publication, idempotencyKey: 'preview', template: templates[service] }, limit, service === 'bluesky' ? 3000 : Infinity)];
   return { service, name: names[service], links, unrecorded: links.length > saved.length, available: !!config.state && !!config.syndication?.[service],
    pending: receipt?.status === 'sending', limit, draft: thread[0], thread };
  }));
