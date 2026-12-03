@@ -1,4 +1,4 @@
-import { COMPOSER_KINDS, type ComposerFields, type ComposerKind } from './composer-kinds';
+import { COMPOSER_KINDS, COPY_FIELDS, type ComposerFields, type ComposerKind } from './composer-kinds';
 
 /**
  * Changing a post from one type to another: where each thing typed into the composer goes in the
@@ -87,7 +87,10 @@ export function convertFields(from: ComposerKind, to: ComposerKind, source: Comp
 	const body = hasText(to);
 
 	for (const key of ['category', 'slug', 'published'] as const) if (text(source[key])) fields[key] = text(source[key]);
-	if (to !== 'like' && to !== 'repost' && list(source['syndicate-to']).length) fields['syndicate-to'] = list(source['syndicate-to']);
+	if (to !== 'like' && to !== 'repost' && list(source['syndicate-to']).length) {
+		fields['syndicate-to'] = list(source['syndicate-to']);
+		for (const key of COPY_FIELDS) if (list(source[key]).length) fields[key] = list(source[key]);
+	}
 
 	// The title, the address and the place each have at most one field in a type.
 	// A stored post can carry a title its type has no field for; it is still the post's title.

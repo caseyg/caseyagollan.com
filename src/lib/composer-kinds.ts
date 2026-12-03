@@ -51,8 +51,12 @@ export interface ComposerFields {
 	activity?: string; distance?: string; duration?: string; ingredients?: string; yield?: string;
 	slug?: string; published?: string;
 	photo?: string[]; 'photo-alt'?: string[]; video?: string[]; audio?: string[]; children?: string[]; 'syndicate-to'?: string[];
+	/** The social copy written by hand, one value per post: shared, or a network's own. */
+	'syndication-thread'?: string[]; 'syndication-thread-bluesky'?: string[]; 'syndication-thread-mastodon'?: string[];
 	legs?: LegFields[];
 }
+/** The fields that hold a social copy written by hand. */
+export const COPY_FIELDS = ['syndication-thread', 'syndication-thread-bluesky', 'syndication-thread-mastodon'] as const;
 export const LEG_KEYS = ['transit-type', 'operator', 'number', 'origin', 'destination', 'departure', 'arrival'] as const;
 
 /** Reads the composer form, in the browser or on the server. Repeated fields stay aligned by position. */
@@ -62,7 +66,7 @@ export function fieldsFromForm(values: URLSearchParams): ComposerFields {
 		const value = values.get(key);
 		if (value !== null) fields[key] = value;
 	}
-	for (const key of ['photo', 'photo-alt', 'video', 'audio', 'syndicate-to']) if (values.has(key)) fields[key] = values.getAll(key);
+	for (const key of ['photo', 'photo-alt', 'video', 'audio', 'syndicate-to', ...COPY_FIELDS]) if (values.has(key)) fields[key] = values.getAll(key);
 	if (values.has('child')) fields.children = values.getAll('child').filter(value => value.trim());
 	const columns = LEG_KEYS.map(key => values.getAll(`leg-${key}`));
 	const count = Math.max(0, ...columns.map(column => column.length));

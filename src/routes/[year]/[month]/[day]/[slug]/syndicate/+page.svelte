@@ -9,10 +9,9 @@
 	import SyndicationList from '$lib/components/composer/SyndicationList.svelte';
 	import AttachedPhotos from '$lib/components/editor/AttachedPhotos.svelte';
 	import { Notice, Page, PageHeader, CheckboxGroup, ToggleChip } from '$lib/components/ui';
-	import ThreadComposer from '$lib/components/composer/ThreadComposer.svelte';
-	import { characterCount, mentionQuery, altLength, PHOTO_LIMITS, type SocialService, type FollowedAccount } from '$lib/social-text';
-	import { maxThreadPosts, splitIntoThread } from '$lib/social-thread';
-	import follows from '$lib/data/social-follows.json';
+	import SocialCopies from '$lib/components/composer/SocialCopies.svelte';
+	import { copyMeasure } from '$lib/social-copies';
+	import { altLength, PHOTO_LIMITS, type SocialService } from '$lib/social-text';
 	import type { PageData, ActionData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -42,53 +41,11 @@
 	// One shared thread while linked: the first chosen network's, sent to every chosen network.
 	const shared = $derived(linked && chosen.length > 1);
 	const editors = $derived(shared ? [chosen[0]] : chosen);
-	// Networks a thread goes to: all chosen ones when shared.
-	const reach = (service: SocialService) => shared ? chosen : chosen.filter(d => d.service === service);
-	const limitOf = (service: SocialService) => Math.min(...reach(service).map(d => d.limit));
-	// A shared post counts as the network it is closest to outgrowing would count it.
-	const countFor = (service: SocialService) => (text: string) => Math.max(...reach(service).map(d => characterCount(text, d.service) * limitOf(service) / d.limit));
-	const fitsFor = (service: SocialService) => (text: string) => countFor(service)(text) <= limitOf(service);
-
-	let active = $state<{ service: SocialService; index: number } | null>(null);
-	let query = $state<ReturnType<typeof mentionQuery>>(null);
-	let field: HTMLTextAreaElement | null = null;
-	const suggestions = $derived(query && active ? (follows.accounts as FollowedAccount[]).filter(a => a.service === active!.service && `${a.handle} ${a.name}`.toLowerCase().includes(query!.query)).slice(0, 8) : []);
-	function track(service: SocialService, index: number, event: Event) {
-		if (event instanceof KeyboardEvent && event.key === 'Escape') { query = null; return; }
-		field = event.currentTarget as HTMLTextAreaElement;
-		active = { service, index }; query = mentionQuery(field.value, field.selectionStart);
-	}
-	function insert(account: FollowedAccount) {
-		if (!query || !active || !field) return;
-		const end = query.start + account.handle.length + 2;
-		const posts = threads[active.service], text = posts[active.index];
-		posts[active.index] = text.slice(0, query.start) + '@' + account.handle + ' ' + text.slice(query.end);
-		const target = field;
-		query = null;
-		setTimeout(() => { target.focus(); target.setSelectionRange(end, end); });
-	}
-	function toggleLinked() {
-		// Both ways, every chosen network starts from the thread that was showing.
-		const showing = chosen[0] ? [...threads[chosen[0].service]] : null;
-		linked = !linked;
-		if (showing) for (const other of chosen) threads[other.service] = [...showing];
-	}
-	// Splitting: long posts break where they are; a single post can become the whole text as a thread.
+	const fitsFor = (service: SocialService) => copyMeasure(shared ? chosen : chosen.filter(d => d.service === service)).fits;
 	const fullText = $derived(data.signedIn ? data.source : { text: '', link: '', stored: false });
 	// Saving keeps the thread on the post, where Micropub clients read and edit it too.
 	const canSave = $derived(fullText.stored || (!!editors[0] && (threads[editors[0].service] ?? []).length > 1));
-	const tooLong = (service: SocialService) => threads[service].some(text => !fitsFor(service)(text));
-	const canThreadAll = (service: SocialService) => threads[service].length === 1 && !!fullText.text && !fitsFor(service)(`${fullText.text}\n\n${fullText.link}`);
-	function split(service: SocialService) {
-		const fits = fitsFor(service);
-		threads[service] = tooLong(service)
-			? threads[service].flatMap(text => fits(text) ? [text] : splitIntoThread(text, fits)).slice(0, maxThreadPosts)
-			: splitIntoThread(fullText.text, fits, fullText.link);
-	}
 	const thread = (service: SocialService) => threads[service] ?? [''];
-	const counts = $derived(editors.map(d => ({ ...d, posts: thread(d.service).length, count: countFor(d.service)(thread(d.service)[0] ?? ''), limit: limitOf(d.service) })));
-	// A single post shows its count in the toolbar; a thread shows each post's count beside it.
-	const shown = $derived(counts.length === 1 && counts[0].posts === 1 ? counts : []);
 	const over = $derived(editors.some(d => thread(d.service).some(text => !text.trim() || !fitsFor(d.service)(text))));
 
 	// The post's photos go with the copies, up to each network's limit; after a failed send, the ones chosen then.
@@ -148,40 +105,15 @@
 			{/if}
 
 			{#if ready.length}
-				{#each chosen as destination (destination.service)}
-					<!-- Every chosen network submits its thread, even while one shared thread is shown. -->
-					{#if shared && destination !== chosen[0]}{#each thread(chosen[0].service) as text, index (index)}<input type="hidden" name={destination.service} value={text} />{/each}{/if}
-				{/each}
-				{#each editors as destination (destination.service)}
-					<div class="draft">
-						{#if !shared && chosen.length > 1}<div class="label"><label for="draft-{destination.service}-0">{destination.name}</label></div>{/if}
-						<ThreadComposer bind:posts={threads[destination.service]} name={destination.service} id="draft-{destination.service}"
-							label={shared || chosen.length === 1 ? 'Post text' : `${destination.name} post text`}
-							limit={limitOf(destination.service)} count={countFor(destination.service)} max={maxThreadPosts}
-							counts={!shared && chosen.length > 1 ? true : undefined}
-							onsplit={tooLong(destination.service) || canThreadAll(destination.service) ? () => split(destination.service) : undefined}
-							oninput={(index, event) => track(destination.service, index, event)}
-							ontrack={(index, event) => track(destination.service, index, event)}>
-							{#snippet below(index)}
-								{#if active?.service === destination.service && active.index === index && query}
-									<div class="mentions" role="group" aria-label="Mention suggestions">
-										{#each suggestions as account (account.handle)}<Button variant="quiet" onclick={() => insert(account)}>{account.name} <span class="handle">@{account.handle}</span></Button>{/each}
-										{#if !suggestions.length}<p class="hint">No matching followed accounts. You can type a full handle.</p>{/if}
-									</div>
-								{/if}
-							{/snippet}
-							{#snippet attachments(index)}
-								<!-- Photos are shared by every network; they show under the first one's posts. -->
-								{#if destination === editors[0] && onPost(index).length}
-									<AttachedPhotos bind:photos={() => onPost(index), () => {}} name={null} removable max={maxPhotos} {altLimit}
-										onmove={postCount > 1 ? move : undefined} {canMove} />
-								{/if}
-							{/snippet}
-						</ThreadComposer>
-					</div>
-				{:else}
-					<p class="hint">Choose where to post.</p>
-				{/each}
+				<SocialCopies networks={chosen} bind:threads bind:linked source={fullText}>
+					{#snippet attachments(index)}
+						<!-- Photos are shared by every network; they show under the first one's posts. -->
+						{#if onPost(index).length}
+							<AttachedPhotos bind:photos={() => onPost(index), () => {}} name={null} removable max={maxPhotos} {altLimit}
+								onmove={postCount > 1 ? move : undefined} {canMove} />
+						{/if}
+					{/snippet}
+				</SocialCopies>
 				{#if photos.length}<input type="hidden" name="photos" value={photoField} />{/if}
 				<ComposerToolbar label="Post to">
 					<CheckboxGroup layout="row" label="Post to" name="targets" bind:value={targets}>
@@ -189,12 +121,6 @@
 							<ToggleChip value={destination.service} title="Post to {destination.name}">{destination.name}</ToggleChip>
 						{/each}
 					</CheckboxGroup>
-					{#if chosen.length > 1}<Button variant="icon" icon="link" label={linked ? 'Text is shared. Edit each separately' : 'Share one text'} pressed={linked} onclick={toggleLinked} />{/if}
-					{#snippet end()}
-						{#each shown as destination (destination.service)}
-							<span class="count" class:over={destination.count > destination.limit} title={destination.name}>{destination.count}/{destination.limit}</span>
-						{/each}
-					{/snippet}
 				</ComposerToolbar>
 			{/if}
 		</form>
@@ -210,12 +136,6 @@
 	.composer { display: flex; flex-direction: column; gap: var(--space-3); }
 	.title { color: var(--text-primary); font-size: var(--fs-2xl); font-weight: var(--fw-semibold); line-height: var(--lh-tight); letter-spacing: var(--tracking-tight); text-decoration: none; overflow-wrap: anywhere; }
 	@media (hover: hover) { .title:hover { text-decoration: underline; text-decoration-thickness: from-font; text-underline-offset: var(--underline-offset); } }
-	.draft { display: flex; flex-direction: column; gap: var(--space-1); }
-	.label { display: flex; justify-content: space-between; align-items: baseline; color: var(--text-muted); font-size: var(--fs-xs); letter-spacing: var(--tracking-wide); text-transform: uppercase; }
-	.mentions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-	.handle { color: var(--text-muted); }
-	.count { min-width: 2.5rem; color: var(--text-muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; text-align: right; }
-	.count.over { color: var(--text-primary); text-decoration: underline wavy; font-weight: var(--fw-semibold); }
 	.hint { margin: var(--space-1) 0; color: var(--text-muted); font-size: var(--fs-sm); line-height: var(--lh-normal); }
 	.footer { margin-top: var(--space-4); font-size: var(--fs-xs); }
 </style>
