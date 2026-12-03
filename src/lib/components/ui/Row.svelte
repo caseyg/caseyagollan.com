@@ -11,10 +11,12 @@
 		children?: Snippet;
 		/** The row's control, at its end. */
 		action?: Snippet;
+		/** Gives the control the room the title leaves, for a field to type in. */
+		fill?: boolean;
 		[key: string]: unknown;
 	}
 
-	let { title, detail, href, children, action, ...rest }: Props = $props();
+	let { title, detail, href, children, action, fill = false, ...rest }: Props = $props();
 </script>
 
 {#snippet text()}
@@ -29,7 +31,7 @@
 	{#if href}
 		<a class="row-body row-link" {href} {...rest}>{@render text()}<span class="row-arrow" aria-hidden="true">→</span></a>
 	{:else}
-		<div class="row-body">{@render text()}{#if action}<span class="row-action">{@render action()}</span>{/if}</div>
+		<div class="row-body" class:fill>{@render text()}{#if action}<span class="row-action">{@render action()}</span>{/if}</div>
 	{/if}
 </li>
 
@@ -70,6 +72,15 @@
 
 	.row-action {
 		flex: none;
+	}
+
+	.fill .row-text {
+		flex: none;
+	}
+
+	.fill .row-action {
+		flex: 1;
+		min-width: 0;
 	}
 
 	.row-arrow {

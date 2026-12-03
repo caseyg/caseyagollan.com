@@ -15,10 +15,12 @@
 		mono?: boolean;
 		/** Selects the whole value when the field takes focus, so typing replaces it. For renaming. */
 		selectOnFocus?: boolean;
+		/** No box and no visible label, the text set against the end: a value typed into a `Row`, which names it. */
+		bare?: boolean;
 		[key: string]: unknown;
 	}
 
-	let { label, value = $bindable(''), hint, hideLabel = false, multiline = false, mono = false, selectOnFocus = false, ...rest }: Props = $props();
+	let { label, value = $bindable(''), hint, hideLabel = false, multiline = false, mono = false, selectOnFocus = false, bare = false, ...rest }: Props = $props();
 
 	function onfocus(event: FocusEvent) {
 		(rest.onfocus as ((event: FocusEvent) => void) | undefined)?.(event);
@@ -39,8 +41,8 @@
 	}
 </script>
 
-<Field class="text-field">
-	<FieldLabel class={hideLabel ? 'visually-hidden' : 'text-field-label'}>{label}</FieldLabel>
+<Field class="text-field {bare ? 'text-field--bare' : ''}">
+	<FieldLabel class={hideLabel || bare ? 'visually-hidden' : 'text-field-label'}>{label}</FieldLabel>
 	{#if multiline}
 		<Textarea class="text-field-control {mono ? 'mono' : ''}" bind:value autoResize {...rest} {onfocus} />
 	{:else}
@@ -94,6 +96,31 @@
 	:global(.text-field-control.mono) {
 		font-family: var(--font-mono);
 		font-size: 0.9em;
+	}
+
+	:global(.text-field--bare) {
+		margin: 0;
+	}
+
+	:global(.text-field--bare .text-field-control) {
+		padding: var(--space-1) 0;
+		border: 0;
+		border-radius: 0;
+		background: transparent;
+		text-align: end;
+		outline: none;
+		/* A date's own calendar mark is drawn light, for the site's gray ground. */
+		color-scheme: dark;
+	}
+
+	:global(.text-field--bare .text-field-control::placeholder) {
+		color: var(--text-muted);
+		opacity: 1;
+	}
+
+	/* Safari centres a date's value in its own box. */
+	:global(.text-field--bare .text-field-control::-webkit-date-and-time-value) {
+		text-align: end;
 	}
 
 	:global(.text-field-hint) {

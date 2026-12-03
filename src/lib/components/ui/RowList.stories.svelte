@@ -1,6 +1,6 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
-	import { Button, Row, RowList } from '.';
+	import { Button, Row, RowList, Switch, TextField } from '.';
 
 	const { Story } = defineMeta({ title: 'Primitives/RowList', component: RowList, tags: ['!autodocs'] });
 </script>
@@ -25,6 +25,16 @@
 	<div style="max-width: 20rem">
 		<RowList>
 			<Row title="https://claude-project-thread-s3cflt-caseyagollan.caseygollan.workers.dev/" detail="create update media · Created Nov 2, 2026, 9:14 AM · Expires Dec 2, 2026, 9:14 AM">{#snippet action()}<Button size="sm">Revoke</Button>{/snippet}</Row>
+		</RowList>
+	</div>
+</Story>
+
+<!-- `flush` fills a panel of its own; a `fill` row gives its field the room, and a `bare` field has no box. -->
+<Story asChild name="Flush, with fields">
+	<div style="max-width: 24rem; padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm)">
+		<RowList label="Options" flush>
+			<Row title="Slug" fill>{#snippet action()}<TextField bare label="Slug" placeholder="From the title" />{/snippet}</Row>
+			<Row title="Markdown source">{#snippet action()}<Switch aria-label="Markdown source" />{/snippet}</Row>
 		</RowList>
 	</div>
 </Story>
