@@ -16,6 +16,7 @@
 	import { DEFAULT_POSTING_SETTINGS } from '$lib/posting-settings';
 	import Button from '$lib/components/ui/Button.svelte';
 	import ComposerToolbar from '$lib/components/composer/ComposerToolbar.svelte';
+	import PostOptions from '$lib/components/composer/PostOptions.svelte';
 	import { Heading, Notice, Page, PageHeader, CheckboxGroup, ToggleChip } from '$lib/components/ui';
 	import type { ActionData, PageData } from './$types';
 
@@ -97,7 +98,11 @@
 
 	async function reveal(panel: keyof typeof open, id: string) {
 		open[panel] = !open[panel];
-		if (open[panel]) { await tick(); document.getElementById(id)?.focus(); }
+		if (!open[panel]) return;
+		await tick();
+		const target = document.getElementById(id);
+		// A field takes the cursor; a panel of several things is only brought into view, clear of the toolbar.
+		if (target?.matches('input, textarea')) target.focus(); else target?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 	}
 
 	async function upload(files: FileList | null, target: 'photo' | 'video' | 'audio') {
@@ -378,16 +383,8 @@
 			<label class="target panel" hidden={!open.tags}><Icon name="hash" size={18} /><span class="visually-hidden">Tags</span>
 				<input id="field-tags" name="category" bind:value={category} placeholder="Tags, separated by commas" autocomplete="off" autocapitalize="off" />
 			</label>
-			<div class="panel options" hidden={!open.options}>
-				{#if hasContent}
-					<label class="mini">Format<select name="format" bind:value={format}><option value="text">Plain text</option><option value="markdown">Markdown</option><option value="html">HTML</option></select></label>
-				{/if}
-				{#if kind === 'review'}<label class="mini">Headline<input name="name" value={value('name')} placeholder="Optional" autocomplete="off" /></label>{/if}
-				<label class="mini">Slug<input id="field-slug" name="slug" value={value('slug')} placeholder="From the title" autocomplete="off" autocapitalize="off" spellcheck="false" /></label>
-				<label class="mini">Published<input name="published" type="datetime-local" value={value('published')} /><small>Blank means now. {data.timeZone}.</small></label>
-				{#if Editor && format === 'markdown' && hasContent}
-					<label class="check"><input type="checkbox" bind:checked={source} /> Edit Markdown source</label>
-				{/if}
+			<div id="post-options" hidden={!open.options}>
+				<PostOptions bind:format={() => (hasContent ? format : undefined), next => { if (next) format = next; }} bind:source={() => (Editor && hasContent ? source : undefined), next => { source = !!next; }} headline={kind === 'review' ? value('name') : undefined} slug={value('slug')} published={value('published')} timeZone={data.timeZone} />
 			</div>
 
 			<ComposerToolbar>
@@ -411,7 +408,7 @@
 				{/if}
 				{#if hasLocation}<Button variant="icon" icon="pin" label="Add location" pressed={open.location || !!location} onclick={() => reveal('location', 'field-location')} />{/if}
 				<Button variant="icon" icon="hash" label="Add tags" pressed={open.tags || !!category} onclick={() => reveal('tags', 'field-tags')} />
-				<Button variant="icon" icon="sliders" label="Slug, date and format" pressed={open.options} onclick={() => reveal('options', 'field-slug')} />
+				<Button variant="icon" icon="sliders" label="Slug, date and format" pressed={open.options} onclick={() => reveal('options', 'post-options')} />
 				{#snippet end()}
 				{#if data.syndication.length && kind !== 'like' && kind !== 'repost'}
 					<CheckboxGroup layout="row" label="Also post to" name="syndicate-to" bind:value={syndicateTo}>
@@ -454,14 +451,12 @@
 	.target input { font-size: var(--fs-sm); }
 	.grow { flex: 1; }
 	.row { display: flex; align-items: center; gap: var(--space-2); }
-	.panel.options { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); }
 	.grid { display: grid; gap: var(--space-2) var(--space-3); }
 	.grid.two { grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); }
 	.grid.three { grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); }
 	.mini { display: flex; flex-direction: column; gap: var(--space-1); color: var(--text-muted); font-size: var(--fs-xs); }
 	.mini input, .mini select { box-sizing: border-box; width: 100%; padding: 0.4rem 0.55rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-sunken); font-size: var(--fs-sm); }
 	.mini input:focus, .mini select:focus { border-color: var(--border-strong); outline: none; }
-	.check { display: flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); font-size: var(--fs-sm); }
 	.leg { position: relative; margin: 0; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); display: flex; flex-direction: column; gap: var(--space-2); }
 	.remove-leg { position: absolute; top: var(--space-1); right: var(--space-1); }
 	.add { align-self: flex-start; }
