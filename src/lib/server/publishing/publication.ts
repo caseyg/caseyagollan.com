@@ -1,10 +1,10 @@
 import { renderPostDetails } from '../../utils/post-details';
 import { fromHtml } from 'hast-util-from-html';
-import type { Nodes } from 'hast';
 import type { Post } from '../../posts-types';
 import { getPostPermalink } from '../../posts-types';
 import { renderContentSync } from '../../utils/renderContent';
 import { isPublicPost } from '../parse-post';
+import { readableText, typedBullet } from './readable-text';
 import { storedPhotoPosts, storedThread } from './syndication-thread';
 
 export interface Publication {
@@ -56,14 +56,7 @@ export async function publicationForPost(post: Post, origin = CANONICAL): Promis
    targets.add(url.href);
   } catch { /* A malformed relationship or link is not a delivery target. */ }
  }
- function read(node: Nodes): string {
-  if (node.type === 'text') return node.value;
-  if (node.type !== 'element' && node.type !== 'root') return '';
-  if (node.type === 'element' && node.tagName === 'a' && typeof node.properties.href === 'string') addTarget(node.properties.href);
-  const text = node.children.map(read).join('');
-  return node.type === 'element' && ['p', 'div', 'li', 'br', 'h1', 'h2', 'h3', 'h4', 'blockquote', 'pre', 'section', 'article', 'tr'].includes(node.tagName) ? `${text}\n` : text;
- }
- const text = read(tree).replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+ const text = readableText(tree, { bullet: post.contentFormat === 'html' ? undefined : typedBullet(post.content), onLink: addTarget });
  const photoPosts = storedPhotoPosts(post.properties);
  const photos = (post.photo ?? []).map((photo, index) => ({ photo, post: photoPosts[index] ?? 0 })).filter(({ photo }) => /^https:\/\//.test(photo.url)).map(({ photo, post }) => ({ url: photo.url, alt: (photo.alt ?? '').replace(/\s+/g, ' ').trim(), ...(post ? { post } : {}) }));
  const thread = storedThread(post.properties);
