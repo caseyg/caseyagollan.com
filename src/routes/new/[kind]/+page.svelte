@@ -98,7 +98,11 @@
 
 	async function reveal(panel: keyof typeof open, id: string) {
 		open[panel] = !open[panel];
-		if (open[panel]) { await tick(); document.getElementById(id)?.focus(); }
+		if (!open[panel]) return;
+		await tick();
+		const target = document.getElementById(id);
+		// A field takes the cursor; a panel of several things is only brought into view, clear of the toolbar.
+		if (target?.matches('input, textarea')) target.focus(); else target?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 	}
 
 	async function upload(files: FileList | null, target: 'photo' | 'video' | 'audio') {
@@ -379,7 +383,7 @@
 			<label class="target panel" hidden={!open.tags}><Icon name="hash" size={18} /><span class="visually-hidden">Tags</span>
 				<input id="field-tags" name="category" bind:value={category} placeholder="Tags, separated by commas" autocomplete="off" autocapitalize="off" />
 			</label>
-			<div hidden={!open.options}>
+			<div id="post-options" hidden={!open.options}>
 				<PostOptions bind:format={() => (hasContent ? format : undefined), next => { if (next) format = next; }} bind:source={() => (Editor && hasContent ? source : undefined), next => { source = !!next; }} headline={kind === 'review' ? value('name') : undefined} slug={value('slug')} published={value('published')} timeZone={data.timeZone} />
 			</div>
 
@@ -404,7 +408,7 @@
 				{/if}
 				{#if hasLocation}<Button variant="icon" icon="pin" label="Add location" pressed={open.location || !!location} onclick={() => reveal('location', 'field-location')} />{/if}
 				<Button variant="icon" icon="hash" label="Add tags" pressed={open.tags || !!category} onclick={() => reveal('tags', 'field-tags')} />
-				<Button variant="icon" icon="sliders" label="Slug, date and format" pressed={open.options} onclick={() => { open.options = !open.options; }} />
+				<Button variant="icon" icon="sliders" label="Slug, date and format" pressed={open.options} onclick={() => reveal('options', 'post-options')} />
 				{#snippet end()}
 				{#if data.syndication.length && kind !== 'like' && kind !== 'repost'}
 					<CheckboxGroup layout="row" label="Also post to" name="syndicate-to" bind:value={syndicateTo}>
