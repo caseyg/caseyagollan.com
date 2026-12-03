@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-02T10:29:20.805Z",
+  "updatedAt": "2026-12-03T10:29:40.131Z",
   "accounts": [
     {
       "service": "mastodon",
@@ -2055,6 +2055,11 @@
       "service": "mastodon",
       "handle": "grahamsleight@mastodon.online",
       "name": "Graham Sleight"
+    },
+    {
+      "service": "bluesky",
+      "handle": "grain.social",
+      "name": "Grain"
     },
     {
       "service": "bluesky",
