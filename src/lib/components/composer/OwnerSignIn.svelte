@@ -2,10 +2,13 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { issuerName, passkeyError, passkeysSupported as supportsPasskeys, previewSignInHref, previewSignInIssuer, signInWithPasskey } from '$lib/passkey-login';
-	import { Button, Notice } from '$lib/components/ui';
+	import { Button, Gate, Notice } from '$lib/components/ui';
 
-	/** `signInWith` is the site a branch preview signs in through; it is looked up when not given. */
-	let { message = 'Sign in to post.', signInWith }: { message?: string; signInWith?: string } = $props();
+	/**
+	 * `title` says what signing in is for. `signInWith` is the site a branch preview signs in
+	 * through; it is looked up when not given.
+	 */
+	let { title = 'Sign in to post', signInWith }: { title?: string; signInWith?: string } = $props();
 	let signingIn = $state(false);
 	let signInError = $state('');
 	let passkeysSupported = $state(false);
@@ -29,13 +32,13 @@
 	}
 </script>
 
-<p>{message}</p>
-{#if via}
-	<p>This is a preview, so you sign in with your passkey on {issuerName(via)} and come back here.</p>
-	<Button variant="primary" href={previewSignInHref(page.url.pathname + page.url.search + page.url.hash)} data-sveltekit-reload>Sign in with {issuerName(via)}</Button>
-{:else}
-	{#if signInError}<Notice tone="error">{signInError}</Notice>{/if}
-	{#if ready && !passkeysSupported}<Notice tone="error">This browser does not support passkeys. Open this page in a browser with passkey support to sign in.</Notice>{/if}
-	<Button variant="primary" disabled={signingIn || !ready || !passkeysSupported} onclick={login}>{signingIn ? 'Signing in…' : 'Sign in with passkey'}</Button>
-	<noscript><p>Enable JavaScript to sign in with your passkey.</p></noscript>
-{/if}
+<Gate {title}>
+	{#if via}
+		<Button variant="primary" href={previewSignInHref(page.url.pathname + page.url.search + page.url.hash)} data-sveltekit-reload>Sign in with {issuerName(via)}</Button>
+	{:else}
+		{#if signInError}<Notice tone="error">{signInError}</Notice>{/if}
+		{#if ready && !passkeysSupported}<Notice tone="error">This browser does not support passkeys. Open this page in a browser with passkey support to sign in.</Notice>{/if}
+		<Button variant="primary" disabled={signingIn || !ready || !passkeysSupported} onclick={login}>{signingIn ? 'Signing in…' : 'Sign in with passkey'}</Button>
+		<noscript><p>Enable JavaScript to sign in with your passkey.</p></noscript>
+	{/if}
+</Gate>

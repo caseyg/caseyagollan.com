@@ -18,7 +18,8 @@
 	import ComposerToolbar from '$lib/components/composer/ComposerToolbar.svelte';
 	import SocialCopies from '$lib/components/composer/SocialCopies.svelte';
 	import { SHARED_COPY_FIELD, copiesFromFields, copyField, copyNetworks, copyTextFromHtml } from '$lib/social-copies';
-	import { Heading, Notice, Page, PageHeader, CheckboxGroup, ToggleChip } from '$lib/components/ui';
+	import PostOptions from '$lib/components/composer/PostOptions.svelte';
+	import { Notice, Page, PageHeader, CheckboxGroup, ToggleChip } from '$lib/components/ui';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -122,7 +123,11 @@
 
 	async function reveal(panel: keyof typeof open, id: string) {
 		open[panel] = !open[panel];
-		if (open[panel]) { await tick(); document.getElementById(id)?.focus(); }
+		if (!open[panel]) return;
+		await tick();
+		const target = document.getElementById(id);
+		// A field takes the cursor; a panel of several things is only brought into view, clear of the toolbar.
+		if (target?.matches('input, textarea')) target.focus(); else target?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 	}
 
 	async function upload(files: FileList | null, target: 'photo' | 'video' | 'audio') {
@@ -172,8 +177,8 @@
 
 <Page as="main" class="compose-page">
 	{#if !data.signedIn}
-		<PageHeader trail={[{ label: 'Casey Gollan', href: '/', icon: '👋' }]} tight><Heading level={1} size="display">New post</Heading></PageHeader>
-		<OwnerSignIn message="Sign in to post." />
+		<PageHeader trail={[{ label: 'Casey Gollan', href: '/', icon: '👋' }]} />
+		<OwnerSignIn title="Sign in to post" />
 	{:else}
 		<ComposerBar close={{ href: '/account', label: 'Close' }}>
 			<PostTypeMenu {kind} notes={to => convertFields(kind, to, fieldsFromForm(new URLSearchParams(formEntries('composer')))).notes} onchange={retype} />
@@ -403,16 +408,8 @@
 			<label class="target panel" hidden={!open.tags}><Icon name="hash" size={18} /><span class="visually-hidden">Tags</span>
 				<input id="field-tags" name="category" bind:value={category} placeholder="Tags, separated by commas" autocomplete="off" autocapitalize="off" />
 			</label>
-			<div class="panel options" hidden={!open.options}>
-				{#if hasContent}
-					<label class="mini">Format<select name="format" bind:value={format}><option value="text">Plain text</option><option value="markdown">Markdown</option><option value="html">HTML</option></select></label>
-				{/if}
-				{#if kind === 'review'}<label class="mini">Headline<input name="name" value={value('name')} placeholder="Optional" autocomplete="off" /></label>{/if}
-				<label class="mini">Slug<input id="field-slug" name="slug" value={value('slug')} placeholder="From the title" autocomplete="off" autocapitalize="off" spellcheck="false" /></label>
-				<label class="mini">Published<input name="published" type="datetime-local" value={value('published')} /><small>Blank means now. {data.timeZone}.</small></label>
-				{#if Editor && format === 'markdown' && hasContent}
-					<label class="check"><input type="checkbox" bind:checked={source} /> Edit Markdown source</label>
-				{/if}
+			<div id="post-options" hidden={!open.options}>
+				<PostOptions bind:format={() => (hasContent ? format : undefined), next => { if (next) format = next; }} bind:source={() => (Editor && hasContent ? source : undefined), next => { source = !!next; }} headline={kind === 'review' ? value('name') : undefined} slug={value('slug')} published={value('published')} timeZone={data.timeZone} />
 			</div>
 
 			{#if copies}
@@ -443,7 +440,7 @@
 				{/if}
 				{#if hasLocation}<Button variant="icon" icon="pin" label="Add location" pressed={open.location || !!location} onclick={() => reveal('location', 'field-location')} />{/if}
 				<Button variant="icon" icon="hash" label="Add tags" pressed={open.tags || !!category} onclick={() => reveal('tags', 'field-tags')} />
-				<Button variant="icon" icon="sliders" label="Slug, date and format" pressed={open.options} onclick={() => reveal('options', 'field-slug')} />
+				<Button variant="icon" icon="sliders" label="Slug, date and format" pressed={open.options} onclick={() => reveal('options', 'post-options')} />
 				{#snippet end()}
 				{#if data.syndication.length && kind !== 'like' && kind !== 'repost'}
 					<CheckboxGroup layout="row" label="Also post to" name="syndicate-to" bind:value={syndicateTo}>
@@ -458,7 +455,6 @@
 			</ComposerToolbar>
 		</form>
 		<p class="hint footer" data-sveltekit-reload>
-			{#if data.draftsEnabled}Drafts stay in your private drafts repository and never reach the public site.{#if data.draft}{' '}Publishing removes this draft.{/if}{:else}Drafts are not configured, so posts can only be published.{/if}
 			<a href={bookmarklet} title="Drag to your bookmarks bar to bookmark the page you are reading">Bookmarklet</a>
 		</p>
 	{/if}
@@ -487,14 +483,12 @@
 	.target input { font-size: var(--fs-sm); }
 	.grow { flex: 1; }
 	.row { display: flex; align-items: center; gap: var(--space-2); }
-	.panel.options { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); }
 	.grid { display: grid; gap: var(--space-2) var(--space-3); }
 	.grid.two { grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); }
 	.grid.three { grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); }
 	.mini { display: flex; flex-direction: column; gap: var(--space-1); color: var(--text-muted); font-size: var(--fs-xs); }
 	.mini input, .mini select { box-sizing: border-box; width: 100%; padding: 0.4rem 0.55rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-sunken); font-size: var(--fs-sm); }
 	.mini input:focus, .mini select:focus { border-color: var(--border-strong); outline: none; }
-	.check { display: flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); font-size: var(--fs-sm); }
 	.leg { position: relative; margin: 0; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); display: flex; flex-direction: column; gap: var(--space-2); }
 	.remove-leg { position: absolute; top: var(--space-1); right: var(--space-1); }
 	.add { align-self: flex-start; }
@@ -526,5 +520,4 @@
 	.count.over { color: var(--text-primary); text-decoration: underline wavy; font-weight: var(--fw-semibold); }
 	.hint { margin: var(--space-1) 0; color: var(--text-muted); font-size: var(--fs-sm); line-height: var(--lh-normal); }
 	.footer { margin-top: var(--space-4); font-size: var(--fs-xs); }
-	.footer a { margin-left: var(--space-2); }
 </style>

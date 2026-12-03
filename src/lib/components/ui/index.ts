@@ -19,6 +19,7 @@ export { default as Count } from './Count.svelte';
 export { default as FloatingBar } from './FloatingBar.svelte';
 export { default as FloatingButton } from './FloatingButton.svelte';
 export type { FloatingCorner } from './FloatingButton.svelte';
+export { default as Gate } from './Gate.svelte';
 export { default as Heading } from './Heading.svelte';
 export { default as HillChart } from './HillChart.svelte';
 export type { HillChartDot } from './HillChart.svelte';

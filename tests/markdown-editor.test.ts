@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { $createParagraphNode, $getRoot, createEditor, type ElementNode } from 'lexical';
-import { exportMarkdown, importMarkdown, joinEmphasisAroundLinks, nodes, roundTrips, transformersFor } from '../src/lib/markdown-editor';
+import { $insertMarkdown, $pasteMarkdown, exportMarkdown, hasFormatting, importMarkdown, joinEmphasisAroundLinks, looksLikeMarkdown, nodes, roundTrips, transformersFor } from '../src/lib/markdown-editor';
 import { $isQuoteBlockNode, $leaveQuoteOnEnter, $unquoteOnBackspace, $unquoteSelection } from '../src/lib/components/editor/quote-node';
 
 function load(markdown: string) {
@@ -134,5 +134,59 @@ describe('tables', () => {
 				expect($getRoot().getChildren().map(node => node.getType())).toEqual(['paragraph']);
 			});
 		}
+	});
+});
+
+describe('pasting Markdown', () => {
+	const clipboard = (types: Record<string, string>) => ({ getData: (type: string) => types[type] ?? '' }) as unknown as DataTransfer;
+	function paste(into: string, types: Record<string, string>) {
+		const { editor, write } = load(into);
+		let taken = false;
+		editor.update(() => { $getRoot().selectEnd(); taken = $pasteMarkdown(clipboard(types)); }, { discrete: true });
+		const kinds = editor.getEditorState().read(() => $getRoot().getChildren().map(node => node.getType()));
+		return { taken, kinds, markdown: write() };
+	}
+
+	test('a list pasted with blank lines between its items is one list', () => {
+		const text = 'Question for #indieweb folks?\n\n\n* post mentions across sites\n\n* remove mentions from posts\n\n* adapt mentions to each site\n';
+		const { taken, kinds, markdown } = paste('', { 'text/plain': text });
+		expect(taken).toBe(true);
+		expect(kinds).toEqual(['paragraph', 'list']);
+		expect(markdown).toBe('Question for #indieweb folks?\n\n* post mentions across sites\n* remove mentions from posts\n* adapt mentions to each site');
+	});
+
+	test('headings, quotes, code, links and emphasis are read', () => {
+		const text = '## A heading\n\nSome **bold**, *italic* and a [link](https://example.com).\n\n> A quote\n\n```js\nlet a = 1;\n```\n\n1. One\n2. Two';
+		const { kinds, markdown } = paste('Before.', { 'text/plain': text });
+		expect(kinds).toEqual(['paragraph', 'heading', 'paragraph', 'quote', 'code', 'list']);
+		expect(markdown).toBe(`Before.\n\n${text}`);
+	});
+
+	test('one line of Markdown joins the line it is pasted into', () => {
+		const { kinds, markdown } = paste('See', { 'text/plain': ' **this** [page](https://example.com)' });
+		expect(kinds).toEqual(['paragraph']);
+		expect(markdown).toBe('See **this** [page](https://example.com)');
+	});
+
+	test('plain wrappers around the text do not stop it; formatting of its own does', () => {
+		const text = '- one\n- two';
+		expect(paste('', { 'text/plain': text, 'text/html': '<meta charset="utf-8"><div><span>- one</span><br>- two</div>' }).taken).toBe(true);
+		expect(paste('', { 'text/plain': text, 'text/html': '<ul><li>one</li><li>two</li></ul>' }).taken).toBe(false);
+		expect(paste('', { 'text/plain': text, 'application/x-lexical-editor': '{}' }).taken).toBe(false);
+		expect(hasFormatting('<b style="font-weight:normal;" id="docs-internal-guid-1"><p><span>- one</span></p></b>')).toBe(false);
+	});
+
+	test('text that is not Markdown is left to the editor', () => {
+		for (const text of ['Just a sentence.', 'Two lines\nof plain text', '2 * 3 * 4 = 24', 'snake_case and other_names', 'a - b', '#indieweb', '5 stars *']) expect(looksLikeMarkdown(text)).toBe(false);
+		expect(paste('', { 'text/plain': 'Just a sentence.' }).taken).toBe(false);
+	});
+
+	test('a paste into a code block stays as written', () => {
+		const { editor } = load('```\nlet a;\n```');
+		editor.update(() => {
+			$getRoot().selectEnd();
+			expect($pasteMarkdown(clipboard({ 'text/plain': '- one' }))).toBe(false);
+			expect($insertMarkdown('')).toBe(false);
+		}, { discrete: true });
 	});
 });
