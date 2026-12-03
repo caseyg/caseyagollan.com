@@ -5,7 +5,7 @@
 	import OwnerSignIn from '$lib/components/composer/OwnerSignIn.svelte';
 	import ComposerBar from '$lib/components/composer/ComposerBar.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
-	import { Heading, Notice, Page, PageHeader } from '$lib/components/ui';
+	import { Notice, Page, PageHeader } from '$lib/components/ui';
 	import PostEditor from './PostEditor.svelte';
 	import type { PageData, ActionData } from './$types';
 
@@ -26,8 +26,8 @@
 
 <Page as="main" class="compose-page">
 	{#if !data.signedIn}
-		<PageHeader trail={[{ label: 'Posts', href: '/posts/', icon: '📡' }, { label: 'Original post', href: base }]} tight><Heading level={1} size="display">Edit post</Heading></PageHeader>
-		<OwnerSignIn message="Sign in to edit this post." />
+		<PageHeader trail={[{ label: 'Posts', href: '/posts/', icon: '📡' }, { label: 'Original post', href: base }]} />
+		<OwnerSignIn title="Sign in to edit this post" />
 	{:else}
 		{#await data.editor}
 			<ComposerBar close={{ href: base, label: 'Back to the post' }} title="Edit post">
