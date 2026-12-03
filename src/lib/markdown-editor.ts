@@ -1,4 +1,7 @@
-import { createEditor, type EditorState } from 'lexical';
+import {
+	$getSelection, $isParagraphNode, $isRangeSelection, $parseSerializedNode, $getRoot, $createTextNode,
+	createEditor, type EditorState, type LexicalNode, type RangeSelection, type SerializedLexicalNode
+} from 'lexical';
 import type { ElementTransformer, TextFormatTransformer, Transformer } from '@lexical/markdown';
 import {
 	HeadingNode, QuoteNode, ListNode, ListItemNode, LinkNode, CodeNode, HorizontalRuleNode,
@@ -83,4 +86,80 @@ export function roundTrips(markdown: string): boolean {
 		editor.update(() => importMarkdown(markdown, list), { discrete: true });
 		return tidy(exportMarkdown(editor.getEditorState(), list)) === tidy(markdown);
 	} catch { return false; }
+}
+
+const BLOCK_MARKS = /^ {0,3}(?:#{1,6}[ \t]+\S|[-*+][ \t]+\S|\d{1,9}[.)][ \t]+\S|>[ \t]?\S|(?:```|~~~)|(?:-{3,}|\*{3,}|_{3,})[ \t]*$)/m;
+const INLINE_MARKS = /!?\[[^\]\n]+\]\([^)\s]+(?: "[^"]*")?\)|(?<![\w*])\*\*?(?![\s*])[^*\n]+(?<![\s*])\*\*?(?![\w*])|(?<![\w_])__?(?![\s_])[^_\n]+(?<![\s_])__?(?![\w_])|~~(?!\s)[^~\n]+(?<!\s)~~|(?<!`)`[^`\n]+`(?!`)/;
+
+/** Whether plain text is written in Markdown: a heading, list, quote, rule or code fence, or emphasis, code or a link. */
+export function looksLikeMarkdown(text: string): boolean {
+	return BLOCK_MARKS.test(text) || INLINE_MARKS.test(text);
+}
+
+/** Whether copied HTML carries formatting of its own, beyond the paragraphs and spans every app wraps plain text in. */
+export function hasFormatting(html: string): boolean {
+	// Google Docs wraps everything it copies in a <b> that isn't bold.
+	return /<(?:ul|ol|li|h[1-6]|blockquote|pre|code|strong|b|em|i|a|del|s|strike|table|img|hr)(?:\s[^>]*)?>/i.test(html.replace(/<b\s[^>]*font-weight:\s*normal[^>]*>/gi, ''));
+}
+
+/** Markdown as the editor's blocks. Blank lines between list items don't split the list. */
+export function markdownBlocks(markdown: string, list: Transformer[] = transformersFor(markdown)): SerializedLexicalNode[] {
+	const editor = createEditor({ nodes, onError: error => { throw error; } });
+	editor.update(() => {
+		importMarkdown(markdown.trim(), list);
+		for (const node of $getRoot().getChildren()) {
+			const before = node.getPreviousSibling();
+			if (node instanceof ListNode && before instanceof ListNode && before.getListType() === node.getListType()) {
+				before.append(...node.getChildren());
+				node.remove();
+			}
+		}
+	}, { discrete: true });
+	return editor.getEditorState().toJSON().root.children;
+}
+
+/**
+ * Sets Markdown down at the selection as formatted text. One paragraph joins
+ * the line it is pasted into; a heading, list, quote or code block starts on its own line.
+ */
+export function $insertMarkdown(markdown: string, list?: Transformer[]): boolean {
+	const selection = $getSelection();
+	if (!$isRangeSelection(selection) || !markdown.trim()) return false;
+	const blocks: LexicalNode[] = markdownBlocks(markdown, list).map($parseSerializedNode);
+	if (!blocks.length) return false;
+	const first = blocks[0];
+	if (blocks.length === 1 && $isParagraphNode(first)) {
+		// The importer trims each line; a pasted phrase keeps the spaces around it.
+		const [lead] = markdown.match(/^[ \t]*/) ?? [''];
+		const [trail] = markdown.match(/[ \t]*$/) ?? [''];
+		selection.insertNodes([...(lead ? [$createTextNode(lead)] : []), ...first.getChildren(), ...(trail ? [$createTextNode(trail)] : [])]);
+		return true;
+	}
+	if (!selection.isCollapsed()) selection.removeText();
+	const at = () => ($getSelection() as RangeSelection).anchor.getNode().getTopLevelElement();
+	if (!$isParagraphNode(first) && at()?.getTextContentSize()) selection.insertParagraph();
+	const after = at()?.getNextSibling()?.getKey();
+	($getSelection() as RangeSelection).insertNodes(blocks);
+	// Lexical leaves an empty paragraph behind blocks set down at the end of a line.
+	const last = blocks[blocks.length - 1].getLatest();
+	const left = last.isAttached() ? last.getNextSibling() : null;
+	if ($isParagraphNode(left) && left.isEmpty() && left.getKey() !== after) {
+		left.remove();
+		last.selectEnd();
+	}
+	return true;
+}
+
+/**
+ * A paste of Markdown source, read as Markdown. Leaves alone anything copied
+ * with formatting of its own (another editor, a web page) and pastes into code.
+ */
+export function $pasteMarkdown(data: DataTransfer | null | undefined, list?: Transformer[]): boolean {
+	if (!data || data.getData('application/x-lexical-editor')) return false;
+	const text = data.getData('text/plain');
+	if (!text || !looksLikeMarkdown(text) || hasFormatting(data.getData('text/html'))) return false;
+	const selection = $getSelection();
+	if (!$isRangeSelection(selection)) return false;
+	for (let node: LexicalNode | null = selection.anchor.getNode(); node; node = node.getParent()) if (node instanceof CodeNode) return false;
+	return $insertMarkdown(text, list);
 }
