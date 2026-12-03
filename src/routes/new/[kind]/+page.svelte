@@ -16,7 +16,7 @@
 	import { DEFAULT_POSTING_SETTINGS } from '$lib/posting-settings';
 	import Button from '$lib/components/ui/Button.svelte';
 	import ComposerToolbar from '$lib/components/composer/ComposerToolbar.svelte';
-	import { Heading, Notice, Page, PageHeader, CheckboxGroup, ToggleChip } from '$lib/components/ui';
+	import { Notice, Page, PageHeader, CheckboxGroup, ToggleChip } from '$lib/components/ui';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -147,8 +147,8 @@
 
 <Page as="main" class="compose-page">
 	{#if !data.signedIn}
-		<PageHeader trail={[{ label: 'Casey Gollan', href: '/', icon: '👋' }]} tight><Heading level={1} size="display">New post</Heading></PageHeader>
-		<OwnerSignIn message="Sign in to post." />
+		<PageHeader trail={[{ label: 'Casey Gollan', href: '/', icon: '👋' }]} />
+		<OwnerSignIn title="Sign in to post" />
 	{:else}
 		<ComposerBar close={{ href: '/account', label: 'Close' }}>
 			<PostTypeMenu {kind} notes={to => convertFields(kind, to, fieldsFromForm(new URLSearchParams(formEntries('composer')))).notes} onchange={retype} />

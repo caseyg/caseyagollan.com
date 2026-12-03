@@ -8,7 +8,7 @@
 	import OwnerSignIn from '$lib/components/composer/OwnerSignIn.svelte';
 	import SyndicationList from '$lib/components/composer/SyndicationList.svelte';
 	import AttachedPhotos from '$lib/components/editor/AttachedPhotos.svelte';
-	import { Heading, Notice, Page, PageHeader, CheckboxGroup, ToggleChip } from '$lib/components/ui';
+	import { Notice, Page, PageHeader, CheckboxGroup, ToggleChip } from '$lib/components/ui';
 	import ThreadComposer from '$lib/components/composer/ThreadComposer.svelte';
 	import { characterCount, mentionQuery, altLength, PHOTO_LIMITS, type SocialService, type FollowedAccount } from '$lib/social-text';
 	import { maxThreadPosts, splitIntoThread } from '$lib/social-thread';
@@ -120,8 +120,8 @@
 
 <Page as="main" class="compose-page">
 	{#if !data.signedIn}
-		<PageHeader trail={[{ label: 'Posts', href: '/posts/', icon: '📡' }, { label: 'Original post', href: postHref }]} tight><Heading level={1} size="display">Syndicate post</Heading></PageHeader>
-		<OwnerSignIn message="Sign in to syndicate this post." />
+		<PageHeader trail={[{ label: 'Posts', href: '/posts/', icon: '📡' }, { label: 'Original post', href: postHref }]} />
+		<OwnerSignIn title="Sign in to syndicate this post" />
 	{:else}
 		<ComposerBar close={{ href: postHref, label: 'Back to the post' }} title="Syndicate {kind}" icon="share">
 			{#snippet tools()}<Button variant="icon" icon="article" label="Edit {kind}" href="{postHref}edit/" />{/snippet}
