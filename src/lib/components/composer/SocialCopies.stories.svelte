@@ -48,6 +48,8 @@
 	let onePhoto = $state({ bluesky: ['The harbour this morning.'], mastodon: ['The harbour this morning.'] });
 	let onePhotoLinked = $state(true);
 	let onePhotos = $state(startPhotos(SAMPLE_PHOTOS.slice(0, 1)));
+	let more = $state({ bluesky: ['Following up: I ended up keeping a table of who is who on each network.', 'It is working well so far.'], mastodon: [''] });
+	let moreLinked = $state(true);
 </script>
 
 <Story name="One text for both">
@@ -77,6 +79,11 @@
 
 <Story name="On the syndicate page">
 	<form><SocialCopies networks={both} bind:threads={plain} bind:linked={plainLinked} {accounts} source={{ text: long, link: 'https://caseyagollan.com/2026/12/03/mentions/' }} /></form>
+</Story>
+
+<!-- The syndicate page's Add to thread: posts that go out as replies to a copy already sent. -->
+<Story name="Adding to a sent thread">
+	<form><SocialCopies networks={both} bind:threads={more} bind:linked={moreLinked} names={service => `more-${service}`} id="more" {accounts} framed onremove={() => {}} /></form>
 </Story>
 
 <Story name="Phone" parameters={{ viewport: { defaultViewport: 'mobile1' } }}>

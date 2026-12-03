@@ -376,3 +376,59 @@ test('pictures in the text are offered, and the ones placed are kept with the co
  const cleared = readDocument(app.content()).properties;
  for (const key of ['syndication-photo', 'syndication-photo-post', 'syndication-photo-post-bluesky', 'syndication-photo-post-mastodon']) expect(cleared[key]).toBeUndefined();
 });
+
+test('posts added to a sent thread reply to its last post, are dated when added, and join the post’s links', async () => {
+ const { extendEditorThreads } = await import('../src/lib/server/publishing/syndication-extend');
+ const app = setup(), publication = await publicationForPost(post, app.config.me);
+ const statuses: string[] = [], records: { text: string; createdAt: string; reply?: { root: { uri: string; cid: string }; parent: { uri: string; cid: string } } }[] = [];
+ const publicFetch = async (url: string, init?: RequestInit) => {
+  if (url.endsWith('createSession')) return Response.json({ did: 'did:plc:test', accessJwt: 'fake', handle: 'test' });
+  if (url.includes('getRecord')) return Response.json({ uri: `at://did:plc:test/app.bsky.feed.post/${new URL(url).searchParams.get('rkey')}`, cid: 'found-cid' });
+  if (url.includes('putRecord')) { const body = JSON.parse(String(init?.body)); records.push(body.record); return Response.json({ uri: `at://did:plc:test/app.bsky.feed.post/${body.rkey}`, cid: `cid${records.length}` }); }
+  const body = new URLSearchParams(String(init?.body));
+  statuses.push(`${body.get('status')}<${body.get('in_reply_to_id') ?? ''}`);
+  return Response.json({ id: `${100 + statuses.length}`, url: `https://social.coop/@caseyg/${100 + statuses.length}` });
+ };
+ // A single post goes out first, as automatic sending or the page would send it.
+ await sendEditorDrafts(app.config, post, publication.revision, ['bluesky', 'mastodon'], { bluesky: ['First'], mastodon: ['First'] }, { publicFetch, gitFetch: app.gitFetch });
+ expect(statuses).toEqual(['First<']);
+ const first = parsePost(app.content(), 'notes', '2026-11-06-note.md');
+ const later = Date.parse('2026-12-03T12:00:00Z');
+ const message = await extendEditorThreads(app.config, first, publication.revision, { bluesky: ['More', 'And more'], mastodon: ['More'] }, { publicFetch, gitFetch: app.gitFetch, now: () => later });
+ expect(message).toBe('Added to the Bluesky thread. Added to the Mastodon thread.');
+ expect(statuses).toEqual(['First<', 'More<101']);
+ expect(records.map(record => record.text)).toEqual(['First', 'More', 'And more']);
+ expect(records[1].reply!.root).toEqual({ uri: records[1].reply!.parent.uri, cid: 'found-cid' });
+ expect(records[2].reply!.parent.cid).toBe('cid2');
+ expect(records[2].reply!.root.cid).toBe('found-cid');
+ expect(records[1].createdAt.startsWith('2026-12-03T12:00:00')).toBe(true);
+ const links = readDocument(app.content()).properties.syndication as string[];
+ expect(links.filter(link => link.startsWith('https://bsky.app/')).length).toBe(3);
+ expect(links.filter(link => link.startsWith('https://social.coop/'))).toEqual(['https://social.coop/@caseyg/101', 'https://social.coop/@caseyg/102']);
+ // A second addition replies to the newest post.
+ const second = parsePost(app.content(), 'notes', '2026-11-06-note.md');
+ await extendEditorThreads(app.config, second, publication.revision, { mastodon: ['Third'] }, { publicFetch, gitFetch: app.gitFetch, now: () => later + 60000 });
+ expect(statuses.at(-1)).toBe('Third<102');
+ // Nothing to add to, nothing sent.
+ await expect(extendEditorThreads(app.config, post, publication.revision, {}, { publicFetch, gitFetch: app.gitFetch })).rejects.toMatchObject({ status: 422 });
+});
+
+test('a post sent before the site kept ids is found again from its link, and an addition that stops partway carries on', async () => {
+ const { extendEditorThreads } = await import('../src/lib/server/publishing/syndication-extend');
+ const old = `---\ndate: 2026-11-06T12:00:00-05:00\nsyndication:\n  - https://social.coop/@caseyg/55\n---\nOriginal post`;
+ const app = setup(old), saved = parsePost(old, 'notes', '2026-11-06-note.md'), publication = await publicationForPost(saved, app.config.me);
+ const statuses: string[] = []; let fail = true;
+ const publicFetch = async (_url: string, init?: RequestInit) => {
+  const body = new URLSearchParams(String(init?.body));
+  if (statuses.length === 1 && fail) { fail = false; throw Error('timeout'); }
+  statuses.push(`${body.get('status')}<${body.get('in_reply_to_id') ?? ''}`);
+  return Response.json({ id: `${60 + statuses.length}`, url: `https://social.coop/@caseyg/${60 + statuses.length}` });
+ };
+ expect(await extendEditorThreads(app.config, saved, publication.revision, { mastodon: ['Two', 'Three'] }, { publicFetch, gitFetch: app.gitFetch, now: () => 1000 })).toContain('could not be confirmed');
+ expect(statuses).toEqual(['Two<55']);
+ const waiting = (await editorDestinations(app.config, saved)).find(d => d.service === 'mastodon')!;
+ expect(waiting.pending).toBe(true); expect(waiting.continuing).toEqual(['Three']);
+ expect(await extendEditorThreads(app.config, saved, publication.revision, { mastodon: ['ignored'] }, { publicFetch, gitFetch: app.gitFetch, now: () => 400000 })).toBe('Added to the Mastodon thread.');
+ expect(statuses).toEqual(['Two<55', 'Three<61']);
+ expect((readDocument(app.content()).properties.syndication as string[])).toEqual(['https://social.coop/@caseyg/55', 'https://social.coop/@caseyg/61', 'https://social.coop/@caseyg/62']);
+});

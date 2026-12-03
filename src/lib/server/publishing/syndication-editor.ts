@@ -26,6 +26,8 @@ export interface Destination {
  /** The posts to send, one or more. A retry shows the thread that was reviewed. */
  thread: string[];
  available: boolean; pending: boolean;
+ /** Posts being added to a sent thread that have not gone out yet, after a send that was not confirmed. */
+ continuing?: string[];
  /** A send recorded here whose link is not yet saved on the post. */
  unrecorded: boolean;
  /** The content warning this network's posts go out under, when an AI wrote some of the post. */
@@ -70,14 +72,16 @@ export async function editorDestinations(config: PublishingConfig, post: Post): 
  return Promise.all(services.map(async service => {
   const receipt = config.state ? await readSyndicationReceipt(config.state, publication.url, service, publication.previousUrls) : undefined;
   const saved = recordedLinks(post, service, config);
-  const sent = receipt?.url ? recordedLinks({ ...post, syndication: [receipt.url] }, service, config) : [];
+  const sent = receipt?.url ? recordedLinks({ ...post, syndication: [receipt.url, ...(receipt.parts ?? []).map(part => part.url)] }, service, config) : [];
+  // Adding to a sent thread stopped partway: the posts still to go.
+  const continuing = receipt?.status === 'sending' && receipt.continued ? (receipt.thread ?? []).slice(Math.max(receipt.parts?.length ?? 0, receipt.continued.from)) : undefined;
   // The receipt keeps the URL as sent; the post may store another form of it (Bluesky DID vs handle).
   const links = recordedLinks({ ...post, syndication: [...saved, ...sent] }, service, config);
   const limit = service === 'bluesky' ? 300 : 500;
   // A send in progress shows what it is sending; otherwise the post's stored thread, or one generated post.
   const thread = receipt?.thread?.length ? receipt.thread : receipt?.draft === undefined && (publication.threads?.[service] ?? publication.thread) ? (publication.threads?.[service] ?? publication.thread)! : [receipt?.draft ?? syndicationText({ ...publication, idempotencyKey: 'preview', template: templates[service] }, limit, service === 'bluesky' ? 3000 : Infinity)];
   return { service, name: names[service], links, unrecorded: links.length > saved.length, available: !!config.state && !!config.syndication?.[service],
-   pending: receipt?.status === 'sending', limit, draft: thread[0], thread,
+   pending: receipt?.status === 'sending', limit, draft: thread[0], thread, ...(continuing?.length ? { continuing } : {}),
    // Mastodon posts go out under this content warning; Bluesky has none, so its text opens with it.
    ...(service === 'mastodon' && publication.warning ? { warning: publication.warning } : {}) };
  }));
