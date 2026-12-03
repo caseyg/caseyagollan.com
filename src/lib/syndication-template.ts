@@ -39,10 +39,15 @@ const graphemes = (text: string) => Array.from(segmenter.segment(text), (part) =
 const encoder = new TextEncoder();
 
 function fill(template: string, places: Record<(typeof TEMPLATE_PLACES)[number], string>): string {
+	// Each place is held by a mark while the template around it is tidied, so the post's own
+	// text keeps its indents (a list inside a list, a block of code).
+	const held = (place: (typeof TEMPLATE_PLACES)[number]) => (places[place].trim() ? String.fromCharCode(0xe000 + TEMPLATE_PLACES.indexOf(place)) : '');
 	return template
-		.replace(/\{(title|text|link|more)\}/g, (_, place: (typeof TEMPLATE_PLACES)[number]) => places[place])
+		.replace(/[\ue000-\ue003]/g, '')
+		.replace(/\{(title|text|link|more)\}/g, (_, place: (typeof TEMPLATE_PLACES)[number]) => held(place))
 		// An empty place leaves its line empty: close the gap, and keep the copy free of stray edges.
-		.replace(/^[ \t]+|[ \t]+$/gm, '').replace(/[ \t]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+		.replace(/^[ \t]+|[ \t]+$/gm, '').replace(/[ \t]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n').trim()
+		.replace(/[\ue000-\ue003]/g, (mark) => places[TEMPLATE_PLACES[mark.charCodeAt(0) - 0xe000]].replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n'));
 }
 
 /**
