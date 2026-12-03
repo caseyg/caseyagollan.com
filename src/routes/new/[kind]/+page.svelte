@@ -422,7 +422,6 @@
 			</ComposerToolbar>
 		</form>
 		<p class="hint footer" data-sveltekit-reload>
-			{#if data.draftsEnabled}Drafts stay in your private drafts repository and never reach the public site.{#if data.draft}{' '}Publishing removes this draft.{/if}{:else}Drafts are not configured, so posts can only be published.{/if}
 			<a href={bookmarklet} title="Drag to your bookmarks bar to bookmark the page you are reading">Bookmarklet</a>
 		</p>
 	{/if}
@@ -488,5 +487,4 @@
 	.count.over { color: var(--text-primary); text-decoration: underline wavy; font-weight: var(--fw-semibold); }
 	.hint { margin: var(--space-1) 0; color: var(--text-muted); font-size: var(--fs-sm); line-height: var(--lh-normal); }
 	.footer { margin-top: var(--space-4); font-size: var(--fs-xs); }
-	.footer a { margin-left: var(--space-2); }
 </style>

@@ -6,6 +6,7 @@
 	import { $insertNodes as insertNodes } from 'lexical';
 	import { $createFigureNode as createFigureNode } from '$lib/components/editor/figure-node';
 	import FigurePlugin from '$lib/components/editor/FigurePlugin.svelte';
+	import MarkdownPastePlugin from '$lib/components/editor/MarkdownPastePlugin.svelte';
 	import QuotePlugin from '$lib/components/editor/QuotePlugin.svelte';
 	import { $unquoteSelection as unquoteSelection } from '$lib/components/editor/quote-node';
 	import {
@@ -111,6 +112,7 @@
 		<HorizontalRulePlugin />
 		<FigurePlugin />
 		<QuotePlugin />
+		<MarkdownPastePlugin {transformers} />
 		<MarkdownShortcutPlugin {transformers} />
 		<OnChangePlugin {onChange} ignoreSelectionChange ignoreHistoryMergeTagChange />
 	</Composer>
