@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-03T10:29:40.131Z",
+  "updatedAt": "2026-12-04T10:23:39.273Z",
   "accounts": [
     {
       "service": "mastodon",
@@ -4920,6 +4920,11 @@
       "service": "mastodon",
       "handle": "samlavigne@mastodon.social",
       "name": "Sam Lavigne"
+    },
+    {
+      "service": "bluesky",
+      "handle": "samleecole.bsky.social",
+      "name": "Sam Cole"
     },
     {
       "service": "bluesky",
