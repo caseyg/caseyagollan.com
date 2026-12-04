@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
+	import { browser } from '$app/environment';
+	import { autosaver, dropLocalDraft, editorKey, readLocalDraft, writeLocalDraft } from '$lib/local-draft';
 	import type { IconName } from '$lib/components/ui/Icon.svelte';
 	import { COMPOSER_KINDS, type ComposerFields, type ComposerKind } from '$lib/composer-kinds';
 	import { convertFields } from '$lib/post-type-change';
@@ -47,8 +49,11 @@
 		...Object.fromEntries(Object.entries(COMPOSER_KINDS).map(([kind, details]) => [POST_TYPE_PLURALS[kind], [details.label.toLowerCase(), details.icon]])),
 		media: ['post', 'image']
 	};
-	// A failed save keeps what was typed; otherwise show the stored post.
-	const initial = untrack(() => form?.fields ?? editor.fields);
+	// What is written here is kept in this browser as it is typed (src/lib/local-draft.ts), good only for the revision it was started from.
+	const localKey = untrack(() => editorKey(base, editor.pull?.number));
+	const kept = untrack(() => (browser && !form?.fields ? readLocalDraft<EditorFields>(localKey, editor.revision) : undefined));
+	// A failed save keeps what was typed; otherwise show what was kept here, or the stored post.
+	const initial = untrack(() => form?.fields ?? kept?.fields ?? editor.fields);
 	const [kindLabel, kindIcon] = $derived<[string, IconName]>((editor.path ? KINDS[editor.path.split('/')[0]] : undefined) ?? ['post', 'note']);
 	const reaction = $derived(!!initial.properties && ('like-of' in initial.properties || 'repost-of' in initial.properties));
 	// Native saves reload the page, so these start from the stored post each time.
@@ -92,7 +97,27 @@
 	/** Posts the form as it stands with the new type; the page that answers is the editor for the changed post. */
 	const retype = (to: ComposerKind) => postEntries([...formEntries('editor').filter(([key]) => key !== 'intent'), ['intent', 'retype'], ['to', to]]);
 
+	const snapshot = (): EditorFields => ({ name, content, format, status, properties: $state.snapshot(properties), photoAlts: photos.map(photo => photo.alt), slug });
+	// The post as it opened from the server; back at that, there is nothing to keep.
+	let pristine = '';
+	let watching = false;
+	const keep = autosaver(() => {
+		const now = snapshot();
+		if (JSON.stringify(now) === pristine) dropLocalDraft(localKey);
+		else writeLocalDraft(localKey, now, { base: editor.revision });
+	});
+	$effect(() => {
+		JSON.stringify(snapshot());
+		if (watching) keep.touch();
+	});
+
 	onMount(() => {
+		void tick().then(() => {
+			if (!kept && !form?.fields) pristine = JSON.stringify(snapshot());
+			watching = true;
+			// What a failed save handed back has not been saved anywhere.
+			if (form?.fields && !form.saved) keep.touch();
+		});
 		void Promise.all([import('$lib/components/MarkdownEditor.svelte'), import('$lib/markdown-editor')]).then(([module, markdown]) => {
 			lossy = format === 'markdown' && !!content && !markdown.roundTrips(content);
 			source = lossy;
@@ -100,6 +125,9 @@
 		}).catch(() => { /* The Markdown textarea remains usable. */ });
 	});
 </script>
+
+<svelte:window onpagehide={keep.flush} />
+<svelte:document onvisibilitychange={() => { if (document.hidden) keep.flush(); }} />
 
 <svelte:head><title>Edit {kindLabel} — Casey Gollan</title></svelte:head>
 
@@ -123,7 +151,7 @@
 {:else if editor.pull}<Notice tone="info">This draft is on <a href={editor.pull.url} target="_blank" rel="noopener noreferrer">pull request #{editor.pull.number}</a> in the content repository. Save draft commits to its branch. Publish also merges it.</Notice>
 {:else if retyped}<Notice tone="info">Changed to {kindLabel === 'rsvp' ? 'RSVP' : kindLabel}.{#if !unpublished} The public page updates after the site rebuilds, usually within a few minutes.{/if}</Notice>
 {:else if moved}<Notice tone="info">Saved at this new address. The old one redirects here once the site rebuilds, usually within a few minutes.</Notice>{/if}
-<form id="editor" class="composer" method="POST" onsubmit={event => { intent = (event.submitter as HTMLButtonElement | null)?.value ?? ''; saving = true; }}>
+<form id="editor" class="composer" method="POST" onsubmit={event => { keep.flush(); intent = (event.submitter as HTMLButtonElement | null)?.value ?? ''; saving = true; }}>
 	{#if intent}<input type="hidden" name="intent" value={intent} />{/if}
 	<input type="hidden" name="csrf" value={csrf} />
 	<input type="hidden" name="revision" value={editor.revision} />
