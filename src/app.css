@@ -16,10 +16,6 @@
 }
 
 :root {
-	--telescope-text-color: white !important;
-	--telescope-highlight: blue !important;
-	--telescope-highlight-hover: rgb(73, 73, 255) !important;
-
 	/* Color: gray ground, white ink, blue for actions and selection. */
 	--bg-primary: gray;
 	--accent: blue;
