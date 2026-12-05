@@ -26,3 +26,6 @@ export { default as RespondBar } from './RespondBar.svelte';
 export { default as RespondPanel } from './RespondPanel.svelte';
 export { default as DraftHill } from './DraftHill.svelte';
 export { default as DraftHillLive } from './DraftHillLive.svelte';
+export { default as ActivityTable } from './ActivityTable.svelte';
+export { default as PostStats } from './PostStats.svelte';
+export { default as PostStatsLive } from './PostStatsLive.svelte';
