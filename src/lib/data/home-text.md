@@ -1,0 +1,109 @@
+- 👋 Hi, I'm
+- Casey!
+  - Casey!
+    - Casey
+    - A.
+      - Alexander
+    - Gollan!
+  - I
+  - lead
+    - lead a team
+    - building
+      - building AI productivity platforms
+    - at
+    - IBM.
+      - IBM, serving hundreds of product teams across one of the largest and oldest technology companies, as Senior Manager of Engineering in the Product Excellence Office.
+  - 💼 🤖 👨‍🎨 📚.
+    - 💼 in my career,
+      - 💼 My path to engineering leadership has taken me through
+      - research operations,
+        - research operations (building systems for knowledge management and team enablement),
+      - platform engineering,
+        - platform engineering (developing internal tools teams actually adopt),
+      - and
+      - leadership.
+        - leadership (managing teams, strategy, and cross-functional collaboration).
+      - Some highlights:
+      - IBM,
+        - at IBM since 2021, I've built the User Insights Hub (1,000+ research reports), the Winning Products Dashboard, and a Productivity Assistant using multi-agent orchestration,
+      - NYU,
+        - leading operations at New York University's AI Now Institute (AI ethics research),
+      - SFPC,
+        - co-founding the School for Poetic Computation (an art school for technologists),
+      - and
+      - ResearchOps.
+        - serving on the board of the ResearchOps Community (18,000+ practitioners).
+    - 🤖 on AI,
+      - 🤖 I work on AI platforms that help product managers with
+      - research synthesis,
+        - research synthesis (processing user feedback at scale),
+      - ideas triage,
+        - ideas triage (clustering and prioritizing feature requests),
+      - and
+      - competitive analysis.
+        - competitive analysis (understanding market positioning).
+      - I'm interested in
+      - agents,
+        - multi-agent orchestration and MCP implementations,
+      - open platforms,
+        - open infrastructure and interoperable systems,
+      - and
+      - local-first.
+        - local-first, decentralized, and indieweb approaches to software.
+    - 👨‍🎨 as an artist and educator,
+      - 👨‍🎨 In my work as an artist and educator, I've
+      - taught,
+        - taught at The Cooper Union,
+      - exhibited,
+        - exhibited at the Whitney Biennial,
+      - been awarded a fellowship,
+        - been awarded a fellowship at The New School's Center for Art and Politics,
+      - and lectured.
+        - and lectured at Yale University and Between Bridges Galerie in Berlin.
+    - 📚 and as a student.
+      - 📚 I've studied
+      - art and design,
+        - art and design at The Cooper Union (where I received my Bachelor of Fine Arts),
+      - and...
+        - cooperatives,
+          - Platform Cooperatives Now with Mondragon University and The New School,
+        - and...
+          - sociocracy,
+            - The Theory and Practice of Sociocracy in Cooperatives with Sociocracy For All,
+          - and...
+            - decentralized organizing,
+              - Patterns for Decentralized Organizing with The Hum,
+            - and...
+              - democratic management,
+                - Democratic Management Skills with The Democracy at Work Institute,
+              - and...
+                - design ops,
+                  - DesignOps: Scaling UX Design and User Research with Nielsen Norman Group,
+                - and...
+                  - people management,
+                    - People Management Intensive with Anne Libby,
+                  - and...
+                    - and I am still always looking to learn something new.
+  - Based in
+  - NYC.
+    - NYC, building things that bridge technical and business stakeholders.
+  - Here's how to
+  - reach me.
+    - reach me by
+    - email,
+      - email at hello@caseyagollan.com,
+    - or
+    - linkedin.
+      - linkedin.com/in/casey-gollan.
+  - 🪨 * p.s.
+    - 🪨 * p.s. About the rocks. These are the
+    - "Monument to Finnish Sisu". 🇫🇮
+      - "Monument to Finnish Sisu". 🇫🇮
+      - As an anonymous internet user once asked, on a now defunct blogspot:
+        - "What is so compelling about this pile of rocks that would inspire me to look at this picture so many times on any given day?"
+          - Sisu is a word from the Finnish language that is
+          - "ekphrastically untranslatable".
+            - "ekphrastically untranslatable".
+            - (This means that there isn't a word quite like it in the English language.)
+              - It stands for a combination of resilience, determination, making a plan and sticking to it, and continuing on against the odds.
+                - It stands for a combination of resilience, determination, making a plan and sticking to it, and continuing on against the odds. It has often been described as similar to "grit" or "equanimity" but — I love this part — with a "grimmer quality of stress management."

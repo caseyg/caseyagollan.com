@@ -4,7 +4,11 @@
     import Nav from "$lib/components/Nav.svelte";
     import HCard from "$lib/components/HCard.svelte";
     import { homeJsonLd, jsonLdScript } from "$lib/json-ld";
-    import { Corner, SegmentedPill } from "$lib/components/ui";
+    import { Button, Corner, SegmentedPill } from "$lib/components/ui";
+    import TelescopicText from "$lib/components/ui/TelescopicText.svelte";
+    import { HOME_TEXT_API, HOME_TEXT_EDIT, readDemoText } from "$lib/home-text";
+    import { cleanTelescope } from "$lib/telescope";
+    import type { PageData } from "./$types";
     import SkillsGraph from "$lib/components/SkillsGraph.svelte";
     import PersistentDocument from "$lib/components/PersistentDocument.svelte";
     import InsightCard from "$lib/components/InsightCard.svelte";
@@ -69,7 +73,9 @@
         };
     });
 
-    let textContainer: HTMLElement;
+    let { data }: { data: PageData } = $props();
+    /** The telescopic text: as the build had it, then as saved since, if that differs. */
+    let homeText = $state(data.homeText);
     let documentContent: string = $state(HOME_BIO);
     let isDocumentUpdating: boolean = $state(false);
     let isDocumentAnimating: boolean = $state(false);
@@ -113,6 +119,24 @@
             if (pages.length) wikiByTopic = new Map(wikiByTopic).set(topic, pages);
         });
     });
+
+    /** The text may have been saved again since the build; the owner's demo keeps its own in the browser. */
+    async function loadHomeText() {
+        if (location.hostname !== "caseyagollan.com" && new URLSearchParams(location.search).get("owner") === "demo") {
+            const demo = cleanTelescope(readDemoText());
+            if (demo) homeText = demo;
+            return;
+        }
+        try {
+            const response = await fetch(HOME_TEXT_API);
+            if (!response.ok) return;
+            const saved = cleanTelescope(((await response.json()) as { text?: unknown }).text);
+            if (saved && saved !== homeText) homeText = saved;
+        } catch { /* The text from the build stays. */ }
+    }
+
+    const canEditText = $derived(curationMode !== "off");
+    const editTextHref = $derived((curationMode as string) === "demo" ? `${HOME_TEXT_EDIT}?owner=demo` : HOME_TEXT_EDIT);
 
     async function loadCuration() {
         const owner = ownerHint();
@@ -337,149 +361,12 @@
         }
     }
 
-    const telescopicContent = `
-- 👋 Hi, I'm
-- Casey!
-  - Casey!
-    - Casey
-    - A.
-      - Alexander
-    - Gollan!
-  - I
-  - lead
-    - lead a team
-    - building
-      - building AI productivity platforms
-    - at
-    - IBM.
-      - IBM, serving hundreds of product teams across one of the largest and oldest technology companies, as Senior Manager of Engineering in the Product Excellence Office.
-  - 💼 🤖 👨‍🎨 📚.
-    - 💼 in my career,
-      - 💼 My path to engineering leadership has taken me through
-      - research operations,
-        - research operations (building systems for knowledge management and team enablement),
-      - platform engineering,
-        - platform engineering (developing internal tools teams actually adopt),
-      - and
-      - leadership.
-        - leadership (managing teams, strategy, and cross-functional collaboration).
-      - Some highlights:
-      - IBM,
-        - at IBM since 2021, I've built the User Insights Hub (1,000+ research reports), the Winning Products Dashboard, and a Productivity Assistant using multi-agent orchestration,
-      - NYU,
-        - leading operations at New York University's AI Now Institute (AI ethics research),
-      - SFPC,
-        - co-founding the School for Poetic Computation (an art school for technologists),
-      - and
-      - ResearchOps.
-        - serving on the board of the ResearchOps Community (18,000+ practitioners).
-    - 🤖 on AI,
-      - 🤖 I work on AI platforms that help product managers with
-      - research synthesis,
-        - research synthesis (processing user feedback at scale),
-      - ideas triage,
-        - ideas triage (clustering and prioritizing feature requests),
-      - and
-      - competitive analysis.
-        - competitive analysis (understanding market positioning).
-      - I'm interested in
-      - agents,
-        - multi-agent orchestration and MCP implementations,
-      - open platforms,
-        - open infrastructure and interoperable systems,
-      - and
-      - local-first.
-        - local-first, decentralized, and indieweb approaches to software.
-    - 👨‍🎨 as an artist and educator,
-      - 👨‍🎨 In my work as an artist and educator, I've
-      - taught,
-        - taught at The Cooper Union,
-      - exhibited,
-        - exhibited at the Whitney Biennial,
-      - been awarded a fellowship,
-        - been awarded a fellowship at The New School's Center for Art and Politics,
-      - and lectured.
-        - and lectured at Yale University and Between Bridges Galerie in Berlin.
-    - 📚 and as a student.
-      - 📚 I've studied
-      - art and design,
-        - art and design at The Cooper Union (where I received my Bachelor of Fine Arts),
-      - and...
-        - cooperatives,
-          - Platform Cooperatives Now with Mondragon University and The New School,
-        - and...
-          - sociocracy,
-            - The Theory and Practice of Sociocracy in Cooperatives with Sociocracy For All,
-          - and...
-            - decentralized organizing,
-              - Patterns for Decentralized Organizing with The Hum,
-            - and...
-              - democratic management,
-                - Democratic Management Skills with The Democracy at Work Institute,
-              - and...
-                - design ops,
-                  - DesignOps: Scaling UX Design and User Research with Nielsen Norman Group,
-                - and...
-                  - people management,
-                    - People Management Intensive with Anne Libby,
-                  - and...
-                    - and I am still always looking to learn something new.
-  - Based in
-  - NYC.
-    - NYC, building things that bridge technical and business stakeholders.
-  - Here's how to
-  - reach me.
-    - reach me by
-    - email,
-      - email at hello@caseyagollan.com,
-    - or
-    - linkedin.
-      - linkedin.com/in/casey-gollan.
-  - 🪨 * p.s.
-    - 🪨 * p.s. About the rocks. These are the
-    - "Monument to Finnish Sisu". 🇫🇮
-      - "Monument to Finnish Sisu". 🇫🇮
-      - As an anonymous internet user once asked, on a now defunct blogspot:
-        - "What is so compelling about this pile of rocks that would inspire me to look at this picture so many times on any given day?"
-          - Sisu is a word from the Finnish language that is
-          - "ekphrastically untranslatable".
-            - "ekphrastically untranslatable".
-            - (This means that there isn't a word quite like it in the English language.)
-              - It stands for a combination of resilience, determination, making a plan and sticking to it, and continuing on against the odds.
-                - It stands for a combination of resilience, determination, making a plan and sticking to it, and continuing on against the odds. It has often been described as similar to "grit" or "equanimity" but — I love this part — with a "grimmer quality of stress management."
-`;
 
     onMount(() => {
         if (browser) {
             void loadCuration();
             loadAnalyticsWhenIdle();
-            // The telescopic text library and its styles, loaded after the page shows (the bio has
-            // plain text until then), so another site's stylesheet never holds up the first paint.
-            const styles = document.createElement("link");
-            styles.rel = "stylesheet";
-            styles.href = "https://unpkg.com/telescopic-text@1.2.4/lib/index.css";
-            const styled = new Promise((resolve) => { styles.onload = styles.onerror = resolve; });
-            document.head.appendChild(styles);
-            const script = document.createElement("script");
-            script.src = "https://unpkg.com/telescopic-text@1.2.4/lib/index.js";
-            script.onload = async () => {
-                await styled;
-                try {
-                    const { createTelescopicTextFromBulletedList } =
-                        window.telescopicText || window;
-                    // Clear any SSR fallback content
-                    textContainer.replaceChildren(createTelescopicTextFromBulletedList(telescopicContent));
-                } catch (error) {
-                    console.error(
-                        "Failed to initialize telescopic text:",
-                        error,
-                    );
-                }
-            };
-            script.onerror = () => {
-                console.error("Failed to load telescopic text script");
-            };
-            document.head.appendChild(script);
+            void loadHomeText();
         }
     });
 
@@ -746,13 +633,9 @@
 
 <!-- Expandable telescopic bio -->
 <section class="telescopic-section">
-    <main bind:this={textContainer}>
-        {#if !browser}
-            <p>
-                👋 Hi, I'm Casey! I lead a team building AI productivity platforms at
-                IBM 💼 🤖 👨‍🎨 📚. Based in NYC.
-            </p>
-        {/if}
+    <main>
+        <TelescopicText source={homeText} />
+        {#if canEditText}<p class="edit-text"><Button size="sm" icon="pencil" href={editTextHref}>Edit</Button></p>{/if}
     </main>
 </section>
 
@@ -965,6 +848,11 @@
     .telescopic-section main {
         max-width: var(--content-max-width);
         margin: 0 auto;
+    }
+
+    .edit-text {
+        display: flex;
+        margin: var(--space-4) 0 0;
     }
 
     /* ==========================================
