@@ -186,7 +186,7 @@
 					<span class="shortcuts">
 						<Button size="sm" href="/new/">New post</Button>
 						<Button size="sm" href="/readwise">Review bookmarks</Button>
-						<Button size="sm" href="/home/edit/">Homepage text</Button>
+						<Button size="sm" href="/home/edit">Homepage text</Button>
 					</span>
 				{/if}
 			</div>

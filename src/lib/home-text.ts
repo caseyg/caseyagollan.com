@@ -7,7 +7,7 @@ export const DEFAULT_HOME_TEXT: string = DEFAULT;
 export const HOME_TEXT_API = '/api/home/text';
 
 /** The page that edits it. */
-export const HOME_TEXT_EDIT = '/home/edit/';
+export const HOME_TEXT_EDIT = '/home/edit';
 
 /** Where `?owner=demo` keeps its text, in the browser. */
 const DEMO_KEY = 'home-text-demo';
