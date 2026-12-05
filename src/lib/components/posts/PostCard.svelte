@@ -10,6 +10,7 @@
 	import type { Post } from '$lib/posts-types';
 	import { getPostPermalink, postAnchors } from '$lib/posts-types';
 	import { getPostAction } from '$lib/utils/post-details';
+	import { articleLead } from '$lib/post-lead';
 
 	interface Props {
 		post: Post;
@@ -40,11 +41,14 @@
 	const permalink = $derived(getPostPermalink(post));
 	const isArticle = $derived(post.type === 'article');
 	const anchors = $derived(postAnchors(post));
+	const lead = $derived(articleLead(post));
 </script>
 
 <article class="{post.microformatType ?? 'h-entry'} post">
 	{#each anchors as id (id)}<span {id} class="anchor" aria-hidden="true"></span>{/each}
 	<HCard variant="author" />
+
+	{#if lead.length}<a href={permalink} class="lead" tabindex="-1" aria-hidden="true"><PostMedia photos={lead.slice(0, 1)} lead /></a>{/if}
 
 	<PostMeta
 		type={post.type}
@@ -95,6 +99,10 @@
 	.anchor {
 		position: absolute;
 		top: calc(-1 * (var(--nav-lane) + var(--space-3)));
+	}
+
+	.lead {
+		display: block;
 	}
 
 	.activity-sources {

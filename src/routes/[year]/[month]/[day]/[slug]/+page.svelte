@@ -9,9 +9,12 @@
 
 	import { getPostAction } from '$lib/utils/post-details';
 	import { renderContentSync } from '$lib/utils/renderContent';
+	import { articleLead } from '$lib/post-lead';
 
 	let { data }: { data: PageData } = $props();
 	const creator = fediverseHandle();
+	// An article's pictures from its metadata go above its title.
+	const lead = $derived(articleLead(data.post));
 
 	const permalink = `/${data.year}/${data.month}/${data.day}/${data.post.slug}/`;
 	// The description is the post's visible text, not its Markdown or HTML source.
@@ -43,6 +46,8 @@
 	<article class="{data.post.microformatType ?? 'h-entry'} post">
 		<HCard variant="author" />
 
+		<PostMedia photos={lead} lead />
+
 		<PostMeta
 			type={data.post.type}
 			date={data.post.date}
@@ -58,7 +63,7 @@
 			<PostDetails post={data.post} />
 			<NoteCard post={data.post} />
 		{:else}
-			<PostMedia photos={data.post.photo} videos={data.post.video} audio={data.post.audio} />
+			<PostMedia photos={lead.length ? undefined : data.post.photo} videos={data.post.video} audio={data.post.audio} />
 			<PostDetails post={data.post} />
 			{#if data.post.summary}<p class="p-summary">{data.post.summary}</p>{/if}
 
