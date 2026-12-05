@@ -82,6 +82,11 @@ export function link({ value, start, end }: OutlineEdit, href = ''): OutlineEdit
 
 /** A picture, set apart from the words around it by a space where there is none. */
 export function picture(edit: OutlineEdit, src: string, alt = ''): OutlineEdit {
+	// On an empty line (the one after the last item, usually) it joins the item above instead of standing alone.
+	if (edit.start === edit.end && !edit.value.slice(lineStart(edit.value, edit.start), lineEnd(edit.value, edit.start)).trim()) {
+		const above = edit.value.slice(0, edit.start).trimEnd().length;
+		if (above) edit = { ...edit, start: above, end: above };
+	}
 	const { value, start, end } = edit;
 	const before = start > 0 && !/[\s([]/.test(value[start - 1]) ? ' ' : '';
 	const after = end < value.length && !/[\s.,;:!?)\]]/.test(value[end]) ? ' ' : '';

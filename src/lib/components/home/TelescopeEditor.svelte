@@ -32,6 +32,14 @@
 		chooser?.click();
 	}
 
+	/** Puts a picture already kept into the text at the cursor. */
+	export function addPicture(src: string, alt = '') {
+		view = 'write';
+		field?.edit((state) => picture(state, src, alt));
+	}
+
+	const named = (name: string) => name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ');
+
 	async function addPictures(files: File[]) {
 		if (!upload) return;
 		failure = '';
@@ -40,7 +48,7 @@
 			uploading++;
 			try {
 				const src = await upload(file);
-				field?.edit((state) => picture(state, src, file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ')));
+				field?.edit((state) => picture(state, src, named(file.name)));
 			} catch (cause) {
 				failure = `${file.name}: ${cause instanceof Error ? cause.message : 'The upload failed.'}`;
 			} finally { uploading--; }

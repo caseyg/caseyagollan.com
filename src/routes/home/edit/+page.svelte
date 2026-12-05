@@ -3,9 +3,10 @@
 	import ComposerBar from '$lib/components/composer/ComposerBar.svelte';
 	import OwnerSignIn from '$lib/components/composer/OwnerSignIn.svelte';
 	import TelescopeEditor from '$lib/components/home/TelescopeEditor.svelte';
+	import TelescopePictures from '$lib/components/home/TelescopePictures.svelte';
 	import { Button, Notice, Page, PageHeader } from '$lib/components/ui';
-	import { DEFAULT_HOME_TEXT, HOME_TEXT_API, demoRequested, readDemoText, writeDemoText } from '$lib/home-text';
-	import { cleanTelescope } from '$lib/telescope';
+	import { DEFAULT_HOME_TEXT, HOME_MEDIA_API, HOME_TEXT_API, demoRequested, readDemoText, writeDemoText } from '$lib/home-text';
+	import { cleanTelescope, type TelescopePicture } from '$lib/telescope';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -46,18 +47,34 @@
 		} finally { saving = false; }
 	}
 
-	/** Keeps a picture with the site's media and answers its address; the demo keeps it in the page. */
+	let pictures = $state<TelescopePicture[]>(data.signedIn ? data.pictures : []);
+
+	/** Keeps a picture in the files bucket and answers its address; the demo, signed in to nothing, keeps it in the page. */
 	async function upload(file: File): Promise<string> {
-		if (demo || !data.signedIn) return URL.createObjectURL(file);
+		if (demo || !data.signedIn) {
+			const url = URL.createObjectURL(file);
+			pictures.push({ url, name: file.name, added: new Date().toISOString() });
+			return url;
+		}
 		const body = new FormData();
 		body.append('file', file);
-		const response = await fetch('/new/media/', { method: 'POST', body, credentials: 'same-origin', headers: { 'x-csrf-token': data.csrf } });
-		const location = response.headers.get('Location');
-		if (!response.ok || !location) {
-			const answer = (await response.json().catch(() => ({}))) as { error_description?: string };
-			throw new Error(answer.error_description ?? 'The upload failed.');
+		const response = await fetch(HOME_MEDIA_API, { method: 'POST', body, credentials: 'same-origin', headers: { 'x-csrf-token': data.csrf } });
+		const answer = (await response.json().catch(() => ({}))) as { url?: string; pictures?: TelescopePicture[]; error?: string };
+		if (!response.ok || !answer.url) throw new Error(answer.error ?? 'The upload failed.');
+		if (answer.pictures) pictures = answer.pictures;
+		return answer.url;
+	}
+
+	async function remove(picture: TelescopePicture) {
+		if (demo || !data.signedIn) {
+			URL.revokeObjectURL(picture.url);
+			pictures = pictures.filter((kept) => kept.url !== picture.url);
+			return;
 		}
-		return location;
+		const response = await fetch(HOME_MEDIA_API, { method: 'DELETE', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-csrf-token': data.csrf }, body: JSON.stringify({ url: picture.url }) });
+		const answer = (await response.json().catch(() => ({}))) as { pictures?: TelescopePicture[]; error?: string };
+		if (!response.ok || !answer.pictures) throw new Error(answer.error ?? 'The picture wasn’t deleted.');
+		pictures = answer.pictures;
 	}
 
 	const canUpload = $derived(demo || (data.signedIn && data.uploads));
@@ -105,6 +122,7 @@
 		</ComposerBar>
 		{#if failure}<Notice tone="error">{failure}</Notice>{/if}
 		<TelescopeEditor bind:this={editor} bind:value={text} upload={canUpload ? upload : undefined} />
+		<TelescopePictures {pictures} source={text} ondelete={remove} onadd={(picture) => editor?.addPicture(picture.url, picture.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' '))} />
 	{/if}
 </Page>
 

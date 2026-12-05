@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { cleanTelescope, editTelescope, foldedText, hasMarkup, inlineText, parseInline, parseTelescope, serializeTelescope } from '../src/lib/telescope';
+import { cleanTelescope, editTelescope, foldedText, groupPictures, hasMarkup, picturesIn, inlineText, parseInline, parseTelescope, serializeTelescope } from '../src/lib/telescope';
 import { change, dropPlace, indent, insert, link, newline, pastedAddress, picture } from '../src/lib/outline-edit';
 
 const at = (text: string) => {
@@ -67,6 +67,15 @@ describe('telescopic text', () => {
 		expect(hasMarkup('a [b] (c)')).toBe(false);
 	});
 
+	test('kept pictures apart by whether the text shows them', () => {
+		const text = '- a ![x](https://files.example/publishing/2026/12/a.png)\n- b\n  - c ![y](https://files.example/publishing/2026/12/b.png)\n';
+		expect([...picturesIn(text)]).toEqual(['https://files.example/publishing/2026/12/a.png', 'https://files.example/publishing/2026/12/b.png']);
+		const kept = ['a', 'c', 'd', 'b'].map((name, index) => ({ url: `https://files.example/publishing/2026/12/${name}.png`, name: `${name}.png`, added: `2026-12-0${index + 1}T00:00:00.000Z` }));
+		const { used, unused } = groupPictures(kept, text);
+		expect(used.map((picture) => picture.name)).toEqual(['b.png', 'a.png']);
+		expect(unused.map((picture) => picture.name)).toEqual(['d.png', 'c.png']);
+	});
+
 	test('what is kept is tidy, and never empty or huge', () => {
 		expect(cleanTelescope('\r\n- a  \r\n  - b\t\r\n\r\n')).toBe('- a\n  - b\n');
 		expect(cleanTelescope('   \n')).toBeNull();
@@ -103,6 +112,7 @@ describe('outline keys', () => {
 	test('a picture is set apart from the words around it', () => {
 		expect(show(picture(at('- one|two'), '/media/a.jpg', 'A [cat]'))).toBe('- one ![A  cat](/media/a.jpg) |two');
 		expect(show(picture(at('- one |'), '/media/a.jpg'))).toBe('- one ![](/media/a.jpg)|');
+		expect(show(picture(at('- one\n- two\n|'), '/media/a.jpg'))).toBe('- one\n- two ![](/media/a.jpg)|\n');
 	});
 
 	test('a drop lands after the bullet and at the end of a word', () => {

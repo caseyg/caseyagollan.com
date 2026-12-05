@@ -1,8 +1,7 @@
 import type { PageServerLoad } from './$types';
 import { DEFAULT_HOME_TEXT } from '$lib/home-text';
-import { readHomeText } from '$lib/server/home-text';
+import { readHomePictures, readHomeText } from '$lib/server/home-text';
 import { COMPOSER_HEADERS } from '$lib/server/publishing/composer-route';
-import { publishingConfig } from '$lib/server/publishing/config';
 import { editorSession } from '$lib/server/publishing/syndication-editor';
 
 export const prerender = false;
@@ -17,7 +16,8 @@ export const load: PageServerLoad = async ({ request, platform, setHeaders }) =>
 		signedIn: true as const,
 		csrf: session.csrf,
 		text: (await readHomeText(env?.PUBLISHING_STATE)) ?? DEFAULT_HOME_TEXT,
-		/** Previews keep publishing, and with it uploads, off. */
-		uploads: !!publishingConfig(env)?.mediaEnabled
+		pictures: await readHomePictures(env?.PUBLISHING_STATE),
+		/** Pictures need only the media bucket, which previews have too. */
+		uploads: !!env?.PUBLISHING_MEDIA
 	};
 };

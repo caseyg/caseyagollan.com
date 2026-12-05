@@ -32,6 +32,26 @@
 		if (event instanceof KeyboardEvent) within?.querySelector<HTMLElement>(`[data-path="${path}"] .fold`)?.focus();
 	}
 
+	/** The picture under the pointer, shown large beside it. */
+	let zoom = $state<{ src: string; alt: string; style: string } | null>(null);
+
+	/** Sets the large view beside the pointer, on whichever side has the room; across the window on a narrow one. */
+	function point(event: PointerEvent, src: string, alt: string) {
+		const { clientX: x, clientY: y } = event;
+		const gap = 16;
+		const wide = innerWidth >= 640;
+		const right = x < innerWidth / 2;
+		const below = y < innerHeight / 2;
+		const across = wide ? `${right ? `left: ${x + gap}px` : `right: ${innerWidth - x + gap}px`}; max-width: ${Math.min(576, (right ? innerWidth - x : x) - 2 * gap)}px` : `left: 50%; translate: -50% 0; max-width: ${innerWidth - gap}px`;
+		const down = `${below ? `top: ${y + gap}px` : `bottom: ${innerHeight - y + gap}px`}; max-height: ${Math.max(96, (below ? innerHeight - y : y) - 2 * gap)}px`;
+		zoom = { src, alt, style: `${across}; ${down}` };
+	}
+
+	/** A finger has no hover: a touch shows the large view until the next touch anywhere else. */
+	function away(event: PointerEvent) {
+		if (zoom && !(event.target instanceof HTMLImageElement && event.target.closest('.telescope'))) zoom = null;
+	}
+
 	/** The line with a link or picture that is showing as written, to be edited. */
 	let writing = $state<string | null>(null);
 	let root = $state<HTMLElement>();
@@ -94,11 +114,13 @@
 
 <!--
 	Telescopic text: marked words unfold, once, into longer wording that may hold more marked words.
-	Rendered on the server folded, so the page reads whole before any script runs. Words that unfold
+	Rendered on the server folded, so the page reads whole before any script runs. A picture sits
+	in the line as high as the words, and a large view of it follows the pointer over it (a touch
+	shows it until the next touch elsewhere). Words that unfold
 	are buttons to the keyboard and to assistive technology. Links and pictures are live only
 	outside a fold's own words, which are a button already.
 -->
-{#snippet words(text: string, live: boolean)}{#each parseInline(text) as part, index (index)}{#if part.type === 'image'}<img src={part.src} alt={part.alt} loading="lazy" decoding="async" />{:else if part.type === 'link' && live}<a href={part.href} rel={/^https?:/i.test(part.href) ? 'noopener' : undefined}>{part.text}</a>{:else}{part.text}{/if}{/each}{/snippet}
+{#snippet words(text: string, live: boolean)}{#each parseInline(text) as part, index (index)}{#if part.type === 'image'}<img src={part.src} alt={part.alt} loading="lazy" decoding="async" onpointerenter={(event) => point(event, part.src, part.alt)} onpointermove={(event) => point(event, part.src, part.alt)} onpointerleave={(event) => { if (event.pointerType !== 'touch') zoom = null; }} />{:else if part.type === 'link' && live}<a href={part.href} rel={/^https?:/i.test(part.href) ? 'noopener' : undefined}>{part.text}</a>{:else}{part.text}{/if}{/each}{/snippet}
 
 {#snippet run(list: TelescopeNode[], prefix: string)}{#each list as node, index (index)}{@const path = `${prefix}${index}`}{index ? ' ' : ''}{#if !node.children.length}{@render words(node.text, true)}{:else if unfolded || open[path]}<span class="unfolded" data-path={path}>{@render run(node.children, `${path}.`)}</span>{:else}<span class="fold" role="button" tabindex="0" aria-expanded="false" onclick={(event) => unfold(event, path)} onkeydown={(event) => onkeydown(event, path)}>{@render words(node.text, false)}</span>{/if}{/each}{/snippet}
 
@@ -109,6 +131,10 @@
 {#snippet box(node: TelescopeNode, path: string, fold: boolean)}{#if hasMarkup(node.text) && writing !== path}<span class="line" class:fold role="button" tabindex="0" aria-label="Edit: {node.text}" onclick={() => write(path)} onkeydown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); void write(path); } }}>{@render words(node.text, false)}</span>{:else}<span class="line" class:fold class:written={writing === path && hasMarkup(node.text)} contenteditable="plaintext-only" role="textbox" tabindex="0" aria-label={fold ? 'Words that unfold' : 'Words'} spellcheck="true" data-line={path} use:words_of={node.text} onfocus={() => (writing = path)} oninput={(event) => typed(event, path)} onblur={(event) => left(event, path, node.text)} onkeydown={boxkey}></span>{/if}{/snippet}
 
 {#snippet draft(list: TelescopeNode[], prefix: string)}{#each list as node, index (index)}{@const path = `${prefix}${index}`}{index ? ' ' : ''}{#if !node.children.length}{@render box(node, path, false)}{:else if unfolded || open[path]}<span class="unfolded opened" data-path={path}>{#if !unfolded}<button type="button" class="toggle" data-toggle={path} aria-label="Fold" aria-expanded="true" onclick={(event) => toggle(event, path, false)}>−</button>{/if}{@render draft(node.children, `${path}.`)}</span>{:else}{@render box(node, path, true)}<button type="button" class="toggle" data-toggle={path} aria-label="Unfold" aria-expanded="false" onclick={(event) => toggle(event, path, true)}>+</button>{/if}{/each}{/snippet}
+
+<svelte:window onpointerdown={away} onscroll={() => (zoom = null)} />
+
+{#if zoom}<img class="telescope-zoom" src={zoom.src} alt="" style={zoom.style} />{/if}
 
 {#if editable}
 	<div class="telescope editable {className}" bind:this={root}>{@render draft(nodes, '')}</div>
@@ -216,19 +242,25 @@
 		text-decoration-thickness: 2px;
 	}
 
+	/* A picture sits in the line at the height of its words; pointing at it shows it large. */
 	.telescope img {
 		display: inline-block;
-		max-width: min(100%, 24rem);
-		max-height: 16rem;
-		margin: var(--space-1) 0;
+		width: auto;
+		height: 1.3em;
+		max-width: 100%;
 		border-radius: var(--radius-sm);
-		vertical-align: middle;
+		vertical-align: -0.28em;
+		cursor: zoom-in;
 	}
 
-	.fold img {
-		max-height: 1.2em;
-		margin: 0;
-		border-radius: 2px;
+	.telescope-zoom {
+		position: fixed;
+		z-index: 100;
+		width: auto;
+		height: auto;
+		border-radius: var(--radius-md);
+		box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 0.35);
+		pointer-events: none;
 	}
 
 	@media (prefers-reduced-motion: reduce) {

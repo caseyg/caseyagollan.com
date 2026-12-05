@@ -136,3 +136,32 @@ export function editTelescope(source: string, path: string, text: string): strin
 	else return source;
 	return serializeTelescope(roots);
 }
+
+/** A picture kept for the text. */
+export interface TelescopePicture {
+	url: string;
+	/** The file's name when it was added. */
+	name: string;
+	/** When it was added, ISO. */
+	added: string;
+}
+
+/** The address of every picture the text shows, wherever in the list it is. */
+export function picturesIn(source: string): Set<string> {
+	const found = new Set<string>();
+	const walk = (nodes: TelescopeNode[]) => {
+		for (const node of nodes) {
+			for (const part of parseInline(node.text)) if (part.type === 'image') found.add(part.src);
+			walk(node.children);
+		}
+	};
+	walk(parseTelescope(source));
+	return found;
+}
+
+/** Kept pictures apart by whether the text shows them, newest first in each. */
+export function groupPictures<T extends TelescopePicture>(pictures: T[], source: string): { used: T[]; unused: T[] } {
+	const shown = picturesIn(source);
+	const newest = [...pictures].sort((a, b) => b.added.localeCompare(a.added));
+	return { used: newest.filter((picture) => shown.has(picture.url)), unused: newest.filter((picture) => !shown.has(picture.url)) };
+}

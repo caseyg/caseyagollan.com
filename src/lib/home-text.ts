@@ -6,6 +6,9 @@ export const DEFAULT_HOME_TEXT: string = DEFAULT;
 /** Where the saved text is read and written. */
 export const HOME_TEXT_API = '/api/home/text';
 
+/** Where a picture for the text is kept: answers its address in `Location`. */
+export const HOME_MEDIA_API = '/api/home/media';
+
 /** The page that edits it. */
 export const HOME_TEXT_EDIT = '/home/edit';
 
