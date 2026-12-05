@@ -4,7 +4,7 @@ import { isPublished } from '$lib/tables';
 import { readTable } from '$lib/server/tables';
 import { ownerBucket, PRIVATE } from '$lib/server/tables-api';
 import { ProtocolError } from '$lib/server/publishing/auth';
-import { createDraftStore, entryFromFields } from '$lib/server/publishing/composer';
+import { createDraftStore } from '$lib/server/publishing/composer';
 import { draftsConfig, publishingConfig } from '$lib/server/publishing/config';
 import { storeMedia } from '$lib/server/publishing/media';
 
@@ -42,9 +42,7 @@ export const POST: RequestHandler = async ({ params, request, platform }) => {
 			if (body?.as !== 'embed') return refuse(400, 'Say how the table goes in the post: embedded, or send its picture.');
 		}
 		const { kind, fields } = tablePostFields(picture ? 'picture' : 'embed', { id: table.id, name: table.name, published: isPublished(table) }, picture);
-		let entry;
-		try { entry = entryFromFields(kind, fields, config.timeZone); } catch { /* A draft may be incomplete. */ }
-		const saved = await createDraftStore(store).save(kind, fields, undefined, entry);
+		const saved = await createDraftStore(store).save(kind, fields);
 		return Response.json({ href: draftHref(kind, saved.id), kind, published: isPublished(table) }, { status: 201, headers: PRIVATE });
 	} catch (cause) {
 		if (cause instanceof ProtocolError) return refuse(cause.status, cause.message);

@@ -6,8 +6,10 @@
 
 	const { Story } = defineMeta({ title: 'Composer/DraftsMenu', component: DraftsMenu, tags: ['!autodocs'] });
 	const composer = [
-		{ id: '20261125-1a2b3c4d', kind: 'note' as const, title: 'A thought about tables and areas', updated: '2026-11-25T18:20:00Z' },
-		{ id: '20261120-5e6f7a8b', kind: 'bookmark' as const, title: 'https://indieweb.org/Micropub-extensions', updated: '2026-11-20T14:05:00Z' }
+		{ id: '2026-11-25-note-1a2b3c4d', kind: 'note' as const, title: 'A thought about tables and areas', updated: '2026-11-25T18:20:00Z' },
+		{ id: '2026-11-20-bookmark-5e6f7a8b', kind: 'bookmark' as const, title: 'https://indieweb.org/Micropub-extensions', updated: '2026-11-20T14:05:00Z' },
+		// Written by another app, which doesn't say when: no date line.
+		{ id: 'the-only-secure-computer-2ff69ef4', kind: 'article' as const, title: 'The only secure computer', updated: '' }
 	];
 	const content = { drafts: [
 		{ path: '/2026/11/25/changelog/', folder: 'articles', title: '2026-11-25 Changelog', date: '2026-11-25T23:00:00-05:00', pull: { number: 21, title: 'Draft November 25 changelog' } },
