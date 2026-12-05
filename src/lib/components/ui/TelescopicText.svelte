@@ -34,7 +34,7 @@
 
 	/** The line with a link or picture that is showing as written, to be edited. */
 	let writing = $state<string | null>(null);
-	let root: HTMLElement;
+	let root = $state<HTMLElement>();
 
 	/** Keeps a text box's words in step with the list, without touching the one being typed in. */
 	function words_of(box: HTMLElement, text: string) {
@@ -64,7 +64,7 @@
 	async function write(path: string) {
 		writing = path;
 		await tick();
-		const box = root.querySelector<HTMLElement>(`[data-line="${path}"]`);
+		const box = root?.querySelector<HTMLElement>(`[data-line="${path}"]`);
 		if (!box) return;
 		box.focus();
 		getSelection()?.selectAllChildren(box);
