@@ -32,12 +32,14 @@
 		base: string;
 		/** Set when the last save moved the post here from another slug. */
 		moved?: boolean;
+		/** Set when the post was just restored after being deleted. */
+		restored?: boolean;
 		/** The pull request the last Publish merged. */
 		merged?: number;
 		/** Set when the post-type menu just changed the post's type. */
 		retyped?: boolean;
 	}
-	let { editor, csrf, form, base, moved = false, merged, retyped = false }: Props = $props();
+	let { editor, csrf, form, base, moved = false, merged, retyped = false, restored = false }: Props = $props();
 	// A stored draft, or any post still on a pull request, is published from here.
 	const unpublished = $derived(editor.fields.status === 'draft' || !!editor.pull);
 	const savedSlug = $derived(decodeURIComponent(base.split('/')[4] ?? ''));
@@ -90,6 +92,8 @@
 	}
 
 	/** Posts the form as it stands with the new type; the page that answers is the editor for the changed post. */
+	// Unpublish saves what is in the form, as a draft.
+	const unpublish = () => postEntries([...formEntries('editor').filter(([key]) => key !== 'intent'), ['intent', 'unpublish']]);
 	const retype = (to: ComposerKind) => postEntries([...formEntries('editor').filter(([key]) => key !== 'intent'), ['intent', 'retype'], ['to', to]]);
 
 	onMount(() => {
@@ -107,7 +111,7 @@
 	{#if editor.retype}<PostTypeMenu kind={editor.retype.kind} verb="Edit" notes={typeNotes} onchange={retype} />{/if}
 	{#snippet tools()}
 		{#if unpublished}<HillMenu currentKey={contentDraftKey(base)} fresh={!!form?.saved} />{/if}
-		<ComposerMore {links} draft={unpublished ? { title: draftTitle } : undefined} remove={{ fields: { csrf, revision: editor.revision, intent: 'delete' } }} />
+		<ComposerMore {links} draft={unpublished ? { title: draftTitle } : undefined} post={unpublished ? undefined : { title: draftTitle }} onunpublish={unpublished ? undefined : unpublish} remove={{ fields: { csrf, revision: editor.revision, intent: 'delete' } }} />
 	{/snippet}
 	{#snippet actions()}
 		{#if unpublished}
@@ -122,6 +126,7 @@
 {:else if merged}<Notice tone="info">Published. Pull request #{merged} was merged, and the public page appears after the site rebuilds, usually within a few minutes.</Notice>
 {:else if editor.pull}<Notice tone="info">This draft is on <a href={editor.pull.url} target="_blank" rel="noopener noreferrer">pull request #{editor.pull.number}</a> in the content repository. Save draft commits to its branch. Publish also merges it.</Notice>
 {:else if retyped}<Notice tone="info">Changed to {kindLabel === 'rsvp' ? 'RSVP' : kindLabel}.{#if !unpublished} The public page updates after the site rebuilds, usually within a few minutes.{/if}</Notice>
+{:else if restored}<Notice tone="info">Restored. The public page returns after the site rebuilds, usually within a few minutes.</Notice>
 {:else if moved}<Notice tone="info">Saved at this new address. The old one redirects here once the site rebuilds, usually within a few minutes.</Notice>{/if}
 <form id="editor" class="composer" method="POST" onsubmit={event => { intent = (event.submitter as HTMLButtonElement | null)?.value ?? ''; saving = true; }}>
 	{#if intent}<input type="hidden" name="intent" value={intent} />{/if}
