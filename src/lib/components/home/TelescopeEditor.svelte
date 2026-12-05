@@ -50,7 +50,8 @@
 
 <!--
 	The homepage's telescopic text being written: the outline on one side, the text as visitors get
-	it on the other (one at a time on a narrow screen). Pictures are dropped or pasted into the
+	it on the other (one at a time on a narrow screen). Either side can be written in and the
+	other follows; the outline is where lines are added, nested and moved. Pictures are dropped or pasted into the
 	outline, or chosen through `choosePicture`; `addLink` links the selected words. The page puts
 	the buttons for both in its bar.
 -->
@@ -69,7 +70,7 @@
 	</div>
 	<div class="preview">
 		<div class="options"><Switch bind:checked={unfolded}>Unfold all</Switch></div>
-		{#key unfolded}<TelescopicText source={value} {unfolded} />{/key}
+		{#key unfolded}<TelescopicText source={value} {unfolded} editable onchange={(next) => (value = next)} />{/key}
 	</div>
 </div>
 </div>

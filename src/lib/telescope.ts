@@ -109,3 +109,30 @@ export function cleanTelescope(value: unknown): string | null {
 	if (new TextEncoder().encode(text).length > MAX_TELESCOPE_BYTES) return null;
 	return parseTelescope(text).length ? text : null;
 }
+
+/** Whether a line holds a link or a picture, so that what is written differs from what shows. */
+export const hasMarkup = (text: string) => parseInline(text).some((part) => part.type !== 'text');
+
+/**
+ * The list with one line's words changed. `path` is the line's place, counted from 0 at each
+ * depth ("1.0.2"). Emptied, a line with nothing under it is taken out; one that unfolds keeps
+ * its words, since what it unfolds into would have nowhere to go. An unknown place changes nothing.
+ */
+export function editTelescope(source: string, path: string, text: string): string {
+	const roots = parseTelescope(source);
+	const steps = path.split('.').map(Number);
+	let list = roots;
+	for (const step of steps.slice(0, -1)) {
+		const node = list[step];
+		if (!node) return source;
+		list = node.children;
+	}
+	const last = steps[steps.length - 1];
+	const node = list[last];
+	if (!node) return source;
+	const words = text.replace(/\s*\n\s*/g, ' ').trim();
+	if (words) node.text = words;
+	else if (!node.children.length) list.splice(last, 1);
+	else return source;
+	return serializeTelescope(roots);
+}

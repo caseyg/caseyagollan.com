@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { cleanTelescope, foldedText, inlineText, parseInline, parseTelescope, serializeTelescope } from '../src/lib/telescope';
+import { cleanTelescope, editTelescope, foldedText, hasMarkup, inlineText, parseInline, parseTelescope, serializeTelescope } from '../src/lib/telescope';
 import { change, dropPlace, indent, insert, link, newline, pastedAddress, picture } from '../src/lib/outline-edit';
 
 const at = (text: string) => {
@@ -53,6 +53,18 @@ describe('telescopic text', () => {
 		for (const text of ['[x](javascript:alert(1))', '![x](data:image/svg+xml,<svg>)', '[x](//evil.example)', '![x](javascript:1)', '🪨 * p.s. [not a link] (really)']) {
 			expect(parseInline(text)).toEqual([{ type: 'text', text }]);
 		}
+	});
+
+	test('one line written over where it stands', () => {
+		const text = '- I made\n- tea.\n  - a pot of\n  - tea,\n    - green tea,\n';
+		expect(editTelescope(text, '0', 'We made ')).toBe('- We made\n- tea.\n  - a pot of\n  - tea,\n    - green tea,\n');
+		expect(editTelescope(text, '1.1.0', 'black\ntea,')).toBe('- I made\n- tea.\n  - a pot of\n  - tea,\n    - black tea,\n');
+		// Emptied: a plain line goes, one that unfolds stays.
+		expect(editTelescope(text, '1.0', ' ')).toBe('- I made\n- tea.\n  - tea,\n    - green tea,\n');
+		expect(editTelescope(text, '1', '')).toBe(text);
+		expect(editTelescope(text, '4.2', 'x')).toBe(text);
+		expect(hasMarkup('a [b](https://c.example)')).toBe(true);
+		expect(hasMarkup('a [b] (c)')).toBe(false);
 	});
 
 	test('what is kept is tidy, and never empty or huge', () => {

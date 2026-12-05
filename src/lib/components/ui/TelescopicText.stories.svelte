@@ -15,6 +15,8 @@
   - outside.
     - on the steps, ![A cup of tea on a stone step](https://picsum.photos/seed/tea/480/320) watching the street.
 `;
+
+	let edited = $state(tea.trimStart());
 </script>
 
 <!-- Words on blue unfold when pressed (or with Enter or Space), once, into longer wording that may hold more. -->
@@ -30,6 +32,17 @@
 <!-- An address that isn't the web's, or a picture from somewhere odd, stays as it was written. -->
 <Story asChild name="Addresses that aren't allowed">
 	<div style="max-width: 32rem; font-size: var(--fs-xl); font-weight: 100;"><TelescopicText source={'- A [link](javascript:alert(1)) and a ![picture](data:image/png;base64,AAAA) left as words.'} /></div>
+</Story>
+
+<!--
+	Editable: every line is a text box, and a fold opens and closes by the + after it. The line with
+	the link shows as written while it is being edited. The list as it stands is printed below.
+-->
+<Story asChild name="Editable">
+	<div style="max-width: 32rem; font-size: var(--fs-xl); font-weight: 100;">
+		<TelescopicText source={edited} editable onchange={(next) => (edited = next)} />
+		<pre style="margin-top: var(--space-5); font-size: var(--fs-xs); font-weight: 400; white-space: pre-wrap;">{edited}</pre>
+	</div>
 </Story>
 
 <Story asChild name="On a phone" globals={{ viewport: { value: 'mobile1' } }}>
