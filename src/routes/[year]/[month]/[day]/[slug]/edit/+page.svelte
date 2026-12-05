@@ -46,9 +46,18 @@
 		{:then editor}
 			{#if !('revision' in editor)}
 				<ComposerBar close={{ href: base, label: 'Back to the post' }} title="Edit post" />
-				<Notice tone="error">{editor.error}</Notice>
+				{#if form?.message}<Notice tone="error">{form.message}</Notice>{/if}
+				{#if editor.deleted}
+					<Notice>{editor.error}</Notice>
+					<form method="POST">
+						<input type="hidden" name="csrf" value={data.csrf} />
+						<Button variant="primary" type="submit" name="intent" value="restore">Restore</Button>
+					</form>
+				{:else}
+					<Notice tone="error">{editor.error}</Notice>
+				{/if}
 			{:else}
-				<PostEditor {editor} csrf={data.csrf} form={form as never} {base} moved={data.moved} merged={data.merged} retyped={data.retyped} />
+				<PostEditor {editor} csrf={data.csrf} form={form as never} {base} moved={data.moved} merged={data.merged} retyped={data.retyped} restored={data.restored} />
 			{/if}
 		{/await}
 	{/if}

@@ -173,7 +173,7 @@
 		{#if form?.message}<Notice tone="error">{form.message}</Notice>
 		{:else if published}<Notice>Posted. <a href={published}>It will appear here</a> after the site rebuilds, usually within a few minutes.{#if page.url.searchParams.has('draft-kept')} The draft could not be removed; delete it from Drafts.{/if}</Notice>
 		{:else if page.url.searchParams.has('saved')}<Notice>Draft saved.</Notice>
-		{:else if page.url.searchParams.has('deleted')}<Notice>Draft deleted.</Notice>{/if}
+		{:else if page.url.searchParams.has('deleted')}<Notice>{page.url.searchParams.get('deleted') === 'post' ? 'Post deleted.' : 'Draft deleted.'}</Notice>{/if}
 
 		<form id="composer" class="composer" method="POST" action="?/submit" onsubmit={event => { intent = (event.submitter as HTMLButtonElement | null)?.value ?? 'publish'; submitting = true; }}>
 			{#if intent}<input type="hidden" name="intent" value={intent} />{/if}

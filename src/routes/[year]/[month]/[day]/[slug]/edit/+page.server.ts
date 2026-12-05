@@ -5,7 +5,7 @@ import { validPostParams } from '$lib/server/github-posts';
 import { publishingConfig } from '$lib/server/publishing/config';
 import { ProtocolError } from '$lib/server/publishing/auth';
 import { editorSession, validateEditorSubmission } from '$lib/server/publishing/syndication-editor';
-import { deleteEditorDraft, loadEditorSource, saveEditorPost, type ContentFormat, type EditorFields } from '$lib/server/publishing/post-editor';
+import { deleteEditorPost, loadEditorSource, restoreEditorPost, saveEditorPost, type ContentFormat, type EditorFields } from '$lib/server/publishing/post-editor';
 import { closePullRequestIfEmpty, mergePullRequestBranch, pullRequestBranch } from '$lib/server/publishing/content-drafts';
 import { contentDraftKey } from '$lib/draft-hill';
 import { fieldsFromProperties } from '$lib/server/publishing/composer';
@@ -57,7 +57,9 @@ export const load: PageServerLoad = async ({ request, params, platform, setHeade
 		};
 	}).catch((cause: unknown) => {
 		if (!(cause instanceof ProtocolError)) console.warn(JSON.stringify({ event: 'post_editor_load_failed' }));
-		return { error: cause instanceof ProtocolError ? cause.message : 'The post could not be loaded. Reload to try again.' };
+		// A deleted post is kept, so the page offers to restore it.
+		if (cause instanceof ProtocolError && cause.status === 410) return { error: 'This post was deleted.', deleted: true };
+		return { error: cause instanceof ProtocolError ? cause.message : 'The post could not be loaded. Reload to try again.', deleted: false };
 	});
 	// Set after a save that moved the post here from its old address.
 	const moved = url.searchParams.has('moved');
@@ -65,7 +67,9 @@ export const load: PageServerLoad = async ({ request, params, platform, setHeade
 	const merged = /^\d{1,9}$/.test(url.searchParams.get('merged') ?? '') ? Number(url.searchParams.get('merged')) : undefined;
 	// Set after the post-type menu changed the post's type.
 	const retyped = url.searchParams.has('retyped');
-	return { signedIn: true as const, csrf: session.csrf, editor, moved, merged, retyped };
+	// Set after a deleted post was restored.
+	const restored = url.searchParams.has('restored');
+	return { signedIn: true as const, csrf: session.csrf, editor, moved, merged, retyped, restored };
 };
 
 /** The properties panel posts its rows as JSON: { key: [values] }. Anything else is ignored. */
@@ -110,7 +114,8 @@ export const actions: Actions = {
 			name: values.get('name') ?? undefined,
 			content: values.get('content') ?? '', format: (['text', 'markdown', 'html'].includes(format ?? '') ? format : 'markdown') as ContentFormat,
 			// The Publish button publishes whatever the status row says.
-			status: values.get('intent') !== 'publish' && values.get('status') === 'draft' ? 'draft' : 'published',
+			// Unpublish saves the form as a draft.
+			status: values.get('intent') === 'unpublish' || (values.get('intent') !== 'publish' && values.get('status') === 'draft') ? 'draft' : 'published',
 			properties: frontmatter(values.get('properties')),
 			photoAlts: photoAlts(values.get('photo-alts')),
 			slug: values.get('slug') ?? undefined
@@ -121,11 +126,16 @@ export const actions: Actions = {
 			if (!config) error(503, 'Publishing is unavailable.');
 			const { target, pull } = await editingTarget(config, url);
 			if (values.get('intent') === 'delete') {
-				// The bar's Delete draft: only ever a draft, or a post still on a pull request.
-				await deleteEditorDraft(target, postUrl(params, config.me), values.get('revision') ?? '', { unmerged: !!pull });
+				// The bar's Delete: the post's file is removed, draft or published.
+				const outcome = await deleteEditorPost(target, postUrl(params, config.me), values.get('revision') ?? '', { unmerged: !!pull });
 				await dropHillDraft(platform?.env?.PUBLISHING_STATE, contentDraftKey(new URL(postUrl(params, config.me)).pathname));
 				if (pull) await closePullRequestIfEmpty(config, pull).catch(() => false);
-				redirect(303, '/new/note/?deleted=1');
+				// A kept post's editor is where it can be restored.
+				redirect(303, outcome === 'marked' ? `${new URL(postUrl(params, config.me)).pathname}edit/` : `/new/note/?deleted=${outcome === 'deleted' ? 'post' : '1'}`);
+			}
+			if (values.get('intent') === 'restore') {
+				await restoreEditorPost(target, postUrl(params, config.me));
+				redirect(303, `${new URL(postUrl(params, config.me)).pathname}edit/?restored`);
 			}
 			if (values.get('intent') === 'retype') {
 				// The post-type menu: the form is saved and the post filed under its new type in one update.
@@ -142,15 +152,17 @@ export const actions: Actions = {
 			// A new slug moved the post: continue editing at its new address.
 			if (typeof saved === 'string') redirect(303, `${address}edit/?moved${pull ? `&pr=${pull.number}` : ''}`);
 			if (pull) return { saved, message: saved ? `Saved to pull request #${pull.number}.` : 'No changes to save.' };
+			if (values.get('intent') === 'unpublish') return { saved: true, message: 'Unpublished. The public page goes away after the site rebuilds, usually within a few minutes.' };
 			const publishing = values.get('intent') === 'publish';
 			return { saved, message: saved ? `${publishing ? 'Published' : 'Saved'}. The public page updates after the site rebuilds, usually within a few minutes.` : 'No changes to save.' };
 		} catch (cause) {
 			if (isRedirect(cause)) throw cause;
 			// The delete form carries no post, so a failed delete leaves what is on the page from the stored post.
-			const kept = values.get('intent') === 'delete' ? {} : { fields };
+			const bare = ['delete', 'restore'].includes(values.get('intent') ?? '');
+			const kept = bare ? {} : { fields };
 			if (cause instanceof ProtocolError) return fail(cause.status, { message: cause.message, ...kept });
 			console.warn(JSON.stringify({ event: 'post_editor_failed' }));
-			return fail(503, { message: values.get('intent') === 'delete' ? 'The draft could not be deleted. Reload before trying again.' : 'The post could not be saved. Reload before trying again.', ...kept });
+			return fail(503, { message: values.get('intent') === 'restore' ? 'The post could not be restored. Reload before trying again.' : values.get('intent') === 'delete' ? 'The post could not be deleted. Reload before trying again.' : 'The post could not be saved. Reload before trying again.', ...kept });
 		}
 	}
 };

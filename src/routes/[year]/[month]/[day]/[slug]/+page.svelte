@@ -13,7 +13,7 @@
 
 	let { data }: { data: PageData } = $props();
 	const creator = fediverseHandle();
-	// An article's attached pictures go above its title, and out of its text.
+	// An article's pictures from its metadata go above its title.
 	const lead = $derived(articleLead(data.post));
 
 	const permalink = `/${data.year}/${data.month}/${data.day}/${data.post.slug}/`;
@@ -24,7 +24,7 @@
 		.replace(/\s+/g, ' ').trim();
 	const description = $derived(data.post.summary || plain(renderContentSync(data.post.content, data.post.contentFormat)).slice(0, 160));
 	// Recipes keep their full steps; other posts use the short description.
-	const jsonLd = $derived(jsonLdScript(postJsonLd(lead.photos.length ? { ...data.post, photo: lead.photos } : data.post, { url: `https://caseyagollan.com${permalink}`, description: data.post.type === 'recipe' ? plain(renderContentSync(data.post.content, data.post.contentFormat)) : description })));
+	const jsonLd = $derived(jsonLdScript(postJsonLd(data.post, { url: `https://caseyagollan.com${permalink}`, description: data.post.type === 'recipe' ? plain(renderContentSync(data.post.content, data.post.contentFormat)) : description })));
 </script>
 
 <svelte:head>
@@ -46,7 +46,7 @@
 	<article class="{data.post.microformatType ?? 'h-entry'} post">
 		<HCard variant="author" />
 
-		<PostMedia photos={lead.photos} lead />
+		<PostMedia photos={lead} lead />
 
 		<PostMeta
 			type={data.post.type}
@@ -63,11 +63,11 @@
 			<PostDetails post={data.post} />
 			<NoteCard post={data.post} />
 		{:else}
-			<PostMedia photos={lead.photos.length ? undefined : data.post.photo} videos={data.post.video} audio={data.post.audio} />
+			<PostMedia photos={lead.length ? undefined : data.post.photo} videos={data.post.video} audio={data.post.audio} />
 			<PostDetails post={data.post} />
 			{#if data.post.summary}<p class="p-summary">{data.post.summary}</p>{/if}
 
-			<PostContent content={lead.content} format={data.post.contentFormat} />
+			<PostContent content={data.post.content} format={data.post.contentFormat} />
 		{/if}
 
 		<RespondBar url="https://caseyagollan.com{permalink}" title={data.post.title} syndication={data.post.syndication} />

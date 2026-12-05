@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { PublishingConfig } from '../src/lib/server/publishing/micropub';
 import { readDocument } from '../src/lib/server/publishing/document';
-import { deleteEditorDraft, editorOperations, loadEditorSource, saveEditorPost } from '../src/lib/server/publishing/post-editor';
+import { deleteEditorPost, editorOperations, loadEditorSource, restoreEditorPost, saveEditorPost } from '../src/lib/server/publishing/post-editor';
 import { retypeEditorPost } from '../src/lib/server/publishing/post-retype';
 import { ownerHint, rememberOwner } from '../src/lib/owner';
 
@@ -231,36 +231,59 @@ describe('on-site post editor', () => {
 	});
 });
 
-describe('deleting a draft from the post editor', () => {
+describe('deleting from the post editor', () => {
 	const draft = (extra = '') => `---\ndate: 2026-11-06T20:00:00-05:00\ntitle: A draft\ndraft: true\n${extra}---\n\nWords.\n`;
 	const path = 'articles/2026-11-06-post.md';
 
 	test('takes a draft that never left the site out of the repository', async () => {
 		const app = setup(path, draft());
-		expect(await deleteEditorDraft(config, url, '"revision-0"', {}, app.dependencies)).toBe('removed');
+		expect(await deleteEditorPost(config, url, '"revision-0"', {}, app.dependencies)).toBe('removed');
 		expect(app.files.has(path)).toBe(false);
 	});
 
-	test('refuses a published post, a stale page and a missing revision', async () => {
+	test('takes a published post out of the repository too, copies elsewhere or not', async () => {
+		const app = setup(path, draft('syndication:\n  - https://bsky.app/profile/example.com/post/1\n').replace('draft: true\n', ''));
+		expect(await deleteEditorPost(config, url, '"revision-0"', {}, app.dependencies)).toBe('deleted');
+		expect(app.files.has(path)).toBe(false);
+	});
+
+	test('unpublishing keeps the post as a draft', async () => {
+		const app = setup(path, draft().replace('draft: true\n', ''));
+		const source = await loadEditorSource(config, url, app.dependencies);
+		expect(source.fields.status).toBe('published');
+		expect(await saveEditorPost(config, url, source.revision, { ...source.fields, status: 'draft' }, app.dependencies)).toBe(true);
+		expect(app.files.has(path)).toBe(true);
+		expect((await loadEditorSource(config, url, app.dependencies)).fields.status).toBe('draft');
+	});
+
+	test('a post marked deleted by Micropub can be restored', async () => {
+		const app = setup(path, draft('deleted: true\n').replace('draft: true\n', ''));
+		await expect(loadEditorSource(config, url, app.dependencies)).rejects.toMatchObject({ status: 410 });
+		await restoreEditorPost(config, url, app.dependencies);
+		expect(readDocument(app.read()).properties.deleted).toBeUndefined();
+		expect((await loadEditorSource(config, url, app.dependencies)).fields.content).toContain('Words.');
+	});
+
+	test('refuses a stale page and a missing revision', async () => {
 		const published = setup(path, draft().replace('draft: true\n', ''));
-		await expect(deleteEditorDraft(config, url, '"revision-0"', {}, published.dependencies)).rejects.toMatchObject({ status: 409 });
+		await expect(deleteEditorPost(config, url, '"revision-9"', {}, published.dependencies)).rejects.toMatchObject({ status: 412 });
 		const app = setup(path, draft());
-		await expect(deleteEditorDraft(config, url, '"revision-9"', {}, app.dependencies)).rejects.toMatchObject({ status: 412 });
-		await expect(deleteEditorDraft(config, url, '', {}, app.dependencies)).rejects.toMatchObject({ status: 412 });
+		await expect(deleteEditorPost(config, url, '"revision-9"', {}, app.dependencies)).rejects.toMatchObject({ status: 412 });
+		await expect(deleteEditorPost(config, url, '', {}, app.dependencies)).rejects.toMatchObject({ status: 412 });
 		expect(published.files.has(path) && app.files.has(path)).toBe(true);
 		expect(published.writes() + app.writes()).toBe(0);
 	});
 
 	test('deletes a post still on a pull request whatever its status', async () => {
 		const app = setup(path, draft().replace('draft: true\n', ''));
-		expect(await deleteEditorDraft(config, url, '"revision-0"', { unmerged: true }, app.dependencies)).toBe('removed');
+		expect(await deleteEditorPost(config, url, '"revision-0"', { unmerged: true }, app.dependencies)).toBe('removed');
 		expect(app.files.has(path)).toBe(false);
 	});
 
-	test('a draft with copies elsewhere is kept and marked deleted, as Micropub deletes', async () => {
+	test('a draft with copies elsewhere is removed as any other', async () => {
 		const app = setup(path, draft('syndication:\n  - https://bsky.app/profile/example.com/post/1\n'));
-		expect(await deleteEditorDraft(config, url, '"revision-0"', {}, app.dependencies)).toBe('marked');
-		expect(readDocument(app.read()).properties.deleted).toEqual([true]);
+		expect(await deleteEditorPost(config, url, '"revision-0"', {}, app.dependencies)).toBe('removed');
+		expect(app.files.has(path)).toBe(false);
 	});
 });
 
