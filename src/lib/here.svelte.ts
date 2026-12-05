@@ -1,19 +1,19 @@
 /**
- * Who else is on this page, shared between the layout's live cursors (`CursorPresence`, which
- * holds the connection to the page's room) and whatever on the page wants to know: a table shows
- * the others what it sees and follows what they see (`tables/canvas/follow.ts`).
+ * Who else is on this table, shared between `TablePresence` (which holds the connection to the
+ * table's room) and the table's page, which shows the others what it sees and follows what they
+ * see (`tables/canvas/follow.ts`).
  *
  * Only ever written in the browser, so nothing here is shared between visitors on the server.
  */
-import type { Cursor, CursorView } from './cursors';
+import type { Visitor, VisitorView } from './presence';
 
 class Here {
 	/** This page's own connection, while it has one. */
 	self = $state('');
 	/** Everyone else on the page, by connection. */
-	cursors = $state<Record<string, Cursor>>({});
-	/** What this page sees of its table, for the others; null anywhere else. */
-	view = $state.raw<CursorView | null>(null);
+	others = $state<Record<string, Visitor>>({});
+	/** What this page sees of its table, for the others. */
+	view = $state.raw<VisitorView | null>(null);
 	/** Whose view this page is following. */
 	following = $state('');
 	/** Follows someone's view, or stops when it is already theirs; set by a page that can. */
@@ -30,8 +30,8 @@ export interface Followable {
 }
 
 /** The others who have said what they see, in a steady order. */
-export function followable(cursors: Record<string, Cursor>, following: string): Followable[] {
-	return Object.entries(cursors).filter(([, cursor]) => cursor.view).sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, cursor]) => ({ id, color: cursor.color, following: id === following }));
+export function followable(others: Record<string, Visitor>, following: string): Followable[] {
+	return Object.entries(others).filter(([, visitor]) => visitor.view).sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, visitor]) => ({ id, color: visitor.color, following: id === following }));
 }
 
 /**
@@ -39,6 +39,6 @@ export function followable(cursors: Record<string, Cursor>, following: string): 
  * views following each other would only drift. Whoever was following first gives way, so
  * `mutual` is whether they were already following this page when it began following them.
  */
-export function yields(leader: Cursor | undefined, self: string, mutual: boolean): boolean {
+export function yields(leader: Visitor | undefined, self: string, mutual: boolean): boolean {
 	return !mutual && !!self && leader?.view?.following === self;
 }

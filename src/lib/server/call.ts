@@ -1,5 +1,5 @@
 /**
- * The Worker's side of calls on tables (`$lib/call` has the rules, `cursors/route.ts` the door to
+ * The Worker's side of calls on tables (`$lib/call` has the rules, `presence/route.ts` the door to
  * the room): the network servers a browser is given to find a path to the others on a call.
  *
  * Cloudflare's STUN server is free and is all most pairs of browsers need to connect directly.

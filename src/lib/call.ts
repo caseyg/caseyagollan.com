@@ -2,7 +2,7 @@
  * Calls on a table: the messages a page and the table's room exchange to set one up, and the rules
  * both ends apply to them. Sound and pictures go straight between the browsers on the call
  * (WebRTC, each pair joined directly); the room (`CursorRoom`, the same Durable Object that holds
- * the page's live cursors) only says who is on the call and passes the browsers' offers to each
+ * who is on the table's page) only says who is on the call and passes the browsers' offers to each
  * other. Nothing of a call is stored or passes through the site.
  *
  * Pure, so the room, the page and the tests share it. How it fits together: `docs/tables/calls.md`.
@@ -14,9 +14,9 @@ export const CALL_CAPACITY = 4;
 export const CALL_NAME_MAX = 40;
 /** The longest message a page may send its room about a call: a session description with sound, video and data is a few thousand characters. */
 export const CALL_MESSAGE_MAX = 60_000;
-/** Asked for when a page opens its room for a call rather than for cursors. */
+/** Asked for when a page opens its room for a call rather than to say who is there. */
 export const CALL_QUERY = 'call';
-/** How the Worker tells the room who a call connection is; set by the Worker alone (`cursors/route.ts`). */
+/** How the Worker tells the room who a call connection is; set by the Worker alone (`presence/route.ts`). */
 export const CALL_ROLE_HEADER = 'x-call-role';
 /** With it for anyone but the owner: which invitations their browser holds (`table-pass.ts`), so the owner can take them back. */
 export const CALL_PASSES_HEADER = 'x-call-passes';
@@ -38,7 +38,7 @@ export interface CallMember {
 	/** Whether their microphone and camera are on. */
 	audio: boolean;
 	video: boolean;
-	/** Their connection for the page's live cursors (`$lib/cursors`), which says what they see of the table, so their view can be followed. */
+	/** Their other connection to the table's room (`$lib/presence`), which says what they see of the table, so their view can be followed. */
 	cursor?: string;
 }
 

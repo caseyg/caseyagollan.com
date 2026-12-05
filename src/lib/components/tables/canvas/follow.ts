@@ -2,15 +2,14 @@
  * Following someone's view of a table: the canvas shows the part of the table they see, and keeps
  * to it as they move, until the person here moves the view themselves.
  *
- * The others arrive from the page's room (`$lib/here`, `$lib/cursors`), each with their camera and
+ * The others arrive from the page's room (`$lib/here`, `$lib/presence`), each with their camera and
  * the size of their view. Here they become tldraw's own records of who else is present
  * (`instance_presence`), so the following itself is tldraw's (`Editor.startFollowingUser`): it
  * eases towards the view, fits one shape of window inside another, and lets go at the first pan
- * or zoom. The records carry no pointer, so tldraw draws nothing for them; pointers stay the
- * page's live cursors.
+ * or zoom. The records carry no pointer, so tldraw draws nothing for them.
  */
 import { InstancePresenceRecordType, react, type Editor, type TLInstancePresence, type TLUserId } from 'tldraw';
-import type { Cursor, CursorView } from '$lib/cursors';
+import type { Visitor, VisitorView } from '$lib/presence';
 
 /** Marks the presence records made here, apart from any tldraw's own sync brings. */
 const MARK = 'here';
@@ -18,7 +17,7 @@ const userOf = (id: string) => `user:${id}` as TLUserId;
 const recordOf = (id: string) => InstancePresenceRecordType.createId(`${MARK}-${id}`);
 
 /** Says who else is on the table and what they see. People without a view, or gone, are taken away. */
-export function setPeople(editor: Editor, people: Record<string, Cursor>) {
+export function setPeople(editor: Editor, people: Record<string, Visitor>) {
 	const page = editor.getCurrentPageId();
 	const kept = new Set<string>();
 	const next: TLInstancePresence[] = [];
@@ -57,7 +56,7 @@ export function followingOf(editor: Editor): string | undefined {
 }
 
 /** Tells `listener` what this canvas sees, now and whenever it changes. */
-export function watchView(editor: Editor, listener: (view: CursorView) => void): () => void {
+export function watchView(editor: Editor, listener: (view: VisitorView) => void): () => void {
 	return react('table view', () => {
 		const camera = editor.getCamera();
 		const screen = editor.getViewportScreenBounds();

@@ -1,5 +1,5 @@
 import { routePartykitRequest } from 'partyserver';
-import { CURSOR_PARTY } from '../../cursors';
+import { ROOM_PARTY } from '../../presence';
 import { CALL_PASSES_HEADER, CALL_QUERY, CALL_ROLE_HEADER, callTable, type CallRole } from '../../call';
 import { callPasses, callRole } from '../call';
 
@@ -22,9 +22,9 @@ function withRole(request: Request, role: CallRole | null, passes: string[]): Re
 }
 
 /**
- * Sends `/parties/cursors/<page>` WebSockets to that page's `CursorRoom`. Only this site's own
- * pages may connect (a browser always sends `Origin` on a WebSocket), and plain HTTP to a room is
- * refused: rooms only speak WebSocket.
+ * Sends `/parties/cursors/<table's page>` WebSockets to that table's `CursorRoom`. Only tables
+ * have rooms. Only this site's own pages may connect (a browser always sends `Origin` on a
+ * WebSocket), and plain HTTP to a room is refused: rooms only speak WebSocket.
  *
  * A connection for a table's call (`?call=1`) is let through only for the owner or a guest with
  * an invitation, and the room is told which in a header set here.
@@ -32,13 +32,14 @@ function withRole(request: Request, role: CallRole | null, passes: string[]): Re
 export async function cursorRequest(request: Request, env: RoomEnv, owner: () => Promise<boolean> = async () => false): Promise<Response> {
 	if (!env.CURSORS) return notFound();
 	const url = new URL(request.url);
-	if (!url.pathname.startsWith(`/parties/${CURSOR_PARTY}/`)) return notFound();
+	if (!url.pathname.startsWith(`/parties/${ROOM_PARTY}/`)) return notFound();
 	if (originHost(request.headers.get('Origin')) !== url.host) return new Response('Forbidden', { status: 403 });
 
+	const table = callTable(roomOf(url.pathname));
+	if (!table) return notFound();
 	let role: CallRole | null = null;
 	let passes: string[] = [];
 	if (url.searchParams.get(CALL_QUERY) === '1') {
-		const table = callTable(roomOf(url.pathname));
 		role = await callRole(request, env, table, owner);
 		if (!role) return new Response('Forbidden', { status: 403 });
 		passes = await callPasses(request, env, table, role);

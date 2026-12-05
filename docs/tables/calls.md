@@ -21,7 +21,7 @@ A call holds four people (`CALL_CAPACITY`). Every pair is connected directly, wh
 
 Sound and pictures go straight between the browsers (WebRTC, peer to peer). Nothing of a call passes through the site or is stored.
 
-- **Signalling** is a second connection to the page's `CursorRoom` Durable Object (`/parties/cursors/<page>?call=1`). `cursorRequest` (`src/lib/server/cursors/route.ts`) lets it through only for the owner or an invited guest and tells the room which in a header the browser can't set. The room says who is on the call and passes offers between them (`src/lib/server/cursors/room.ts`); the message rules are `src/lib/call.ts`.
+- **Signalling** is a second connection to the page's `CursorRoom` Durable Object (`/parties/cursors/<page>?call=1`). `cursorRequest` (`src/lib/server/presence/route.ts`) lets it through only for the owner or an invited guest and tells the room which in a header the browser can't set. The room says who is on the call and passes offers between them (`src/lib/server/presence/room.ts`); the message rules are `src/lib/call.ts`.
 - **Each pair** is a `PeerLink` (`src/lib/call-peer.ts`). Only the side whose id sorts first ever makes an offer, and it sets up sound, video and a data channel in that first offer. Switching a microphone or camera only swaps a track (`replaceTrack`), so nothing is negotiated twice.
 - **The page's call** is `Call` (`src/lib/call.svelte.ts`), drawn by `call/CallDock` and `call/CallTile` (Storybook `Tables/Call`; "Two people, live" runs a real call between two stand-ins on one page).
 - **Network servers** come from `GET /api/tables/[id]/call` (`src/lib/server/call.ts`): Cloudflare's free STUN server always, and Cloudflare's TURN relay when the Worker has `TURN_KEY_ID` and `TURN_KEY_API_TOKEN`. Without the relay, two people whose networks block direct connections can't hear each other. The relay shares Cloudflare Realtime's free 1,000 GB a month, then costs $0.05 per GB.
@@ -43,13 +43,12 @@ While on a call, everyone changes the table by hand at once, through tldraw sync
 
 Anyone on a table's page can follow what another person there sees, on a call or not.
 
-- Every table page tells the page's `CursorRoom` what it sees: its canvas's camera and the size of its view (a `view` message, `src/lib/cursors.ts`, at most ten a second). The room keeps it on the visitor's cursor and passes it on like a pointer's position.
-- The layout's `CursorPresence` holds that connection; the table's page reads who is there through `src/lib/here.svelte.ts`.
+- Every table page tells the page's `CursorRoom` what it sees: its canvas's camera and the size of its view (a `view` message, `src/lib/presence.ts`, at most ten a second). The room keeps it on the visitor's connection and passes it on to everyone else there.
+- `presence/TablePresence`, on the table's page, holds that connection; the page reads who is there through `src/lib/here.svelte.ts`. Only tables have rooms, and nobody's pointer is shown.
 - The canvas turns each person into one of tldraw's own presence records (`tables/canvas/follow.ts`), with no pointer, so tldraw draws nothing for them, and the following is tldraw's `startFollowingUser`: it eases to their view, fits it inside this window, and lets go at the first pan or zoom here.
-- To follow: press a person's dot beside "others here" (`cursors/PresencePeople`), or their tile on a call (`call/CallTile`). Pressing again stops. The canvas is ringed in their color meanwhile.
-- On a call, each person tells the room which of the page's cursors is theirs (`cursor` on `call:join` and `call:state`), which is how a tile finds a view.
+- To follow: press a person's dot beside "others here" (`presence/PresencePeople`), or their tile on a call (`call/CallTile`). Pressing again stops. The canvas is ringed in their color meanwhile.
+- On a call, each person tells the room which of the people on the page they are (`cursor` on `call:join` and `call:state`), which is how a tile finds a view.
 - Two people never follow each other: when the person followed starts following back, whoever was following first stops (`yields`).
-- Someone who has hidden live cursors has no connection to the room, so they can neither follow nor be followed.
 
 ## Voice notes for everyone on the call
 

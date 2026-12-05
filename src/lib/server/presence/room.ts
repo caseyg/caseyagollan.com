@@ -1,5 +1,5 @@
 import { Server, type Connection, type ConnectionContext, type WSMessage } from 'partyserver';
-import { cursorColor, parseClientMessage, ROOM_CAPACITY, type Cursor, type ServerMessage } from '../../cursors';
+import { visitorColor, parseClientMessage, ROOM_CAPACITY, type Visitor, type ServerMessage } from '../../presence';
 import { CALL_CAPACITY, CALL_PASSES_HEADER, CALL_REMOVED, CALL_ROLE_HEADER, callTable, parseCallMessage, type CallMember, type CallRole, type CallServerMessage } from '../../call';
 import { SYNC_PREFIX, SYNC_ROLE_HEADER } from '../../table-sync';
 import { revokePasses } from '../table-pass';
@@ -21,18 +21,22 @@ interface RoomEnv {
 	TABLE_SYNC?: DurableObjectNamespace;
 }
 
-const CURSOR = 'cursor', CALL = 'call';
+// The tag people here are kept under is the one connections already open carry.
+const HERE = 'cursor', CALL = 'call';
 const seated = (connection: Connection): CallSeat | null => ((connection.state as CallSeat | null)?.call ? (connection.state as CallSeat) : null);
 
 /**
- * One page's live cursors and cursor chat, and on a table's page its call. Each visitor is a
- * WebSocket; their cursor is kept on the connection itself, so it survives the object hibernating
- * between messages, and nothing is written to storage. A message from one visitor goes to everyone
- * else on the page.
+ * Who is on one table's page, what each of them sees of it, and the table's call. Each visitor is
+ * a WebSocket; their color and view are kept on the connection itself, so they survive the object
+ * hibernating between messages, and nothing is written to storage. A view from one visitor goes to
+ * everyone else on the page, so any of them can follow it.
+ *
+ * The class keeps the name it was deployed under, from when every page of the site had a room
+ * for its visitors' cursors: renaming a Durable Object takes a migration and gains nothing.
  *
  * A call is a second kind of connection to the same room (`?call=1`), opened only by people the
- * Worker has let in (`cursors/route.ts`: the owner, or a guest holding an invitation), and kept
- * apart from the cursors by a tag. The room says who is on the call and passes their browsers'
+ * Worker has let in (`presence/route.ts`: the owner, or a guest holding an invitation), and kept
+ * apart from the others by a tag. The room says who is on the call and passes their browsers'
  * offers to each other (`$lib/call`); the call itself goes between the browsers.
  *
  * The owner can end the call for everyone, and remove one person: their invitations stop working
@@ -45,48 +49,44 @@ export class CursorRoom extends Server {
 	#budget = new Map<string, { second: number; count: number }>();
 
 	getConnectionTags(_connection: Connection, context: ConnectionContext) {
-		return [context.request.headers.get(CALL_ROLE_HEADER) ? CALL : CURSOR];
+		return [context.request.headers.get(CALL_ROLE_HEADER) ? CALL : HERE];
 	}
 
 	onConnect(connection: Connection, context: ConnectionContext) {
 		const role = context.request.headers.get(CALL_ROLE_HEADER);
 		if (role === 'owner' || role === 'guest' || role === 'viewer') return this.#callConnect(connection as Connection<CallSeat>, role, role === 'owner' ? [] : (context.request.headers.get(CALL_PASSES_HEADER) ?? '').split(',').filter(Boolean));
-		if ([...this.getConnections(CURSOR)].length > ROOM_CAPACITY) {
+		if ([...this.getConnections(HERE)].length > ROOM_CAPACITY) {
 			connection.close(1013, 'This page is full');
 			return;
 		}
-		const cursor: Cursor = { color: cursorColor(connection.id) };
-		connection.setState(cursor);
+		const visitor: Visitor = { color: visitorColor(connection.id) };
+		connection.setState(visitor);
 
-		const cursors: Record<string, Cursor> = {};
-		for (const other of this.getConnections<Cursor>(CURSOR)) {
-			if (other.id !== connection.id && other.state) cursors[other.id] = other.state as Cursor;
+		const cursors: Record<string, Visitor> = {};
+		for (const other of this.getConnections<Visitor>(HERE)) {
+			if (other.id !== connection.id && other.state) cursors[other.id] = other.state as Visitor;
 		}
 		send(connection, { type: 'sync', self: connection.id, cursors });
-		// Others learn of a visitor once they move or, on a table, say what they see; until then there is nothing to show.
+		// Others learn of a visitor once they say what they see; until then there is nothing to show.
 	}
 
 	onMessage(connection: Connection, raw: WSMessage) {
 		if (!this.#allow(connection.id)) return;
 		if (seated(connection)) return this.#callMessage(connection as Connection<CallSeat>, raw);
 		const message = parseClientMessage(raw);
-		const current = connection.state as Cursor | null;
+		const current = connection.state as Visitor | null;
 		if (!message || !current) return;
 
-		let next: Cursor;
-		if (message.type === 'move') next = { ...current, position: { x: message.x, y: message.y } };
-		else if (message.type === 'leave') next = { ...current, position: undefined };
-		else if (message.type === 'view') next = { ...current, view: message.view };
-		else next = { ...current, message: message.message || undefined };
-
+		// Only the color and the view are kept: a connection from before may still hold a pointer's place.
+		const next: Visitor = { color: current.color, view: message.view };
 		connection.setState(next);
-		this.#tell(CURSOR, { type: 'update', id: connection.id, cursor: next }, connection.id);
+		this.#tell(HERE, { type: 'update', id: connection.id, cursor: next }, connection.id);
 	}
 
 	onClose(connection: Connection) {
 		this.#budget.delete(connection.id);
 		const seat = seated(connection);
-		if (!seat) return this.#tell(CURSOR, { type: 'remove', id: connection.id }, connection.id);
+		if (!seat) return this.#tell(HERE, { type: 'remove', id: connection.id }, connection.id);
 		if (seat.member) this.#tell(CALL, { type: 'call:left', id: connection.id }, connection.id);
 	}
 

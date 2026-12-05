@@ -6,7 +6,7 @@ import { processPesos } from './src/lib/server/publishing/pesos/importer.ts';
 import { syncWebmentions } from './src/lib/server/webmentions.ts';
 import { publishFeedUpdates } from './src/lib/server/websub.ts';
 import { syncBackfeed } from './src/lib/server/backfeed.ts';
-import { cursorRequest } from './src/lib/server/cursors/route.ts';
+import { cursorRequest } from './src/lib/server/presence/route.ts';
 import { tableSyncRequest } from './src/lib/server/tables/sync-route.ts';
 import { SYNC_PREFIX } from './src/lib/table-sync.ts';
 
@@ -20,7 +20,7 @@ import { VOICE_LISTEN_PATH } from './src/lib/voice-notes.ts';
 
 export { IndieAuthStore } from './src/lib/server/indieauth/store.ts';
 export { ChatThread } from './src/lib/server/chat/agent.ts';
-export { CursorRoom } from './src/lib/server/cursors/room.ts';
+export { CursorRoom } from './src/lib/server/presence/room.ts';
 export { TableRoom } from './src/lib/server/tables/sync-room.ts';
 export { SourceStore } from './src/lib/server/sources/store.ts';
 
@@ -50,7 +50,7 @@ export default {
     // Storybook is deployed separately (wrangler.storybook.jsonc) under the same /storybook/ path.
     const { pathname } = new URL(request.url);
     if (env.STORYBOOK && (pathname === '/storybook' || pathname.startsWith('/storybook/'))) return env.STORYBOOK.fetch(request);
-    // Live cursors and cursor chat: one Durable Object per page, at /parties/cursors/<page>.
+    // Who is on a table's page and what they see of it: one Durable Object per table, at /parties/cursors/<table's page>.
     // A table's call is a second kind of connection to the same room, for the owner and invited guests only.
     // A table changed by several people at once (tldraw sync): one Durable Object per table, while its owner is on a call there.
     if (pathname.startsWith(SYNC_PREFIX)) return tableSyncRequest(request, env, async () => !!(await chatViewer(request, env))?.owner);

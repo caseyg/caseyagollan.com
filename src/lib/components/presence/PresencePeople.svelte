@@ -17,7 +17,7 @@
 </script>
 
 <!--
-	The other people on a table, each a dot in their cursor's color. Pressing one follows their
+	The other people on a table, each a dot in their own color. Pressing one follows their
 	view; the one being followed is ringed, and pressing it again lets go.
 -->
 <FloatingBar label="People here" size="sm" class="presence-people">
