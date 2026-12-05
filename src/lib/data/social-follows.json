@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-04T10:23:39.273Z",
+  "updatedAt": "2026-12-05T10:22:47.737Z",
   "accounts": [
     {
       "service": "mastodon",
@@ -1605,6 +1605,11 @@
       "service": "mastodon",
       "handle": "ejb@vis.social",
       "name": "Elliot Bentley"
+    },
+    {
+      "service": "bluesky",
+      "handle": "elan.place",
+      "name": "Elan Ullendorff"
     },
     {
       "service": "mastodon",
