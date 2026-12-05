@@ -206,7 +206,7 @@ export class Call {
 		this.#room?.send({ type: 'call:state', audio: this.audio, video: this.video, ...this.#seen() });
 	}
 
-	/** Says which of the page's live cursors is this person's, so the others can follow what they see. */
+	/** Says which of the people on the table's page this person is, so the others can follow what they see. */
 	setCursor(id: string) {
 		if (id === this.#cursor) return;
 		this.#cursor = id;

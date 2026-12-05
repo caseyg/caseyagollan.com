@@ -10,7 +10,7 @@
 		"bindings": [
 			{ "name": "AUTH_STORE", "class_name": "IndieAuthStore" },
 			{ "name": "ChatThread", "class_name": "ChatThread" },
-			// Live cursors and cursor chat, one object per page (src/lib/server/cursors/room.ts). A table's page also holds its call's signalling here (docs/tables/calls.md);
+			// Who is on a table's page and what they see of it, one object per table (src/lib/server/presence/room.ts; named for the live cursors it once held). It also holds the table's call's signalling (docs/tables/calls.md);
 			// calls reach more networks with the secrets TURN_KEY_ID and TURN_KEY_API_TOKEN (a Cloudflare Realtime TURN key), and work without them.
 			{ "name": "CURSORS", "class_name": "CursorRoom" },
 			// A table changed by several people at once, during a call (tldraw sync, src/lib/server/tables/sync-room.ts). Held in memory; the owner's page saves.

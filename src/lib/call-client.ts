@@ -1,17 +1,17 @@
 /**
  * A table page's ways to its call: the line to the table's room, the network servers to connect
- * through, and an invitation link. Each asks the site, which decides who may (`server/cursors/route.ts`,
+ * through, and an invitation link. Each asks the site, which decides who may (`server/presence/route.ts`,
  * `/api/tables/[id]/call`, `/api/tables/[id]/invite`).
  */
 import PartySocket from 'partysocket';
 import { CALL_QUERY, STUN_SERVERS, type CallServerMessage } from './call';
 import type { CallOptions } from './call.svelte';
-import { CURSOR_PARTY } from './cursors';
+import { ROOM_PARTY } from './presence';
 
-/** The call's line to a table's room: a second connection beside the page's cursors, kept up by itself. */
+/** The call's line to a table's room: a second connection beside the page's own, kept up by itself. */
 export function callRoom(table: string): CallOptions['room'] {
 	return (handlers) => {
-		const socket = new PartySocket({ host: location.host, party: CURSOR_PARTY, room: encodeURIComponent(`/tables/${table}`), query: { [CALL_QUERY]: '1' } });
+		const socket = new PartySocket({ host: location.host, party: ROOM_PARTY, room: encodeURIComponent(`/tables/${table}`), query: { [CALL_QUERY]: '1' } });
 		socket.addEventListener('message', (event) => {
 			try {
 				const message = JSON.parse(String(event.data)) as CallServerMessage;
