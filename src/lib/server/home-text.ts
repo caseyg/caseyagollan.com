@@ -1,4 +1,5 @@
 import { cleanTelescope, type TelescopePicture } from '$lib/telescope';
+import { createGitHubStore, GitHubStoreError } from './publishing/github';
 
 /* Public: the homepage shows it to everyone. Markdown, as written. */
 const KEY = 'home/text.md';
@@ -70,4 +71,26 @@ export async function deleteHomePicture(state: R2Bucket, media: R2Bucket, url: s
 	const left = pictures.filter((picture) => picture.url !== url);
 	await writeHomePictures(state, left);
 	return left;
+}
+
+/** Where the text is kept in the content repository. */
+export const HOME_TEXT_PATH = 'pages/home/text.md';
+
+/**
+ * Commits the saved text to the content repository, so it has a history and the next build has
+ * it. Nothing is committed when the repository already holds these words. A commit that lost a
+ * race is tried once more against the newer file.
+ */
+export async function commitHomeText(config: Parameters<typeof createGitHubStore>[0], text: string, fetcher?: Parameters<typeof createGitHubStore>[1]): Promise<'committed' | 'unchanged'> {
+	const store = createGitHubStore(config, fetcher);
+	for (let attempt = 0; ; attempt++) {
+		const file = await store.read(HOME_TEXT_PATH);
+		if (file?.content === text) return 'unchanged';
+		try {
+			await store.write(HOME_TEXT_PATH, text, { sha: file?.sha, message: 'Update the homepage text' });
+			return 'committed';
+		} catch (cause) {
+			if (!(cause instanceof GitHubStoreError) || cause.outcome !== 'conflict' || attempt) throw cause;
+		}
+	}
 }

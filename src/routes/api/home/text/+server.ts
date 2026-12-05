@@ -1,6 +1,7 @@
 import type { RequestHandler } from './$types';
 import { cleanTelescope } from '$lib/telescope';
-import { readHomeText, writeHomeText } from '$lib/server/home-text';
+import { commitHomeText, readHomeText, writeHomeText } from '$lib/server/home-text';
+import { publishingConfig } from '$lib/server/publishing/config';
 import { ProtocolError } from '$lib/server/publishing/auth';
 import { editorSession, validateEditorSubmission } from '$lib/server/publishing/syndication-editor';
 
@@ -12,7 +13,7 @@ const PRIVATE = { 'cache-control': 'no-store' };
 export const GET: RequestHandler = async ({ platform }) =>
 	Response.json({ text: await readHomeText(platform?.env?.PUBLISHING_STATE) }, { headers: { 'cache-control': 'public, max-age=60' } });
 
-/** Saves it. Owner only, with the session's CSRF token. */
+/** Saves it, and commits it to the content repository where publishing is on. Owner only, with the session's CSRF token. */
 export const POST: RequestHandler = async ({ request, platform }) => {
 	const env = platform?.env;
 	const session = await editorSession(request, env ?? {}).catch(() => null);
@@ -32,5 +33,18 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 	} catch {
 		return Response.json({ error: 'The text wasn’t saved. Try again in a moment.' }, { status: 502, headers: PRIVATE });
 	}
-	return Response.json({ text }, { headers: PRIVATE });
+	// The bucket is what the site shows; the content repository keeps the history. Where publishing
+	// is off (a preview) nothing is committed, and `committed` is null.
+	const config = publishingConfig(env);
+	let committed: boolean | null = null;
+	if (config) {
+		try {
+			await commitHomeText(config, text);
+			committed = true;
+		} catch (cause) {
+			console.error('Home text commit error:', cause);
+			committed = false;
+		}
+	}
+	return Response.json({ text, committed }, { headers: PRIVATE });
 };

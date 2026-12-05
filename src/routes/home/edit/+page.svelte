@@ -17,6 +17,8 @@
 	let saved = $state(data.signedIn ? data.text : '');
 	let saving = $state(false);
 	let failure = $state('');
+	/** The last save reached the site but not the content repository: Save stays on, to try again. */
+	let uncommitted = $state(false);
 	let editor = $state<ReturnType<typeof TelescopeEditor>>();
 
 	const open = $derived(data.signedIn || demo);
@@ -39,9 +41,11 @@
 		saving = true;
 		try {
 			const response = await fetch(HOME_TEXT_API, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-csrf-token': data.csrf }, body: JSON.stringify({ text: clean }) });
-			const answer = (await response.json().catch(() => ({}))) as { error?: string };
+			const answer = (await response.json().catch(() => ({}))) as { error?: string; committed?: boolean | null };
 			if (!response.ok) throw new Error(answer.error ?? 'The text wasn’t saved. Try again in a moment.');
 			saved = text;
+			uncommitted = answer.committed === false;
+			if (uncommitted) failure = 'Saved to the site, but not to GitHub. Save again to retry.';
 		} catch (cause) {
 			failure = cause instanceof Error ? cause.message : 'The text wasn’t saved. Try again in a moment.';
 		} finally { saving = false; }
@@ -117,7 +121,7 @@
 				{#if canUpload}<Button variant="icon" icon="image" label="Add picture" onclick={() => editor?.choosePicture()} />{/if}
 			{/snippet}
 			{#snippet actions()}
-				<Button variant="primary" disabled={saving || !changed} onclick={save}>{saving ? 'Saving…' : changed ? 'Save' : 'Saved'}</Button>
+				<Button variant="primary" disabled={saving || !(changed || uncommitted)} onclick={save}>{saving ? 'Saving…' : changed || uncommitted ? 'Save' : 'Saved'}</Button>
 			{/snippet}
 		</ComposerBar>
 		{#if failure}<Notice tone="error">{failure}</Notice>{/if}
