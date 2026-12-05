@@ -94,6 +94,14 @@
 	</ComposerBar>
 </Story>
 
+<!-- A published post's ⋯ ends with Delete post, which asks the same way. -->
+<Story name="Bar, deleting a post" play={askDelete}>
+	<ComposerBar close={{ href: '#', label: 'Back to the post' }} title="Edit note" icon="note">
+		{#snippet tools()}<ComposerMore {links} post={{ title: 'Notes toward a slower web' }} ondelete={() => {}} />{/snippet}
+		{#snippet actions()}<Button variant="primary">Save</Button>{/snippet}
+	</ComposerBar>
+</Story>
+
 <!-- The composer at /new with a saved draft open: the post-type menu in place of a title, drafts beside the hill chart. -->
 <Story name="Bar, composing">
 	<ComposerBar close={{ href: '#', label: 'Close' }}>

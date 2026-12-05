@@ -12,22 +12,27 @@
 
 	interface Props {
 		links?: ComposerLink[];
-		/** The draft that “Delete draft…” deletes, by its title. Leave out for a published post or a draft not yet saved. */
+		/** The draft that “Delete draft…” deletes, by its title. Leave out for a draft not yet saved. */
 		draft?: { title: string };
+		/** The published post that “Delete post…” deletes, by its title. */
+		post?: { title: string };
 		/** Where the delete is posted, and what goes with it. Leave `action` out to post to the page's own address. */
 		remove?: { action?: string; fields: Record<string, string> };
 		/** Called in place of posting the form, for Storybook. */
 		ondelete?: () => unknown;
 	}
 
-	let { links = [], draft, remove, ondelete }: Props = $props();
+	let { links = [], draft, post, remove, ondelete }: Props = $props();
+
+	const doomed = $derived(draft ?? post);
+	const noun = $derived(draft ? 'draft' : 'post');
 
 	let asking = $state(false);
 	let form = $state<HTMLFormElement>();
 
 	const items = $derived<ContextMenuItem[]>([
 		...links.map((link, index) => ({ value: `link:${index}`, label: link.label, icon: link.icon })),
-		...(draft ? [{ value: 'delete', label: 'Delete draft…', destructive: true }] : [])
+		...(doomed ? [{ value: 'delete', label: `Delete ${noun}…`, destructive: true }] : [])
 	]);
 
 	function act(value: string) {
@@ -49,12 +54,12 @@
 
 <!--
 	The ⋯ at the end of the composer bar's icons: where else the post can be taken, and Delete
-	draft, which asks first. The delete is an ordinary form post, answered by the page's own action.
+	draft or Delete post, which asks first. The delete is an ordinary form post, answered by the page's own action.
 -->
 {#if items.length}
 	<MoreMenu label="More" align="end" {items} onAction={act} />
-	{#if draft}
-		<ConfirmDialog bind:open={asking} title="Delete this draft?" confirm="Delete" onconfirm={agree}>“{draft.title}” will be deleted.</ConfirmDialog>
+	{#if doomed}
+		<ConfirmDialog bind:open={asking} title="Delete this {noun}?" confirm="Delete" onconfirm={agree}>“{doomed.title}” will be deleted.</ConfirmDialog>
 		{#if remove}
 			<form bind:this={form} method="POST" action={remove.action} hidden>
 				{#each Object.entries(remove.fields) as [name, value] (name)}<input type="hidden" {name} {value} />{/each}
