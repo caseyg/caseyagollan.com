@@ -14,10 +14,12 @@
 		editable?: boolean;
 		/** With `editable`: the whole list as it is after a change. */
 		onchange?: (source: string) => void;
+		/** Where a link opens on this site instead, when its page is here too (a cag.wiki page in the wiki browser). */
+		localHref?: (href: string) => string | null | undefined;
 		class?: string;
 	}
 
-	let { source, unfolded = false, editable = false, onchange, class: className = '' }: Props = $props();
+	let { source, unfolded = false, editable = false, onchange, localHref, class: className = '' }: Props = $props();
 
 	const nodes = $derived(parseTelescope(source));
 	/** Folds that have been pressed, by their place in the list ("1.0.2"). */
@@ -120,7 +122,7 @@
 	are buttons to the keyboard and to assistive technology. Links and pictures are live only
 	outside a fold's own words, which are a button already.
 -->
-{#snippet words(text: string, live: boolean)}{#each parseInline(text) as part, index (index)}{#if part.type === 'image'}<img src={part.src} alt={part.alt} loading="lazy" decoding="async" onpointerenter={(event) => point(event, part.src, part.alt)} onpointermove={(event) => point(event, part.src, part.alt)} onpointerleave={(event) => { if (event.pointerType !== 'touch') zoom = null; }} />{:else if part.type === 'link' && live}<a href={part.href} rel={/^https?:/i.test(part.href) ? 'noopener' : undefined}>{part.text}</a>{:else}{part.text}{/if}{/each}{/snippet}
+{#snippet words(text: string, live: boolean)}{#each parseInline(text) as part, index (index)}{#if part.type === 'image'}<img src={part.src} alt={part.alt} loading="lazy" decoding="async" onpointerenter={(event) => point(event, part.src, part.alt)} onpointermove={(event) => point(event, part.src, part.alt)} onpointerleave={(event) => { if (event.pointerType !== 'touch') zoom = null; }} />{:else if part.type === 'link' && live}{@const href = localHref?.(part.href) ?? part.href}<a {href} rel={/^https?:/i.test(href) ? 'noopener' : undefined}>{part.text}</a>{:else}{part.text}{/if}{/each}{/snippet}
 
 {#snippet run(list: TelescopeNode[], prefix: string)}{#each list as node, index (index)}{@const path = `${prefix}${index}`}{index ? ' ' : ''}{#if !node.children.length}{@render words(node.text, true)}{:else if unfolded || open[path]}<span class="unfolded" data-path={path}>{@render run(node.children, `${path}.`)}</span>{:else}<span class="fold" role="button" tabindex="0" aria-expanded="false" onclick={(event) => unfold(event, path)} onkeydown={(event) => onkeydown(event, path)}>{@render words(node.text, false)}</span>{/if}{/each}{/snippet}
 

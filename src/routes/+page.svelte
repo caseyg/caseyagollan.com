@@ -8,6 +8,7 @@
     import TelescopicText from "$lib/components/ui/TelescopicText.svelte";
     import { HOME_TEXT_API, HOME_TEXT_EDIT, readDemoText } from "$lib/home-text";
     import { cleanTelescope } from "$lib/telescope";
+    import { wikiHref } from "$lib/wiki/links";
     import type { PageData } from "./$types";
     import SkillsGraph from "$lib/components/SkillsGraph.svelte";
     import PersistentDocument from "$lib/components/PersistentDocument.svelte";
@@ -634,7 +635,7 @@
 <!-- Expandable telescopic bio -->
 <section class="telescopic-section">
     <main>
-        <TelescopicText source={homeText} />
+        <TelescopicText source={homeText} localHref={wikiHref} />
         {#if canEditText}<p class="edit-text"><Button size="sm" icon="pencil" href={editTextHref}>Edit</Button></p>{/if}
     </main>
 </section>
