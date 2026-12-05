@@ -107,7 +107,7 @@ export function facetLabels(selection: Partial<Facets>, tagNames: Record<string,
 }
 
 /**
- * The Posts menu: the feed, then post types, tags and years as check boxes that combine.
+ * The Posts menu: the feed and its stats page, then post types, tags and years as check boxes that combine.
  * Each count is the number of posts the choice would show given the other facets, and a choice
  * that would show none is left out, so no combination leads to an empty page.
  */
@@ -155,5 +155,5 @@ export function facetMenu(entries: FacetEntry[], tagNames: Record<string, string
 		group: 'Year'
 	}));
 
-	return [{ value: 'all', label: 'All posts', href: '/posts/', icon: '📡' }, ...typeOptions, ...tagOptions, ...yearOptions];
+	return [{ value: 'all', label: 'All posts', href: '/posts/', icon: '📡' }, { value: 'stats', label: 'Stats', href: '/posts/stats/', icon: '📊' }, ...typeOptions, ...tagOptions, ...yearOptions];
 }
