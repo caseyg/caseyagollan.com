@@ -66,8 +66,6 @@
 	// The textarea stays the form field; the rich editor is a view over it, loaded in the browser only.
 	let Editor = $state<typeof import('$lib/components/MarkdownEditor.svelte').default>();
 	let source = $state(false);
-	// Set when the rich editor would rewrite Markdown it cannot represent exactly.
-	let lossy = $state(false);
 	const rich = $derived(!!Editor && format === 'markdown' && !source);
 	let saving = $state(false);
 	// Behind the bar's ⋯: the file on GitHub and the syndicate page.
@@ -98,8 +96,8 @@
 
 	onMount(() => {
 		void Promise.all([import('$lib/components/MarkdownEditor.svelte'), import('$lib/markdown-editor')]).then(([module, markdown]) => {
-			lossy = format === 'markdown' && !!content && !markdown.roundTrips(content);
-			source = lossy;
+			// Markdown the rich editor can't hold as written opens as source.
+			source = format === 'markdown' && !!content && !markdown.roundTrips(content);
 			Editor = module.default;
 		}).catch(() => { /* The Markdown textarea remains usable. */ });
 	});
@@ -145,7 +143,6 @@
 	</div>
 	{#if editor.convertedFromHtml}<p class="hint">This post was stored as HTML. It opens as Markdown, and saving stores it as Markdown.</p>
 	{:else if format === 'html'}<p class="hint">This post uses HTML that has no Markdown equivalent, so it stays HTML.</p>{/if}
-	{#if lossy && Editor && format === 'markdown'}<p class="hint">This post uses Markdown the rich text editor would rewrite, so it opened as source.</p>{/if}
 	<div hidden={!showOptions}>
 		<PostOptions bind:format bind:source={() => (Editor ? source : undefined), next => { source = !!next; }} />
 	</div>

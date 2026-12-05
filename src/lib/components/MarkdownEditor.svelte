@@ -14,7 +14,7 @@
 		toggleBold, toggleItalic, toggleStrikethrough, formatParagraph, formatHeading, formatBulletList, formatNumberedList, formatQuote, formatCode, undo, redo,
 		type EditorState, type LexicalEditor
 	} from 'svelte-lexical';
-	import { exportMarkdown, importMarkdown, nodes, transformersFor } from '$lib/markdown-editor';
+	import { exportMarkdown, importMarkdown, keepSpelling, nodes, transformersFor } from '$lib/markdown-editor';
 	import { Prose } from '$lib/components/ui';
 
 	interface Props {
@@ -29,6 +29,8 @@
 
 	// Written back with the Markdown marks this post already uses.
 	const transformers = transformersFor(untrack(() => value));
+	// Blocks that aren't edited are written back exactly as the post has them.
+	const keep = keepSpelling(untrack(() => value), transformers);
 	const initialConfig = {
 		namespace: 'post-content',
 		theme: { text: { strikethrough: 'md-strikethrough' }, list: { nested: { listitem: 'md-nested' } } },
@@ -40,7 +42,7 @@
 	let composer: { getEditor: () => LexicalEditor } | undefined = $state();
 	const run = (action: (editor: LexicalEditor) => void) => { if (composer) action(composer.getEditor()); };
 	function onChange(state: EditorState) {
-		value = exportMarkdown(state, transformers);
+		value = keep(exportMarkdown(state, transformers));
 	}
 	function link(editor: LexicalEditor) {
 		const url = window.prompt('Link URL (leave empty to remove the link)', 'https://');

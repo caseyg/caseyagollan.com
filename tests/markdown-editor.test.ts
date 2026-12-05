@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { $createParagraphNode, $getRoot, createEditor, type ElementNode } from 'lexical';
-import { $insertMarkdown, $pasteMarkdown, exportMarkdown, hasFormatting, importMarkdown, joinEmphasisAroundLinks, looksLikeMarkdown, nodes, roundTrips, transformersFor } from '../src/lib/markdown-editor';
+import { $createParagraphNode, $createTextNode, $getRoot, createEditor, type ElementNode } from 'lexical';
+import { $insertMarkdown, $pasteMarkdown, exportMarkdown, hasFormatting, importMarkdown, joinEmphasisAroundLinks, keepSpelling, looksLikeMarkdown, nodes, roundTrips, transformersFor } from '../src/lib/markdown-editor';
 import { $isQuoteBlockNode, $leaveQuoteOnEnter, $unquoteOnBackspace, $unquoteSelection } from '../src/lib/components/editor/quote-node';
 
 function load(markdown: string) {
@@ -109,6 +109,43 @@ describe('emphasis', () => {
 
 test('rules are written as ---', () => {
 	expect(load('Above.\n\n---\n\nBelow.').write()).toBe('Above.\n\n---\n\nBelow.');
+});
+
+describe('a post’s own spelling', () => {
+	// Two italics with `_`, one with `*`, a line ending in a space: the editor alone would write `_accompanied_`.
+	const post = 'Volunteers whose shift is just _being available_. \n\nEven to _pay somebody_ might be awkward.\n\n\nThe only way to onboard is *accompanied*.';
+	const edited = (markdown: string, edit: (blocks: ElementNode[]) => void) => {
+		const { editor, write } = load(markdown);
+		editor.update(() => edit($getRoot().getChildren() as ElementNode[]), { discrete: true });
+		return keepSpelling(markdown)(write());
+	};
+
+	test('a post that mixes emphasis marks opens in the rich editor and is written back byte for byte', () => {
+		expect(load(post).write()).toContain('_accompanied_');
+		expect(roundTrips(post)).toBe(true);
+		expect(edited(post, () => {})).toBe(post);
+	});
+
+	test('an edit rewrites its own paragraph and leaves the rest as written', () => {
+		expect(edited(post, blocks => blocks[1].append($createTextNode(' Yes.')))).toBe(
+			'Volunteers whose shift is just _being available_. \n\nEven to _pay somebody_ might be awkward. Yes.\n\nThe only way to onboard is *accompanied*.');
+		expect(edited(post, blocks => blocks[2].append($createTextNode(' Yes.')))).toEndWith('The only way to onboard is _accompanied_. Yes.');
+	});
+
+	test('the same words spelled two ways come back in the post’s order', () => {
+		const twice = '*Again.*\n\n_Again._\n\nAfter.';
+		expect(edited(twice, blocks => blocks[2].append($createTextNode(' More.')))).toBe('*Again.*\n\n_Again._\n\nAfter. More.');
+	});
+
+	test('blank lines inside a code fence don’t split it', () => {
+		const code = 'Before, *starred*.\n\n```\none\n\ntwo\n```\n\nAfter, _scored_ and _scored_.';
+		expect(roundTrips(code)).toBe(true);
+		expect(edited(code, () => {})).toBe(code);
+	});
+
+	test('Markdown the editor can’t hold still counts as rewritten', () => {
+		expect(roundTrips('\\[ducks\\] 🍅')).toBe(false);
+	});
 });
 
 describe('tables', () => {

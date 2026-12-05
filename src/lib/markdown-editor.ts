@@ -12,6 +12,7 @@ import {
 import { FIGURE, IMAGE, FigureNode } from '$lib/components/editor/figure-node';
 import { TABLE_EMBED, TableEmbedNode } from '$lib/components/editor/embed-node';
 import { QuoteBlockNode, quoteBlock } from '$lib/components/editor/quote-node';
+import { renderContent } from '$lib/utils/renderContent';
 
 /** Rules are written `---`, as the posts write them, not Lexical's `***`. */
 const RULE: ElementTransformer = { ...(HR as ElementTransformer), export: (node, children) => ((HR as ElementTransformer).export(node, children) === null ? null : '---') };
@@ -74,6 +75,66 @@ export function exportMarkdown(state: EditorState, list = transformers): string 
 	return joinEmphasisAroundLinks(markdown).replace(/https?:\/\/\S+/g, href => href.replace(/\\([_*~])/g, '$1'));
 }
 
+/** Markdown's blocks, parted by blank lines. A code fence is one block, blank lines and all. */
+function blocksOf(markdown: string): string[] {
+	const blocks: string[] = [];
+	let lines: string[] = [];
+	let fence = '';
+	for (const line of markdown.replace(/\r\n?/g, '\n').split('\n')) {
+		const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+		if (fence) {
+			if (mark?.startsWith(fence) && !line.trim().slice(mark.length)) fence = '';
+			lines.push(line);
+		} else if (mark) {
+			fence = mark;
+			lines.push(line);
+		} else if (line.trim()) lines.push(line);
+		else if (lines.length) { blocks.push(lines.join('\n')); lines = []; }
+	}
+	if (lines.length) blocks.push(lines.join('\n'));
+	return blocks;
+}
+
+function exported(markdown: string, list: Transformer[]): string {
+	const editor = createEditor({ nodes, onError: error => { throw error; } });
+	editor.update(() => importMarkdown(markdown, list), { discrete: true });
+	return exportMarkdown(editor.getEditorState(), list);
+}
+
+/**
+ * The editor writes one spelling of Markdown: `_accompanied_` where a post
+ * says `*accompanied*`, no spaces at the ends of lines. Given a post as it was
+ * stored, returns what puts the editor's Markdown back in the post's own
+ * spelling: every block that hasn't been edited is written as it was, and a
+ * post with no edits comes back byte for byte. A block is only kept this way
+ * when the editor's spelling of it renders the same (spaces at the ends of
+ * lines aside, which the editor never keeps), so anything the editor
+ * can't hold still shows as rewritten.
+ */
+export function keepSpelling(original: string, list: Transformer[] = transformersFor(original)): (markdown: string) => string {
+	const stored = blocksOf(original);
+	// The editor's spelling of each block, with the block as the post wrote it.
+	const kept = new Map<string, string[]>();
+	for (const block of stored) {
+		let written: string;
+		try { written = exported(block, list); } catch { continue; }
+		if (written !== block && renderContent(written, 'markdown') !== renderContent(block.replace(/[ \t]+$/gm, ''), 'markdown')) continue;
+		kept.set(written, [...(kept.get(written) ?? []), block]);
+	}
+	return markdown => {
+		const seen = new Map<string, number>();
+		const blocks = blocksOf(markdown).map(block => {
+			const spellings = kept.get(block);
+			if (!spellings) return block;
+			// The same words spelled two ways are given back in the order the post has them.
+			const turn = seen.get(block) ?? 0;
+			seen.set(block, turn + 1);
+			return spellings[Math.min(turn, spellings.length - 1)];
+		});
+		return blocks.length === stored.length && blocks.every((block, index) => block === stored[index]) ? original : blocks.join('\n\n');
+	};
+}
+
 /**
  * Whether Markdown survives a trip through the rich editor unchanged, ignoring
  * trailing whitespace. Posts that would not are safer to edit as source.
@@ -82,9 +143,7 @@ export function roundTrips(markdown: string): boolean {
 	const tidy = (value: string) => value.replace(/\r\n?/g, '\n').replace(/[ \t]+$/gm, '').trim();
 	try {
 		const list = transformersFor(markdown);
-		const editor = createEditor({ nodes, onError: error => { throw error; } });
-		editor.update(() => importMarkdown(markdown, list), { discrete: true });
-		return tidy(exportMarkdown(editor.getEditorState(), list)) === tidy(markdown);
+		return tidy(keepSpelling(markdown, list)(exported(markdown, list))) === tidy(markdown);
 	} catch { return false; }
 }
 
