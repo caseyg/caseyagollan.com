@@ -30,3 +30,9 @@ export const WithItalicLinks: Story = {
 		value: '*The [recently acquired shelves](https://caseyagollan.com/library?view=shelves), with books grouped by year.*'
 	}
 };
+/** A post that writes italics two ways, `_being available_` and `*accompanied*`, opens here all the same. Editing one paragraph leaves the others exactly as the post has them. */
+export const WithMixedMarks: Story = {
+	args: {
+		value: 'Sitting on a bench outside are "walkers", volunteers whose shift is just _being available_ to walk your cart home. \n\nEven if a business did decide to _pay somebody_ to walk you home, it  might just be...awkward?\n\nIt would be interesting to create a "social" software, where the only way to onboard is *accompanied*.'
+	}
+};
