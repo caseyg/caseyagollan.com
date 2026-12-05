@@ -114,7 +114,8 @@ export const actions: Actions = {
 			name: values.get('name') ?? undefined,
 			content: values.get('content') ?? '', format: (['text', 'markdown', 'html'].includes(format ?? '') ? format : 'markdown') as ContentFormat,
 			// The Publish button publishes whatever the status row says.
-			status: values.get('intent') !== 'publish' && values.get('status') === 'draft' ? 'draft' : 'published',
+			// Unpublish saves the form as a draft.
+			status: values.get('intent') === 'unpublish' || (values.get('intent') !== 'publish' && values.get('status') === 'draft') ? 'draft' : 'published',
 			properties: frontmatter(values.get('properties')),
 			photoAlts: photoAlts(values.get('photo-alts')),
 			slug: values.get('slug') ?? undefined
@@ -125,12 +126,12 @@ export const actions: Actions = {
 			if (!config) error(503, 'Publishing is unavailable.');
 			const { target, pull } = await editingTarget(config, url);
 			if (values.get('intent') === 'delete') {
-				// The bar's Delete: a draft's file is removed; a published post is kept, marked deleted.
+				// The bar's Delete: the post's file is removed, draft or published.
 				const outcome = await deleteEditorPost(target, postUrl(params, config.me), values.get('revision') ?? '', { unmerged: !!pull });
 				await dropHillDraft(platform?.env?.PUBLISHING_STATE, contentDraftKey(new URL(postUrl(params, config.me)).pathname));
 				if (pull) await closePullRequestIfEmpty(config, pull).catch(() => false);
 				// A kept post's editor is where it can be restored.
-				redirect(303, outcome === 'marked' ? `${new URL(postUrl(params, config.me)).pathname}edit/` : '/new/note/?deleted=1');
+				redirect(303, outcome === 'marked' ? `${new URL(postUrl(params, config.me)).pathname}edit/` : `/new/note/?deleted=${outcome === 'deleted' ? 'post' : '1'}`);
 			}
 			if (values.get('intent') === 'restore') {
 				await restoreEditorPost(target, postUrl(params, config.me));
@@ -151,6 +152,7 @@ export const actions: Actions = {
 			// A new slug moved the post: continue editing at its new address.
 			if (typeof saved === 'string') redirect(303, `${address}edit/?moved${pull ? `&pr=${pull.number}` : ''}`);
 			if (pull) return { saved, message: saved ? `Saved to pull request #${pull.number}.` : 'No changes to save.' };
+			if (values.get('intent') === 'unpublish') return { saved: true, message: 'Unpublished. The public page goes away after the site rebuilds, usually within a few minutes.' };
 			const publishing = values.get('intent') === 'publish';
 			return { saved, message: saved ? `${publishing ? 'Published' : 'Saved'}. The public page updates after the site rebuilds, usually within a few minutes.` : 'No changes to save.' };
 		} catch (cause) {

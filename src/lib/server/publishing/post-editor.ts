@@ -165,31 +165,30 @@ export async function saveEditorPost(config: PublishingConfig, url: string, revi
 }
 
 /**
- * Deletes a post from the editor. A draft that never left the site has its file taken out of
- * the branch (`removed`; the repository's history still holds it), and so has any post still on
- * a pull request's branch (`unmerged`), where nothing is public yet. A published post, or a
- * draft that was syndicated while it was published, goes through Micropub's delete instead
- * (`marked`): the file is kept, marked deleted, so its address answers 410, the pages it
- * mentions are told, and `restoreEditorPost` brings it back. Copies on other sites stay.
+ * Deletes a post from the editor: its file is taken out of the branch (`removed` for a draft, `deleted`
+ * for a published post; the repository's history still holds it), whether it is a draft, a published post or a post on a
+ * pull request's branch. Once the site rebuilds its address answers 404 and the pages it
+ * mentioned are told it is gone. Copies on other sites stay. Only a post whose file can't be
+ * named goes through Micropub's delete instead (`marked`: kept, marked deleted).
  */
-export async function deleteEditorPost(config: PublishingConfig, url: string, revision: string, options: { unmerged?: boolean } = {}, dependencies: Dependencies = {}): Promise<'removed' | 'marked'> {
+export async function deleteEditorPost(config: PublishingConfig, url: string, revision: string, options: { unmerged?: boolean } = {}, dependencies: Dependencies = {}): Promise<'removed' | 'deleted' | 'marked'> {
 	const current = await postSource(ownerMicropub(config, dependencies), url);
 	if (!revision || revision !== current.revision) throw new ProtocolError(412, 'invalid_request', 'The post changed since you opened it. Reload to see the latest version.');
 	const published = !options.unmerged && editorFields(current.properties).status !== 'draft';
 	const sha = /^"([^"]+)"$/.exec(revision)?.[1];
-	if (published || current.properties.syndication?.length || !current.path || !sha) {
+	if (!current.path || !sha) {
 		await ownerMicropub(config, dependencies, 'delete')('', { method: 'POST', headers: { 'Content-Type': 'application/json', 'If-Match': revision }, body: JSON.stringify({ action: 'delete', url }) });
 		return 'marked';
 	}
 	try {
-		await createGitHubStore(config, dependencies.fetcher).remove(current.path, { sha, message: `Delete draft ${decodeURIComponent(new URL(url).pathname.split('/')[4] ?? '')}` });
+		await createGitHubStore(config, dependencies.fetcher).remove(current.path, { sha, message: `Delete ${published ? 'post' : 'draft'} ${decodeURIComponent(new URL(url).pathname.split('/')[4] ?? '')}` });
 	} catch (cause) {
 		if (!(cause instanceof GitHubStoreError)) throw cause;
 		throw cause.outcome === 'conflict'
 			? new ProtocolError(412, 'invalid_request', 'The post changed since you opened it. Reload to see the latest version.')
-			: new ProtocolError(503, 'temporarily_unavailable', 'The draft could not be deleted. Reload before trying again.');
+			: new ProtocolError(503, 'temporarily_unavailable', 'The post could not be deleted. Reload before trying again.');
 	}
-	return 'removed';
+	return published ? 'deleted' : 'removed';
 }
 
 /** Brings back a post that Micropub's delete marked deleted, as it was. */

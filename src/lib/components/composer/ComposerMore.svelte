@@ -18,11 +18,13 @@
 		post?: { title: string };
 		/** Where the delete is posted, and what goes with it. Leave `action` out to post to the page's own address. */
 		remove?: { action?: string; fields: Record<string, string> };
+		/** Shows “Unpublish”, which turns a published post back into a draft. */
+		onunpublish?: () => unknown;
 		/** Called in place of posting the form, for Storybook. */
 		ondelete?: () => unknown;
 	}
 
-	let { links = [], draft, post, remove, ondelete }: Props = $props();
+	let { links = [], draft, post, remove, onunpublish, ondelete }: Props = $props();
 
 	const doomed = $derived(draft ?? post);
 	const noun = $derived(draft ? 'draft' : 'post');
@@ -32,11 +34,13 @@
 
 	const items = $derived<ContextMenuItem[]>([
 		...links.map((link, index) => ({ value: `link:${index}`, label: link.label, icon: link.icon })),
+		...(onunpublish ? [{ value: 'unpublish', label: 'Unpublish' }] : []),
 		...(doomed ? [{ value: 'delete', label: `Delete ${noun}…`, destructive: true }] : [])
 	]);
 
 	function act(value: string) {
 		if (value === 'delete') { asking = true; return; }
+		if (value === 'unpublish') { onunpublish?.(); return; }
 		const link = links[Number(value.slice(5))];
 		if (!link) return;
 		if (link.external) window.open(link.href, '_blank', 'noopener,noreferrer');
@@ -53,8 +57,8 @@
 </script>
 
 <!--
-	The ⋯ at the end of the composer bar's icons: where else the post can be taken, and Delete
-	draft or Delete post, which asks first. The delete is an ordinary form post, answered by the page's own action.
+	The ⋯ at the end of the composer bar's icons: where else the post can be taken, Unpublish for a
+	published post, and Delete draft or Delete post, which asks first. The delete is an ordinary form post, answered by the page's own action.
 -->
 {#if items.length}
 	<MoreMenu label="More" align="end" {items} onAction={act} />

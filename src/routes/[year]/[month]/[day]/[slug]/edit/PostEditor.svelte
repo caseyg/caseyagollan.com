@@ -92,6 +92,8 @@
 	}
 
 	/** Posts the form as it stands with the new type; the page that answers is the editor for the changed post. */
+	// Unpublish saves what is in the form, as a draft.
+	const unpublish = () => postEntries([...formEntries('editor').filter(([key]) => key !== 'intent'), ['intent', 'unpublish']]);
 	const retype = (to: ComposerKind) => postEntries([...formEntries('editor').filter(([key]) => key !== 'intent'), ['intent', 'retype'], ['to', to]]);
 
 	onMount(() => {
@@ -109,7 +111,7 @@
 	{#if editor.retype}<PostTypeMenu kind={editor.retype.kind} verb="Edit" notes={typeNotes} onchange={retype} />{/if}
 	{#snippet tools()}
 		{#if unpublished}<HillMenu currentKey={contentDraftKey(base)} fresh={!!form?.saved} />{/if}
-		<ComposerMore {links} draft={unpublished ? { title: draftTitle } : undefined} post={unpublished || editor.pull ? undefined : { title: draftTitle }} remove={{ fields: { csrf, revision: editor.revision, intent: 'delete' } }} />
+		<ComposerMore {links} draft={unpublished ? { title: draftTitle } : undefined} post={unpublished ? undefined : { title: draftTitle }} onunpublish={unpublished ? undefined : unpublish} remove={{ fields: { csrf, revision: editor.revision, intent: 'delete' } }} />
 	{/snippet}
 	{#snippet actions()}
 		{#if unpublished}

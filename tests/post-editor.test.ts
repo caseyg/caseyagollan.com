@@ -241,10 +241,23 @@ describe('deleting from the post editor', () => {
 		expect(app.files.has(path)).toBe(false);
 	});
 
-	test('a published post is kept and marked deleted, and can be restored', async () => {
+	test('takes a published post out of the repository too, copies elsewhere or not', async () => {
+		const app = setup(path, draft('syndication:\n  - https://bsky.app/profile/example.com/post/1\n').replace('draft: true\n', ''));
+		expect(await deleteEditorPost(config, url, '"revision-0"', {}, app.dependencies)).toBe('deleted');
+		expect(app.files.has(path)).toBe(false);
+	});
+
+	test('unpublishing keeps the post as a draft', async () => {
 		const app = setup(path, draft().replace('draft: true\n', ''));
-		expect(await deleteEditorPost(config, url, '"revision-0"', {}, app.dependencies)).toBe('marked');
-		expect(readDocument(app.read()).properties.deleted).toEqual([true]);
+		const source = await loadEditorSource(config, url, app.dependencies);
+		expect(source.fields.status).toBe('published');
+		expect(await saveEditorPost(config, url, source.revision, { ...source.fields, status: 'draft' }, app.dependencies)).toBe(true);
+		expect(app.files.has(path)).toBe(true);
+		expect((await loadEditorSource(config, url, app.dependencies)).fields.status).toBe('draft');
+	});
+
+	test('a post marked deleted by Micropub can be restored', async () => {
+		const app = setup(path, draft('deleted: true\n').replace('draft: true\n', ''));
 		await expect(loadEditorSource(config, url, app.dependencies)).rejects.toMatchObject({ status: 410 });
 		await restoreEditorPost(config, url, app.dependencies);
 		expect(readDocument(app.read()).properties.deleted).toBeUndefined();
@@ -267,10 +280,10 @@ describe('deleting from the post editor', () => {
 		expect(app.files.has(path)).toBe(false);
 	});
 
-	test('a draft with copies elsewhere is kept and marked deleted, as Micropub deletes', async () => {
+	test('a draft with copies elsewhere is removed as any other', async () => {
 		const app = setup(path, draft('syndication:\n  - https://bsky.app/profile/example.com/post/1\n'));
-		expect(await deleteEditorPost(config, url, '"revision-0"', {}, app.dependencies)).toBe('marked');
-		expect(readDocument(app.read()).properties.deleted).toEqual([true]);
+		expect(await deleteEditorPost(config, url, '"revision-0"', {}, app.dependencies)).toBe('removed');
+		expect(app.files.has(path)).toBe(false);
 	});
 });
 

@@ -94,10 +94,18 @@
 	</ComposerBar>
 </Story>
 
-<!-- A published post's ⋯ ends with Delete post, which asks the same way. -->
+<!-- A published post's ⋯: Unpublish, then Delete post. -->
+<Story name="Bar, More open on a post" play={openMore}>
+	<ComposerBar close={{ href: '#', label: 'Back to the post' }} title="Edit note" icon="note">
+		{#snippet tools()}<ComposerMore {links} post={{ title: 'Notes toward a slower web' }} onunpublish={() => {}} ondelete={() => {}} />{/snippet}
+		{#snippet actions()}<Button variant="primary">Save</Button>{/snippet}
+	</ComposerBar>
+</Story>
+
+<!-- Delete post asks the same way as Delete draft. -->
 <Story name="Bar, deleting a post" play={askDelete}>
 	<ComposerBar close={{ href: '#', label: 'Back to the post' }} title="Edit note" icon="note">
-		{#snippet tools()}<ComposerMore {links} post={{ title: 'Notes toward a slower web' }} ondelete={() => {}} />{/snippet}
+		{#snippet tools()}<ComposerMore {links} post={{ title: 'Notes toward a slower web' }} onunpublish={() => {}} ondelete={() => {}} />{/snippet}
 		{#snippet actions()}<Button variant="primary">Save</Button>{/snippet}
 	</ComposerBar>
 </Story>
