@@ -8,6 +8,7 @@
 	import { formatAbsoluteDate } from '$lib/utils/formatDate';
 
 	/** A draft the composer saved to the private drafts repository. */
+	/** `updated` is empty for a draft another app wrote without saying when. */
 	interface ComposerDraft { id: string; kind: ComposerKind; title: string; updated: string }
 	/** A post marked draft in the content repository, on the published branch or a pull request. */
 	interface ContentDraft { path: string; folder: string; title: string; date: string; pull?: { number: number; title: string } }
@@ -69,7 +70,7 @@
 				<ul>
 					{#each drafts as draft (draft.id)}
 						<li class:current={draft.id === currentId}>
-							<a href="/new/{draft.kind}/?draft={draft.id}"><Icon name={KIND_ICONS[draft.kind]} size={16} /><span><strong>{draft.title}</strong><small>Saved {formatAbsoluteDate(draft.updated)}</small></span></a>
+							<a href="/new/{draft.kind}/?draft={draft.id}"><Icon name={KIND_ICONS[draft.kind]} size={16} /><span><strong>{draft.title}</strong>{#if draft.updated}<small>Saved {formatAbsoluteDate(draft.updated)}</small>{/if}</span></a>
 							<Button variant="icon" size="sm" icon="close" label="Delete {draft.title}" onclick={() => ask(draft)} />
 						</li>
 					{/each}

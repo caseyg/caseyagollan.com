@@ -56,11 +56,12 @@ describe('a post from a table', () => {
 		});
 		const { kind, fields } = tablePostFields('embed', table);
 		const saved = await store.save(kind, fields);
-		expect(draftHref(kind, saved.id)).toBe('/new/note/?draft=20261128-abcd1234');
-		const draft = JSON.parse(atob(sent[0].body.content));
-		expect(draft.kind).toBe('note');
-		expect(draft.title).toStartWith('Reading list');
-		expect(draft.fields.content).toContain('/tables/abc123defg/');
+		expect(draftHref(kind, saved.id)).toBe('/new/note/?draft=2026-11-28-note-abcd1234');
+		expect(sent[0].url).toEndWith('/contents/drafts/2026-11-28-note-abcd1234.md');
+		const draft = atob(sent[0].body.content);
+		expect(draft).toStartWith('---\ntype: note\n');
+		expect(sent[0].body.message).toStartWith('Save draft: Reading list');
+		expect(draft).toContain('/tables/abc123defg/');
 	});
 
 	test('only the signed-in owner starts one', async () => {

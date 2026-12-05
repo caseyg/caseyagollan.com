@@ -3,6 +3,7 @@ import type { PublishingConfig } from '../src/lib/server/publishing/micropub';
 import { readDocument } from '../src/lib/server/publishing/document';
 import { createDraftStore, entryFromFields, fieldsFromForm, fieldsFromQuery, publishEntry, zonedTimestamp } from '../src/lib/server/publishing/composer';
 import { draftsConfig } from '../src/lib/server/publishing/config';
+import { draftFromMarkdown, draftToMarkdown } from '../src/lib/server/publishing/draft-file';
 
 const config: PublishingConfig = {
 	me: 'https://example.com/', introspectionEndpoint: 'https://auth.example/introspect',
@@ -78,7 +79,7 @@ describe('drafts configuration', () => {
 		expect(draftsConfig(env)).toBeUndefined();
 		expect(draftsConfig({ ...env, PUBLISHING_DRAFTS_GITHUB_REPO: 'caseyagollan-content' })).toBeUndefined();
 		expect(draftsConfig({ ...env, PUBLISHING_ENABLED: 'false', PUBLISHING_DRAFTS_GITHUB_REPO: 'caseyagollan-drafts' })).toBeUndefined();
-		expect(draftsConfig({ ...env, PUBLISHING_DRAFTS_GITHUB_REPO: 'caseyagollan-drafts', PUBLISHING_DRAFTS_GITHUB_TOKEN: 'd' })).toEqual({ owner: 'caseyg', repo: 'caseyagollan-drafts', branch: 'main', token: 'd' });
+		expect(draftsConfig({ ...env, PUBLISHING_DRAFTS_GITHUB_REPO: 'caseyagollan-drafts', PUBLISHING_DRAFTS_GITHUB_TOKEN: 'd' })).toEqual({ owner: 'caseyg', repo: 'caseyagollan-drafts', branch: 'main', token: 'd', timeZone: 'America/New_York' });
 	});
 });
 
@@ -113,20 +114,65 @@ describe('private drafts store', () => {
 
 	test('saves, lists, updates and removes drafts in the private repository only', async () => {
 		const repo = fakeRepo();
-		const store = createDraftStore(settings, { fetcher: repo.fetcher, now: () => new Date('2026-11-14T21:00:00Z'), id: () => 'abcd1234' });
+		// 03:00 UTC is still the day before in New York: the name carries the site's day.
+		const store = createDraftStore(settings, { fetcher: repo.fetcher, now: () => new Date('2026-11-15T03:00:00Z'), id: () => 'abcd1234' });
 		expect(await store.list()).toEqual([]);
-		const first = await store.save('article', { name: 'Unfinished', content: 'Half a thought' });
-		expect(first.id).toBe('20261114-abcd1234');
-		const stored = JSON.parse(repo.files.get('drafts/20261114-abcd1234.json')!.content);
-		expect(stored).toMatchObject({ version: 1, kind: 'article', title: 'Unfinished', fields: { content: 'Half a thought' } });
-		expect(await store.list()).toEqual([{ id: first.id, kind: 'article', title: 'Unfinished', updated: '2026-11-14T21:00:00.000Z' }]);
+		const first = await store.save('article', { name: 'Unfinished Thoughts', content: 'Half a thought', category: 'one, two', format: 'markdown' });
+		expect(first.id).toBe('2026-11-14-unfinished-thoughts-abcd1234');
+		expect(repo.files.get(`drafts/${first.id}.md`)!.content).toBe('---\ntype: article\ntitle: Unfinished Thoughts\ntags:\n  - one\n  - two\nfields:\n  p3k-content-type: text/markdown\ncreated: 2026-11-15T03:00:00.000Z\nupdated: 2026-11-15T03:00:00.000Z\n---\n\nHalf a thought\n');
+		expect(await store.list()).toEqual([{ id: first.id, kind: 'article', title: 'Unfinished Thoughts', updated: '2026-11-15T03:00:00.000Z' }]);
 		const loaded = (await store.read(first.id))!;
-		await expect(store.save('article', { name: 'Stale' }, { id: first.id, sha: 'old', created: loaded.draft.created })).rejects.toThrow('changed');
-		const second = await store.save('article', { name: 'Finished' }, { id: first.id, sha: loaded.sha, created: loaded.draft.created });
-		expect((await store.read(first.id))!.draft.title).toBe('Finished');
-		await store.remove(first.id, second.sha, 'Finished');
+		expect(loaded.draft.fields).toEqual({ name: 'Unfinished Thoughts', content: 'Half a thought', category: 'one, two', format: 'markdown' });
+		await expect(store.save('article', { name: 'Stale' }, { ...loaded, sha: 'old' })).rejects.toThrow('changed');
+		// The file keeps its name when the title changes.
+		const second = await store.save('article', { name: 'Finished' }, loaded);
+		expect(second.id).toBe(first.id);
+		const again = (await store.read(first.id))!;
+		expect(again.draft.title).toBe('Finished');
+		await store.remove(again);
 		expect(await store.list()).toEqual([]);
 		await expect(store.read('../../etc')).rejects.toThrow('Draft not found');
+	});
+
+	test('opens drafts another app wrote, and keeps what the form has no field for', async () => {
+		const repo = fakeRepo();
+		repo.files.set('drafts/the-only-secure-computer-2ff69ef4.md', { sha: 'a', content: '---\ntype: article\ntitle: "The only secure computer"\ntags: ["security"]\npublished: "2026-12-05T15:05:21-05:00"\nsyndicate-to: ["https://caseyagollan.com/syndication/mastodon"]\nvisibility: "private"\nfields:\n  "p3k-content-type": "text/markdown"\n  "summary": "Unplug it"\nattachments:\n  - file: "media/2ff69ef4-aaaa.png"\n    type: "image/png"\n  - file: "media/2ff69ef4-bbbb.png"\n    type: "image/png"\n    alt: "A magnet"\n    url: "https://files.caseyagollan.com/a.png"\nsite: "https://caseyagollan.com/"\n---\n\nSomebody said…\n' });
+		repo.files.set('drafts/note-96d8069f.md', { sha: 'b', content: '---\ntype: note\nedits: "https://caseyagollan.com/2018/02/23/1/"\n---\n\nAn edit waiting in the app\n' });
+		repo.files.set('drafts/weight-12345678.md', { sha: 'c', content: '---\ntype: weight\n---\n' });
+		const store = createDraftStore(settings, { fetcher: repo.fetcher, now: () => new Date('2026-12-05T21:00:00Z') });
+		// A pending edit to a published post is not offered: the composer would publish it as a second post.
+		expect(await store.list()).toEqual([{ id: 'the-only-secure-computer-2ff69ef4', kind: 'article', title: 'The only secure computer', updated: '' }]);
+		const found = (await store.read('the-only-secure-computer-2ff69ef4'))!;
+		expect(found.draft.fields).toEqual({ summary: 'Unplug it', name: 'The only secure computer', category: 'security', published: '2026-12-05T15:05', 'syndicate-to': ['https://caseyagollan.com/syndication/mastodon'], photo: ['https://files.caseyagollan.com/a.png'], 'photo-alt': ['A magnet'], content: 'Somebody said…', format: 'markdown' });
+		const saved = await store.save('article', { ...found.draft.fields, content: 'Somebody said more' }, found);
+		expect(saved.id).toBe('the-only-secure-computer-2ff69ef4');
+		const text = repo.files.get('drafts/the-only-secure-computer-2ff69ef4.md')!.content;
+		expect(text).toContain('visibility: private\n');
+		expect(text).toContain('site: https://caseyagollan.com/\n');
+		expect(text).toContain('file: media/2ff69ef4-aaaa.png');
+		expect(text).toContain('alt: A magnet\n    url: https://files.caseyagollan.com/a.png');
+		expect(text).not.toContain('created:');
+		expect(text.endsWith('---\n\nSomebody said more\n')).toBe(true);
+	});
+
+	test('still reads a JSON draft from before, and saving it makes it Markdown', async () => {
+		const repo = fakeRepo();
+		repo.files.set('drafts/20261129-7daf9577.json', { sha: 'j', content: JSON.stringify({ version: 1, id: '20261129-7daf9577', kind: 'photo', created: '2026-11-29T19:05:21.359Z', updated: '2026-11-29T19:05:33.338Z', title: 'x', fields: { content: 'A table\r\n\r\nof blocks', format: 'text', category: '', photo: ['https://files.caseyagollan.com/t.png'], 'photo-alt': ['Blocks'] } }) });
+		const store = createDraftStore(settings, { fetcher: repo.fetcher, now: () => new Date('2026-12-05T21:00:00Z') });
+		expect(await store.list()).toEqual([{ id: '20261129-7daf9577', kind: 'photo', title: 'A table of blocks', updated: '2026-11-29T19:05:33.338Z' }]);
+		const old = (await store.read('20261129-7daf9577'))!;
+		const saved = await store.save('photo', old.draft.fields, old);
+		expect(saved.id).toBe('2026-11-29-photo-7daf9577');
+		expect([...repo.files.keys()]).toEqual(['drafts/2026-11-29-photo-7daf9577.md']);
+		expect(repo.files.get('drafts/2026-11-29-photo-7daf9577.md')!.content).toBe('---\ntype: photo\nattachments:\n  - type: image/png\n    alt: Blocks\n    url: https://files.caseyagollan.com/t.png\ncreated: 2026-11-29T19:05:21.359Z\nupdated: 2026-12-05T21:00:00.000Z\n---\n\nA table\n\nof blocks\n');
+		// The address it had as a JSON file still opens it.
+		expect((await store.read('20261129-7daf9577'))!.draft.id).toBe('2026-11-29-photo-7daf9577');
+	});
+
+	test('every kind of field survives the file', () => {
+		const fields = { content: '<p>Hi</p>', format: 'html', name: 'Trip: "north"', 'in-reply-to': 'https://example.com/a', location: 'geo:40.7,-74', slug: 'trip', published: '2026-12-01T09:30', rating: '4', ingredients: '- flour\n- water', video: ['https://files.caseyagollan.com/v.mp4'], audio: ['https://files.caseyagollan.com/a.m4a'], children: ['https://example.com/1'], 'syndicate-to': ['https://caseyagollan.com/syndication/bluesky'], legs: [{ 'transit-type': 'train', operator: 'Amtrak', number: '', origin: 'NYP', destination: 'ALB', departure: '2026-12-01T10:00', arrival: '2026-12-01T12:30' }] };
+		const draft = { id: '2026-12-01-trip-aaaaaaaa', kind: 'note' as const, created: '2026-12-01T14:00:00.000Z', updated: '2026-12-01T14:00:00.000Z', title: 'Trip: "north"', fields };
+		expect(draftFromMarkdown(draft.id, draftToMarkdown(draft))).toEqual(draft);
 	});
 });
 

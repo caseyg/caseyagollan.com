@@ -29,9 +29,11 @@ export const load: PageServerLoad = async ({ request, params, url, platform, set
 			const found = await drafts.read(id);
 			if (!found) error(404, 'Draft not found');
 			// A draft opens as the type it was saved as, unless its type is being changed (a POST to the new type's page).
-			if (found.draft.kind !== params.kind && request.method !== 'POST') redirect(307, `/new/${found.draft.kind}/?draft=${encodeURIComponent(id)}`);
+			if (found.draft.kind !== params.kind && request.method !== 'POST') redirect(307, `/new/${found.draft.kind}/?draft=${encodeURIComponent(found.draft.id)}`);
+			// A draft opened by the name it had as a JSON file goes to its address now.
+			if (found.draft.id !== id && request.method !== 'POST') redirect(307, `/new/${found.draft.kind}/?draft=${encodeURIComponent(found.draft.id)}`);
 			fields = found.draft.fields;
-			draft = { id, sha: found.sha, created: found.draft.created, updated: found.draft.updated };
+			draft = { id: found.draft.id, sha: found.sha, created: found.draft.created, updated: found.draft.updated };
 		} catch (cause) {
 			if (cause instanceof ProtocolError) error(cause.status, cause.message);
 			throw cause;
@@ -67,16 +69,14 @@ export const actions: Actions = {
 			if (existing && existing.sha !== values.get('draft-sha')) throw new ProtocolError(409, 'invalid_request', 'The draft changed since you opened it. Reload to see the latest version.');
 			if (intent === 'save') {
 				if (!context.drafts) throw new ProtocolError(503, 'temporarily_unavailable', 'Drafts are not configured.');
-				let entry;
-				try { entry = entryFromFields(kind, fields, context.config.timeZone); } catch { /* Drafts may be incomplete. */ }
-				const saved = await context.drafts.save(kind, fields, existing ? { id: existing.draft.id, sha: existing.sha, created: existing.draft.created } : undefined, entry);
+				const saved = await context.drafts.save(kind, fields, existing ?? undefined);
 				redirect(303, `/new/${kind}/?draft=${encodeURIComponent(saved.id)}&saved=1`);
 			}
 			if (intent !== 'publish') throw new ProtocolError(400, 'invalid_request', 'Choose Publish or Save draft.');
 			const location = await publishEntry(context.config, entryFromFields(kind, fields, context.config.timeZone));
 			let warning = '';
 			if (existing && context.drafts) {
-				try { await context.drafts.remove(existing.draft.id, existing.sha, existing.draft.title); await dropHillDraft(platform?.env?.PUBLISHING_STATE, composerDraftKey(existing.draft.id)); }
+				try { await context.drafts.remove(existing); await dropHillDraft(platform?.env?.PUBLISHING_STATE, composerDraftKey(existing.draft.id)); }
 				catch { warning = ' The draft could not be removed from the drafts repository; delete it from the drafts list.'; }
 			}
 			redirect(303, `/new/${kind}/?published=${encodeURIComponent(location)}${warning ? '&draft-kept=1' : ''}`);
@@ -116,8 +116,8 @@ export const actions: Actions = {
 			await validateEditorSubmission(request, context.session, values.get('csrf'));
 			if (!context.drafts) throw new ProtocolError(503, 'temporarily_unavailable', 'Drafts are not configured.');
 			const found = await context.drafts.read(values.get('id') ?? '');
-			if (found) await context.drafts.remove(found.draft.id, found.sha, found.draft.title);
-			await dropHillDraft(platform?.env?.PUBLISHING_STATE, composerDraftKey(values.get('id') ?? ''));
+			if (found) await context.drafts.remove(found);
+			await dropHillDraft(platform?.env?.PUBLISHING_STATE, composerDraftKey(found?.draft.id ?? values.get('id') ?? ''));
 		} catch (cause) {
 			if (cause instanceof ProtocolError) return fail(cause.status, { message: cause.message });
 			throw cause;
