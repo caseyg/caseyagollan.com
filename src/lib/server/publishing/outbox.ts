@@ -8,6 +8,8 @@ export type DeliveryEvent = {
  photos?: { url: string; alt: string; post?: number }[];
  /** The post's stored thread; automatic sends post it as a reply chain. */
  thread?: string[];
+ /** Said over each social copy when an AI wrote some of the post's words. */
+ warning?: string;
 };
 export interface DeliveryProgress {
  webmentions: string[];

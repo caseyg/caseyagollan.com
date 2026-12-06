@@ -78,11 +78,15 @@
 
 	// Who wrote the selected words: a menu of the AIs with a look of their own, any other AI, or the writer.
 	const MINE = 'mine';
+	const NAMED = 'named';
 	let authorMenu = $state<ContextMenu>();
 	let author = $state<string | null | undefined>();
 	let selected: BaseSelection | null = null;
+	const named = $derived(!!author && !AI_MODELS.some(model => model.name === author));
 	const authors = $derived<ContextMenuItem[]>([
 		...AI_MODELS.map(model => ({ value: model.name, label: model.name, checked: author === model.name })),
+		// A model and version by name ("Claude Fable 5.2", "gpt-5"); it shows the name it has now.
+		{ value: NAMED, label: named ? `${author}…` : 'A specific model…', checked: named },
 		{ value: '', label: 'Another AI', checked: author === '' },
 		{ value: MINE, label: 'My own words', group: 'mine', checked: author === null }
 	]);
@@ -94,6 +98,11 @@
 		void authorMenu?.openAt({ x: box.left, y: box.bottom + 2 });
 	}
 	function setAuthor(value: string) {
+		if (value === NAMED) {
+			const name = window.prompt('Model', author || '')?.trim();
+			if (!name) return run(editor => editor.focus());
+			value = name;
+		}
 		run(editor => editor.update(() => {
 			if (selected) setSelection(selected.clone());
 			setAi(value === MINE ? null : value);

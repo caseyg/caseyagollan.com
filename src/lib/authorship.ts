@@ -136,6 +136,18 @@ export function statedAttribution(value: unknown): Attribution | undefined {
 	return { short: short.trim().replace(/\s+/g, ' '), full: `AIA ${[...codes, [model, version].filter(Boolean).join(' ')].filter(Boolean).join(', ')}` };
 }
 
+/**
+ * The warning a social copy of the post goes out under, when an AI wrote any of its words:
+ * "Partly written by AI: Claude Fable 5.2, gpt-5", or "Written by AI" when all of them are an
+ * AI's and no mark names one. Nothing for a post that is all the writer's.
+ */
+export function aiWarning(html: string): string | undefined {
+	const found = authorship(html);
+	if (!found.aiWords) return undefined;
+	const lead = found.aiWords >= found.words ? 'Written by AI' : 'Partly written by AI';
+	return found.by.length ? `${lead}: ${found.by.join(', ')}` : lead;
+}
+
 /** A post's statement: the one written on it, else the one its marks give. */
 export function postAttribution(html: string, stated?: unknown): Attribution | undefined {
 	return statedAttribution(stated) ?? attribution(authorship(html));

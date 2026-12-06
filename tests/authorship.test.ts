@@ -1,9 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { fromHtml } from 'hast-util-from-html';
-import { AI_MODELS, aiLabel, aiModel, attribution, authorship, postAttribution, statedAttribution } from '../src/lib/authorship';
+import { AI_MODELS, aiLabel, aiModel, aiWarning, attribution, authorship, postAttribution, statedAttribution } from '../src/lib/authorship';
 import { renderContent } from '../src/lib/utils/renderContent';
 import { htmlToMarkdown } from '../src/lib/utils/htmlToMarkdown';
 import { readableText } from '../src/lib/server/publishing/readable-text';
+import { publicationForPost } from '../src/lib/server/publishing/publication';
+import { syndicate, syndicationText } from '../src/lib/server/publishing/syndication';
+import { parsePost } from '../src/lib/server/parse-post';
 
 describe('the <ai> mark', () => {
 	test('wraps words in a line, with the Markdown inside still read', () => {
@@ -76,6 +79,33 @@ describe('models with a look of their own', () => {
 		expect(aiModel('deepseek-chat')?.id).toBe('deepseek');
 		expect(aiModel('Mistral')).toBeUndefined();
 		expect(aiModel('')).toBeUndefined();
+	});
+
+	test('a social copy of a post with an AI\'s words goes out under a warning', async () => {
+		expect(aiWarning('<p>All mine.</p>')).toBeUndefined();
+		expect(aiWarning('<p>Mine. <ai by="Claude Fable 5.2">Not mine.</ai> <ai by="gpt-5">Nor this.</ai></p>')).toBe('Partly written by AI: Claude Fable 5.2, gpt-5');
+		expect(aiWarning('<ai><p>None of it mine.</p></ai>')).toBe('Written by AI');
+
+		const post = parsePost('---\ndate: 2026-12-06\n---\nMine. <ai by="Claude Fable 5.2">Not mine.</ai>', 'notes', '2026-12-06-mixed.md');
+		const publication = await publicationForPost(post);
+		expect(publication.warning).toBe('Partly written by AI: Claude Fable 5.2');
+		expect((await publicationForPost(parsePost('---\ndate: 2026-12-06\n---\nAll mine.', 'notes', '2026-12-06-mine.md'))).warning).toBeUndefined();
+
+		// Mastodon carries it as the content warning; the text is as it was.
+		const copy = { ...publication, idempotencyKey: 'k' };
+		let sent: URLSearchParams | undefined;
+		await syndicate('mastodon', copy, { mastodon: { instance: 'https://mastodon.social', token: 'secret' } }, async (_url, init) => {
+			sent = new URLSearchParams(String(init?.body));
+			return Response.json({ url: 'https://mastodon.social/@casey/1', id: '1' });
+		});
+		expect(sent?.get('spoiler_text')).toBe('Partly written by AI: Claude Fable 5.2');
+		expect(sent?.get('status')).not.toContain('written by AI');
+
+		// Bluesky has no label for it, so a copy nobody rewrote opens with it, inside the limit.
+		const blue = syndicationText(copy, 300, 3000, 'bluesky');
+		expect(blue.startsWith('Partly written by AI: Claude Fable 5.2\n\nMine. Not mine.')).toBe(true);
+		expect(syndicationText({ ...copy, text: 'word '.repeat(200) }, 300, 3000, 'bluesky').length).toBeLessThanOrEqual(300);
+		expect(syndicationText({ ...copy, draft: 'Rewritten.' }, 300, 3000, 'bluesky')).toBe('Rewritten.');
 	});
 
 	test('each model has its mark, drawn in its brand colour', async () => {

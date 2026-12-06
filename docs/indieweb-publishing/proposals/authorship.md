@@ -27,7 +27,8 @@ A model wrote this paragraph.
 - Within a line the element wraps phrasing content, and Markdown inside it is read as usual. On lines of its own, with blank lines inside, it wraps blocks, by CommonMark's ordinary HTML block rules. No Markdown parser change is needed, and software that doesn't know the element shows the words unmarked.
 - Micropub: the element travels in `content` (a Markdown or plain string, or `content: [{ "html": … }]`). A server that sanitizes HTML needs to allow `ai` and `by`.
 - Display is the publisher's choice. This site sets the words in iA Writer Duo in a quieter ink, and gives the models it knows their maker's colour and an openly licensed face, matched on words in `by` (Claude, ChatGPT, Gemini, GLM, DeepSeek).
-- Plain-text copies (social networks) carry the words with no mark.
+- `by` may name a model as exactly as the writer likes ("Claude", "Claude Fable 5.2", "gpt-5"); it is shown to readers and sent on as written.
+- Plain-text copies (social networks) carry the words with no mark, under a warning made from the marks: "Partly written by AI: Claude Fable 5.2", or "Written by AI" when every word is marked. On Mastodon it is the content warning (`spoiler_text`) of each post sent. Bluesky's self-labels are a fixed set about adult and graphic media, and its `bot` label is for automated accounts, so there the warning is the first line of the text. A copy the writer rewrote by hand is sent as written.
 
 Ranges at the end of the file, as iA Writer keeps them, were not used: they break when the text is edited by hand or by a tool that doesn't know them, and a published page has no file to carry them.
 
