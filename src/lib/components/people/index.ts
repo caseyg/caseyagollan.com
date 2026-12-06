@@ -1,0 +1,5 @@
+export { default as PeopleEditor } from './PeopleEditor.svelte';
+export { default as PeopleStats } from './PeopleStats.svelte';
+export { default as PeopleStatsLive } from './PeopleStatsLive.svelte';
+export { default as PersonCard } from './PersonCard.svelte';
+export type { CardMember } from './PersonCard.svelte';

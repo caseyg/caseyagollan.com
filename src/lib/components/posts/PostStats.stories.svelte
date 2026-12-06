@@ -1,7 +1,7 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import PostStats from './PostStats.svelte';
-	import { SAMPLE_NOW, sampleStats } from '$lib/storybook/post-stats';
+	import { SAMPLE_NOW, samplePeople, sampleStats } from '$lib/storybook/post-stats';
 
 	const { Story } = defineMeta({ title: 'Posts/PostStats', component: PostStats, tags: ['!autodocs'], parameters: { layout: 'fullscreen' } });
 	const data = sampleStats();
@@ -14,6 +14,10 @@
 -->
 <Story asChild name="Visitor">
 	<div style="padding:var(--space-5)"><PostStats {data} now={SAMPLE_NOW} /></div>
+</Story>
+<!-- Accounts the owner grouped are one row of People, which opens to show each. -->
+<Story asChild name="People grouped">
+	<div style="padding:var(--space-5)"><PostStats {data} now={SAMPLE_NOW} people={samplePeople()} /></div>
 </Story>
 <Story asChild name="Owner">
 	<div style="padding:var(--space-5)"><PostStats {data} now={SAMPLE_NOW} unpublished={{ drafts: 7, onHill: 4, queued: 2 }} /></div>
