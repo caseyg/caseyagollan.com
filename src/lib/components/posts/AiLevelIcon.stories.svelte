@@ -40,7 +40,20 @@
 
 <Story asChild name="Sign apart, with provider and model">
 	<div style="display: grid; gap: var(--space-3); justify-items: start">
-		{#each [...statements, 'AIA Ph Nc Hin R Claude Fable 5.2, Gemini 4 Neon v1.0', 'AIA PAI Nc Hin R Mistral Large v1.0'] as statement (statement)}<AiLabel {statement} apart />{/each}
+		{#each [...statements, 'AIA Ph Nc Hin R Claude Fable 5.2, Gemini 4 Neon v1.0', 'AIA PAI Nc Hin R Mistral Large v1.0'] as statement (statement)}<AiLabel {statement} look="apart" />{/each}
+	</div>
+</Story>
+
+<!-- A third version, after the headers of classic safety signs: the name alone on its plate. -->
+<Story asChild name="Sign headers">
+	<div style="display: grid; gap: var(--space-3); justify-items: start; font-size: var(--fs-lg)">
+		{#each levels as level (level)}<AiLevelIcon {level} label="header" />{/each}
+	</div>
+</Story>
+
+<Story asChild name="Sign headers, with provider and model">
+	<div style="display: grid; gap: var(--space-3); justify-items: start">
+		{#each [...statements, 'AIA Ph Nc Hin R Claude Fable 5.2, Gemini 4 Neon v1.0', 'AIA PAI Nc Hin R Mistral Large v1.0'] as statement (statement)}<AiLabel {statement} look="header" />{/each}
 	</div>
 </Story>
 
