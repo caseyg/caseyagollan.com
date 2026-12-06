@@ -123,17 +123,65 @@ export function attribution(found: Authorship): Attribution | undefined {
 	};
 }
 
+/**
+ * The parts of a statement, as the AI Attribution Toolkit's form has them
+ * (aiattribution.github.io/create-attribution). Every part is optional.
+ */
+export interface AttributionParts {
+	/** `EAI`, `PAI`, `HAb`, `Ph` or `Eh`. */
+	proportion?: string;
+	/** Any of `Se`, `Ce`, `Nc`. */
+	contributions: string[];
+	/** `Hin` or `Ain`. */
+	initiative?: string;
+	/** `R` or `Nr`. */
+	review?: string;
+	/** The model or application, as written. */
+	model?: string;
+}
+export const ATTRIBUTION_CHOICES = {
+	proportion: PROPORTIONS,
+	contributions: [['Se', 'Stylistic edits'], ['Ce', 'Content edits'], ['Nc', 'New content']],
+	initiative: [['Hin', 'Human-initiated'], ['Ain', 'AI-initiated']],
+	review: [['R', 'Reviewed'], ['Nr', 'No human review']]
+} satisfies Record<string, [code: string, name: string][]>;
+const NAMES: Record<string, string> = Object.fromEntries(Object.values(ATTRIBUTION_CHOICES).flat());
+const first = (value: unknown) => (Array.isArray(value) ? value[0] : value);
+
+/** A written statement taken apart; nothing for a value that isn't one. */
+export function attributionParts(value: unknown): AttributionParts | undefined {
+	const short = first(value);
+	if (typeof short !== 'string' || !/^AIA\s+\S/.test(short.trim())) return undefined;
+	const words = short.trim().split(/\s+/).slice(1);
+	if (/^v\d/.test(words.at(-1) ?? '')) words.pop();
+	const parts: AttributionParts = { contributions: [] };
+	const has = (group: keyof typeof ATTRIBUTION_CHOICES, code: string) => ATTRIBUTION_CHOICES[group].some(([known]) => known === code);
+	while (words.length && NAMES[words[0]]) {
+		const code = words.shift()!;
+		if (has('proportion', code)) parts.proportion = code;
+		else if (has('contributions', code)) parts.contributions.push(code);
+		else if (has('initiative', code)) parts.initiative = code;
+		else parts.review = code;
+	}
+	if (words.length) parts.model = words.join(' ');
+	return parts;
+}
+
+/** The abbreviated statement for these parts, in the toolkit's order; empty when none is chosen. */
+export function attributionStatement(parts: AttributionParts): string {
+	const order = ATTRIBUTION_CHOICES.contributions.map(([code]) => code).filter(code => parts.contributions.includes(code));
+	const codes = [parts.proportion, ...order, parts.initiative, parts.review, parts.model?.trim().replace(/\s+/g, ' ')].filter(Boolean);
+	return codes.length ? ['AIA', ...codes, VERSION].join(' ') : '';
+}
+
 /** A statement written by hand (the `ai-attribution` property), with its words where it can be read. */
 export function statedAttribution(value: unknown): Attribution | undefined {
-	const short = (Array.isArray(value) ? value[0] : value);
-	if (typeof short !== 'string' || !/^AIA\s+\S/.test(short.trim())) return undefined;
-	const NAMES: Record<string, string> = { ...Object.fromEntries(PROPORTIONS), Se: 'Stylistic edits', Ce: 'Content edits', Nc: 'New content', Hin: 'Human-initiated', Ain: 'AI-initiated', R: 'Reviewed', Nr: 'No human review' };
-	const parts = short.trim().split(/\s+/).slice(1);
-	const version = /^v\d/.test(parts.at(-1) ?? '') ? parts.pop()! : '';
-	const codes: string[] = [];
-	while (parts.length && NAMES[parts[0]]) codes.push(NAMES[parts.shift()!]);
-	const model = parts.join(' ');
-	return { short: short.trim().replace(/\s+/g, ' '), full: `AIA ${[...codes, [model, version].filter(Boolean).join(' ')].filter(Boolean).join(', ')}` };
+	const parts = attributionParts(value);
+	if (!parts) return undefined;
+	const short = String(first(value)).trim().replace(/\s+/g, ' ');
+	const version = short.split(' ').at(-1)!.match(/^v\d.*/)?.[0] ?? '';
+	const codes = [parts.proportion, ...parts.contributions, parts.initiative, parts.review].filter((code): code is string => !!code).map(code => NAMES[code]);
+	return { short, full: `AIA ${[...codes, [parts.model, version].filter(Boolean).join(' ')].filter(Boolean).join(', ')}` };
 }
 
 /**

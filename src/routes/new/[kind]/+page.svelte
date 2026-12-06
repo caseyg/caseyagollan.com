@@ -428,7 +428,7 @@
 				<input id="field-tags" name="category" bind:value={category} placeholder="Tags, separated by commas" autocomplete="off" autocapitalize="off" />
 			</label>
 			<div id="post-options" hidden={!open.options}>
-				<PostOptions bind:format={() => (hasContent ? format : undefined), next => { if (next) format = next; }} bind:source={() => (Editor && hasContent ? source : undefined), next => { source = !!next; }} headline={kind === 'review' ? value('name') : undefined} slug={value('slug')} published={value('published')} timeZone={data.timeZone} />
+				<PostOptions bind:format={() => (hasContent ? format : undefined), next => { if (next) format = next; }} bind:source={() => (Editor && hasContent ? source : undefined), next => { source = !!next; }} headline={kind === 'review' ? value('name') : undefined} slug={value('slug')} published={value('published')} timeZone={data.timeZone} attribution={hasContent ? value('ai-attribution') : undefined} />
 			</div>
 
 			<ComposerToolbar>

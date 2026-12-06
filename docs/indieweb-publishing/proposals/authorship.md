@@ -44,6 +44,8 @@ The value is the abbreviated statement: `AIA`, then the proportion (`EAI`, `PAI`
 
 When the property is absent and the content has `ai` elements, this site works the statement out: the share of words inside them gives the proportion (under 40% `Ph`, 40 to 60% `HAb`, above that `PAI`, all of them `EAI`), and the rest is `Nc Hin R` with the names from `by`. The property overrides this, for a post where the model edited rather than wrote, or was not reviewed. The statement is shown on the post's page, linked to the standard's reader.
 
+This site's composers write the property from a form with the toolkit's five parts (proportion, contributions, initiative, review, model); a Micropub client may send the same string as `ai-attribution`.
+
 ## Open questions
 
 - Whether the statement should be marked up in the page (a `p-ai-attribution` class) so parsers can read it back.

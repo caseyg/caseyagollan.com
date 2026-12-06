@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { Button, Row, RowList, SegmentedPill, Switch, TextField } from '$lib/components/ui';
+	import { untrack } from 'svelte';
+	import { Button, CheckboxGroup, ChoiceMenu, Row, RowList, SegmentedPill, Switch, TextField, ToggleChip } from '$lib/components/ui';
+	import { ATTRIBUTION_CHOICES, attributionParts, attributionStatement, type AttributionParts } from '$lib/authorship';
 	import { POST_FORMATS } from '$lib/posting-settings';
 
 	interface Props {
@@ -16,11 +18,31 @@
 		published?: string;
 		/** The zone the date is read in, for the time a date starts from. */
 		timeZone?: string;
+		/**
+		 * The post's AI Attribution statement (aiattribution.github.io), such as "AIA Ph Ce Hin R Claude v1.0";
+		 * empty leaves it to the post's marks. Sent as `ai-attribution`. Leave out to hide the rows.
+		 */
+		attribution?: string;
+		/** Whether the post's words carry marks an unwritten statement would be worked out from. */
+		marked?: boolean;
 	}
 
-	let { format = $bindable(), source = $bindable(), headline = $bindable(), slug = $bindable(), published = $bindable(), timeZone }: Props = $props();
+	let { format = $bindable(), source = $bindable(), headline = $bindable(), slug = $bindable(), published = $bindable(), timeZone, attribution = $bindable(), marked = false }: Props = $props();
 
 	const ID = $props.id();
+
+	// The statement's parts, as the toolkit's form has them. Picking how much is an AI's opens the rest.
+	const AUTO = 'auto';
+	const parts = $derived<AttributionParts>(attributionParts(attribution) ?? { contributions: [] });
+	// The model as typed, so a space isn't tidied away mid-word.
+	let model = $state(untrack(() => parts.model ?? ''));
+	function stated(patch: Partial<AttributionParts>) {
+		const next = { ...parts, model, ...patch };
+		// A statement that starts from nothing says what is most often so: asked for, and read.
+		if (!parts.proportion && next.proportion && next.proportion !== 'Eh') Object.assign(next, { initiative: next.initiative ?? 'Hin', review: next.review ?? 'R' });
+		attribution = !next.proportion ? '' : next.proportion === 'Eh' ? attributionStatement({ proportion: 'Eh', contributions: [] }) : attributionStatement(next);
+	}
+	const proportions = $derived([{ value: AUTO, label: marked ? 'From the marks' : 'None' }, ...ATTRIBUTION_CHOICES.proportion.map(([value, label]) => ({ value, label }))]);
 
 	/** This minute in the site's zone, as a `datetime-local` value. */
 	function now(): string {
@@ -74,6 +96,30 @@
 					{/if}
 				{/snippet}
 			</Row>
+		{/if}
+		{#if attribution !== undefined}
+			<Row title="AI attribution">
+				{#snippet action()}
+					<ChoiceMenu label="How much of this an AI made" text choices={proportions} value={parts.proportion ?? AUTO} onchange={(value) => stated({ proportion: value === AUTO ? undefined : value })} />
+					<input type="hidden" name="ai-attribution" value={attribution} />
+				{/snippet}
+			</Row>
+			{#if parts.proportion && parts.proportion !== 'Eh'}
+				<Row title="AI contributions">
+					{#snippet action()}
+						<CheckboxGroup layout="row" label="AI contributions" bind:value={() => parts.contributions, (contributions) => stated({ contributions })}>
+							{#each ATTRIBUTION_CHOICES.contributions as [value, label] (value)}<ToggleChip {value}>{label}</ToggleChip>{/each}
+						</CheckboxGroup>
+					{/snippet}
+				</Row>
+				<Row title="Initiated by">
+					{#snippet action()}
+						<SegmentedPill segments={[{ value: 'Hin', label: 'Me' }, { value: 'Ain', label: 'The AI' }]} size="md" tone="quiet" label="Initiated by" value={parts.initiative ?? 'Hin'} onValueChange={(initiative) => stated({ initiative })} />
+					{/snippet}
+				</Row>
+				<Row title="Reviewed">{#snippet action()}<Switch bind:checked={() => parts.review !== 'Nr', (checked) => stated({ review: checked ? 'R' : 'Nr' })} aria-label="Reviewed" />{/snippet}</Row>
+				<Row title="Model" fill>{#snippet action()}<TextField bare label="Model" bind:value={() => model, (value) => { model = value; stated({ model: value }); }} placeholder="None" autocomplete="off" />{/snippet}</Row>
+			{/if}
 		{/if}
 	</RowList>
 </div>

@@ -1,12 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { fromHtml } from 'hast-util-from-html';
-import { AI_MODELS, aiLabel, aiModel, aiWarning, attribution, authorship, postAttribution, statedAttribution } from '../src/lib/authorship';
+import { AI_MODELS, aiLabel, aiModel, aiWarning, attributionParts, attributionStatement, attribution, authorship, postAttribution, statedAttribution } from '../src/lib/authorship';
 import { renderContent } from '../src/lib/utils/renderContent';
 import { htmlToMarkdown } from '../src/lib/utils/htmlToMarkdown';
 import { readableText } from '../src/lib/server/publishing/readable-text';
 import { publicationForPost } from '../src/lib/server/publishing/publication';
 import { syndicate, syndicationText } from '../src/lib/server/publishing/syndication';
 import { parsePost } from '../src/lib/server/parse-post';
+import { entryFromFields } from '../src/lib/server/publishing/composer';
 
 describe('the <ai> mark', () => {
 	test('wraps words in a line, with the Markdown inside still read', () => {
@@ -106,6 +107,25 @@ describe('models with a look of their own', () => {
 		expect(blue.startsWith('Partly written by AI: Claude Fable 5.2\n\nMine. Not mine.')).toBe(true);
 		expect(syndicationText({ ...copy, text: 'word '.repeat(200) }, 300, 3000, 'bluesky').length).toBeLessThanOrEqual(300);
 		expect(syndicationText({ ...copy, draft: 'Rewritten.' }, 300, 3000, 'bluesky')).toBe('Rewritten.');
+	});
+
+	test('a statement comes apart into the toolkit\'s parts and goes back together', () => {
+		const parts = attributionParts('AIA Ph Se Ce Hin R Claude Fable 5.2 v1.0')!;
+		expect(parts).toEqual({ proportion: 'Ph', contributions: ['Se', 'Ce'], initiative: 'Hin', review: 'R', model: 'Claude Fable 5.2' });
+		expect(attributionStatement(parts)).toBe('AIA Ph Se Ce Hin R Claude Fable 5.2 v1.0');
+		expect(attributionStatement({ proportion: 'PAI', contributions: ['Nc', 'Se'], review: 'Nr' })).toBe('AIA PAI Se Nc Nr v1.0');
+		expect(attributionStatement({ proportion: 'Eh', contributions: [] })).toBe('AIA Eh v1.0');
+		expect(attributionStatement({ contributions: [] })).toBe('');
+		expect(attributionParts('not one')).toBeUndefined();
+		expect(statedAttribution('AIA Ph Se Ce Hin R Claude Fable 5.2 v1.0')?.full).toBe('AIA Primarily human, Stylistic edits, Content edits, Human-initiated, Reviewed, Claude Fable 5.2 v1.0');
+	});
+
+	test('the composer sends a written statement as ai-attribution, and a post keeps it', () => {
+		const entry = entryFromFields('note', { content: 'Hello', 'ai-attribution': 'AIA  Ph Ce Hin R Claude v1.0' }, 'America/New_York');
+		expect(entry.properties['ai-attribution']).toEqual(['AIA Ph Ce Hin R Claude v1.0']);
+		expect(entryFromFields('note', { content: 'Hello', 'ai-attribution': 'nonsense' }, 'America/New_York').properties['ai-attribution']).toBeUndefined();
+		const post = parsePost('---\ndate: 2026-12-06\nai-attribution: AIA Ph Ce Hin R Claude v1.0\n---\nHello', 'notes', '2026-12-06-stated.md');
+		expect(postAttribution('<p>Hello</p>', post.properties?.['ai-attribution'])?.short).toBe('AIA Ph Ce Hin R Claude v1.0');
 	});
 
 	test('each model has its mark, drawn in its brand colour', async () => {
