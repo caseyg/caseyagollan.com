@@ -10,9 +10,13 @@
 	import Button from '../ui/Button.svelte';
 	import Notice from '../ui/Notice.svelte';
 	import FloatingBar from '../ui/FloatingBar.svelte';
-	import { faviconUrl } from '../ui/LinkPreviewCard.svelte';
+	import RowList from '../ui/RowList.svelte';
+	import Row from '../ui/Row.svelte';
+	import Icon from '../ui/Icon.svelte';
+	import LinkPreviewCard, { displayUrl, faviconUrl, type LinkPreviewImage } from '../ui/LinkPreviewCard.svelte';
 	import { domainOf, httpUrl } from '$lib/graph-curation';
-	import { CENTER, editGraph, editorGraph, parseGraph, topicName, type GraphEdit, type Node } from '$lib/graph-markdown';
+	import { CENTER, editGraph, editorGraph, parseGraph, sourceNodeId, topicName, type GraphEdit, type Node } from '$lib/graph-markdown';
+	import { wikiHref } from '$lib/wiki/links';
 	import type { InsightSource } from '$lib/insight-types';
 
 	interface Props {
@@ -22,9 +26,25 @@
 		focus?: string;
 		/** Names a page for a new link node, such as by fetching its title. Without it a link is named by its site. */
 		describe?: (url: string) => Promise<InsightSource>;
+		/**
+		 * What the homepage would also show under a topic without the file saying so: links its
+		 * search found (kept for a day), Casey's wiki pages, and the topics a search suggested.
+		 * Drawn faint, each with Keep to write it into the file.
+		 */
+		found?: Record<string, { sources: InsightSource[]; topics: string[] }>;
+		/** Links and sites set never to show. Found links among them aren't drawn; they are listed behind the bar's eye. */
+		hidden?: { urls: string[]; domains: string[] };
+		/** Sets a link, or its whole site, never to show. */
+		onhide?: (what: 'url' | 'domain', url: string) => unknown;
+		/** Lets a hidden link (by address) or site (by host) show again. */
+		onshow?: (what: 'url' | 'domain', value: string) => unknown;
+		/** Told the selected topic, so a page can look up what is found for it. */
+		onselect?: (topic: string | null) => void;
+		/** A link's screenshot, for the card shown while its node is selected. */
+		screenshot?: (url: string) => string;
 	}
 
-	let { value = $bindable(), focus, describe }: Props = $props();
+	let { value = $bindable(), focus, describe, found, hidden, onhide, onshow, onselect, screenshot }: Props = $props();
 
 	/*
 	 * The whole homepage graph, laid out by the same forces the homepage uses, for the owner to
@@ -37,7 +57,81 @@
 	type Target = { kind: 'canvas' } | { kind: 'node'; id: string } | { kind: 'edge'; source: string; target: string };
 
 	const doc = $derived(parseGraph(value));
-	const graph = $derived(editorGraph(doc));
+	let showFound = $state(true);
+	const isHidden = (url: string) => {
+		const host = domainOf(url);
+		return !!hidden && (hidden.urls.includes(url) || (!!host && hidden.domains.some((domain) => host === domain || host.endsWith(`.${domain}`))));
+	};
+	/** The file's graph, and around it what was found for its topics. `ghosts` names the nodes the file doesn't hold. */
+	const drawn = $derived.by(() => {
+		const base = editorGraph(doc);
+		const ghosts = new Set<string>();
+		if (!found || !showFound) return { ...base, ghosts };
+		const ids = new Set(base.nodes.map((node) => node.id));
+		const nodes = [...base.nodes];
+		const links = [...base.links];
+		for (const [topic, extra] of Object.entries(found)) {
+			if (!ids.has(topic) || ghosts.has(topic)) continue;
+			for (const source of extra.sources) {
+				const id = sourceNodeId(topic, source.url);
+				if (ids.has(id) || !httpUrl(source.url) || isHidden(source.url)) continue;
+				ids.add(id);
+				ghosts.add(id);
+				nodes.push({ id, type: 'citation', parent: topic, selected: false, url: source.url, title: source.title, cited_text: source.cited_text });
+				links.push({ source: topic, target: id });
+			}
+			for (const name of extra.topics) {
+				if (ids.has(name) || !topicName(name) || topicName(name) !== name) continue;
+				ids.add(name);
+				ghosts.add(name);
+				nodes.push({ id: name, type: 'node', parent: topic, selected: false });
+				links.push({ source: topic, target: name });
+			}
+		}
+		return { nodes, links, ghosts };
+	});
+	const whole = $derived(drawn);
+	const ghosts = $derived(drawn.ghosts);
+
+	// A pressed topic folds away what hangs from it, and opens again at the next press. This is
+	// only how the editor shows the graph: the file, and the homepage, keep everything.
+	let collapsed = $state.raw<ReadonlySet<string>>(new Set());
+	/** How many nodes each collapsed topic is hiding. */
+	const folded = $derived.by(() => {
+		const parent = new Map(whole.nodes.map((node) => [node.id, node.parent]));
+		const hidden = new Set<string>();
+		const counts = new Map<string, number>();
+		for (const node of whole.nodes) {
+			const seen = new Set<string>([node.id]);
+			let top: string | undefined;
+			for (let up = parent.get(node.id); up && !seen.has(up); up = parent.get(up)) {
+				seen.add(up);
+				if (collapsed.has(up)) top = up;
+			}
+			if (!top) continue;
+			hidden.add(node.id);
+			counts.set(top, (counts.get(top) ?? 0) + 1);
+		}
+		return { hidden, counts };
+	});
+	const graph = $derived(
+		folded.hidden.size
+			? { nodes: whole.nodes.filter((node) => !folded.hidden.has(node.id)), links: whole.links.filter((link) => !folded.hidden.has(link.source) && !folded.hidden.has(link.target)) }
+			: whole
+	);
+	const hasChildren = (id: string) => whole.nodes.some((node) => node.parent === id);
+	function toggle(id: string) {
+		if (!collapsed.has(id) && !hasChildren(id)) return;
+		const next = new Set(collapsed);
+		if (!next.delete(id)) next.add(id);
+		collapsed = next;
+	}
+	function expand(id: string | undefined) {
+		if (!id || !collapsed.has(id)) return;
+		const next = new Set(collapsed);
+		next.delete(id);
+		collapsed = next;
+	}
 
 	// Undo and redo are whole files, since every change is one.
 	let past = $state<string[]>([]);
@@ -199,6 +293,15 @@
 		if (target.kind === 'canvas') return [{ value: 'add-topic', label: 'Add text', icon: 'text' }];
 		if (target.kind === 'edge') return [{ value: 'disconnect', label: 'Remove connection', icon: 'trash', destructive: true }];
 		if (!targetNode) return [];
+		if (ghosts.has(targetNode.id)) {
+			if (targetNode.type !== 'citation') return [{ value: 'keep', label: 'Keep', icon: 'pin' }];
+			const site = domainOf(targetNode.url ?? '') ?? '';
+			return [
+				{ value: 'keep', label: 'Keep', icon: 'pin' },
+				{ value: 'open', label: 'Open link', icon: 'globe' },
+				...(onhide ? ([{ value: 'hide-url', label: 'Never show this link', icon: 'eye-off', destructive: true }, { value: 'hide-domain', label: `Never show ${site}`, icon: 'eye-off', destructive: true }] satisfies ContextMenuItem[]) : [])
+			];
+		}
 		if (targetNode.type === 'citation') {
 			return [
 				{ value: 'open', label: 'Open link', icon: 'globe' },
@@ -224,6 +327,8 @@
 		const node = element?.closest<SVGElement>('[data-node]');
 		if (node) return { kind: 'node', id: node.dataset.node! };
 		const edge = element?.closest<SVGElement>('[data-edge]');
+		// A connection to something found is that thing's: there is nothing in the file to remove.
+		if (edge && ghosts.has(edge.dataset.target!)) return { kind: 'node', id: edge.dataset.target! };
 		if (edge) return { kind: 'edge', source: edge.dataset.source!, target: edge.dataset.target! };
 		return { kind: 'canvas' };
 	}
@@ -288,6 +393,8 @@
 		if (action === 'rename') return openForm('rename');
 		if (action === 'disconnect' && current.kind === 'edge') return removeEdge(current.source, current.target);
 		if (current.kind !== 'node') return;
+		if (action === 'keep') return keep(current.id);
+		if ((action === 'hide-url' || action === 'hide-domain') && targetNode?.url) return void onhide?.(action === 'hide-url' ? 'url' : 'domain', targetNode.url);
 		if (action === 'remove') return removeNode(current.id);
 		if (action === 'open' && targetNode?.url && httpUrl(targetNode.url)) return void window.open(targetNode.url, '_blank', 'noopener');
 		if (action === 'connect') {
@@ -297,9 +404,17 @@
 		}
 	}
 
+	/** Writes something found into the file, where it stands. */
+	function keep(id: string) {
+		const node = placed.get(id);
+		if (!node || !ghosts.has(id) || !node.parent) return;
+		if (node.type === 'citation') change({ edit: 'add-source', topic: node.parent, source: { url: node.url!, title: node.title ?? '', page_age: null, cited_text: node.cited_text ?? null } });
+		else change({ edit: 'add-topic', name: id, parent: node.parent });
+	}
+
 	function removeNode(id: string) {
 		const node = placed.get(id);
-		if (!node || id === CENTER) return;
+		if (!node || id === CENTER || ghosts.has(id)) return;
 		if (node.type === 'citation') change({ edit: 'remove-source', topic: node.parent!, url: node.url! });
 		else change({ edit: 'remove-topic', id });
 	}
@@ -312,7 +427,7 @@
 
 	/** Whether the connection being drawn can end on this node: a link joins topics, never another link. */
 	function canJoin(node: Node): boolean {
-		if (!connecting || node.id === connecting.from) return false;
+		if (!connecting || node.id === connecting.from || ghosts.has(node.id)) return false;
 		const from = placed.get(connecting.from);
 		return !!from && !(from.type === 'citation' && node.type === 'citation');
 	}
@@ -321,7 +436,7 @@
 		const from = connecting && placed.get(connecting.from);
 		const to = id ? placed.get(id) : undefined;
 		connecting = null;
-		if (!from || !to || from === to) return;
+		if (!from || !to || from === to || ghosts.has(to.id) || ghosts.has(from.id)) return;
 		const page = from.type === 'citation' ? from : to.type === 'citation' ? to : undefined;
 		const topic = page === from ? to : from;
 		if (page && topic.type === 'citation') return;
@@ -358,6 +473,7 @@
 			const fallback: InsightSource = { url, title: domainOf(url) ?? url, page_age: null, cited_text: null };
 			const source = describe ? await describe(url).catch(() => fallback) : fallback;
 			busy = false;
+			expand(from);
 			change({ edit: 'add-source', topic: from, source });
 			formOpen = false;
 			return;
@@ -371,6 +487,7 @@
 			if (change({ edit: 'rename-topic', id: from, name })) selected = { kind: 'node', id: name };
 		} else {
 			if (!placed.has(name) && !from) arriving.set(name, menuPlace);
+			expand(from);
 			change({ edit: 'add-topic', name, parent: from });
 			selected = { kind: 'node', id: name };
 		}
@@ -424,7 +541,10 @@
 		release(pressed);
 		if (pressed.moved) return;
 		if (connecting) join(canJoin(node) ? node.id : undefined);
-		else selected = { kind: 'node', id: node.id };
+		else {
+			selected = { kind: 'node', id: node.id };
+			toggle(node.id);
+		}
 	}
 
 	function nodeCancel(event: PointerEvent) {
@@ -467,6 +587,30 @@
 	const x = (node: Placed, _frame: number) => node.x;
 	const y = (node: Placed, _frame: number) => node.y;
 	const from = $derived(connecting ? placed.get(connecting.from) : undefined);
+	$effect(() => {
+		const topic = selected?.kind === 'node' && !selected.id.startsWith('citation:') ? selected.id : null;
+		untrack(() => onselect?.(topic));
+	});
+
+	// The selected link's card, with its screenshot once that has loaded.
+	const shownLink = $derived.by(() => {
+		const id = selected?.kind === 'node' ? selected.id : undefined;
+		const node = id ? whole.nodes.find((one) => one.id === id) : undefined;
+		return node?.type === 'citation' && node.url ? node : undefined;
+	});
+	let shot = $state<LinkPreviewImage>('loading');
+	$effect(() => {
+		const src = shownLink?.url && screenshot ? screenshot(shownLink.url) : undefined;
+		shot = 'loading';
+		if (!src) return;
+		const image = new Image();
+		image.onload = () => (shot = { src });
+		image.onerror = () => (shot = 'error');
+		image.src = src;
+		return () => { image.onload = image.onerror = null; };
+	});
+	const hiddenCount = $derived((hidden?.urls.length ?? 0) + (hidden?.domains.length ?? 0));
+
 	const isSelectedEdge = (edge: Edge) => selected?.kind === 'edge' && selected.source === edge.source.id && selected.target === edge.target.id;
 </script>
 
@@ -487,7 +631,7 @@
 	>
 		<g transform="translate({view.x},{view.y}) scale({view.k})">
 			{#each edges as edge (`${edge.source.id}\n${edge.target.id}`)}
-				<g class="edge" class:selected={isSelectedEdge(edge)} data-edge data-source={edge.source.id} data-target={edge.target.id}>
+				<g class="edge" class:selected={isSelectedEdge(edge)} class:ghost={ghosts.has(edge.target.id)} data-edge data-source={edge.source.id} data-target={edge.target.id}>
 					<line x1={x(edge.source, frame)} y1={y(edge.source, frame)} x2={x(edge.target, frame)} y2={y(edge.target, frame)} />
 					<line class="hit" x1={x(edge.source, frame)} y1={y(edge.source, frame)} x2={x(edge.target, frame)} y2={y(edge.target, frame)} />
 				</g>
@@ -500,6 +644,8 @@
 					class="node {node.type}"
 					class:selected={selected?.kind === 'node' && selected.id === node.id}
 					class:from={connecting?.from === node.id}
+					class:collapsed={collapsed.has(node.id)}
+					class:ghost={ghosts.has(node.id)}
 					class:unjoinable={!!connecting && !canJoin(node) && connecting.from !== node.id}
 					data-node={node.id}
 					transform={at(node, frame)}
@@ -514,6 +660,7 @@
 						<image href={faviconUrl(node.url)} x="-8" y="-8" width="16" height="16" />
 					{/if}
 					<text dy={-radius(node) - 7} text-anchor="middle">{label(node)}</text>
+					{#if collapsed.has(node.id)}<text class="count" dy={radius(node) + 16} text-anchor="middle">+{folded.counts.get(node.id) ?? 0}</text>{/if}
 				</g>
 			{/each}
 		</g>
@@ -525,8 +672,35 @@
 			<Button variant="icon" icon="redo" label="Redo" disabled={!future.length} onclick={redo} />
 			<span class="floating-bar-divider" aria-hidden="true"></span>
 			<Button variant="icon" icon="fit" label="Fit to screen" onclick={() => fit()} />
+			{#if found}
+				<span class="floating-bar-divider" aria-hidden="true"></span>
+				<Button variant="icon" icon="search" label="Found links and topics" pressed={showFound} onclick={() => (showFound = !showFound)} />
+			{/if}
+			{#if hiddenCount}
+				<Popover label="Never shown" hideTitle={false} panelClass="graph-editor-hidden">
+					{#snippet trigger()}<Icon name="eye-off" size={16} />{/snippet}
+					<RowList flush>
+						{#each hidden?.domains ?? [] as domain (domain)}
+							<Row title={domain}>
+								{#snippet action()}{#if onshow}<Button variant="icon" size="sm" icon="close" label="Show {domain} again" onclick={() => onshow('domain', domain)} />{/if}{/snippet}
+							</Row>
+						{/each}
+						{#each hidden?.urls ?? [] as url (url)}
+							<Row title={displayUrl(url)}>
+								{#snippet action()}{#if onshow}<Button variant="icon" size="sm" icon="close" label="Show this link again" onclick={() => onshow('url', url)} />{/if}{/snippet}
+							</Row>
+						{/each}
+					</RowList>
+				</Popover>
+			{/if}
 		</FloatingBar>
 	</div>
+
+	{#if shownLink?.url}
+		<div class="graph-editor-preview">
+			<LinkPreviewCard href={shownLink.url} localHref={wikiHref(shownLink.url) ?? undefined} title={shownLink.title || undefined} excerpt={shownLink.cited_text || undefined} image={screenshot ? shot : undefined} interactive />
+		</div>
+	{/if}
 </div>
 
 <ContextMenu bind:this={menu} {items} {title} {onAction} />
@@ -649,6 +823,45 @@
 	.node.selected text {
 		fill: var(--text-primary);
 		font-weight: var(--fw-medium);
+	}
+
+	/* A folded topic is a ring with the number it holds under it. */
+	.node.collapsed .dot {
+		fill: var(--bg-primary);
+		stroke: var(--text-primary);
+		stroke-width: 2;
+	}
+
+	.node .count {
+		fill: var(--text-primary);
+		font-size: var(--fs-xs);
+		font-weight: var(--fw-medium);
+	}
+
+	/* Found, not in the file: faint, with a broken line to it. */
+	.node.ghost {
+		opacity: 0.55;
+	}
+
+	.node.ghost.selected {
+		opacity: 1;
+	}
+
+	.edge.ghost line:not(.hit) {
+		stroke-dasharray: 3 4;
+	}
+
+	.graph-editor-preview {
+		position: absolute;
+		top: var(--space-2);
+		right: var(--space-2);
+		max-width: calc(100% - 2 * var(--space-2));
+	}
+
+	:global(.graph-editor-hidden) {
+		width: min(20rem, calc(100vw - 2 * var(--space-4)));
+		max-height: 60vh;
+		overflow-y: auto;
 	}
 
 	.node.unjoinable {

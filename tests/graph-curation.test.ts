@@ -116,4 +116,14 @@ describe('/api/graph-curation', () => {
 		expect(data.csrf).toBeUndefined();
 		expect(data.curation.pinned.Research.length).toBe(1);
 	});
+
+	test('a blocked link or site can be shown again', () => {
+		let curation = applyAction(emptyCuration(), { action: 'block-url', url: 'https://example.com/a/' });
+		curation = applyAction(curation, { action: 'block-domain', url: 'https://www.spam.example/x' });
+		curation = applyAction(curation, { action: 'unblock-url', url: 'https://www.example.com/a' });
+		expect(curation.blockedUrls).toEqual([]);
+		expect(isBlocked('https://spam.example/', curation)).toBe(true);
+		curation = applyAction(curation, { action: 'unblock-domain', domain: 'spam.example' });
+		expect(isBlocked('https://spam.example/', curation)).toBe(false);
+	});
 });
