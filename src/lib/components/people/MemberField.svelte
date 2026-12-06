@@ -12,9 +12,13 @@
 		known?: Identity[];
 		/** Shows a button with these words beside the field; without it, Enter alone adds. */
 		button?: string;
+		/** Takes focus as it appears: a field opened by a button. */
+		autofocus?: boolean;
+		/** Escape, or leaving the field empty: for a field that can be put away. */
+		oncancel?: () => void;
 	}
 
-	let { label, onadd, known = [], button }: Props = $props();
+	let { label, onadd, known = [], button, autofocus = false, oncancel }: Props = $props();
 
 	const uid = $props.id();
 	let typed = $state('');
@@ -33,7 +37,7 @@
 
 <!-- A field that takes a handle, a domain or an address, offering the accounts and sites already known as it is typed in. -->
 <form class="member-field" onsubmit={add}>
-	<TextField {label} hideLabel bind:value={typed} placeholder={label} autocomplete="off" autocapitalize="off" spellcheck="false" list="{uid}-options" enterkeyhint="done" aria-invalid={refused || undefined} oninput={() => (refused = false)} />
+	<TextField {label} hideLabel bind:value={typed} placeholder={label} autocomplete="off" autocapitalize="off" spellcheck="false" list="{uid}-options" enterkeyhint="done" aria-invalid={refused || undefined} oninput={() => (refused = false)} {autofocus} onkeydown={(event: KeyboardEvent) => event.key === 'Escape' && oncancel?.()} onblur={() => !typed.trim() && oncancel?.()} />
 	<datalist id="{uid}-options">
 		{#each offered as option (option.id)}<option value={option.label} label={option.name}></option>{/each}
 	</datalist>

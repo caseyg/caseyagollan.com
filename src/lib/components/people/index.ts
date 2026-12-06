@@ -1,3 +1,4 @@
+export { default as PersonRowEdit } from './PersonRowEdit.svelte';
 export { default as MemberField } from './MemberField.svelte';
 export { default as PeopleEditor } from './PeopleEditor.svelte';
 export { default as PeopleStats } from './PeopleStats.svelte';

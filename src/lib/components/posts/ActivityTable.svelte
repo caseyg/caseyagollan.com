@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { Button, Icon, TimeStrip } from '$lib/components/ui';
 	import { agoLabel, type ActivityRow } from '$lib/post-stats';
@@ -11,9 +12,15 @@
 		external?: boolean;
 		/** Shows this many rows, and a button for the rest. */
 		limit?: number;
+		/** Buttons for a row, at the end of its name: they show as the row is pointed at or holds focus. */
+		tools?: Snippet<[ActivityRow]>;
+		/** Takes the place of a row's name while that row is `editing`. */
+		editor?: Snippet<[ActivityRow]>;
+		/** The `id` of the row whose name is being edited. */
+		editing?: string;
 	}
 
-	let { label, rows, external = false, limit }: Props = $props();
+	let { label, rows, external = false, limit, tools, editor, editing }: Props = $props();
 
 	/** Rows opened to show their parts, by label. */
 	const open = new SvelteSet<string>();
@@ -46,7 +53,10 @@
 			{@const parts = row.parts ?? []}
 			{@const opened = parts.length > 0 && open.has(row.label)}
 			<tr>
-				<th scope="row">
+				{#if editor && editing !== undefined && row.id === editing}
+				<th scope="row" class="editing">{@render editor(row)}</th>
+				{:else}
+				<th scope="row" class:tooled={!!tools}>
 					{#if row.icon}<span class="icon" aria-hidden="true">{row.icon}</span>{/if}
 					{#if parts.length}
 						<button type="button" class="opener" aria-expanded={opened} onclick={() => toggle(row.label)}>
@@ -55,7 +65,9 @@
 							<span class="mark" aria-hidden="true"><Icon name="chevron" size={12} /></span>
 						</button>
 					{:else if row.href}<a href={row.href} rel={external ? 'noopener' : undefined}>{row.label}</a>{:else}{row.label}{/if}
+					{#if tools}<span class="tools">{@render tools(row)}</span>{/if}
 				</th>
+				{/if}
 				{@render figures(row)}
 			</tr>
 			{#if opened}
@@ -100,6 +112,45 @@
 		color: var(--text-secondary);
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+
+	/* A row with buttons: the name gives way to them, and they wait out of sight until the row is pointed at or holds focus. */
+	tbody th.tooled {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+	}
+
+	th.tooled > a,
+	th.tooled > .opener {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.tools {
+		display: inline-flex;
+		flex: none;
+		gap: var(--space-1);
+		/* The buttons are taller than a line: they overhang it, so a table with them is no taller than one without. */
+		margin-block: calc(var(--space-2) * -1);
+		opacity: 0;
+		transition: opacity var(--duration) var(--ease);
+	}
+
+	tr:hover .tools,
+	.tools:focus-within {
+		opacity: 1;
+	}
+
+	@media (hover: none) {
+		.tools {
+			opacity: 1;
+		}
+	}
+
+	tbody th.editing {
+		overflow: visible;
 	}
 
 	.icon {

@@ -100,10 +100,10 @@ export function peopleStats(data: StatsData, map: PeopleMap, now: Date = new Dat
 	const byMember = tally((entry) => entry.member);
 	const people = [...tally((entry) => entry.who)]
 		.map(([who, row]): ActivityRow => {
-			if (!who.startsWith('person:')) return memberRow(who, row);
+			if (!who.startsWith('person:')) return { ...memberRow(who, row), id: who };
 			const person = map.people.find(({ id }) => `person:${id}` === who)!;
 			const parts = person.members.flatMap((member) => (byMember.has(member) ? [memberRow(member, byMember.get(member)!)] : [])).sort(order);
-			return { label: person.name, ...row, parts };
+			return { label: person.name, id: who, ...row, parts };
 		})
 		.sort(order);
 
