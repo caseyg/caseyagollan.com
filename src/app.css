@@ -362,7 +362,7 @@ ai ai::before {
 
 		ai:not(:hover, :focus-within, [data-shown]) {
 			color: transparent;
-			text-shadow: 0 0 0.06em var(--ink-ai);
+			text-shadow: 0 0 0.08em var(--ink-ai);
 			caret-color: var(--text-primary);
 		}
 	}
