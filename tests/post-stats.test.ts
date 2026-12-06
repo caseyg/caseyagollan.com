@@ -67,8 +67,8 @@ describe('postStats', () => {
 
 	test('a bar names its posts, newest first, and opens its month in the archive', () => {
 		// The repost has no words of its own to show here, so it is counted, not named.
-		expect(stats.months[0]).toMatchObject({ href: '/2024/01/', tip: { items: [{ icon: '❝', text: 'D' }, { icon: '📄', text: 'C' }], more: 1 } });
-		expect(stats.wordMonths[0].tip).toEqual({ items: [{ icon: '❝', text: 'D' }, { icon: '📄', text: 'C' }], more: 0 });
+		expect(stats.months[0]).toMatchObject({ href: '/2024/01/', tips: [{ items: [{ icon: '❝', text: 'D' }, { icon: '📄', text: 'C' }], more: 0 }, { items: [], more: 1 }] });
+		expect(stats.wordMonths[0].tips).toEqual([{ items: [{ icon: '❝', text: 'D' }, { icon: '📄', text: 'C' }], more: 0 }]);
 		// A month with no posts has nothing to open.
 		expect(stats.months[1]).toEqual({ label: 'February 2024', values: [0, 0] });
 	});

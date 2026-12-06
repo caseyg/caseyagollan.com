@@ -3,7 +3,7 @@
 // browser from the stats page's entries like the rest of its figures.
 
 import { isHandle, personIndex, type Identity, type PeopleMap } from './people';
-import { bucketTip, monthPlace, tallyMonths, type ActivityRow, type ChartBucket, type StatEntry, type StatRow, type StatsData, type StripMark } from './post-stats';
+import { bucketTips, monthPlace, tallyMonths, type ActivityRow, type ChartBucket, type StatEntry, type StatRow, type StatsData, type StripMark } from './post-stats';
 
 export interface PersonBar {
 	label: string;
@@ -87,9 +87,9 @@ export function peopleStats(data: StatsData, map: PeopleMap, now: Date = new Dat
 	const nameOf = (who: string) => (who.startsWith('person:') ? (map.people.find(({ id }) => `person:${id}` === who)?.name ?? who) : (labels.get(who)?.label ?? who));
 	// A post in a tooltip: whose it answers, then how theirs (or Casey's reply) begins.
 	const say = (entry: StatEntry) => [nameOf((entry as Entry).who), entry.l].filter(Boolean).join(': ');
-	const bucket = (at: number, values: number[], behind: Entry[]): ChartBucket => {
+	const bucket = (at: number, values: number[], behind: Entry[][]): ChartBucket => {
 		const { label, href } = monthPlace(first + at);
-		return { label, values, ...((first + at) % 12 === 0 || at === 0 ? { tick: label.slice(-4) } : {}), ...(behind.length ? { href, tip: bucketTip(behind, say) } : {}) };
+		return { label, values, ...((first + at) % 12 === 0 || at === 0 ? { tick: label.slice(-4) } : {}), ...(behind.some((list) => list.length) ? { href, tips: bucketTips(behind, say) } : {}) };
 	};
 
 	type Tallied = { count: number; ago: number; months: number[]; marks: (StripMark | undefined)[] };
@@ -124,13 +124,14 @@ export function peopleStats(data: StatsData, map: PeopleMap, now: Date = new Dat
 		kind('Bookmarks', 'bookmark')
 	];
 
+	const kindAt = (entry: Entry) => (entry.t === 'like' || entry.t === 'repost' ? 0 : 1);
 	const kindCounts = Array.from({ length: span }, () => [0, 0]);
 	const seen = Array.from({ length: span }, () => new Set<string>());
 	const inMonth = Array.from({ length: span }, () => [] as Entry[]);
 	for (const entry of entries) {
 		const at = bucketOf(entry);
 		inMonth[at].push(entry);
-		kindCounts[at][entry.t === 'like' || entry.t === 'repost' ? 0 : 1]++;
+		kindCounts[at][kindAt(entry)]++;
 		seen[at].add(entry.who);
 	}
 
@@ -142,9 +143,9 @@ export function peopleStats(data: StatsData, map: PeopleMap, now: Date = new Dat
 	return {
 		columns: empty.columns,
 		rows,
-		months: kindCounts.map((values, at) => bucket(at, values, inMonth[at])),
+		months: kindCounts.map((values, at) => bucket(at, values, [0, 1].map((kind) => inMonth[at].filter((entry) => kindAt(entry) === kind)))),
 		series: SERIES,
-		peopleMonths: seen.map((set, at) => bucket(at, [set.size], inMonth[at])),
+		peopleMonths: seen.map((set, at) => bucket(at, [set.size], [inMonth[at]])),
 		people,
 		places,
 		liked: top('like'),

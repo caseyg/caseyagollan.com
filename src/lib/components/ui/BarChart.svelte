@@ -10,8 +10,8 @@
 		values: number[];
 		/** Where pressing the bar goes, such as that month's page. */
 		href?: string;
-		/** What the bar counts, by name, for its tooltip: a few items and how many more. */
-		tip?: { items: { icon?: string; text: string }[]; more: number };
+		/** What each figure counts, by name, for the tooltip: a few items and how many more, in the order of `values`. */
+		tips?: { items: { icon?: string; text: string }[]; more: number }[];
 	}
 
 	interface Props {
@@ -37,7 +37,7 @@
 	}
 	const axis = $derived(scale(Math.max(0, ...buckets.map(total))));
 	const ticks = $derived(buckets.map((bucket, index) => ({ index, tick: bucket.tick })).filter(({ tick }) => tick));
-	const figure = (value: number) => value.toLocaleString('en-US');
+	const count = (value: number) => value.toLocaleString('en-US');
 
 	// The bar being read: under the pointer, or reached with the arrow keys.
 	let active = $state<number | undefined>();
@@ -82,7 +82,7 @@
 
 <!--
 	Counts over time as thin bars, one per span, stacked where there are several series. Pointing at a
-	bar (or the arrow keys, once focused) says its figures and, given a `tip`, names what it counts;
+	bar (or the arrow keys, once focused) says its figures and, given `tips`, names what each counts under it;
 	pressing it (or Enter) follows its `href`. On a touch screen the first tap says, the second goes:
 	the link is laid over the bar being read, so a tap that starts on the chart is not yet a press
 	of it. The same figures follow as a table for assistive technology, each row linked the same
@@ -111,7 +111,7 @@
 		onblur={() => (active = undefined)}
 	>
 		{#each axis.lines as line (line)}
-			<span class="line" style:bottom="{(100 * line) / axis.top}%"><span>{figure(line)}</span></span>
+			<span class="line" style:bottom="{(100 * line) / axis.top}%"><span>{count(line)}</span></span>
 		{/each}
 		<div class="bars" class:few={buckets.length < 40} aria-hidden="true">
 			{#each buckets as bucket, index (index)}
@@ -127,14 +127,14 @@
 				<a class="go" bind:this={link} href={shown.href} onclick={go} tabindex="-1" aria-label={shown.label} style:left="{(100 * (active ?? 0)) / buckets.length}%" style:width="{100 / buckets.length}%"></a>
 			{/if}
 			<div class="tip" use:roomAbove={active} style:left={place > 50 ? undefined : `${place}%`} style:right={place > 50 ? `${100 - place}%` : undefined}>
-				<ChartTip title={shown.label} items={shown.tip?.items} more={shown.tip?.more}>
-					{#each shown.values as value, index (index)}
+				<ChartTip title={shown.label} groups={shown.values.map((_, index) => shown.tips?.[index] ?? { items: [], more: 0 })}>
+					{#snippet figure(index: number)}
 						<span class="tip-row">
 							{#if series.length > 1}<span class="swatch series-{index}"></span>{/if}
 							<span>{series[index] ?? title}</span>
-							<span class="tip-value">{figure(value)}</span>
+							<span class="tip-value">{count(shown.values[index])}</span>
 						</span>
-					{/each}
+					{/snippet}
 				</ChartTip>
 			</div>
 		{/if}
@@ -149,7 +149,7 @@
 		</thead>
 		<tbody>
 			{#each buckets as bucket, index (index)}
-				{#if total(bucket)}<tr><th scope="row">{#if bucket.href}<a href={bucket.href}>{bucket.label}</a>{:else}{bucket.label}{/if}</th>{#each bucket.values as value, at (at)}<td>{figure(value)}</td>{/each}</tr>{/if}
+				{#if total(bucket)}<tr><th scope="row">{#if bucket.href}<a href={bucket.href}>{bucket.label}</a>{:else}{bucket.label}{/if}</th>{#each bucket.values as value, at (at)}<td>{count(value)}</td>{/each}</tr>{/if}
 			{/each}
 		</tbody>
 	</table>
