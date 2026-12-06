@@ -446,7 +446,7 @@
 					<div class="rich"><Editor bind:this={richEditor} bind:value={content} label="Content" bare upload={inText && hasPhotos ? send : undefined} attach={kind === 'photo' && hasPhotos ? files => void upload(files, 'photo') : undefined} bind:uploading={placing} onerror={message => { uploadError = message; }} bind:mainImage={() => (kind === 'article' ? featured : undefined), src => { featured = src ?? ''; }} /></div>
 				{/if}
 				<div hidden={rich}>
-					<MarkdownSource bind:this={sourceField} bind:value={content} label="Content" placeholder={PLACEHOLDERS[kind]} rows={kind === 'article' ? 12 : 4} mono={format !== 'text'} long={kind === 'article'} upload={inText && hasPhotos ? send : undefined} attach={kind === 'photo' && hasPhotos ? files => void upload(files, 'photo') : undefined} bind:uploading={placing} onerror={message => { uploadError = message; }} />
+					<MarkdownSource bind:this={sourceField} links={format === 'markdown'} bind:value={content} label="Content" placeholder={PLACEHOLDERS[kind]} rows={kind === 'article' ? 12 : 4} mono={format !== 'text'} long={kind === 'article'} upload={inText && hasPhotos ? send : undefined} attach={kind === 'photo' && hasPhotos ? files => void upload(files, 'photo') : undefined} bind:uploading={placing} onerror={message => { uploadError = message; }} />
 				</div>
 			{/if}
 

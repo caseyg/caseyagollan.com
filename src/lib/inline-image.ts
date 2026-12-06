@@ -4,6 +4,9 @@
  * once the upload answers. The same line stands in for the picture in the rich editor's Markdown.
  */
 import { serializeImage } from './markdown-figure';
+import { pastedAddress } from './outline-edit';
+
+export { pastedAddress };
 
 const IMAGE_TYPES = /^image\/(jpeg|png|gif|webp|avif)$/;
 
@@ -90,4 +93,17 @@ export function fieldOffsetAt(field: HTMLTextAreaElement, x: number, y: number):
 		if (position && position.offsetNode === field) return position.offset;
 	} catch { /* Fall back to the cursor. */ }
 	return field.selectionStart ?? field.value.length;
+}
+
+/**
+ * An address pasted over selected words links them: `[words](address)`. Nothing comes back, and the
+ * paste goes ahead as usual, when what was pasted isn't one web address, nothing is selected, the
+ * selection runs over a line break, or the selection is itself an address (pasted over to replace it).
+ */
+export function pastedLink(pasted: string, selected: string): string | null {
+	const address = pastedAddress(pasted);
+	if (!address || !selected.trim() || /\n/.test(selected) || pastedAddress(selected)) return null;
+	const lead = selected.match(/^\s*/)?.[0] ?? '', tail = selected.match(/\s*$/)?.[0] ?? '';
+	const label = selected.trim().replace(/([\[\]])/g, '\\$1');
+	return `${lead}[${label}](${address.replace(/[()]/g, bracket => (bracket === '(' ? '%28' : '%29'))})${tail}`;
 }

@@ -227,7 +227,7 @@
 		<div class="rich"><Editor bind:this={richEditor} bind:value={content} label="Content" bare upload={reaction ? undefined : send} bind:uploading={placing} onerror={message => { uploadError = message; }} bind:mainImage={() => (picksMain ? properties.featured?.[0] ?? '' : undefined), src => { if (src) properties.featured = [src]; else { const { featured: _, ...rest } = properties; properties = rest; } }} /></div>
 	{/if}
 	<div hidden={rich}>
-		<MarkdownSource bind:this={sourceField} bind:value={content} label="Content" placeholder={reaction ? 'Add a comment (optional)' : 'Write something'} rows={reaction ? 3 : 8} mono={format !== 'text'} upload={reaction ? undefined : send} bind:uploading={placing} onerror={message => { uploadError = message; }} />
+		<MarkdownSource bind:this={sourceField} links={format === 'markdown'} bind:value={content} label="Content" placeholder={reaction ? 'Add a comment (optional)' : 'Write something'} rows={reaction ? 3 : 8} mono={format !== 'text'} upload={reaction ? undefined : send} bind:uploading={placing} onerror={message => { uploadError = message; }} />
 	</div>
 	{#if editor.convertedFromHtml}<p class="hint">This post was stored as HTML. It opens as Markdown, and saving stores it as Markdown.</p>
 	{:else if format === 'html'}<p class="hint">This post uses HTML that has no Markdown equivalent, so it stays HTML.</p>{/if}

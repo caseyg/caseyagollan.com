@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { altFromName, imageMarkdown, insertBlock, lineEnd, mediaUpload, settleMark, uploadingMark } from '../src/lib/inline-image';
+import { altFromName, imageMarkdown, insertBlock, lineEnd, mediaUpload, pastedLink, settleMark, uploadingMark } from '../src/lib/inline-image';
 
 describe('pictures dropped into a post’s text', () => {
 	test('the stand-in line names the file and is never repeated', () => {
@@ -50,5 +50,16 @@ describe('pictures dropped into a post’s text', () => {
 		expect(seen[0].headers.get('x-csrf-token')).toBe('word');
 		const refused = mediaUpload('word', (async () => Response.json({ error_description: 'Too large.' }, { status: 413 })) as unknown as typeof fetch);
 		expect(refused(new File(['x'], 'a.png'))).rejects.toThrow('Too large.');
+	});
+
+	test('an address pasted over selected words links them', () => {
+		expect(pastedLink('https://example.com/a', 'these words')).toBe('[these words](https://example.com/a)');
+		expect(pastedLink(' https://example.com/a\n', ' words ')).toBe(' [words](https://example.com/a) ');
+		expect(pastedLink('https://en.wikipedia.org/wiki/Moor_(landform)', 'a [moor]')).toBe('[a \\[moor\\]](https://en.wikipedia.org/wiki/Moor_%28landform%29)');
+		// Pasted as usual: not one address, nothing selected, across lines, or over an address.
+		expect(pastedLink('see https://example.com', 'words')).toBeNull();
+		expect(pastedLink('https://example.com', '')).toBeNull();
+		expect(pastedLink('https://example.com', 'one\ntwo')).toBeNull();
+		expect(pastedLink('https://example.com', 'https://old.example')).toBeNull();
 	});
 });

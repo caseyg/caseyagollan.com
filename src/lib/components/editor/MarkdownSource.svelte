@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { carriesFiles, fieldOffsetAt, imageFiles, lineEnd, imageMarkdown, insertBlock, settleMark, uploadFailure, uploadingMark, type Upload } from '$lib/inline-image';
+	import { carriesFiles, fieldOffsetAt, imageFiles, lineEnd, imageMarkdown, insertBlock, pastedLink, settleMark, uploadFailure, uploadingMark, type Upload } from '$lib/inline-image';
 
 	interface Props {
 		/** The post's text as written: Markdown, HTML or plain text. */
@@ -25,9 +25,11 @@
 		uploading?: number;
 		/** Called with what went wrong with an upload, and with nothing when the next one starts. */
 		onerror?: (message: string) => void;
+		/** An address pasted over selected words links them, as Markdown. Off where the text isn't Markdown. */
+		links?: boolean;
 	}
 
-	let { value = $bindable(''), name = 'content', label, placeholder, rows = 4, mono = false, long = false, upload, attach, uploading = $bindable(0), onerror }: Props = $props();
+	let { value = $bindable(''), name = 'content', label, placeholder, rows = 4, mono = false, long = false, upload, attach, uploading = $bindable(0), onerror, links = true }: Props = $props();
 
 	let field: HTMLTextAreaElement | undefined = $state();
 	let over = $state(false);
@@ -86,6 +88,15 @@
 	}
 
 	function paste(event: ClipboardEvent) {
+		const link = links && field ? pastedLink(event.clipboardData?.getData('text/plain') ?? '', field.value.slice(field.selectionStart, field.selectionEnd)) : null;
+		if (link && field) {
+			event.preventDefault();
+			// Typed in by the browser where it can be, so undo takes the link back off.
+			let typed = false;
+			try { typed = document.execCommand('insertText', false, link); } catch { /* Written directly below. */ }
+			if (!typed) { field.setRangeText(link, field.selectionStart, field.selectionEnd, 'end'); field.dispatchEvent(new Event('input', { bubbles: true })); }
+			return;
+		}
 		const files = imageFiles(event.clipboardData);
 		// Copied words that come with a picture of themselves (a spreadsheet's cells) are pasted as words.
 		if (!takes || !files.length || event.clipboardData?.getData('text/plain')) return;
