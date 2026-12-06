@@ -32,7 +32,7 @@
 			demo = true;
 			map = saved = readDemoPeople() ?? EMPTY_PEOPLE;
 		}
-		void fetch(`${PEOPLE_STATS}accounts.json`)
+		void fetch(`${PEOPLE_STATS}/accounts.json`)
 			.then(async (response) => {
 				if (!response.ok) throw new Error();
 				identities = (await response.json()) as Identity[];

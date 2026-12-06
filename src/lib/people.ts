@@ -300,7 +300,7 @@ export const samePeople = (a: PeopleMap, b: PeopleMap) => JSON.stringify([a.peop
 export const PEOPLE_API = '/api/people';
 /** The page that edits them, and the page of figures. */
 export const PEOPLE_EDIT = '/posts/stats/people/edit';
-export const PEOPLE_STATS = '/posts/stats/people/';
+export const PEOPLE_STATS = '/posts/stats/people';
 
 /** Who Casey follows, and the sites the posts link to: what the editor offers as it is typed in. */
 export const PEOPLE_FOLLOWS_API = '/api/people/follows';
