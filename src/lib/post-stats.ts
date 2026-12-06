@@ -14,6 +14,10 @@ export interface StatEntry {
 	t: string;
 	/** Words in the post's own text. */
 	w: number;
+	/** Someone else's post brought back to the site: a like, or a repost with nothing added. */
+	s?: 1;
+	/** Casey's own post that quotes another: a note with `quotation-of`, or a repost with words added. */
+	q?: 1;
 	/** Carries a picture or a video. */
 	p?: 1;
 	/** Networks the post went to, or came from. */
@@ -82,16 +86,23 @@ export interface PostStats {
 	rows: StatRow[];
 	months: ChartBucket[];
 	wordMonths: ChartBucket[];
+	/** Kinds of Casey's own posts. */
 	types: ActivityRow[];
+	/** Kinds of other people's posts brought back: likes, reposts. */
+	saved: ActivityRow[];
 	tags: ActivityRow[];
 	people: ActivityRow[];
 	recent: WritingRow[];
 	longest: WritingRow[];
 }
 
-const SAVED = new Set(['like', 'repost']);
-/** A post in Casey's own words, as opposed to a like or a repost of someone else's. */
-export const isWritten = (type: string) => !SAVED.has(type);
+/**
+ * Casey's own post, as opposed to someone else's brought back to the site (a like, a plain repost).
+ * A quote is Casey's own. The page is mainly about these; the others are counted apart.
+ */
+export const isOwn = (entry: Pick<StatEntry, 's'>) => !entry.s;
+/** What an entry is listed as: a quote is its own kind whatever folder it is filed in. */
+const kindOf = (entry: StatEntry) => (entry.q ? 'quotation' : entry.t);
 
 const WORD = /[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu;
 
@@ -152,22 +163,24 @@ export function postStats(data: StatsData, now: Date = new Date()): PostStats {
 	const today = todayNumber(now);
 	// Oldest first; a post dated ahead of today (a time zone's doing) counts as today.
 	const entries = data.entries.map((entry) => ({ ...entry, age: Math.max(0, today - dayNumber(entry.d)) })).sort((a, b) => b.age - a.age);
-	const empty: PostStats = { columns: WINDOWS.map(({ label }) => label), rows: [], months: [], wordMonths: [], types: [], tags: [], people: [], recent: [], longest: [] };
+	const empty: PostStats = { columns: WINDOWS.map(({ label }) => label), rows: [], months: [], wordMonths: [], types: [], saved: [], tags: [], people: [], recent: [], longest: [] };
 	if (!entries.length) return empty;
 
 	const column = (measure: (within: typeof entries) => string) => WINDOWS.map(({ days }) => measure(entries.filter((entry) => entry.age < days)));
-	const written = (list: typeof entries) => list.filter((entry) => isWritten(entry.t));
-	const words = (list: typeof entries) => written(list).reduce((sum, entry) => sum + entry.w, 0);
+	const own = (list: typeof entries) => list.filter(isOwn);
+	const count = (list: typeof entries, type: string) => list.filter((entry) => entry.s && entry.t === type).length;
+	const words = (list: typeof entries) => own(list).reduce((sum, entry) => sum + entry.w, 0);
 	const rows: StatRow[] = [
-		{ label: 'Posts', values: column((list) => number(list.length)) },
-		{ label: 'Written', indent: true, values: column((list) => number(written(list).length)) },
-		{ label: 'Likes and reposts', indent: true, values: column((list) => number(list.length - written(list).length)) },
-		{ label: 'Days with a post', values: column((list) => number(new Set(list.map((entry) => entry.d)).size)) },
+		{ label: 'Posts', values: column((list) => number(own(list).length)) },
+		{ label: 'Days with a post', values: column((list) => number(new Set(own(list).map((entry) => entry.d)).size)) },
 		{ label: 'Words', gap: true, values: column((list) => number(words(list))) },
-		{ label: 'Words per post', values: column((list) => (written(list).length ? number(words(list) / written(list).length) : '–')) },
-		{ label: 'With pictures ÷ written', gap: true, values: column((list) => share(written(list).filter((entry) => entry.p).length, written(list).length)) },
-		{ label: 'On Mastodon ÷ all', values: column((list) => share(list.filter((entry) => entry.n?.includes('mastodon')).length, list.length)) },
-		{ label: 'On Bluesky ÷ all', values: column((list) => share(list.filter((entry) => entry.n?.includes('bluesky')).length, list.length)) }
+		{ label: 'Words per post', values: column((list) => (own(list).length ? number(words(list) / own(list).length) : '–')) },
+		{ label: 'With pictures ÷ posts', gap: true, values: column((list) => share(own(list).filter((entry) => entry.p).length, own(list).length)) },
+		{ label: 'On Mastodon ÷ posts', values: column((list) => share(own(list).filter((entry) => entry.n?.includes('mastodon')).length, own(list).length)) },
+		{ label: 'On Bluesky ÷ posts', values: column((list) => share(own(list).filter((entry) => entry.n?.includes('bluesky')).length, own(list).length)) },
+		// Other people's posts, counted apart from Casey's own.
+		{ label: 'Likes', gap: true, values: column((list) => number(count(list, 'like'))) },
+		{ label: 'Reposts', values: column((list) => number(count(list, 'repost'))) }
 	];
 
 	// One bucket per month, from the first post's month to this one.
@@ -184,13 +197,13 @@ export function postStats(data: StatsData, now: Date = new Date()): PostStats {
 	const wordCounts = Array.from({ length: span }, () => [0]);
 	for (const entry of entries) {
 		const at = bucketOf(entry);
-		postCounts[at][isWritten(entry.t) ? 0 : 1]++;
-		if (isWritten(entry.t)) wordCounts[at][0] += entry.w;
+		postCounts[at][isOwn(entry) ? 0 : 1]++;
+		if (isOwn(entry)) wordCounts[at][0] += entry.w;
 	}
 
-	const activity = <K extends string>(keys: (entry: StatEntry) => K[], describe: (key: K) => Pick<ActivityRow, 'label' | 'href' | 'icon'>): ActivityRow[] => {
+	const activity = <K extends string>(from: typeof entries, keys: (entry: StatEntry) => K[], describe: (key: K) => Pick<ActivityRow, 'label' | 'href' | 'icon'>): ActivityRow[] => {
 		const found = new Map<K, { count: number; ago: number; months: number[] }>();
-		for (const entry of entries) {
+		for (const entry of from) {
 			for (const key of keys(entry)) {
 				const row = found.get(key) ?? { count: 0, ago: Infinity, months: Array<number>(span).fill(0) };
 				row.count++;
@@ -202,22 +215,29 @@ export function postStats(data: StatsData, now: Date = new Date()): PostStats {
 		return [...found].map(([key, row]) => ({ ...describe(key), ...row })).sort((a, b) => b.count - a.count || a.ago - b.ago || a.label.localeCompare(b.label));
 	};
 
-	const types = activity(
-		(entry) => [entry.t],
-		(type) => ({ label: capital(POST_TYPE_PLURALS[type] ?? type), href: `/type/${POST_TYPE_PLURALS[type] ?? type}/`, icon: POST_TYPE_EMOJI[type as keyof typeof POST_TYPE_EMOJI] })
-	);
+	const kind = (type: string): Pick<ActivityRow, 'label' | 'href' | 'icon'> => ({
+		label: type === 'quotation' ? 'Quotes' : capital(POST_TYPE_PLURALS[type] ?? type),
+		// Quotes are filed as notes or reposts, so they have no archive page of their own.
+		...(type === 'quotation' ? {} : { href: `/type/${POST_TYPE_PLURALS[type] ?? type}/` }),
+		icon: POST_TYPE_EMOJI[type as keyof typeof POST_TYPE_EMOJI]
+	});
+	const types = activity(entries.filter(isOwn), (entry) => [kindOf(entry)], kind);
+	const saved = activity(entries.filter((entry) => entry.s), (entry) => [entry.t], kind);
 	const tags = activity(
+		entries.filter(isOwn),
 		(entry) => entry.g ?? [],
 		(tag) => ({ label: `#${data.tagNames[tag] ?? tag}`, href: `/tags/${encodeURIComponent(tag)}/` })
 	);
+	// Whose posts were liked, reposted or answered.
 	const people = activity(
+		entries,
 		(entry) => (entry.a ? [entry.a] : []),
 		(handle) => ({ label: handle, href: data.people[handle] })
 	);
 
 	const writing = entries
-		.filter((entry) => isWritten(entry.t) && entry.h)
-		.map((entry): WritingRow => ({ label: entry.l || capital(entry.t), href: entry.h!, icon: POST_TYPE_EMOJI[entry.t as keyof typeof POST_TYPE_EMOJI], date: entry.d, words: entry.w }));
+		.filter((entry) => isOwn(entry) && entry.h)
+		.map((entry): WritingRow => ({ label: entry.l || capital(kindOf(entry)), href: entry.h!, icon: POST_TYPE_EMOJI[kindOf(entry) as keyof typeof POST_TYPE_EMOJI], date: entry.d, words: entry.w }));
 
 	return {
 		columns: empty.columns,
@@ -225,6 +245,7 @@ export function postStats(data: StatsData, now: Date = new Date()): PostStats {
 		months: postCounts.map((values, index) => bucket(index, values)),
 		wordMonths: wordCounts.map((values, index) => bucket(index, values)),
 		types,
+		saved,
 		tags,
 		people,
 		recent: writing.toReversed(),

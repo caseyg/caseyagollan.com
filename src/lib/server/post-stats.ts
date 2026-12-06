@@ -2,7 +2,7 @@ import { getPostPermalink, type Post } from '../posts-types';
 import { postTags } from '../posts-filter';
 import { fediverseHandle, SITE_IDENTITY } from '../identity';
 import { siteOf } from '../people';
-import { countWords, isWritten, plainExcerpt, type StatEntry, type StatNetwork, type StatsData } from '../post-stats';
+import { countWords, plainExcerpt, type StatEntry, type StatNetwork, type StatsData } from '../post-stats';
 
 const NETWORK_HOSTS: Record<string, StatNetwork> = { 'bsky.app': 'bluesky' };
 
@@ -40,8 +40,12 @@ export function statsData(posts: Post[]): StatsData {
 	const people: Record<string, string> = {};
 	const names: Record<string, string> = {};
 	const entries = posts.map((post): StatEntry => {
-		const written = isWritten(post.type);
-		const entry: StatEntry = { d: post.date.slice(0, 10), t: post.type, w: written ? countWords(post.content) : 0 };
+		// A like, or a repost with nothing added, is someone else's post brought back. A repost with words is a quote, and Casey's own.
+		const words = countWords(post.content);
+		const written = post.type !== 'like' && !(post.type === 'repost' && !words);
+		const entry: StatEntry = { d: post.date.slice(0, 10), t: post.type, w: written ? words : 0 };
+		if (!written) entry.s = 1;
+		else if (post.type === 'repost' || post.properties?.['quotation-of']?.length) entry.q = 1;
 		if (post.photo?.length || post.video?.length) entry.p = 1;
 		const snapshot = post.socialSnapshots?.[0];
 		const networks = new Set<StatNetwork>();
@@ -57,7 +61,7 @@ export function statsData(posts: Post[]): StatsData {
 			for (const tag of postTags(post)) tagNames[tag.toLowerCase()] ??= tag;
 		}
 		// Whose post was liked, reposted or answered. A written note's snapshot is something it quotes, not a person answered.
-		if (snapshot?.author.handle && (!written || post.type === 'reply') && !OWN.has(snapshot.author.handle) && !OWN.has(snapshot.author.url)) {
+		if (snapshot?.author.handle && (!written || post.type === 'reply' || post.type === 'repost') && !OWN.has(snapshot.author.handle) && !OWN.has(snapshot.author.url)) {
 			entry.a = snapshot.author.handle;
 			people[entry.a] ??= snapshot.author.url;
 			if (snapshot.author.name.trim()) names[entry.a] ??= snapshot.author.name.trim();
