@@ -41,7 +41,7 @@ const model = (id: string, name: string, maker: string, match: string[], face: s
 	({ id, name, maker, match, face, own, brand, font: `--font-ai-${id}`, color: `--text-ai-${id}` });
 export const AI_MODELS: AiModel[] = [
 	model('claude', 'Claude', 'Anthropic', ['claude', 'anthropic'], 'Source Serif 4', '#d97757', 'Anthropic Serif'),
-	model('chatgpt', 'ChatGPT', 'OpenAI', ['gpt', 'openai'], 'Inter', '#000000', 'OpenAI Sans'),
+	model('chatgpt', 'ChatGPT', 'OpenAI', ['gpt', 'openai'], 'Inter', '#10a37f', 'OpenAI Sans'),
 	model('gemini', 'Gemini', 'Google', ['gemini', 'google'], 'Google Sans Flex', '#4285f4'),
 	model('glm', 'GLM', 'Z.ai', ['glm', 'z.ai', 'zhipu'], 'Geist', '#000000'),
 	model('deepseek', 'DeepSeek', 'DeepSeek', ['deepseek'], 'DM Sans', '#4d6bfe')

@@ -145,8 +145,8 @@
 	--brand-ai-claude: #d97757;
 	--text-ai-claude: color-mix(in oklab, var(--brand-ai-claude) 38%, white);
 	--font-ai-chatgpt: 'OpenAI Sans', 'Inter', system-ui, sans-serif;
-	--brand-ai-chatgpt: #000000;
-	--text-ai-chatgpt: var(--brand-ai-chatgpt);
+	--brand-ai-chatgpt: #10a37f;
+	--text-ai-chatgpt: color-mix(in oklab, var(--brand-ai-chatgpt) 38%, white);
 	--font-ai-gemini: 'Google Sans Flex', system-ui, sans-serif;
 	--brand-ai-gemini: #4285f4;
 	--text-ai-gemini: color-mix(in oklab, var(--brand-ai-gemini) 38%, white);
