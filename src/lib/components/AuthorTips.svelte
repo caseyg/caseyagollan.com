@@ -4,7 +4,7 @@
 
 	/**
 	 * Site-wide, like WikiPreviews: says which AI wrote the words under the pointer, focus or finger
-	 * (`<ai>`, anywhere but the editor), in a small tip above them. A tap also keeps those words
+	 * (`<ai>`, in the editor too), in a small tip above them. A tap also keeps those words
 	 * sharp (`data-shown`; app.css blurs words an AI wrote until they are looked at), and a second
 	 * tap lets them go soft again.
 	 */
@@ -13,7 +13,9 @@
 	let element = $state<HTMLElement>();
 	let current: Element | null = null;
 
-	const markFrom = (target: EventTarget | null) => (target instanceof Element && !target.closest('[contenteditable="true"]') ? target.closest('ai') : null);
+	const markFrom = (target: EventTarget | null) => (target instanceof Element ? target.closest('ai') : null);
+	// In an editor a click places the caret, and the editor keeps the caret's run sharp itself.
+	const edited = (mark: Element) => !!mark.closest('[contenteditable="true"]');
 
 	function show(mark: Element, x?: number) {
 		current = mark;
@@ -53,7 +55,7 @@
 		const click = (event: MouseEvent) => {
 			const mark = markFrom(event.target);
 			// A link in the words still goes where it goes.
-			if (!mark || (event.target instanceof Element && event.target.closest('a, button'))) return hide();
+			if (!mark || edited(mark) || (event.target instanceof Element && event.target.closest('a, button'))) return hide();
 			if (getSelection()?.toString()) return;
 			if (mark.toggleAttribute('data-shown') || Date.now() - touched > 800) show(mark, event.clientX);
 			else hide();

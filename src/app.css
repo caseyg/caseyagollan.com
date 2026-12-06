@@ -318,7 +318,6 @@ ai:has(> :is(p, ul, ol, blockquote, pre, h1, h2, h3, h4, table, figure)) {
 /*
  * Each run opens with its maker's mark in the maker's colour (static/logos/ai/, one file per model
  * id, a sparkle for a model with none). A run round whole paragraphs carries it on its first one.
- * Not in the editor, where a caret would have to step round it.
  */
 ai {
 	--logo-ai: url('/logos/ai/ai.svg');
@@ -343,15 +342,15 @@ ai:has(> :is(p, ul, ol, blockquote, pre, h1, h2, h3, h4, table, figure)) > :is(p
 	mask: var(--logo-ai) center / contain no-repeat;
 }
 
-ai ai::before,
-[contenteditable='true'] ai::before {
+ai ai::before {
 	content: none !important;
 }
 
 /*
  * Whatever their face and colour, words an AI wrote are a little out of focus until they are
- * looked at: under the pointer, with focus inside, or tapped (AuthorTips sets data-shown). Not in
- * the editor, where they are being worked on, nor for a reader who asks for more contrast.
+ * looked at: under the pointer, with focus inside, or tapped (AuthorTips sets data-shown). In the
+ * editor too, where the run the caret is in is sharp (editor/AiPlugin sets data-shown). Not for a
+ * reader who asks for more contrast.
  */
 ai {
 	filter: blur(0.03em);
@@ -359,8 +358,7 @@ ai {
 }
 
 ai:is(:hover, :focus-within, [data-shown]),
-ai ai,
-[contenteditable='true'] ai {
+ai ai {
 	filter: none;
 }
 

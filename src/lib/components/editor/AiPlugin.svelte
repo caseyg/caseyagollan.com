@@ -22,6 +22,20 @@
 			event.stopImmediatePropagation();
 		}
 	};
+	// The run the caret is in is drawn sharp (app.css blurs an AI's words until they are looked at).
+	const caret = () => {
+		const root = editor.getRootElement();
+		if (!root) return;
+		const at = getSelection()?.anchorNode;
+		const element = at instanceof Element ? at : at?.parentElement;
+		const run = element && root.contains(element) && document.activeElement === root ? element.closest('ai') : null;
+		for (const shown of root.querySelectorAll('ai[data-shown]')) if (shown !== run) shown.removeAttribute('data-shown');
+		run?.setAttribute('data-shown', '');
+	};
+	onMount(() => {
+		document.addEventListener('selectionchange', caret);
+		return () => document.removeEventListener('selectionchange', caret);
+	});
 	onMount(() => mergeRegister(
 		// Ahead of the editor's own handling, which may leave a plain keystroke to the browser.
 		editor.registerRootListener((root, previous) => {
