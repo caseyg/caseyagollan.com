@@ -155,12 +155,15 @@
 			{/if}
 		</header>
 
-		{#if groups.likes.length}
-			{@render facepile('like', '⭐', plural(groups.likes.length, 'favorite'), groups.likes)}
-		{/if}
-
-		{#if groups.reposts.length}
-			{@render facepile('repost', '🔁', plural(groups.reposts.length, 'repost'), groups.reposts)}
+		{#if groups.likes.length || groups.reposts.length}
+			<div class="facepiles">
+				{#if groups.likes.length}
+					{@render facepile('like', '⭐', plural(groups.likes.length, 'favorite'), groups.likes)}
+				{/if}
+				{#if groups.reposts.length}
+					{@render facepile('repost', '🔁', plural(groups.reposts.length, 'repost'), groups.reposts)}
+				{/if}
+			</div>
 		{/if}
 
 		{#if groups.replies.length || groups.links.length}
@@ -217,6 +220,17 @@
 
 	.webmentions--loading p {
 		margin: 0;
+	}
+
+	/* Favorites and reposts sit side by side while both fit, and stack once they don't. */
+	.facepiles {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-5) var(--space-7);
+	}
+
+	.facepile {
+		min-width: 0;
 	}
 
 	.faces,

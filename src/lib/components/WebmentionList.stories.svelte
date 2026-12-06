@@ -23,6 +23,9 @@
 
 <Story name="Visitor" args={{ mentions: webmentions }} />
 
+<!-- Favorites and reposts share a row while both fit, and stack on a narrow screen. -->
+<Story name="Phone" args={{ mentions: webmentions }} parameters={{ viewport: { defaultViewport: 'mobile1' } }} />
+
 <Story name="Likes only" args={{ mentions: webmentions.filter((mention) => mention.kind === 'like') }} />
 
 <!-- Read from Bluesky and Mastodon directly: each reply sits under the one it answers. -->
