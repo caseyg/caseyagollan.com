@@ -14,7 +14,7 @@ const cite = (extra: string[] = []) => ['cite-name', 'cite-author', 'cite-url', 
 const ADDRESS = ['street-address', 'locality', 'region', 'country-name'];
 /** The form fields each type has beyond the ones every type shares (text, tags, slug, date). */
 const OWN: Record<ComposerKind, string[]> = {
-	note: ['in-reply-to'], article: ['name', 'summary'], reply: ['in-reply-to'], quotation: ['quote', ...cite()], issue: ['in-reply-to', 'name'],
+	note: ['in-reply-to'], article: ['name', 'summary', 'featured'], reply: ['in-reply-to'], quotation: ['quote', ...cite()], issue: ['in-reply-to', 'name'],
 	bookmark: ['bookmark-of', 'name'], like: ['like-of'], repost: ['repost-of'], rsvp: ['in-reply-to', 'rsvp'], collection: ['name', 'children'],
 	photo: [], video: ['video'], audio: ['audio', 'name'],
 	checkin: ['venue-name', 'venue-url', ...ADDRESS], venue: ['name', 'venue-url', ...ADDRESS], event: ['name', 'start', 'end', 'location-name'], itinerary: ['legs'],
@@ -164,6 +164,8 @@ export function convertFields(from: ComposerKind, to: ComposerKind, source: Comp
 		if (!value.length) continue;
 		if (OWN[to].includes(key) && fields[key] === undefined) fields[key] = value;
 		else if (ADDRESS.includes(key)) address = true;
+		// The picture itself stays in the text.
+		else if (key === 'featured') notes.push('It no longer has a main image.');
 		else if (many) notes.push(key === 'video' ? counted(value.length, 'video', 'videos') : counted(value.length, 'recording', 'recordings'));
 		else notes.push(`The ${NAMES[key] ?? key} is removed.`);
 	}

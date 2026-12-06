@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { SegmentedPill, Button, TextField } from '$lib/components/ui';
+	import { SegmentedPill, Button, Chip, ContextMenu, TextField, type ContextMenuItem } from '$lib/components/ui';
+	import { onHold } from '$lib/hold';
+	import { portal } from '$lib/portal';
 	import { sanitizeCaption, type Figure, type FigureAlign } from '$lib/markdown-figure';
 
 	interface Props {
@@ -17,9 +19,24 @@
 		onremove?: () => void;
 		/** Called when the image is clicked, to select the figure. */
 		onselect?: () => void;
+		/** Whether this picture is the post's main image, shown above its title and on its card. */
+		main?: boolean;
+		/** Called to make it the main image, or to stop it being one. Leave out where a post has none to choose. */
+		onmain?: (main: boolean) => void;
 	}
 
-	let { figure, variant = 'figure', selected = false, onchange, onremove, onselect }: Props = $props();
+	let { figure, variant = 'figure', selected = false, onchange, onremove, onselect, main = false, onmain }: Props = $props();
+
+	// A right-click, or a held finger, on the picture.
+	let menu: ContextMenu | undefined = $state();
+	const menuItems = $derived<ContextMenuItem[]>([{ value: 'main', label: 'Use as main image', icon: 'image', checked: main }]);
+	const openMenu = (point: { x: number; y: number }) => { if (onmain) void menu?.openAt(point); };
+	function contextmenu(event: MouseEvent) {
+		if (!onmain) return;
+		event.preventDefault();
+		openMenu({ x: event.clientX, y: event.clientY });
+	}
+	const hold = (element: HTMLElement) => onHold(element, openMenu);
 
 	let editingAlt = $state(false);
 	let caption: HTMLElement | undefined = $state();
@@ -71,15 +88,19 @@
 		<div class="controls" role="toolbar" aria-label={variant === 'image' ? 'Image' : 'Figure'}>
 			{#if variant === 'figure'}<SegmentedPill size="sm" label="Placement" {segments} value={figure.align} onValueChange={(align) => onchange?.({ align: align as FigureAlign })} />{/if}
 			<Button size="sm" variant="quiet" aria-pressed={editingAlt} onclick={() => (editingAlt = !editingAlt)}>Alt text</Button>
+			{#if onmain}<Button size="sm" variant="quiet" aria-pressed={main} onclick={() => onmain?.(!main)}>Main image</Button>{/if}
 			<Button size="sm" variant="quiet" onclick={() => onremove?.()}>Remove</Button>
 		</div>
 	{/if}
 	{#if photo}
 		<img class="photo-image" src={figure.src} alt={figure.alt} />
 	{:else}
-		<button type="button" class="image" aria-label={variant === 'image' ? 'Select image' : 'Select figure'} onclick={() => onselect?.()}>
-			<img src={figure.src} alt={figure.alt} />
+		<button type="button" class="image" class:holdable={!!onmain} aria-label={variant === 'image' ? 'Select image' : 'Select figure'} onclick={() => onselect?.()} oncontextmenu={contextmenu} use:hold>
+			<img src={figure.src} alt={figure.alt} draggable={onmain ? false : undefined} />
+			{#if main && onmain}<Chip variant="soft" class="main-mark">Main image</Chip>{/if}
 		</button>
+		<!-- Out of the editor's text, which would otherwise style the menu and take it for its own. -->
+		{#if onmain}<div {@attach portal}><ContextMenu bind:this={menu} items={menuItems} onAction={() => onmain?.(!main)} /></div>{/if}
 	{/if}
 	{#if selected && editingAlt && !photo}
 		<div class="alt">
@@ -117,6 +138,24 @@
 		border: 0;
 		background: none;
 		cursor: pointer;
+	}
+
+	.image {
+		position: relative;
+	}
+
+	/* A held finger opens the site's menu, not the browser's own for a picture. */
+	.image.holdable,
+	.image.holdable img {
+		-webkit-touch-callout: none;
+		user-select: none;
+	}
+
+	.image :global(.main-mark) {
+		position: absolute;
+		top: var(--space-2);
+		left: var(--space-2);
+		background: var(--bg-primary);
 	}
 
 	.image img,

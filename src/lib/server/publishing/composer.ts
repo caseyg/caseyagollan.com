@@ -101,7 +101,7 @@ export function entryFromFields(kind: ComposerKind, fields: ComposerFields, time
 	let type = 'h-entry';
 	switch (kind) {
 		case 'note': set('in-reply-to', url(fields['in-reply-to'], 'Reply to', false)); setContent(!list(fields.photo).length); break;
-		case 'article': set('name', required(fields.name, 'Title')); set('summary', text(fields.summary)); setContent(true); break;
+		case 'article': set('name', required(fields.name, 'Title')); set('summary', text(fields.summary)); set('featured', text(fields.featured)); setContent(true); break;
 		case 'reply': set('in-reply-to', url(fields['in-reply-to'], 'Reply to')); setContent(true); break;
 		case 'bookmark': set('bookmark-of', url(fields['bookmark-of'], 'Bookmark URL')); set('name', text(fields.name)); setContent(); break;
 		case 'like': set('like-of', url(fields['like-of'], 'Like of')); break;
@@ -266,7 +266,7 @@ export function fieldsFromProperties(kind: ComposerKind, properties: Properties)
 	if (typeof content === 'string') { fields.content = content; fields.format = properties['p3k-content-type']?.[0] === 'text/markdown' ? 'markdown' : 'text'; }
 	else if (content && typeof content === 'object' && !Array.isArray(content) && typeof content.html === 'string') { fields.content = content.html; fields.format = 'html'; }
 	put('category', list(properties.category).join(', '));
-	for (const key of ['name', 'summary', 'in-reply-to', 'bookmark-of', 'like-of', 'repost-of', 'rsvp', 'read-status', 'yield']) put(key, one(properties[key]));
+	for (const key of ['name', 'summary', 'featured', 'in-reply-to', 'bookmark-of', 'like-of', 'repost-of', 'rsvp', 'read-status', 'yield']) put(key, one(properties[key]));
 	const photos = (properties.photo ?? []).map(photo => typeof photo === 'string' ? { url: photo, alt: '' } : photo && typeof photo === 'object' && !Array.isArray(photo) && typeof photo.value === 'string' ? { url: photo.value, alt: typeof photo.alt === 'string' ? photo.alt : '' } : undefined).filter(photo => !!photo);
 	if (photos.length) { fields.photo = photos.map(photo => photo.url); fields['photo-alt'] = photos.map(photo => photo.alt); }
 	for (const key of ['video', 'audio']) if (list(properties[key]).length) fields[key] = list(properties[key]);

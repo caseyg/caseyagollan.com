@@ -58,6 +58,7 @@ describe('changing a post’s type', () => {
 		expect(convertFields('article', 'like', SAMPLES.article).notes).toEqual(['The title is removed.', 'The summary is removed.', 'The text is removed.']);
 		expect(convertFields('review', 'article', SAMPLES.review)).toMatchObject({ fields: { name: 'A film', content: 'Good\n\nhttps://a.example/film' }, notes: ['The link moves to the end of the text.', 'The rating is removed.', 'The headline is removed.'] });
 		expect(convertFields('itinerary', 'note', SAMPLES.itinerary).notes).toEqual(['The leg of the trip is removed.']);
+		expect(convertFields('article', 'note', { name: 'T', content: 'x', featured: 'https://a.example/a.jpg' })).toMatchObject({ fields: { content: 'T\n\nx' }, notes: expect.arrayContaining(['It no longer has a main image.']) });
 		expect(convertFields('video', 'note', SAMPLES.video).notes).toEqual(['The video is removed.']);
 		expect(convertFields('rsvp', 'reply', SAMPLES.rsvp)).toMatchObject({ fields: { 'in-reply-to': 'https://a.example/event' }, notes: ['The RSVP is removed.'] });
 	});

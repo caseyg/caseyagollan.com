@@ -18,6 +18,13 @@ export const WithImage: Story = {
 		value: 'A paragraph before the image.\n\n![Casey in front of an ice cream cone sculpture](/author-avatar.webp)\n\nA paragraph after it.'
 	}
 };
+/** Where a post has a main image, a right-click or a held finger on a picture offers "Use as main image", and the chosen one is marked. Its address is `mainImage`. */
+export const WithMainImage: Story = {
+	args: {
+		mainImage: '/author-avatar.webp',
+		value: 'A paragraph before the pictures.\n\n![Casey in front of an ice cream cone sculpture](/author-avatar.webp)\n\nA paragraph between them.\n\n<figure><img src="/sisu.gif" alt="Sisu"><figcaption>Another picture, not the main one.</figcaption></figure>\n\nA paragraph after them.'
+	}
+};
 /** A quote of several paragraphs, with a heading, a rule and a list inside, shows as one quote. Enter on its empty last line leaves it; Backspace at its start unquotes the first line. */
 export const WithLongQuote: Story = {
 	args: {
