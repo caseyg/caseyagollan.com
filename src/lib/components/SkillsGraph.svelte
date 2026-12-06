@@ -25,6 +25,7 @@
 		loadingTopics = [],
 		onNodeContextMenu,
 		onLinkContextMenu,
+		onBackgroundContextMenu,
 		showAll = false,
 		connecting = null,
 		onConnectTo,
@@ -37,6 +38,8 @@
 		onNodeContextMenu?: (node: Node, event: MenuPoint) => void;
 		/** The owner's menu for a connection between two topics. */
 		onLinkContextMenu?: (source: string, target: string, event: MenuPoint) => void;
+		/** A right-click, or a held finger, on the space between topics. */
+		onBackgroundContextMenu?: (event: MenuPoint) => void;
 		/** Unfolds everything: every topic at once, the drawing scaled to fit, instead of only what is around the focused one. */
 		showAll?: boolean;
 		/** A node a connection is being drawn from: a line follows the pointer, and the next node pressed is handed to `onConnectTo`. */
@@ -1126,9 +1129,17 @@
 			// A finger covers more than a dot: the nearest topic or link within reach is the one meant, ahead of a line that runs under it.
 			const node = under?.closest('g.node') ?? nodeNear(point.x, point.y, 36);
 			if (node) return openNodeMenu(select(node).datum() as Node, at, true);
-			if (under?.classList.contains('link-hit')) openLinkMenu(select(under).datum(), at, true);
+			if (under?.classList.contains('link-hit')) return openLinkMenu(select(under).datum(), at, true);
+			if (onBackgroundContextMenu) { heldAt = Date.now(); onBackgroundContextMenu(at); }
 		});
-		holdOff = () => hold.destroy();
+		// Topics and connections stop their own right-clicks: one that gets here was on the space between them.
+		const background = (event: MouseEvent) => {
+			if (!onBackgroundContextMenu) return;
+			event.preventDefault();
+			if (Date.now() - heldAt >= 1000) onBackgroundContextMenu(event);
+		};
+		graphContainer.addEventListener('contextmenu', background);
+		holdOff = () => { hold.destroy(); graphContainer.removeEventListener('contextmenu', background); };
 
 		// Background clicks do nothing - focus remains on selected node
 

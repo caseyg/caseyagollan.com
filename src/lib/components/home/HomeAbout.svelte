@@ -15,7 +15,7 @@
 		html: HomeAboutHtml;
 		/** Who the h-card is for; its bio and links come from `about`. */
 		identity?: SiteIdentity;
-		/** Shows a pencil on each part. */
+		/** Lets a right-click or a held finger edit each part. */
 		editable?: boolean;
 		/** Keeps the parts given. Throws with what to tell the owner when it couldn't. */
 		save?: (patch: Partial<HomeAbout>) => Promise<void>;
@@ -31,7 +31,7 @@
 	let text = $state('');
 	let bio = $state('');
 	let links = $state<HomeLink[]>([]);
-	// The rich editor is large, so it is fetched when a pencil is first pressed.
+	// The rich editor is large, so it is fetched when a section is first edited.
 	let Editor = $state<Component<{ value: string; label: string }> | null>(null);
 
 	function edit(part: Part) {
@@ -67,7 +67,7 @@
 
 <!--
 	The homepage under the fold: Currently and Exploring side by side, then the representative
-	h-card. For the owner each of the three has a pencil that edits it where it stands.
+	h-card. The owner right-clicks, or holds a finger on, any of the three to edit it where it stands.
 -->
 <div class="two-column-section">
 	{#each sections as section (section.id)}
@@ -91,7 +91,7 @@
 <!-- The representative h-card: who this site belongs to, and the profiles that link back (rel=me). -->
 <div class="profile-card">
 	<InlineEdit label="bio and links" {editable} editing={open('card')} {busy} {error} {canSave} onedit={() => edit('card')} onsave={keep} oncancel={() => (editing = null)}>
-		<div class:room={editable}><HCard identity={{ ...identity, note: about.bio, profiles: about.links }} /></div>
+		<div><HCard identity={{ ...identity, note: about.bio, profiles: about.links }} /></div>
 		{#snippet editor()}<HCardFields bind:bio bind:links />{/snippet}
 	</InlineEdit>
 </div>
@@ -153,11 +153,6 @@
 		margin-top: var(--spacing-lg);
 		padding-top: var(--spacing-md);
 		border-top: 1px solid var(--border-subtle);
-	}
-
-	/* Keeps the card's first line out from under the pencil. */
-	.room {
-		padding-right: var(--space-7);
 	}
 
 	@media (max-width: 1024px) {
