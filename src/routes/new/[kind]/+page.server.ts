@@ -10,6 +10,7 @@ import { readPostingSettings } from '$lib/server/publishing/posting-settings';
 import { syndicationTargets } from '$lib/server/publishing/delivery';
 import { validateEditorSubmission } from '$lib/server/publishing/syndication-editor';
 import { composerDraftKey } from '$lib/draft-hill';
+import { draftTitle } from '$lib/server/publishing/draft-file';
 import { dropHillDraft } from '$lib/server/draft-hill';
 
 export const prerender = false;
@@ -82,6 +83,31 @@ export const actions: Actions = {
 			redirect(303, `/new/${kind}/?published=${encodeURIComponent(location)}${warning ? '&draft-kept=1' : ''}`);
 		} catch (cause) {
 			if (cause instanceof ProtocolError) return fail(cause.status, { message: cause.message, fields });
+			throw cause;
+		}
+	},
+	/**
+	 * Save draft from the page as it stands: the same save as `submit` with `intent=save`, answered
+	 * with the draft's id and its new version instead of a new page, so writing carries on unbroken.
+	 */
+	save: async ({ request, params, platform }) => {
+		if (!isComposerKind(params.kind)) error(404, 'Unknown post type');
+		const kind = params.kind;
+		const context = await composerContext(request, platform?.env);
+		if (!context) return fail(401, { message: 'Sign in to post.' });
+		try {
+			const values = await readForm(request);
+			const fields = fieldsFromForm(values);
+			await validateEditorSubmission(request, context.session, values.get('csrf'));
+			if (!context.drafts) throw new ProtocolError(503, 'temporarily_unavailable', 'Drafts are not configured.');
+			const draftId = values.get('draft-id') || undefined;
+			const existing = draftId ? await context.drafts.read(draftId) : null;
+			if (draftId && !existing) throw new ProtocolError(404, 'invalid_request', 'This draft was published or discarded elsewhere.');
+			if (existing && existing.sha !== values.get('draft-sha')) throw new ProtocolError(409, 'invalid_request', 'The draft changed since you opened it. Reload to see the latest version.');
+			const saved = await context.drafts.save(kind, fields, existing ?? undefined);
+			return { draft: { id: saved.id, sha: saved.sha, kind, title: draftTitle(kind, fields), created: existing?.draft.created ?? new Date().toISOString(), updated: new Date().toISOString() } };
+		} catch (cause) {
+			if (cause instanceof ProtocolError) return fail(cause.status, { message: cause.message });
 			throw cause;
 		}
 	},

@@ -151,10 +151,12 @@ export const actions: Actions = {
 			}
 			// A new slug moved the post: continue editing at its new address.
 			if (typeof saved === 'string') redirect(303, `${address}edit/?moved${pull ? `&pr=${pull.number}` : ''}`);
-			if (pull) return { saved, message: saved ? `Saved to pull request #${pull.number}.` : 'No changes to save.' };
+			// A save made without leaving the page needs the version it made, for the next save to build on.
+			const revision = saved && request.headers.get('x-sveltekit-action') ? (await loadEditorSource(target, postUrl(params, config.me))).revision : undefined;
+			if (pull) return { saved, revision, message: saved ? `Saved to pull request #${pull.number}.` : 'No changes to save.' };
 			if (values.get('intent') === 'unpublish') return { saved: true, message: 'Unpublished. The public page goes away after the site rebuilds, usually within a few minutes.' };
 			const publishing = values.get('intent') === 'publish';
-			return { saved, message: saved ? `${publishing ? 'Published' : 'Saved'}. The public page updates after the site rebuilds, usually within a few minutes.` : 'No changes to save.' };
+			return { saved, revision, message: saved ? `${publishing ? 'Published' : 'Saved'}. The public page updates after the site rebuilds, usually within a few minutes.` : 'No changes to save.' };
 		} catch (cause) {
 			if (isRedirect(cause)) throw cause;
 			// The delete form carries no post, so a failed delete leaves what is on the page from the stored post.

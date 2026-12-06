@@ -15,13 +15,16 @@ export class FigureNode extends DecoratorNode<unknown> {
 	__figure: Figure;
 	__source: string | null;
 	__kind: FigureKind;
+	/** While the picture uploads: the line that stands in for it in the Markdown. Its `src` is then only this browser's copy. */
+	__pending: string | null;
 
 	static getType() { return 'figure'; }
-	static clone(node: FigureNode) { return new FigureNode(node.__figure, node.__source, node.__kind, node.__key); }
+	static clone(node: FigureNode) { return new FigureNode(node.__figure, node.__source, node.__kind, node.__key, node.__pending); }
 	static importJSON(json: SerializedFigureNode) { return $createFigureNode(json.figure, json.source, json.kind); }
 
-	constructor(figure: Figure, source: string | null = null, kind: FigureKind = 'figure', key?: NodeKey) {
+	constructor(figure: Figure, source: string | null = null, kind: FigureKind = 'figure', key?: NodeKey, pending: string | null = null) {
 		super(key);
+		this.__pending = pending;
 		this.__figure = figure;
 		this.__source = source;
 		this.__kind = kind;
@@ -52,8 +55,19 @@ export class FigureNode extends DecoratorNode<unknown> {
 		return writable;
 	}
 
+	isPending(): boolean { return this.getLatest().__pending !== null; }
+
+	/** The upload answered: the picture is at `src` now, and is written as a Markdown image. */
+	settle(src: string): this {
+		const writable = this.getWritable();
+		writable.__figure = { ...writable.__figure, src };
+		writable.__pending = null;
+		return writable;
+	}
+
 	toMarkdown(): string {
 		const latest = this.getLatest();
+		if (latest.__pending !== null) return latest.__pending;
 		return latest.__source ?? (latest.__kind === 'image' ? serializeImage(latest.__figure) : serializeFigure(latest.__figure));
 	}
 
@@ -66,6 +80,7 @@ export class FigureNode extends DecoratorNode<unknown> {
 				props.nodeKey = this.__key;
 				props.figure = this.__figure;
 				props.kind = this.__kind;
+				props.uploading = this.__pending !== null;
 			}
 		};
 	}
@@ -73,6 +88,11 @@ export class FigureNode extends DecoratorNode<unknown> {
 
 export function $createFigureNode(figure: Figure, source: string | null = null, kind: FigureKind = 'figure'): FigureNode {
 	return $applyNodeReplacement(new FigureNode(figure, source, kind));
+}
+
+/** A picture on its way to the site's media, shown from this browser's copy; `mark` is its line in the Markdown until then. */
+export function $createUploadingFigureNode(figure: Figure, mark: string): FigureNode {
+	return $applyNodeReplacement(new FigureNode(figure, null, 'image', undefined, mark));
 }
 
 export function $isFigureNode(node: LexicalNode | null | undefined): node is FigureNode {
