@@ -5,7 +5,7 @@
 	import { PeopleEditor } from '$lib/components/people';
 	import { PEOPLE_CRUMB } from '$lib/components/posts/trail';
 	import { Button, Notice, Page, PageHeader } from '$lib/components/ui';
-	import { cleanPeopleMap, EMPTY_PEOPLE, joinIdentities, PEOPLE_API, PEOPLE_FOLLOWS_API, PEOPLE_LINKS, PEOPLE_STATS, peopleDemoRequested, readDemoPeople, samePeople, writeDemoPeople, type Identity, type PeopleMap } from '$lib/people';
+	import { cleanPeopleMap, EMPTY_PEOPLE, joinIdentities, PEOPLE_API, PEOPLE_FOLLOWS_API, PEOPLE_STATS, peopleDemoRequested, readDemoPeople, samePeople, writeDemoPeople, type Identity, type PeopleMap } from '$lib/people';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -14,9 +14,9 @@
 	let demo = $state(false);
 	let map = $state<PeopleMap>(data.signedIn ? data.people : EMPTY_PEOPLE);
 	let saved = $state<PeopleMap>(data.signedIn ? data.people : EMPTY_PEOPLE);
-	let identities = $state<Identity[]>([]);
+	const identities = $derived(data.identities ?? []);
 	/** Sites the posts link to, then who Casey follows: only offered as a field is typed in, so the page does without them if they can't be read. */
-	let linked = $state<Identity[]>([]);
+	const linked = $derived(data.linked ?? []);
 	let follows = $state<Identity[]>([]);
 	let saving = $state(false);
 	let failure = $state('');
@@ -32,16 +32,7 @@
 			demo = true;
 			map = saved = readDemoPeople() ?? EMPTY_PEOPLE;
 		}
-		void fetch(`${PEOPLE_STATS}/accounts.json`)
-			.then(async (response) => {
-				if (!response.ok) throw new Error();
-				identities = (await response.json()) as Identity[];
-			})
-			.catch(() => (failure = 'The accounts couldn’t be read. Reload to try again.'));
-		void fetch(PEOPLE_LINKS)
-			.then(async (response) => (linked = response.ok ? ((await response.json()) as Identity[]) : []))
-			.catch(() => {});
-		void fetch(PEOPLE_FOLLOWS_API)
+		void fetch(demo ? `${PEOPLE_FOLLOWS_API}?owner=demo` : PEOPLE_FOLLOWS_API, { credentials: 'same-origin' })
 			.then(async (response) => (follows = response.ok ? (((await response.json()) as { follows?: Identity[] }).follows ?? []) : []))
 			.catch(() => {});
 	});

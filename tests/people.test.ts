@@ -251,3 +251,21 @@ describe('follows', () => {
 		expect((await syncFollows({ PUBLISHING_STATE: state }, { fetcher: network().fetcher, now: later + 16 * 60_000, site })).failed).toEqual([]);
 	});
 });
+
+test('the stats everyone gets say nothing of whose posts they answer', async () => {
+	const { withoutPeople } = await import('../src/lib/post-stats');
+	const bare = withoutPeople({
+		entries: [
+			{ d: '2026-01-01', t: 'like', w: 0, s: 1, a: '@a.bsky.social' },
+			{ d: '2026-01-02', t: 'bookmark', w: 0, o: 'example.com' },
+			{ d: '2026-01-03', t: 'note', w: 12, h: '/2026/01/03/x/', l: 'X' }
+		],
+		tagNames: { a: 'A' },
+		people: { '@a.bsky.social': 'https://bsky.app/profile/a.bsky.social' },
+		names: { '@a.bsky.social': 'A' }
+	});
+	expect(JSON.stringify(bare)).not.toMatch(/bsky|example\.com/);
+	expect(bare.entries).toHaveLength(3);
+	expect(bare.entries[2].h).toBe('/2026/01/03/x/');
+	expect(bare.tagNames).toEqual({ a: 'A' });
+});

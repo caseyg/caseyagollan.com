@@ -304,7 +304,8 @@ export const PEOPLE_STATS = '/posts/stats/people';
 
 /** Who Casey follows, and the sites the posts link to: what the editor offers as it is typed in. */
 export const PEOPLE_FOLLOWS_API = '/api/people/follows';
-export const PEOPLE_LINKS = '/posts/stats/people/links.json';
+/** The stats with people in them, and the groups, for the owner. */
+export const PEOPLE_STATS_API = '/api/people/stats';
 
 /**
  * What a field offers for the words typed so far: accounts and sites whose handle, address or name

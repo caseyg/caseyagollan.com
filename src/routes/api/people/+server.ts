@@ -1,6 +1,7 @@
 import type { RequestHandler } from './$types';
 import { cleanPeopleMap, EMPTY_PEOPLE, publicPeople } from '$lib/people';
 import { commitPeople, readPeople, writePeople } from '$lib/server/people';
+import { peopleViewer } from '$lib/server/people-access';
 import { publishingConfig } from '$lib/server/publishing/config';
 import { ProtocolError } from '$lib/server/publishing/auth';
 import { editorSession, validateEditorSubmission } from '$lib/server/publishing/syndication-editor';
@@ -9,9 +10,11 @@ export const prerender = false;
 
 const PRIVATE = { 'cache-control': 'no-store' };
 
-/** The people as grouped, for everyone: the stats pages count each group as one person. Never cached, so a saved change shows on the next load. */
-export const GET: RequestHandler = async ({ platform }) =>
-	Response.json(publicPeople((await readPeople(platform?.env?.PUBLISHING_STATE)) ?? EMPTY_PEOPLE), { headers: PRIVATE });
+/** The people as grouped, for the owner alone. Never cached, so a saved change shows on the next load. */
+export const GET: RequestHandler = async ({ request, platform, url }) => {
+	if (!(await peopleViewer(request, platform?.env, url)).allowed) return Response.json({ error: 'Sign in to see the people.' }, { status: 401, headers: PRIVATE });
+	return Response.json(publicPeople((await readPeople(platform?.env?.PUBLISHING_STATE)) ?? EMPTY_PEOPLE), { headers: PRIVATE });
+};
 
 /** Saves the groups, and commits them to the content repository where publishing is on. Owner only, with the session's CSRF token. */
 export const POST: RequestHandler = async ({ request, platform, url }) => {
