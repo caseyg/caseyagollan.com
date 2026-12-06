@@ -2,7 +2,8 @@
 	/** What was right-clicked in the homepage graph. */
 	export type GraphMenuTarget =
 		| { kind: 'url'; topic: string; url: string; title?: string; cited_text?: string | null; pinned: boolean; /** Set under its topic by the graph file itself, so there is nothing to pin. */ inFile?: boolean }
-		| { kind: 'topic'; topic: string };
+		| { kind: 'topic'; topic: string; /** Casey, in the middle: never renamed or removed. */ center?: boolean; /** A topic a search suggested under `parent`, which the graph file doesn't hold. */ suggestedUnder?: string }
+		| { kind: 'edge'; source: string; target: string };
 
 	export interface GraphMenuHandlers {
 		onPin: (topic: string, url: string) => Promise<unknown> | unknown;
@@ -11,8 +12,20 @@
 		onBlockDomain: (url: string) => Promise<unknown> | unknown;
 		/** Rejects with a message to show beside the field. */
 		onAttach: (topic: string, url: string) => Promise<unknown>;
-		/** Opens the graph's editor at a topic. */
-		onEdit?: (topic: string) => unknown;
+		/*
+		 * Changes to the graph itself, each offered only when its handler is given. A handler that
+		 * takes a name rejects with a message to show beside the field.
+		 */
+		onAddTopic?: (parent: string, name: string) => Promise<unknown> | unknown;
+		onRename?: (topic: string, name: string) => Promise<unknown> | unknown;
+		onRemoveTopic?: (topic: string) => unknown;
+		/** Starts a connection from a topic: the page draws it to the next one pressed. */
+		onConnect?: (topic: string) => unknown;
+		onDisconnect?: (source: string, target: string) => unknown;
+		/** Takes a link the graph file sets under a topic out of it. */
+		onRemoveLink?: (topic: string, url: string) => unknown;
+		/** Writes a suggested topic into the graph under the topic it was suggested for. */
+		onKeepTopic?: (parent: string, name: string) => unknown;
 	}
 </script>
 
@@ -30,15 +43,17 @@
 		note?: string;
 	}
 
-	let { onPin, onUnpin, onBlockUrl, onBlockDomain, onAttach, onEdit, note }: Props = $props();
+	let { onPin, onUnpin, onBlockUrl, onBlockDomain, onAttach, onAddTopic, onRename, onRemoveTopic, onConnect, onDisconnect, onRemoveLink, onKeepTopic, note }: Props = $props();
 
 	let menu: ContextMenu;
 	let target = $state<GraphMenuTarget | null>(null);
 	let point = $state<ContextMenuPoint | null>(null);
-	let attachOpen = $state(false);
-	let attachUrl = $state('');
-	let attachError = $state('');
-	let attaching = $state(false);
+	/** The one field a menu item asks for: a link's address, a new topic's name, or a topic's new name. */
+	let form = $state<'link' | 'text' | 'rename'>('link');
+	let formOpen = $state(false);
+	let formValue = $state('');
+	let formError = $state('');
+	let busy = $state(false);
 	let status = $state<{ tone: 'info' | 'error'; text: string } | null>(null);
 	let statusTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -59,45 +74,62 @@
 
 	const items = $derived.by<ContextMenuItem[]>(() => {
 		if (!target) return [];
-		const edit: ContextMenuItem[] = onEdit ? [{ value: 'edit', label: 'Edit graph', icon: 'pencil', group: 'graph' }] : [];
-		if (target.kind === 'topic') return [{ value: 'attach', label: 'Attach a link…', icon: 'link' }, ...edit];
+		if (target.kind === 'edge') return onDisconnect ? [{ value: 'disconnect', label: 'Remove connection', icon: 'trash', destructive: true }] : [];
+		if (target.kind === 'topic') {
+			if (target.suggestedUnder) return onKeepTopic ? [{ value: 'keep', label: 'Keep', icon: 'pin' }] : [];
+			const topic: ContextMenuItem[] = [{ value: 'link', label: 'Add link…', icon: 'link' }];
+			if (onAddTopic) topic.unshift({ value: 'text', label: 'Add text…', icon: 'type' });
+			if (onConnect) topic.push({ value: 'connect', label: 'Connect', icon: 'line' });
+			if (onRename && !target.center) topic.push({ value: 'rename', label: 'Rename…', icon: 'pencil', group: 'topic' });
+			if (onRemoveTopic && !target.center) topic.push({ value: 'remove', label: 'Remove', icon: 'trash', destructive: true, group: 'topic' });
+			return topic;
+		}
+		if (target.inFile) return onRemoveLink ? [{ value: 'remove-link', label: 'Remove', icon: 'trash', destructive: true }] : [];
 		const domain = domainOf(target.url) ?? target.url;
 		return [
-			...(target.inFile
-				? []
-				: [target.pinned
-					? { value: 'unpin', label: 'Stop always showing', hint: `Under ${target.topic}` }
-					: { value: 'pin', label: 'Always show', hint: `Keep under ${target.topic}` }]),
-			...edit,
+			target.pinned
+				? { value: 'unpin', label: 'Stop always showing', hint: `Under ${target.topic}` }
+				: { value: 'pin', label: 'Always show', hint: `Keep under ${target.topic}` },
 			{ value: 'block-url', label: 'Never show this link', destructive: true },
 			{ value: 'block-domain', label: `Never show ${domain}`, hint: 'Hides every link from this site', destructive: true }
 		];
 	});
 
-	const title = $derived(target ? (target.kind === 'url' ? domainOf(target.url) ?? target.url : target.topic) : undefined);
+	const title = $derived(!target ? undefined : target.kind === 'url' ? domainOf(target.url) ?? target.url : target.kind === 'edge' ? `${target.source} – ${target.target}` : target.topic);
 
-	/** Opens the menu for a node at a point in the viewport. */
+	/** Opens the menu for a node or a connection at a point in the viewport. */
 	export function open(next: GraphMenuTarget, at: ContextMenuPoint) {
 		target = next;
 		point = at;
-		attachOpen = false;
-		void tick().then(() => menu.openAt(at));
+		formOpen = false;
+		void tick().then(() => { if (items.length) menu.openAt(at); });
+	}
+
+	async function ask(next: typeof form, value = '') {
+		form = next;
+		formValue = value;
+		formError = '';
+		await tick();
+		formOpen = true;
 	}
 
 	async function onAction(value: string) {
 		const current = target;
 		if (!current) return;
-		if (value === 'edit') return onEdit?.(current.topic);
+		if (current.kind === 'edge') {
+			if (value === 'disconnect') onDisconnect?.(current.source, current.target);
+			return;
+		}
 		if (current.kind === 'topic') {
-			if (value === 'attach') {
-				attachUrl = '';
-				attachError = '';
-				await tick();
-				attachOpen = true;
-			}
+			if (value === 'link' || value === 'text') return ask(value);
+			if (value === 'rename') return ask('rename', current.topic);
+			if (value === 'connect') return onConnect?.(current.topic);
+			if (value === 'remove') return onRemoveTopic?.(current.topic);
+			if (value === 'keep' && current.suggestedUnder) return onKeepTopic?.(current.suggestedUnder, current.topic);
 			return;
 		}
 		const domain = domainOf(current.url) ?? current.url;
+		if (value === 'remove-link') return onRemoveLink?.(current.topic, current.url);
 		if (value === 'pin') return run(`Always showing this link under ${current.topic}.`, () => onPin(current.topic, current.url));
 		if (value === 'unpin') return run(`No longer always showing this link.`, () => onUnpin(current.topic, current.url));
 		if (value === 'block-url') return run('This link won’t be shown again.', () => onBlockUrl(current.url));
@@ -106,36 +138,41 @@
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
-		if (!target || target.kind !== 'topic' || attaching) return;
-		const raw = attachUrl.trim();
-		const url = httpUrl(/^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`);
-		if (!url) {
-			attachError = 'Enter a web address, like example.com/page.';
-			return;
-		}
-		attaching = true;
-		attachError = '';
+		if (!target || target.kind !== 'topic' || busy) return;
+		const raw = formValue.trim();
+		busy = true;
+		formError = '';
 		try {
-			await onAttach(target.topic, url);
-			attachOpen = false;
-			say('info', note ? `Attached to ${target.topic}. ${note}` : `Attached to ${target.topic}.`);
+			if (form === 'link') {
+				const url = httpUrl(/^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`);
+				if (!url) throw new Error('Enter a web address, like example.com/page.');
+				await onAttach(target.topic, url);
+			} else {
+				if (!raw) throw new Error('Enter a name.');
+				await (form === 'rename' ? onRename?.(target.topic, raw) : onAddTopic?.(target.topic, raw));
+			}
+			formOpen = false;
 		} catch (cause) {
-			attachError = cause instanceof Error ? cause.message : 'That link couldn’t be attached.';
+			formError = cause instanceof Error ? cause.message : 'That change couldn’t be made.';
 		} finally {
-			attaching = false;
+			busy = false;
 		}
 	}
 </script>
 
 <ContextMenu bind:this={menu} {items} {title} {onAction} />
 
-<Popover bind:open={attachOpen} anchor={point} label={target ? `Attach a link to ${target.topic}` : 'Attach a link'} hideTitle={false} panelClass="graph-attach">
+<Popover bind:open={formOpen} anchor={point} label={form === 'link' ? 'Add link' : form === 'rename' ? 'Rename' : 'Add text'} hideTitle={false} panelClass="graph-attach">
 	<form onsubmit={submit} novalidate>
-		<TextField label="Link" bind:value={attachUrl} inputmode="url" placeholder="https://" autocomplete="off" required hint="Fetched now and shown under this topic from now on." />
-		{#if attachError}<Notice tone="error">{attachError}</Notice>{/if}
+		{#if form === 'link'}
+			<TextField label="Link" hideLabel bind:value={formValue} inputmode="url" placeholder="https://" autocomplete="off" required />
+		{:else}
+			<TextField label="Name" hideLabel bind:value={formValue} autocomplete="off" maxlength="200" selectOnFocus={form === 'rename'} required />
+		{/if}
+		{#if formError}<Notice tone="error">{formError}</Notice>{/if}
 		<div class="graph-attach-actions">
-			<Button variant="quiet" size="sm" onclick={() => (attachOpen = false)}>Cancel</Button>
-			<Button variant="primary" size="sm" type="submit" disabled={attaching}>{attaching ? 'Fetching…' : 'Attach'}</Button>
+			<Button variant="quiet" size="sm" onclick={() => (formOpen = false)}>Cancel</Button>
+			<Button variant="primary" size="sm" type="submit" disabled={busy}>{form === 'link' ? (busy ? 'Fetching…' : 'Add') : form === 'rename' ? 'Rename' : 'Add'}</Button>
 		</div>
 	</form>
 </Popover>

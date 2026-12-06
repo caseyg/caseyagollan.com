@@ -2,7 +2,7 @@
 	import { onMount, onDestroy } from 'svelte';
 	import type { InsightResponse } from '$lib/insight-types';
 	import { browser } from '$app/environment';
-	import { select } from 'd3-selection';
+	import { select, pointer as pointerIn } from 'd3-selection';
 	import { drag } from 'd3-drag';
 	import { forceSimulation, forceLink, forceManyBody, forceCenter, forceCollide } from 'd3-force';
 	import { easeCubicOut, easeQuadOut } from 'd3-ease';
@@ -14,6 +14,7 @@
 	import { wikiHref } from '$lib/wiki/links';
 	import LinkPreviewCard, { faviconUrl, type LinkPreviewImage } from '$lib/components/ui/LinkPreviewCard.svelte';
 	import { cue } from '$lib/sound.svelte';
+	import { onHold } from '$lib/hold';
 	import { HoverCard, HoverCardContent, createHoverCardController } from '@ui-sdk/svelte/hover-card';
 
 	let {
@@ -22,17 +23,32 @@
 		insightsData,
 		loadingTopics = [],
 		onNodeContextMenu,
+		onLinkContextMenu,
+		showAll = false,
+		connecting = null,
+		onConnectTo,
 		graph
 	}: {
 		/** The topics and their connections, when they aren't the build's (a graph saved since). */
 		graph?: { nodes: Node[]; links: Link[] };
 		onTopicClick?: (topic: string | null) => void;
 		/** Given only to the owner: a right-click on a node opens their menu instead of the browser's. */
-		onNodeContextMenu?: (node: Node, event: MouseEvent) => void;
+		onNodeContextMenu?: (node: Node, event: MenuPoint) => void;
+		/** The owner's menu for a connection between two topics. */
+		onLinkContextMenu?: (source: string, target: string, event: MenuPoint) => void;
+		/** Unfolds everything: every topic at once, the drawing scaled to fit, instead of only what is around the focused one. */
+		showAll?: boolean;
+		/** A node a connection is being drawn from: a line follows the pointer, and the next node pressed is handed to `onConnectTo`. */
+		connecting?: string | null;
+		/** The node pressed to end a connection, or null for a press on nothing. */
+		onConnectTo?: (id: string | null) => void;
 		focusNodeId?: string | null;
 		insightsData?: Map<string, InsightResponse>;
 		loadingTopics?: string[];
 	} = $props();
+
+	/** Where a menu opens: a right-click, or a finger held still. */
+	type MenuPoint = Pick<MouseEvent, 'clientX' | 'clientY'>;
 
 	let graphContainer: HTMLDivElement;
 	let focusedNode: string | null = $state(null);
@@ -43,7 +59,8 @@
 	$effect(() => {
 		const next = base;
 		if (drawn && drawn !== next && simulation) {
-			const kept = focusedNode && next.nodes.some((node) => node.id === focusedNode) ? focusedNode : 'Casey';
+			// A topic just renamed is asked for by its new name before the old one is gone from here.
+			const kept = [focusNodeId, focusedNode].find((id) => id && next.nodes.some((node) => node.id === id)) ?? 'Casey';
 			applyFocusMode(kept);
 			if (kept !== focusNodeId) focusNodeId = kept;
 		}
@@ -194,7 +211,9 @@
 		}
 	}
 
+	let holdOff: (() => void) | undefined;
 	onDestroy(() => {
+		holdOff?.();
 		stopCoachmarkAnimation();
 		simulation?.stop();
 	});
@@ -399,6 +418,9 @@
 				const own = layoutNodes.get(node.id);
 				if (own) return Object.assign(own, data);
 				const fresh = { ...data } as Node;
+				// A new node starts beside what it hangs from, not in the corner the layout would give it.
+				const from = layoutNodes.get(node.parent ?? '') as (Node & { x?: number; y?: number }) | undefined;
+				if (from?.x !== undefined && from.y !== undefined) Object.assign(fresh, { x: from.x + (Math.random() - 0.5) * 40, y: from.y + (Math.random() - 0.5) * 40 });
 				layoutNodes.set(node.id, fresh);
 				return fresh;
 			}),
@@ -441,6 +463,25 @@
 		if (focusedNode && simulation) {
 			applyFocusMode(focusedNode);
 		}
+	});
+
+	// Folding or unfolding everything, or starting a connection, redraws around the same focus.
+	let unfolded = false;
+	$effect(() => {
+		const next = showAll || !!connecting;
+		if (next === unfolded) return;
+		unfolded = next;
+		if (!simulation) return;
+		// Everything at once needs more room between topics than a handful around one does.
+		simulation.force('charge').strength(next ? -420 : -200);
+		simulation.force('collision').radius(next ? 30 : 40);
+		applyFocusMode(focusedNode);
+		simulation.alpha(1).restart();
+	});
+	$effect(() => {
+		const from = connecting;
+		connectLine?.style('display', from ? null : 'none');
+		if (!from) connectTo = null;
 	});
 
 	// Get path from a node back to Casey plus immediate connections
@@ -510,7 +551,13 @@
 		let filteredNodes: Node[];
 		let filteredLinks: Link[];
 
-		if (!nodeId) {
+		if (unfolded) {
+			focusedNode = nodeId;
+			// Everything the file holds, and around the focused topic what was found for it.
+			const shown = new Set(currentNodes.filter((n) => n.type !== 'citation' && n.type !== 'loading' ? true : n.parent === nodeId).map((n) => n.id));
+			filteredNodes = currentNodes.filter((n) => shown.has(n.id));
+			filteredLinks = currentLinks.filter((l) => shown.has(endpoint(l.source)) && shown.has(endpoint(l.target)));
+		} else if (!nodeId) {
 			focusedNode = null;
 
 			// Show Casey and its direct connections
@@ -597,6 +644,18 @@
 			.transition()
 			.duration(300)
 			.attr('opacity', 0.25);
+
+		// For the owner, a wider line nobody sees under each connection, so a thin line can be pressed.
+		if (onLinkContextMenu) {
+			hitSelection = hitSelection.data(filteredLinks.filter((l) => !endpoint(l.source).includes(':') && !endpoint(l.target).includes(':')), linkKey);
+			hitSelection.exit().remove();
+			hitSelection = hitSelection.enter().append('line').attr('class', 'link-hit').attr('stroke', 'transparent').attr('stroke-width', 14).merge(hitSelection);
+			hitSelection.on('contextmenu', function (event: MouseEvent, d: any) {
+				event.preventDefault();
+				event.stopPropagation();
+				openLinkMenu(d, event);
+			});
+		}
 
 		// Apply focused styling to links - mark path-to-casey links as blue
 		if (focusedNode !== null) {
@@ -831,6 +890,12 @@
 					return;
 				}
 
+				// While a connection is drawn, a press on a node is where it ends.
+				if (connecting) {
+					onConnectTo?.(d.id);
+					return;
+				}
+
 				// Link nodes open their page. On touch, the first tap shows the preview card instead,
 				// and a second tap (on the node or the card) opens the page.
 				if (d.type === 'citation') {
@@ -864,8 +929,7 @@
 				if (!onNodeContextMenu || d.type === 'loading') return;
 				event.preventDefault();
 				event.stopPropagation();
-				preview = null;
-				onNodeContextMenu(d, event);
+				openNodeMenu(d, event);
 			})
 			.on('pointerenter', function (event: PointerEvent, d: Node) {
 				if (event.pointerType !== 'mouse' || d.type !== 'citation' || !d.url) return;
@@ -891,6 +955,60 @@
 
 		// Start coachmark animation on the active node
 		startCoachmarkAnimation();
+	}
+
+	const linkKey = (d: any) => `${endpoint(d.source)}-${endpoint(d.target)}`;
+
+	// A held finger and the browser's own contextmenu can both report one press: the browser's, coming after, is dropped.
+	let heldAt = 0;
+	function openNodeMenu(d: Node, at: MenuPoint, held = false) {
+		if (!onNodeContextMenu || d.type === 'loading') return;
+		if (held) heldAt = Date.now();
+		else if (Date.now() - heldAt < 1000) return;
+		preview = null;
+		onNodeContextMenu(d, at);
+	}
+	function openLinkMenu(d: any, at: MenuPoint, held = false) {
+		if (!onLinkContextMenu) return;
+		if (held) heldAt = Date.now();
+		else if (Date.now() - heldAt < 1000) return;
+		onLinkContextMenu(endpoint(d.source), endpoint(d.target), at);
+	}
+
+	// The drawing is scaled to hold everything while unfolded, and is the pane's own size otherwise.
+	let view: [number, number, number, number] | undefined;
+	function fitView(done = false) {
+		if (!svg) return;
+		const width = graphContainer.clientWidth || 1;
+		const height = graphContainer.clientHeight || 1;
+		let target: [number, number, number, number] = [0, 0, width, height];
+		const placed = unfolded ? (simulation.nodes() as Array<{ x?: number; y?: number }>).filter((n) => n.x !== undefined && n.y !== undefined) : [];
+		if (placed.length) {
+			const xs = placed.map((n) => n.x!);
+			const ys = placed.map((n) => n.y!);
+			const pad = 70;
+			let [x0, x1, y0, y1] = [Math.min(...xs) - pad, Math.max(...xs) + pad, Math.min(...ys) - pad, Math.max(...ys) + pad];
+			// Never closer than the pane's own size, and in the pane's proportions so nothing is squeezed.
+			const scale = Math.max((x1 - x0) / width, (y1 - y0) / height, 1);
+			const [cx, cy] = [(x0 + x1) / 2, (y0 + y1) / 2];
+			target = [cx - (width * scale) / 2, cy - (height * scale) / 2, width * scale, height * scale];
+		}
+		view = view && !done ? (view.map((value, i) => value + (target[i] - value) * 0.12) as typeof target) : target;
+		svg.attr('viewBox', view);
+		// Labels keep their size on screen however far the drawing is scaled down.
+		graphContainer.style.setProperty('--graph-scale', String(view[2] / width));
+	}
+
+	// The line a connection is drawn with: from its node to the pointer.
+	let hitSelection: any;
+	let connectLine: any;
+	let connectTo: { x: number; y: number } | null = null;
+	function drawConnect() {
+		if (!connectLine || !connecting) return;
+		const from = layoutNodes.get(connecting) as (Node & { x?: number; y?: number }) | undefined;
+		if (from?.x === undefined || from.y === undefined) return;
+		const to = connectTo ?? { x: from.x, y: from.y };
+		connectLine.attr('x1', from.x).attr('y1', from.y).attr('x2', to.x).attr('y2', to.y);
 	}
 
 	// Drag functions for the simulation
@@ -931,6 +1049,17 @@
 
 		// Create link group
 		const linkGroup = svg.append('g');
+		const hitGroup = svg.append('g');
+		hitSelection = hitGroup.selectAll('line');
+		connectLine = svg.append('line').attr('class', 'connect-line').style('display', 'none');
+		svg.on('pointermove', (event: PointerEvent) => {
+			if (!connecting) return;
+			const [x, y] = pointerIn(event, svg.node());
+			connectTo = { x, y };
+			drawConnect();
+		});
+		// A press on nothing ends a connection being drawn.
+		svg.on('click', () => { if (connecting) onConnectTo?.(null); });
 
 		// Create node group
 		const nodeGroup = svg.append('g');
@@ -959,8 +1088,27 @@
 				.attr('x2', (d: any) => d.target.x)
 				.attr('y2', (d: any) => d.target.y);
 
+			hitSelection
+				.attr('x1', (d: any) => d.source.x)
+				.attr('y1', (d: any) => d.source.y)
+				.attr('x2', (d: any) => d.target.x)
+				.attr('y2', (d: any) => d.target.y);
+
 			nodeSelection.attr('transform', (d: any) => `translate(${d.x},${d.y})`);
+			drawConnect();
+			fitView();
 		});
+		simulation.on('end', () => fitView(true));
+
+		// A finger held still opens the owner's menu: iOS sends no contextmenu for it.
+		const hold = onHold(graphContainer, (point) => {
+			const under = document.elementFromPoint(point.x, point.y);
+			const at = { clientX: point.x, clientY: point.y };
+			const node = under?.closest('g.node');
+			if (node) return openNodeMenu(select(node).datum() as Node, at, true);
+			if (under?.classList.contains('link-hit')) openLinkMenu(select(under).datum(), at, true);
+		});
+		holdOff = () => hold.destroy();
 
 		// Background clicks do nothing - focus remains on selected node
 
@@ -1064,6 +1212,23 @@
 	.skills-graph :global(.node text) {
 		cursor: pointer;
 		fill: white;
+	}
+
+	/* Unfolded, the drawing is scaled down to fit; labels are scaled back up part of the way so they stay readable. */
+	.skills-graph :global(.node text),
+	.skills-graph :global(.node .label-bg) {
+		transform: scale(calc(1 + (var(--graph-scale, 1) - 1) * 0.5));
+	}
+
+	.skills-graph :global(.connect-line) {
+		stroke: white;
+		stroke-width: 2;
+		stroke-dasharray: 5 5;
+		pointer-events: none;
+	}
+
+	.skills-graph :global(.link-hit) {
+		cursor: context-menu;
 	}
 
 	.skills-graph :global(.node) {

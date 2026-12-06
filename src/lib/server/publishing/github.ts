@@ -29,7 +29,7 @@ function validatePath(path: string): void {
 	if (path === 'pages/home/text.md') return;
 	// The people Casey grouped, for the same reason and as deep.
 	if (path === 'pages/people/people.json') return;
-	// The homepage graph, saved from /home/graph. Three folders deep, so nothing reads it as a post.
+	// The homepage graph, saved from the homepage. Three folders deep, so nothing reads it as a post.
 	if (path === 'pages/home/graph.md') return;
 	const match = path.match(/^([^/]+)\/(\d{4})-(\d{2})-(\d{2})-(.+)\.md$/u);
 	if (!match || !folders.has(match[1]) || /[%?#]/.test(path) || !validPostParams({

@@ -28,8 +28,19 @@
 			log = [`attach ${url} to ${topic}`, ...log];
 		}
 	};
+	// The changes to the graph itself the owner's menu also offers.
+	const editing = {
+		onAddTopic: (parent: string, name: string) => { if (name === 'Research') throw new Error('There is already a Research.'); log = [`add ${name} under ${parent}`, ...log]; },
+		onRename: (topic: string, name: string) => { log = [`rename ${topic} to ${name}`, ...log]; },
+		onRemoveTopic: (topic: string) => { log = [`remove ${topic}`, ...log]; },
+		onConnect: (topic: string) => { log = [`connect from ${topic}`, ...log]; },
+		onDisconnect: (source: string, target: string) => { log = [`disconnect ${source} and ${target}`, ...log]; },
+		onRemoveLink: (topic: string, url: string) => { log = [`remove ${url} from ${topic}`, ...log]; },
+		onKeepTopic: (parent: string, name: string) => { log = [`keep ${name} under ${parent}`, ...log]; }
+	};
+	let editMenu: GraphNodeMenu | undefined = $state();
 
-	const at = (event: MouseEvent) => ({ x: event.clientX, y: event.clientY });
+	const at = (event: Pick<MouseEvent, 'clientX' | 'clientY'>) => ({ x: event.clientX, y: event.clientY });
 
 	// The graph story keeps its own curation, as the homepage does in a preview.
 	let curation: GraphCuration = $state(emptyCuration());
@@ -48,7 +59,7 @@
 		onBlockDomain: (url: string) => { curation = applyAction(curation, { action: 'block-domain', url }); },
 		onAttach: async (topic: string, url: string) => { curation = applyAction(curation, { action: 'pin', topic, source: { url, title: new URL(url).hostname, page_age: null, cited_text: null } }); }
 	};
-	function onNodeContextMenu(node: Node, event: MouseEvent) {
+	function onNodeContextMenu(node: Node, event: Pick<MouseEvent, 'clientX' | 'clientY'>) {
 		if (node.type === 'citation' && node.url && node.parent) graphMenu?.open({ kind: 'url', topic: node.parent, url: node.url, pinned: isPinned(node.parent, node.url, curation) }, at(event));
 		else if (node.type !== 'loading') graphMenu?.open({ kind: 'topic', topic: node.id }, at(event));
 	}
@@ -62,10 +73,21 @@
 	<ol class="log">{#each log as line, i (i)}<li>{line}</li>{/each}</ol>
 </Story>
 
-<!-- The owner's menu for a topic (text) node: attach a link, fetched now and shown under the topic from then on. Try a URL containing “fail” to see the error. -->
+<!-- The owner's menu for a topic (text) node with no editing handlers: add a link, fetched now and shown under the topic from then on. Try a URL containing “fail” to see the error. -->
 <Story asChild name="Topic node">
 	<button class="node" oncontextmenu={(event) => { event.preventDefault(); topicMenu?.open({ kind: 'topic', topic: 'Research' }, at(event)); }}>Right-click this topic node</button>
 	<GraphNodeMenu bind:this={topicMenu} {...logged} />
+	<ol class="log">{#each log as line, i (i)}<li>{line}</li>{/each}</ol>
+</Story>
+
+<!-- With the handlers that change the graph itself: a topic (add text or a link, connect, rename, remove), Casey in the middle, a suggested topic (keep), a link the graph file holds (remove) and a connection (remove). Adding “Research” shows the error. -->
+<Story asChild name="Editing the graph">
+	<button class="node" oncontextmenu={(event) => { event.preventDefault(); editMenu?.open({ kind: 'topic', topic: 'Research' }, at(event)); }}>Topic</button>
+	<button class="node" oncontextmenu={(event) => { event.preventDefault(); editMenu?.open({ kind: 'topic', topic: 'Casey', center: true }, at(event)); }}>Casey</button>
+	<button class="node" oncontextmenu={(event) => { event.preventDefault(); editMenu?.open({ kind: 'topic', topic: 'Field research', suggestedUnder: 'Research' }, at(event)); }}>Suggested topic</button>
+	<button class="node" oncontextmenu={(event) => { event.preventDefault(); editMenu?.open({ kind: 'url', topic: 'Research', url: 'https://obsidian.md/', pinned: false, inFile: true }, at(event)); }}>Link in the graph file</button>
+	<button class="node" oncontextmenu={(event) => { event.preventDefault(); editMenu?.open({ kind: 'edge', source: 'Research', target: 'Knowledge management' }, at(event)); }}>Connection</button>
+	<GraphNodeMenu bind:this={editMenu} {...logged} {...editing} />
 	<ol class="log">{#each log as line, i (i)}<li>{line}</li>{/each}</ol>
 </Story>
 

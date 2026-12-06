@@ -1,4 +1,4 @@
-// The homepage graph as the build has it. Casey edits it at /home/graph, which saves the file to
+// The homepage graph as the build has it. Casey edits it on the homepage, which saves the file to
 // the content repository (`pages/home/graph.md`); until one is saved there, the copy beside this
 // file stands.
 
