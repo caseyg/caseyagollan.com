@@ -11,7 +11,8 @@ import type { Element, Nodes } from 'hast';
  *   rule      ---
  *   tables    cells joined with " | "
  * Bold, italics and headings go out as their words alone, and a link as its words: marks
- * there cost characters without telling the reader anything.
+ * there cost characters without telling the reader anything. Words marked as an AI's
+ * (<ai>) go out as words too: plain text has no second face to set them in.
  */
 export interface ReadableOptions {
 	/** The mark for a bulleted item. */
@@ -23,7 +24,8 @@ export interface ReadableOptions {
 const SKIPPED = new Set(['script', 'style', 'template', 'noscript', 'head', 'title']);
 const BLOCKS = new Set(['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'pre', 'hr', 'table', 'thead', 'tbody', 'tfoot', 'tr', 'section', 'article', 'aside', 'header', 'footer', 'figure', 'figcaption', 'details', 'summary', 'dl', 'dt', 'dd', 'address', 'main', 'nav']);
 const isElement = (node: Nodes): node is Element => node.type === 'element';
-const isBlock = (node: Nodes) => isElement(node) && BLOCKS.has(node.tagName);
+// <ai> (words an AI wrote) wraps a few words or whole paragraphs; around paragraphs it is a block.
+const isBlock = (node: Nodes): boolean => isElement(node) && (BLOCKS.has(node.tagName) || (node.tagName === 'ai' && node.children.some(isBlock)));
 
 /** Every line after the first set in under the mark, so a wrapped item still reads as one. */
 const hang = (mark: string, text: string) => mark + text.replace(/\n(?=[^\n])/g, `\n${' '.repeat(mark.length)}`);

@@ -6,6 +6,7 @@
 	import { onMount } from 'svelte';
 	import { ownerSignedIn } from '$lib/owner';
 	import { ARENA_PROFILE } from '$lib/arena';
+	import { AI_ATTRIBUTION_URL } from '$lib/authorship';
 
 	interface Props {
 		type: string;
@@ -20,11 +21,13 @@
 		indexActivities?: import('$lib/posts-types').Post['indexActivities'];
 		/** For replies, likes and reposts: the verb and whose post it acts on. */
 		action?: import('$lib/utils/post-details').PostAction;
+		/** The post's AI Attribution statement, when some of its words are an AI's. */
+		attribution?: import('$lib/authorship').Attribution;
 		/** The links out and counts follow the date, where the right edge would set them beside something else. */
 		packed?: boolean;
 	}
 
-	let { type, date = '', year, showInteractions = true, permalink, syndication = [], showType = true, category, activeTag, indexActivities, action, packed = false }: Props = $props();
+	let { type, date = '', year, showInteractions = true, permalink, syndication = [], showType = true, category, activeTag, indexActivities, action, attribution, packed = false }: Props = $props();
 
 	function getCategories(cat: string | string[] | undefined): string[] {
 		if (!cat) return [];
@@ -85,6 +88,9 @@
 		{#each categories as cat (cat)}
 			<Chip href="/tags/{cat.toLowerCase()}/" active={cat.toLowerCase() === activeTag?.toLowerCase()}>#<span class="p-category">{cat}</span></Chip>
 		{/each}
+		{#if attribution}
+			<Chip href={AI_ATTRIBUTION_URL} class="ai-attribution" title={attribution.full} target="_blank" rel="noopener">{attribution.short}</Chip>
+		{/if}
 	</div>
 	{#if showInteractions || editHref}
 		<div class="meta-group meta-secondary">

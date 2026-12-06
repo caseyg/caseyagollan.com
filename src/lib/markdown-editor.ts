@@ -10,6 +10,7 @@ import {
 	convertFromMarkdownString, convertToMarkdownString
 } from 'svelte-lexical';
 import { FIGURE, IMAGE, FigureNode } from '$lib/components/editor/figure-node';
+import { AI, AiNode, joinAiRuns } from '$lib/components/editor/ai-node';
 import { QuoteBlockNode, quoteBlock } from '$lib/components/editor/quote-node';
 import { renderContent } from '$lib/utils/renderContent';
 
@@ -28,13 +29,13 @@ export function transformersFor(markdown = ''): Transformer[] {
 	const underscoreBold = count(markdown, /(?<![\w\\_])__(?![_\s])/g) > count(markdown, /(?<![\\*])\*\*(?![*\s])/g);
 	const first: TextFormatTransformer[] = [underscoreItalics ? ITALIC_UNDERSCORE : ITALIC_STAR, underscoreBold ? BOLD_UNDERSCORE : BOLD_STAR];
 	const text = [...first, ...TEXT_FORMAT_TRANSFORMERS.filter(t => !first.includes(t))];
-	const list: Transformer[] = [FIGURE, IMAGE, quoteBlock(() => list), HEADING, QUOTE, CODE, UNORDERED_LIST, ORDERED_LIST, RULE, ...text, LINK];
+	const list: Transformer[] = [FIGURE, IMAGE, quoteBlock(() => list), HEADING, QUOTE, CODE, UNORDERED_LIST, ORDERED_LIST, RULE, ...text, AI, LINK];
 	return list;
 }
 
 /** The rules for a new post. */
 export const transformers = transformersFor();
-export const nodes = [HeadingNode, QuoteNode, QuoteBlockNode, ListNode, ListItemNode, LinkNode, CodeNode, HorizontalRuleNode, FigureNode];
+export const nodes = [HeadingNode, QuoteNode, QuoteBlockNode, ListNode, ListItemNode, LinkNode, CodeNode, HorizontalRuleNode, FigureNode, AiNode];
 
 export function importMarkdown(markdown: string, list = transformersFor(markdown)): void {
 	convertFromMarkdownString(markdown.replace(/\r\n?/g, '\n'), list);
@@ -71,7 +72,7 @@ export function joinEmphasisAroundLinks(markdown: string): string {
 export function exportMarkdown(state: EditorState, list = transformers): string {
 	const markdown = state.read(() => convertToMarkdownString(list));
 	// Lexical escapes underscores everywhere, which breaks bare URLs when the post is rendered.
-	return joinEmphasisAroundLinks(markdown).replace(/https?:\/\/\S+/g, href => href.replace(/\\([_*~])/g, '$1'));
+	return joinAiRuns(joinEmphasisAroundLinks(markdown)).replace(/https?:\/\/\S+/g, href => href.replace(/\\([_*~])/g, '$1'));
 }
 
 /** Markdown's blocks, parted by blank lines. A code fence is one block, blank lines and all. */

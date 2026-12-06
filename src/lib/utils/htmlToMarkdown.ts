@@ -111,6 +111,12 @@ function inline(children: ElementContent[]): string {
 			out += `![${escapeText(String(child.properties.alt ?? ''))}](${destination(src)})`;
 			continue;
 		}
+		// Words an AI wrote keep their mark, which Markdown carries as the same tag.
+		if (name === 'ai') {
+			const by = typeof child.properties.by === 'string' && !/["<>]/.test(child.properties.by) ? ` by="${child.properties.by}"` : '';
+			out += `<ai${by}>${inline(child.children)}</ai>`;
+			continue;
+		}
 		if (unwrap(child)) { out += inline(child.children); continue; }
 		throw new Unsupported();
 	}

@@ -48,3 +48,5 @@ export const WithMixedMarks: Story = {
 		value: 'Sitting on a bench outside are "walkers", volunteers whose shift is just _being available_ to walk your cart home. \n\nEven if a business did decide to _pay somebody_ to walk you home, it  might just be...awkward?\n\nIt would be interesting to create a "social" software, where the only way to onboard is *accompanied*.'
 	}
 };
+/** Words an AI wrote show in their own face. The sparkle button marks the selection, or unmarks it when all of it is marked; typing inside a run parts it round what is typed. */
+export const WithAuthorship: Story = { args: { value: 'I wrote this sentence myself. <ai>This one was written by a model, with **bold** and a [link](https://example.com/) of its own.</ai> Then I carried on.\n\n<ai by="Claude">A whole paragraph of its words.</ai>' } };

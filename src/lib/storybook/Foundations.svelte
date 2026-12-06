@@ -1,6 +1,8 @@
 <script lang="ts">
 	/** Living reference for the tokens in `src/app.css`. Values are read from the page, so this never drifts. */
-	let { section }: { section: 'color' | 'type' | 'space' } = $props();
+	import { AI_GENERAL, AI_MODELS } from '$lib/authorship';
+
+	let { section }: { section: 'color' | 'type' | 'space' | 'authorship' } = $props();
 
 	const colors = [
 		['--bg-primary', 'Ground. The whole site sits on one flat gray.'],
@@ -71,6 +73,28 @@
 				</li>
 			{/each}
 		</ul>
+	{:else if section === 'authorship'}
+		<p class="intro">Casey's words are the white ones. Words an AI wrote are wrapped in <code class="inline">&lt;ai&gt;</code> and set in a face and tint of their own; <code class="inline">&lt;ai by="Claude"&gt;</code> says which, and a model on this list has its own look. Every face is openly licensed (SIL Open Font License): no maker's own typeface is used. The list is <code class="inline">AI_MODELS</code> in <code class="inline">src/lib/authorship.ts</code>, with a rule for each under <code class="inline">ai</code> in <code class="inline">src/app.css</code>.</p>
+		<ul class="authors">
+			<li>
+				<span><strong>Casey</strong><small>no mark</small></span>
+				<span><code>--font-sans</code><code>--text-primary</code></span>
+				<span class="said">I wrote this sentence myself, and I mean it.</span>
+			</li>
+			{#each AI_MODELS as model (model.id)}
+				<li>
+					<span><strong>{model.name}</strong><small>{model.maker} · by holds {model.match.map((word) => `“${word}”`).join(' or ')}</small></span>
+					<span><code>{model.font}</code><small>{model.face}</small><code>{model.color}</code></span>
+					<span class="said"><ai by={model.name}>A model wrote this sentence, with <strong>bold</strong>, <em>italics</em> and a <a href="https://example.com">link</a>.</ai></span>
+				</li>
+			{/each}
+			<li>
+				<span><strong>Another AI</strong><small>any other by, or none</small></span>
+				<span><code>{AI_GENERAL.font}</code><small>{AI_GENERAL.face}</small><code>{AI_GENERAL.color}</code></span>
+				<span class="said"><ai>A model wrote this sentence, with <strong>bold</strong>, <em>italics</em> and a <a href="https://example.com">link</a>.</ai></span>
+			</li>
+		</ul>
+		<p class="said mixed">I started this paragraph. <ai by="Claude">Claude carried it on for a sentence,</ai> <ai by="ChatGPT">ChatGPT added a clause,</ai> <ai by="Gemini">Gemini another,</ai> <ai>and a model nobody named finished the thought.</ai> The last word is mine.</p>
 	{:else if section === 'type'}
 		<p class="intro">One family, FF Dagny, across a nine-step scale. Size and weight carry hierarchy; color only steps down for metadata. Large sizes tighten slightly, small uppercase labels open up, and numerals are tabular wherever they line up in columns.</p>
 		<ul class="scale">
@@ -165,6 +189,33 @@
 		color: var(--text-muted);
 		font-size: var(--fs-xs);
 		font-variant-numeric: tabular-nums;
+	}
+
+	.authors li {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr);
+		align-items: center;
+		gap: var(--space-4);
+		padding: var(--space-3) 0;
+		border-top: 1px solid var(--border-subtle);
+	}
+
+	.said {
+		font-size: var(--fs-md);
+		line-height: var(--lh-relaxed);
+	}
+
+	.said a {
+		color: inherit;
+		text-decoration: underline;
+	}
+
+	.mixed {
+		max-width: var(--measure);
+	}
+
+	code.inline {
+		display: inline;
 	}
 
 	.use {

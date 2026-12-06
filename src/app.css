@@ -15,6 +15,80 @@
 	line-gap-override: 0%;
 }
 
+/* iA Writer Duo (SIL Open Font License, static/fonts/ia-writer-duo/LICENSE.md): the face of text an AI wrote. */
+@font-face {
+	font-family: 'iA Writer Duo';
+	src: url('/fonts/ia-writer-duo/iAWriterDuoS-Regular.woff2') format('woff2');
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'iA Writer Duo';
+	src: url('/fonts/ia-writer-duo/iAWriterDuoS-Italic.woff2') format('woff2');
+	font-weight: 400;
+	font-style: italic;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'iA Writer Duo';
+	src: url('/fonts/ia-writer-duo/iAWriterDuoS-Bold.woff2') format('woff2');
+	font-weight: 700;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'iA Writer Duo';
+	src: url('/fonts/ia-writer-duo/iAWriterDuoS-BoldItalic.woff2') format('woff2');
+	font-weight: 700;
+	font-style: italic;
+	font-display: swap;
+}
+
+/* Faces for the words of particular models, all under the SIL Open Font License (a LICENSE sits beside each). */
+@font-face {
+	font-family: 'Source Serif 4';
+	src: url('/fonts/source-serif-4/SourceSerif4-latin.woff2') format('woff2');
+	font-weight: 100 900;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'Source Serif 4';
+	src: url('/fonts/source-serif-4/SourceSerif4-latin-italic.woff2') format('woff2');
+	font-weight: 100 900;
+	font-style: italic;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'Inter';
+	src: url('/fonts/inter/Inter-latin.woff2') format('woff2');
+	font-weight: 100 900;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'Inter';
+	src: url('/fonts/inter/Inter-latin-italic.woff2') format('woff2');
+	font-weight: 100 900;
+	font-style: italic;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'Google Sans Flex';
+	src: url('/fonts/google-sans-flex/GoogleSansFlex-latin.woff2') format('woff2');
+	font-weight: 100 900;
+	font-style: normal;
+	font-display: swap;
+}
+
 :root {
 	/* Color: gray ground, white ink, blue for actions and selection. */
 	--bg-primary: gray;
@@ -33,6 +107,16 @@
 
 	/* Type */
 	--font-sans: ff-dagny-web-pro, 'Dagny Fallback', system-ui, -apple-system, sans-serif;
+	/* Text an AI wrote (<ai>): its own face and a quieter ink, so Casey's words stay the white ones. */
+	--font-ai: 'iA Writer Duo', var(--font-mono);
+	--text-ai: rgb(255 255 255 / 0.62);
+	/* A model the mark names (<ai by="Claude">) has a face and a tint of its own; the list is AI_MODELS in src/lib/authorship.ts. */
+	--font-ai-claude: 'Source Serif 4', Georgia, serif;
+	--text-ai-claude: rgb(255 219 200);
+	--font-ai-chatgpt: 'Inter', system-ui, sans-serif;
+	--text-ai-chatgpt: rgb(200 242 220);
+	--font-ai-gemini: 'Google Sans Flex', system-ui, sans-serif;
+	--text-ai-gemini: rgb(206 224 255);
 	--font-mono: ui-monospace, 'SF Mono', Menlo, Monaco, 'Cascadia Mono', monospace;
 	--fs-2xs: 0.6875rem;
 	--fs-xs: 0.75rem;
@@ -142,6 +226,50 @@ body {
 	font-kerning: normal;
 	margin: 0;
 	overflow-x: hidden;
+}
+
+/*
+ * Authorship: words an AI wrote are wrapped in <ai> wherever writing is shown (posts, cards,
+ * the editor). Duo is wider than the text face, so it is set a little smaller to sit on the line.
+ */
+ai {
+	font-family: var(--font-ai);
+	font-size: 0.9em;
+	font-weight: var(--fw-regular);
+	letter-spacing: 0;
+	color: var(--text-ai);
+}
+
+ai:is([by*='claude' i], [by*='anthropic' i]) {
+	font-family: var(--font-ai-claude);
+	font-size: 1em;
+	color: var(--text-ai-claude);
+}
+
+ai:is([by*='gpt' i], [by*='openai' i]) {
+	font-family: var(--font-ai-chatgpt);
+	font-size: 0.95em;
+	color: var(--text-ai-chatgpt);
+}
+
+ai:is([by*='gemini' i], [by*='google' i]) {
+	font-family: var(--font-ai-gemini);
+	font-size: 0.97em;
+	color: var(--text-ai-gemini);
+}
+
+/* Round whole paragraphs and lists it is a block, which keeps their space from what follows. */
+ai:has(> :is(p, ul, ol, blockquote, pre, h1, h2, h3, h4, table, figure)) {
+	display: block;
+	margin: 0 0 1em;
+}
+
+ai :is(strong, b) {
+	font-weight: 700;
+}
+
+ai a:any-link {
+	color: inherit;
 }
 
 ::selection {

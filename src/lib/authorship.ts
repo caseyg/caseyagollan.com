@@ -1,0 +1,118 @@
+import { fromHtml } from 'hast-util-from-html';
+import type { Nodes } from 'hast';
+
+/**
+ * Authorship: who wrote which words of a post. Words an AI wrote are wrapped in `<ai>…</ai>`
+ * (optionally `<ai by="Claude">`), in Markdown and HTML alike; everything else is Casey's.
+ * From those marks comes the post's AI Attribution statement (https://aiattribution.github.io).
+ */
+export interface Authorship {
+	/** Words in the text, and how many of them an AI wrote. */
+	words: number;
+	aiWords: number;
+	/** The AIs named by `by`, in the order met. */
+	by: string[];
+}
+
+/**
+ * The models whose words have a look of their own. A mark belongs to one when its `by` holds any
+ * of `match`, whatever else it says ("Claude", "claude-sonnet", "Anthropic's Claude"). The
+ * selectors under `ai` in src/app.css say the same and must be kept in step; any other `by`,
+ * or none, gets the general face (iA Writer Duo, light gray). Every face is openly licensed:
+ * no maker's own typeface is used.
+ */
+export interface AiModel {
+	id: string;
+	/** What the editor writes in `by`. */
+	name: string;
+	maker: string;
+	match: string[];
+	/** The face its words are set in, and the tokens that hold it and its tint. */
+	face: string;
+	font: string;
+	color: string;
+}
+export const AI_MODELS: AiModel[] = [
+	{ id: 'claude', name: 'Claude', maker: 'Anthropic', match: ['claude', 'anthropic'], face: 'Source Serif 4', font: '--font-ai-claude', color: '--text-ai-claude' },
+	{ id: 'chatgpt', name: 'ChatGPT', maker: 'OpenAI', match: ['gpt', 'openai'], face: 'Inter', font: '--font-ai-chatgpt', color: '--text-ai-chatgpt' },
+	{ id: 'gemini', name: 'Gemini', maker: 'Google', match: ['gemini', 'google'], face: 'Google Sans Flex', font: '--font-ai-gemini', color: '--text-ai-gemini' }
+];
+/** Any AI the list doesn't name, or a mark that names none. */
+export const AI_GENERAL = { face: 'iA Writer Duo', font: '--font-ai', color: '--text-ai' };
+
+/** The model a mark's `by` belongs to, if it is one with a look of its own. */
+export function aiModel(by: string | null | undefined): AiModel | undefined {
+	const said = (by ?? '').toLowerCase();
+	return said ? AI_MODELS.find(model => model.match.some(word => said.includes(word))) : undefined;
+}
+
+const SKIPPED = new Set(['script', 'style', 'template', 'pre', 'code', 'iframe']);
+const count = (text: string) => text.match(/[\p{L}\p{N}]+(?:['’.-][\p{L}\p{N}]+)*/gu)?.length ?? 0;
+
+export function authorship(html: string): Authorship {
+	const found: Authorship = { words: 0, aiWords: 0, by: [] };
+	if (!html) return found;
+	(function walk(node: Nodes, ai: boolean) {
+		if (node.type === 'text') {
+			const words = count(node.value);
+			found.words += words;
+			if (ai) found.aiWords += words;
+			return;
+		}
+		if (node.type === 'element') {
+			if (SKIPPED.has(node.tagName)) return;
+			if (node.tagName === 'ai') {
+				ai = true;
+				const by = typeof node.properties.by === 'string' ? node.properties.by.trim() : '';
+				if (by && !found.by.includes(by)) found.by.push(by);
+			}
+		}
+		if ('children' in node) for (const child of node.children) walk(child, ai);
+	})(fromHtml(html, { fragment: true }), false);
+	return found;
+}
+
+export const AI_ATTRIBUTION_URL = 'https://aiattribution.github.io/interpret-attribution';
+const VERSION = 'v1.0';
+const PROPORTIONS: [code: string, name: string][] = [['EAI', 'Entirely AI'], ['PAI', 'Primarily AI'], ['HAb', 'Human-AI blend'], ['Ph', 'Primarily human'], ['Eh', 'Entirely human']];
+
+export interface Attribution {
+	/** The abbreviated statement, e.g. "AIA Ph Nc Hin R Claude v1.0". */
+	short: string;
+	/** The same in words, e.g. "AIA Primarily human, New content, Human-initiated, Reviewed, Claude v1.0". */
+	full: string;
+}
+
+/**
+ * The AI Attribution statement for a text, from its marks: how much of it an AI wrote (all,
+ * most, about half, some), as new content Casey asked for and read before posting. Nothing
+ * for a text with no AI words: an unmarked post makes no claim either way.
+ */
+export function attribution(found: Authorship): Attribution | undefined {
+	if (!found.aiWords || !found.words) return undefined;
+	const share = found.aiWords / found.words;
+	const [code, name] = PROPORTIONS[share >= 1 ? 0 : share > 0.6 ? 1 : share >= 0.4 ? 2 : 3];
+	const model = found.by.join(', ');
+	return {
+		short: ['AIA', code, 'Nc', 'Hin', 'R', model, VERSION].filter(Boolean).join(' '),
+		full: `AIA ${[name, 'New content', 'Human-initiated', 'Reviewed', [model, VERSION].filter(Boolean).join(' ')].join(', ')}`
+	};
+}
+
+/** A statement written by hand (the `ai-attribution` property), with its words where it can be read. */
+export function statedAttribution(value: unknown): Attribution | undefined {
+	const short = (Array.isArray(value) ? value[0] : value);
+	if (typeof short !== 'string' || !/^AIA\s+\S/.test(short.trim())) return undefined;
+	const NAMES: Record<string, string> = { ...Object.fromEntries(PROPORTIONS), Se: 'Stylistic edits', Ce: 'Content edits', Nc: 'New content', Hin: 'Human-initiated', Ain: 'AI-initiated', R: 'Reviewed', Nr: 'No human review' };
+	const parts = short.trim().split(/\s+/).slice(1);
+	const version = /^v\d/.test(parts.at(-1) ?? '') ? parts.pop()! : '';
+	const codes: string[] = [];
+	while (parts.length && NAMES[parts[0]]) codes.push(NAMES[parts.shift()!]);
+	const model = parts.join(' ');
+	return { short: short.trim().replace(/\s+/g, ' '), full: `AIA ${[...codes, [model, version].filter(Boolean).join(' ')].filter(Boolean).join(', ')}` };
+}
+
+/** A post's statement: the one written on it, else the one its marks give. */
+export function postAttribution(html: string, stated?: unknown): Attribution | undefined {
+	return statedAttribution(stated) ?? attribution(authorship(html));
+}
