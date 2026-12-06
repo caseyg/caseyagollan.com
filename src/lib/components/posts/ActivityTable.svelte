@@ -25,38 +25,46 @@
 	/** Rows opened to show their parts, by label. */
 	const open = new SvelteSet<string>();
 	const toggle = (name: string) => (open.has(name) ? open.delete(name) : open.add(name));
+	/** The row last touched: on a phone its buttons show then, and no other row gives up room for them. */
+	let touched = $state<string>();
 	let all = $state(false);
 	const shown = $derived(limit && !all ? rows.slice(0, limit) : rows);
 </script>
 
 {#snippet figures(row: ActivityRow)}
-	<td class="figure">{row.count.toLocaleString('en-US')}</td>
-	<td class="figure ago">{agoLabel(row.ago)}</td>
-	<td class="strip"><TimeStrip values={row.months} marks={row.marks} /></td>
+	<td role="cell" class="figure">{row.count.toLocaleString('en-US')}</td>
+	<td role="cell" class="figure ago">{agoLabel(row.ago)}</td>
+	<td role="cell" class="strip"><TimeStrip values={row.months} marks={row.marks} /></td>
 {/snippet}
 
 <!--
 	Kinds of post, tags or people: how many posts each has, how long since the last, and when they fell.
 	A row with `parts` (a person of several accounts) is one line that opens to show each of them.
 -->
-<table class="activity" aria-label={label}>
-	<thead>
-		<tr>
-			<th scope="col">{label}</th>
-			<th scope="col" class="figure">Posts</th>
-			<th scope="col" class="figure">Ago</th>
-			<th scope="col" class="strip">Over time</th>
+<!-- The roles are said aloud because a phone lays the rows out as grids, which would otherwise drop the table's meaning. -->
+<!-- svelte-ignore a11y_no_redundant_roles -->
+<table class="activity" role="table" aria-label={label}>
+	<!-- svelte-ignore a11y_no_redundant_roles -->
+	<thead role="rowgroup">
+		<!-- svelte-ignore a11y_no_redundant_roles -->
+		<tr role="row">
+			<th scope="col" role="columnheader">{label}</th>
+			<th scope="col" role="columnheader" class="figure">Posts</th>
+			<th scope="col" role="columnheader" class="figure ago">Ago</th>
+			<th scope="col" role="columnheader" class="strip">Over time</th>
 		</tr>
 	</thead>
-	<tbody>
+	<!-- svelte-ignore a11y_no_redundant_roles -->
+	<tbody role="rowgroup">
 		{#each shown as row (row.label)}
 			{@const parts = row.parts ?? []}
 			{@const opened = parts.length > 0 && open.has(row.label)}
-			<tr>
+			<!-- svelte-ignore a11y_no_redundant_roles -->
+			<tr role="row" class:touched={touched === row.label} onpointerdown={(event) => event.pointerType !== 'mouse' && (touched = row.label)}>
 				{#if editor && editing !== undefined && row.id === editing}
-				<th scope="row" class="editing">{@render editor(row)}</th>
+				<th scope="row" role="rowheader" class="editing">{@render editor(row)}</th>
 				{:else}
-				<th scope="row" class:tooled={!!tools}>
+				<th scope="row" role="rowheader" class:tooled={!!tools}>
 					{#if row.icon}<span class="icon" aria-hidden="true">{row.icon}</span>{/if}
 					{#if parts.length}
 						<button type="button" class="opener" aria-expanded={opened} onclick={() => toggle(row.label)}>
@@ -72,8 +80,9 @@
 			</tr>
 			{#if opened}
 				{#each parts as part (part.label)}
-					<tr class="part">
-						<th scope="row">{#if part.href}<a href={part.href} rel={external ? 'noopener' : undefined}>{part.label}</a>{:else}{part.label}{/if}</th>
+					<!-- svelte-ignore a11y_no_redundant_roles -->
+					<tr role="row" class="part">
+						<th scope="row" role="rowheader">{#if part.href}<a href={part.href} rel={external ? 'noopener' : undefined}>{part.label}</a>{:else}{part.label}{/if}</th>
 						{@render figures(part)}
 					</tr>
 				{/each}
@@ -128,23 +137,30 @@
 		text-overflow: ellipsis;
 	}
 
+	/* No room is kept for buttons that aren't showing, so names have the whole column; they can still be reached by keyboard. */
 	.tools {
 		display: inline-flex;
 		flex: none;
 		gap: var(--space-1);
+		max-width: 0;
+		overflow: hidden;
 		/* The buttons are taller than a line: they overhang it, so a table with them is no taller than one without. */
 		margin-block: calc(var(--space-2) * -1);
 		opacity: 0;
 		transition: opacity var(--duration) var(--ease);
 	}
 
-	tr:hover .tools,
-	.tools:focus-within {
+	.tools:focus-within,
+	tr.touched .tools {
+		max-width: none;
+		overflow: visible;
 		opacity: 1;
 	}
 
-	@media (hover: none) {
-		.tools {
+	@media (hover: hover) {
+		tr:hover .tools {
+			max-width: none;
+			overflow: visible;
 			opacity: 1;
 		}
 	}
@@ -237,5 +253,56 @@
 	.strip {
 		width: 32%;
 		padding-inline-end: 0;
+	}
+
+	/* A phone: the name has the row to itself beside the figures, and the months get the full width under it. */
+	@media (max-width: 640px) {
+		.activity,
+		thead,
+		tbody {
+			display: block;
+		}
+
+		tr {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) 3.5rem 3.5rem;
+			align-items: center;
+		}
+
+		.figure {
+			width: auto;
+		}
+
+		td.ago {
+			padding-inline-end: 0;
+		}
+
+		/* A name being changed takes the whole line, its figures falling under it. */
+		tbody th.editing {
+			grid-column: 1 / -1;
+		}
+
+		.figure:not(.ago) {
+			grid-column: 2;
+		}
+
+		.ago {
+			grid-column: 3;
+		}
+
+		thead .strip {
+			display: none;
+		}
+
+		thead th.ago {
+			padding-inline-end: 0;
+		}
+
+		td.strip {
+			grid-column: 1 / -1;
+			width: auto;
+			padding-top: 0;
+			padding-bottom: var(--space-3);
+		}
 	}
 </style>
