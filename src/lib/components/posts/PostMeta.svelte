@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { Chip } from '$lib/components/ui';
-	import { firstPerNetwork, socialSource } from '$lib/social-card';
-	import WebmentionCounts from '$lib/components/WebmentionCounts.svelte';
+	import PostInteractions from './PostInteractions.svelte';
 	import { POST_TYPE_EMOJI, POST_TYPE_PLURALS } from '$lib/posts-types';
 	import { formatRelativeDate, formatAbsoluteDate } from '$lib/utils/formatDate';
 	import { onMount } from 'svelte';
@@ -21,9 +20,11 @@
 		indexActivities?: import('$lib/posts-types').Post['indexActivities'];
 		/** For replies, likes and reposts: the verb and whose post it acts on. */
 		action?: import('$lib/utils/post-details').PostAction;
+		/** The links out and counts follow the date, where the right edge would set them beside something else. */
+		packed?: boolean;
 	}
 
-	let { type, date = '', year, showInteractions = true, permalink, syndication = [], showType = true, category, activeTag, indexActivities, action }: Props = $props();
+	let { type, date = '', year, showInteractions = true, permalink, syndication = [], showType = true, category, activeTag, indexActivities, action, packed = false }: Props = $props();
 
 	function getCategories(cat: string | string[] | undefined): string[] {
 		if (!cat) return [];
@@ -53,7 +54,7 @@
 	const metaSyndication = $derived(hasCard ? [] : (syndication ?? []));
 </script>
 
-<div class="post-meta">
+<div class="post-meta" class:packed>
 	<div class="meta-group meta-primary">
 		{#if showType}
 			{#if activityTypes}
@@ -88,11 +89,7 @@
 	{#if showInteractions || editHref}
 		<div class="meta-group meta-secondary">
 			{#if showInteractions}
-				{#each firstPerNetwork(metaSyndication.map(link => socialSource(link))) as source (source.url)}
-					{#if source.hidden}<a class="u-syndication" href={source.url} hidden aria-hidden="true" tabindex="-1">{source.title}</a>
-					{:else}<Chip href={source.url} size="sm" class="u-syndication" title={source.title} aria-label={source.title} target="_blank" rel="noopener">{source.label}</Chip>{/if}
-				{/each}
-				<WebmentionCounts url={permalink} />
+				<PostInteractions url={permalink} syndication={metaSyndication} />
 			{/if}
 			<!-- The owner's edit link closes the row at its right edge, as an emoji like the links beside it. -->
 			{#if editHref}<Chip href={editHref} size="sm" class="edit-post" rel="nofollow" title="Edit this post" aria-label="Edit this post">✏️</Chip>{/if}
@@ -128,6 +125,14 @@
 	.meta-secondary {
 		margin-right: calc(-1 * var(--space-2));
 		margin-left: auto;
+	}
+
+	.packed {
+		justify-content: flex-start;
+	}
+
+	.packed .meta-secondary {
+		margin: 0;
 	}
 
 	.meta-secondary:empty {

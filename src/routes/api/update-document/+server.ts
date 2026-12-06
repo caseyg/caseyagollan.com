@@ -1,7 +1,9 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import OpenAI from 'openai';
-import { bioKey, cleanTopic, cleanTopics, HOME_BIO, insightKey, MAX_DOCUMENT, MAX_INSIGHT, MAX_TOPICS } from '$lib/home-insights';
+import { DEFAULT_HOME_ABOUT } from '$lib/home-about';
+import { readHomeAbout } from '$lib/server/home-about';
+import { bioKey, cleanTopic, cleanTopics, insightKey, MAX_DOCUMENT, MAX_INSIGHT, MAX_TOPICS } from '$lib/home-insights';
 import { rateLimited } from '$lib/server/rate-limit';
 
 export const prerender = false;
@@ -45,7 +47,9 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 
 		const clicked = cleanTopics(body.clickedTopics, MAX_TOPICS);
 		const topicList = clicked.length ? clicked : added.length ? added : [cleanTopic(label) ?? label.slice(0, 80)];
-		const cacheKey = bioKey(topicList);
+		// The text the bio starts from: what Casey saved on the homepage, else the build's.
+		const start = (await readHomeAbout(platform?.env?.PUBLISHING_STATE))?.intro ?? DEFAULT_HOME_ABOUT.intro;
+		const cacheKey = bioKey(topicList, start);
 		const sent = clip(body.currentDocument, MAX_DOCUMENT);
 
 		const kvCache = platform?.env?.INSIGHT_CACHE;
@@ -77,14 +81,14 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 					insight = found.join('\n\n');
 					// The bio it starts from must be the site's own too: the starting one, or the one cached for the topics before these.
 					const before = topicList.filter((topic) => !added.includes(topic));
-					trusted = !sent || sent === HOME_BIO || (before.length > 0 && (await kvCache.get(bioKey(before))) === sent);
+					trusted = !sent || sent === start || (before.length > 0 && (await kvCache.get(bioKey(before, start))) === sent);
 				}
 			} catch (kvError) {
 				console.error('KV cache error (ignoring):', kvError);
 			}
 		}
 
-		const document = sent || HOME_BIO;
+		const document = sent || start;
 		const openai = new OpenAI({ apiKey: INFERENCE_COOP_API_KEY, baseURL: 'https://gateway.inference.coop/v1' });
 
 		let newDocument: string;

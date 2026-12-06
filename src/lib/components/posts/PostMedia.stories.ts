@@ -10,3 +10,5 @@ export const Gallery: Story = { args: { photos: [{ url: '/sisu.gif', alt: 'Sisu'
 export const Audio: Story = { args: { photos: undefined, audio: [{ url: 'https://upload.wikimedia.org/wikipedia/commons/c/c8/Example.ogg', alt: 'Example recording', type: 'audio/ogg' }] } };
 /** An article's attached picture, as its page shows it above the title. */
 export const Lead: Story = { args: { lead: true } };
+/** Pictures as small squares in a row, with no captions, for a post in a short list. */
+export const Thumbnails: Story = { args: { thumb: true, photos: [{ url: '/sisu.gif', alt: 'Sisu' }, { url: '/author-avatar.webp', alt: 'Casey Gollan' }] } };

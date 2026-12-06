@@ -5,5 +5,7 @@ const meta = { title: 'Posts/NoteCard', component: NoteCard, args: { post: note 
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
+/** Counts in a footer under a line, where no meta line sits above the card. */
+export const WithFooter: Story = { args: { counts: true } };
 export const Reply: Story = { args: { post: reply } };
 export const Photo: Story = { args: { post: photo } };

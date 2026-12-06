@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { cleanAbout, DEFAULT_HOME_ABOUT, HOME_ABOUT_PATH } from '../src/lib/home-about';
+import { cleanAbout, DEFAULT_HOME_ABOUT, HOME_ABOUT_PATH, REPOSITORY_INTRO } from '../src/lib/home-about';
+import { bioKey } from '../src/lib/home-insights';
 import { aboutFile, parseAboutFile } from '../src/lib/home-about-file';
 import { SITE_IDENTITY, fediverseHandle } from '../src/lib/identity';
 import { commitHomeAbout, commitMessage } from '../src/lib/server/home-about';
@@ -29,6 +30,7 @@ describe('the homepage sections and h-card', () => {
 	test('the file in the content repository reads back as it was written', () => {
 		const file = aboutFile(about);
 		expect(file.startsWith('---\nbio: ')).toBe(true);
+		expect(file).toContain('\n## About Casey\n\nCasey is');
 		expect(file).toContain('\n## Currently\n\n');
 		expect(file).toContain('\n## Exploring\n\n- **');
 		expect(parseAboutFile(file)).toEqual(about);
@@ -39,7 +41,24 @@ describe('the homepage sections and h-card', () => {
 		expect(parseAboutFile('no front matter')).toBeNull();
 	});
 
+	test('a copy from before the text beside the graph could be edited gets the repository’s', () => {
+		const { intro, ...older } = about;
+		expect(cleanAbout(older)?.intro).toBe(REPOSITORY_INTRO);
+		expect(parseAboutFile(aboutFile(about).replace(/## About Casey\n\n[\s\S]*?\n\n(?=## Currently)/, ''))).toEqual({ ...about, intro: REPOSITORY_INTRO });
+		expect(cleanAbout({ ...about, intro: ' One.\n\n\n\nTwo. ' })?.intro).toBe('One.\n\nTwo.');
+		expect(cleanAbout({ ...about, intro: '' })).toBeNull();
+		expect(cleanAbout({ ...about, intro: 'x'.repeat(1201) })).toBeNull();
+	});
+
+	test('bios that grew from an edited starting text are cached apart', () => {
+		expect(bioKey(['b', 'a'], REPOSITORY_INTRO)).toBe('bio:a,b');
+		const edited = bioKey(['b', 'a'], 'Casey writes software.');
+		expect(edited).toMatch(/^bio:[a-z0-9]+:a,b$/);
+		expect(bioKey(['a'], 'Another start.')).not.toBe(bioKey(['a'], 'Casey writes software.'));
+	});
+
 	test('a commit message names what changed', () => {
+		expect(commitMessage(about, { ...about, intro: 'New.' })).toBe('Update the homepage\'s About Casey');
 		expect(commitMessage(about, { ...about, currently: 'New.' })).toBe('Update the homepage\'s Currently');
 		expect(commitMessage(about, { ...about, bio: 'New.', links: [] })).toBe('Update the homepage\'s bio and links');
 		expect(commitMessage(about, about)).toBe('Update the homepage');

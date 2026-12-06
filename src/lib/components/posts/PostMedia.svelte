@@ -8,7 +8,7 @@
 		audio?: MediaItem[];
 		/** An article's pictures above its title: featured, with no caption under them. */
 		lead?: boolean;
-		/** The lead as a card in a feed shows it: one small square, cropped to fill it. */
+		/** Small squares with no captions: an article's lead as a card in a feed shows it (one, filling the box it is given), or a note's pictures in a row in a short list. */
 		thumb?: boolean;
 	}
 
@@ -20,7 +20,7 @@
 		{#each photos as img (img.url)}
 			<figure>
 				<img src={img.url} alt={img.alt ?? 'Photo'} class={lead ? 'u-featured' : 'u-photo'} loading={lead ? 'eager' : 'lazy'} />
-				{#if img.alt && !lead}
+				{#if img.alt && !lead && !thumb}
 					<figcaption>{img.alt}</figcaption>
 				{/if}
 			</figure>
@@ -95,6 +95,19 @@
 		max-width: 100%;
 		height: auto;
 		border-radius: var(--radius-sm);
+	}
+
+	/* A note's pictures: a row of small squares. */
+	.thumb:not(.lead) {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+		margin: var(--space-2) 0;
+	}
+
+	.thumb:not(.lead) img {
+		width: 5rem;
+		height: 5rem;
 	}
 
 	figcaption {

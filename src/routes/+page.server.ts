@@ -2,6 +2,7 @@ import { building } from '$app/environment';
 import type { PageServerLoad } from './$types';
 import { DEFAULT_HOME_TEXT } from '$lib/home-text';
 import { cleanTelescope } from '$lib/telescope';
+import { getAllPosts } from '$lib/posts';
 import { loadHomeAbout } from '$lib/server/home-about';
 
 const SAVED = 'https://caseyagollan.com/api/home/text';
@@ -11,12 +12,24 @@ const committed = Object.values(import.meta.glob<string>('/content/pages/home/te
 const FALLBACK = cleanTelescope(committed) ?? DEFAULT_HOME_TEXT;
 
 /**
- * The telescopic text for the prerendered homepage. A build asks the live site for the text Casey
+ * The prerendered homepage's own words and newest posts. The telescopic text: A build asks the live site for the text Casey
  * last saved, so the page is built with it and nothing changes under a reader; when the site
  * can't be asked, the copy committed to the content repository stands in (or, before there is
  * one, this repository's), and the page catches up in the browser.
  */
-export const load: PageServerLoad = async ({ fetch }) => ({ ...(await loadHomeAbout(fetch, building)), ...(await homeText(fetch)) });
+export const load: PageServerLoad = async ({ fetch }) => ({ ...(await loadHomeAbout(fetch, building)), ...(await homeText(fetch)), ...(await latest()) });
+
+/** Casey's own newest writing for the front of the page: notes and articles, nothing liked, reposted or saved. */
+async function latest() {
+	const own = (await getAllPosts())
+		.filter((post) => (post.type === 'note' || post.type === 'article') && !post.draft && !post.deleted && post.visibility !== 'private')
+		.sort((a, b) => b.date.localeCompare(a.date));
+	return {
+		noteCards: own.filter((post) => post.type === 'note').slice(0, 3),
+		// A card shows a summary or the first words, so the rest of an article needn't travel with the page.
+		articleCards: own.filter((post) => post.type === 'article').slice(0, 4).map((post) => ({ ...post, content: post.content.slice(0, 600) }))
+	};
+}
 
 async function homeText(fetch: typeof globalThis.fetch) {
 	if (!building) return { homeText: FALLBACK };

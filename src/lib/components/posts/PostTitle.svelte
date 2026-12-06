@@ -9,9 +9,11 @@
 		context?: 'feed' | 'page';
 		/** Links the title to the post, for articles shown as previews. */
 		href?: string;
+		/** In a feed: `display` for the one post a page leads with. */
+		size?: 'subtitle' | 'display';
 	}
 
-	let { post, context = 'feed', href }: Props = $props();
+	let { post, context = 'feed', href, size = 'subtitle' }: Props = $props();
 
 	const bookmarkUrl = $derived(post.type === 'bookmark' ? post.bookmarkOf : undefined);
 </script>
@@ -19,7 +21,7 @@
 {#if post.title || bookmarkUrl}
 	<div class="post-title post-title--{context}">
 		<!-- p-name sits on the words alone, so the bookmark icon stays out of the post's name. -->
-		<Heading level={context === 'page' ? 1 : 3} size={context === 'page' ? 'title' : 'subtitle'}>
+		<Heading level={context === 'page' ? 1 : 3} size={context === 'page' ? 'title' : size}>
 			{#if bookmarkUrl}
 				<BookmarkTitle url={bookmarkUrl} title={post.title} />
 			{:else if href}
