@@ -7,27 +7,29 @@
 	import { PostCard } from '$lib/components/posts';
 	import { Button, Corner, Divider, SegmentedPill } from '$lib/components/ui';
 	import { liveHomeAbout } from '$lib/home-about-client.svelte';
-	import { HOME_OPTIONS } from '$lib/home-options';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 
-	const option = $derived(data.option);
-	const current = $derived(HOME_OPTIONS.find(({ value }) => value === option) ?? HOME_OPTIONS[0]);
-	const menu = HOME_OPTIONS.map((item) => ({ ...item, href: `/home/options/${item.value}` }));
+	// The same sections the homepage's corner lists.
+	const menu = [
+		{ value: 'top', label: 'Casey Gollan', href: '#top', icon: '👋' },
+		{ value: 'currently', label: 'Currently', href: '#currently', icon: '📍' },
+		{ value: 'exploring', label: 'Exploring', href: '#exploring', icon: '🧭' }
+	];
 	// Casey's own words on this page, with their pencils for the signed-in owner.
 	const home = liveHomeAbout(() => data.about, () => data.aboutHtml);
 	onMount(() => void home.load());
 </script>
 
 <svelte:head>
-	<title>{current.label} - Casey Gollan</title>
+	<title>Front page - Casey Gollan</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
 <Nav currentPage="home" />
 <Corner as="nav" side="start" aria-label="On this page">
-	<SegmentedPill size="md" tone="quiet" compact segments={[{ label: current.label, href: `/home/options/${option}`, icon: current.icon, current: true, menu, menuActive: option }]} />
+	<SegmentedPill size="md" tone="quiet" compact segments={[{ label: menu[0].label, href: '#top', icon: menu[0].icon, current: true, menu, menuActive: 'top' }]} />
 </Corner>
 
 {#snippet heading(title: string, href: string, more: string)}
@@ -37,11 +39,10 @@
 	</header>
 {/snippet}
 
-{#if option === 'front'}
-	<!-- A front page: the newest article large with other recent ones beside it, notes in one row, the graph with the bio that rewrites itself, then Now and the h-card. -->
-	<section class="band band--top"><div class="hello"><HomeTextLive source={data.homeText} /></div></section>
+	<!-- A front page: the newest article large with other recent ones beside it, notes in one row, the graph with the bio that rewrites itself, then Currently and Exploring side by side and the h-card. -->
+	<section class="band band--top" id="top"><div class="hello"><HomeTextLive source={data.homeText} /></div></section>
 	<section class="band band--tight">
-		{@render heading('Articles', '/type/articles/', 'All articles')}
+		{@render heading('Writing', '/type/articles/', 'All writing')}
 		<div class="front">
 			<div>{#each data.articleCards.slice(0, 1) as post (post.filePath)}<PostCard {post} featured showType={false} />{/each}</div>
 			<div>
@@ -60,14 +61,8 @@
 	</section>
 	<GraphHero size="band" intro={home.about.intro} editable={home.editable} onsave={(text) => home.save({ intro: text })} />
 	<section class="band band--tight about">
-		<HomeAbout about={home.about} html={home.html} editable={home.editable} save={home.save} parts={['currently', 'card']} titles={{ currently: 'Now' }} brief moreHref="/home/options/now" />
+		<HomeAbout about={home.about} html={home.html} editable={home.editable} save={home.save} />
 	</section>
-{:else}
-	<!-- Now: what Currently becomes, a page of its own that the front page gives the first lines of. -->
-	<section class="band band--top band--reading about">
-		<HomeAbout about={home.about} html={home.html} editable={home.editable} save={home.save} titles={{ currently: 'Now' }} />
-	</section>
-{/if}
 
 <style>
 	.band {
@@ -85,10 +80,6 @@
 
 	.band--top {
 		padding-top: calc(var(--nav-lane) + var(--space-7));
-	}
-
-	.band--reading {
-		max-width: calc(var(--measure) + 2 * var(--spacing-md));
 	}
 
 	.hello {
