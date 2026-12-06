@@ -10,11 +10,15 @@
 	import { getPostAction } from '$lib/utils/post-details';
 	import { renderContentSync } from '$lib/utils/renderContent';
 	import { pageLead } from '$lib/post-lead';
+	import { postAttribution } from '$lib/authorship';
 
 	let { data }: { data: PageData } = $props();
 	const creator = fediverseHandle();
 	// An article's pictures from its metadata go above its title, unless its text already shows them.
 	const lead = $derived(pageLead(data.post));
+
+	// Words marked as an AI's give the post its AI Attribution statement, unless one is written on it.
+	const attribution = $derived(postAttribution(renderContentSync(data.post.content, data.post.contentFormat), data.post.properties?.['ai-attribution']));
 
 	const permalink = `/${data.year}/${data.month}/${data.day}/${data.post.slug}/`;
 	// The description is the post's visible text, not its Markdown or HTML source, and not its pictures' captions.
@@ -56,6 +60,7 @@
 			syndication={data.post.syndication}
 			category={data.post.category}
 			action={getPostAction(data.post)}
+			{attribution}
 		/>
 
 		<PostTitle post={data.post} context="page" />

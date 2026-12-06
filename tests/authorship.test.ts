@@ -1,0 +1,144 @@
+import { describe, expect, test } from 'bun:test';
+import { fromHtml } from 'hast-util-from-html';
+import { AI_MODELS, aiLabel, aiModel, aiWarning, attribution, authorship, postAttribution, statedAttribution } from '../src/lib/authorship';
+import { renderContent } from '../src/lib/utils/renderContent';
+import { htmlToMarkdown } from '../src/lib/utils/htmlToMarkdown';
+import { readableText } from '../src/lib/server/publishing/readable-text';
+import { publicationForPost } from '../src/lib/server/publishing/publication';
+import { syndicate, syndicationText } from '../src/lib/server/publishing/syndication';
+import { parsePost } from '../src/lib/server/parse-post';
+
+describe('the <ai> mark', () => {
+	test('wraps words in a line, with the Markdown inside still read', () => {
+		expect(renderContent('Mine. <ai>Its **own** words.</ai>').trim()).toBe('<p>Mine. <ai>Its <strong>own</strong> words.</ai></p>');
+		expect(renderContent('<ai by="Claude">All of it.</ai>').trim()).toBe('<p><ai by="Claude">All of it.</ai></p>');
+	});
+
+	test('wraps whole paragraphs and lists', () => {
+		const html = renderContent('<ai>\n\nOne paragraph.\n\n- and\n- a list\n\n</ai>\n\nMine.');
+		expect(html.replace(/\n/g, '')).toBe('<ai><p>One paragraph.</p><ul><li>and</li><li>a list</li></ul></ai><p>Mine.</p>');
+	});
+
+	test('keeps nothing but which AI', () => {
+		expect(renderContent('<ai by="Claude" onclick="x()" style="color:red">words</ai>').trim()).toBe('<p><ai by="Claude">words</ai></p>');
+		expect(renderContent('<ai>words</ai>', 'html')).toBe('<ai>words</ai>');
+	});
+
+	test('survives HTML turned into Markdown', () => {
+		expect(htmlToMarkdown('<p>Mine. <ai by="Claude">Its <em>own</em> words.</ai></p>')).toBe('Mine. <ai by="Claude">Its *own* words.</ai>');
+	});
+
+	test('goes out to social copies as its words, paragraphs kept apart', () => {
+		const text = (markdown: string) => readableText(fromHtml(renderContent(markdown), { fragment: true }));
+		expect(text('Mine. <ai>Its words.</ai>')).toBe('Mine. Its words.');
+		expect(text('<ai>\n\nOne.\n\nTwo.\n\n</ai>\n\nMine.')).toBe('One.\n\nTwo.\n\nMine.');
+	});
+});
+
+describe('AI Attribution statement', () => {
+	const of = (markdown: string) => attribution(authorship(renderContent(markdown)));
+
+	test('none for a post with no marked words', () => {
+		expect(of('All of this is mine.')).toBeUndefined();
+	});
+
+	test('says how much of the post an AI wrote', () => {
+		expect(of('one two three four five six seven eight <ai>nine ten</ai>')?.short).toBe('AIA Ph Nc Hin R v1.0');
+		expect(of('one two three four five <ai>six seven eight nine ten</ai>')?.short).toBe('AIA HAb Nc Hin R v1.0');
+		expect(of('one two <ai>three four five six seven eight nine ten</ai>')?.short).toBe('AIA PAI Nc Hin R v1.0');
+		expect(of('<ai>\n\none two\n\nthree\n\n</ai>')?.short).toBe('AIA EAI Nc Hin R v1.0');
+	});
+
+	test('names the AI when the mark does, and reads out in words', () => {
+		const found = of('one two three four <ai by="Claude">five</ai>');
+		expect(found).toEqual({ short: 'AIA Ph Nc Hin R Claude v1.0', full: 'AIA Primarily human, New content, Human-initiated, Reviewed, Claude v1.0' });
+	});
+
+	test('counts no code, and words not marks', () => {
+		expect(authorship(renderContent('Mine `code here` <ai>its **two**</ai>'))).toEqual({ words: 3, aiWords: 2, by: [] });
+	});
+
+	test('a statement written on the post wins over the marks', () => {
+		expect(statedAttribution('AIA Ph Se Hin R Claude v1.0')?.full).toBe('AIA Primarily human, Stylistic edits, Human-initiated, Reviewed, Claude v1.0');
+		expect(statedAttribution(['AIA Eh v1.0'])).toEqual({ short: 'AIA Eh v1.0', full: 'AIA Entirely human, v1.0' });
+		expect(statedAttribution('nothing like one')).toBeUndefined();
+		expect(postAttribution('<p><ai>all</ai></p>', ['AIA Ph Se Hin R v1.0'])?.short).toBe('AIA Ph Se Hin R v1.0');
+		expect(postAttribution('<p><ai>all</ai></p>')?.short).toBe('AIA EAI Nc Hin R v1.0');
+	});
+});
+
+describe('models with a look of their own', () => {
+	test('a mark belongs to a model when its by says so, however it is written', () => {
+		expect(aiModel('Claude')?.id).toBe('claude');
+		expect(aiModel('claude-sonnet-5-5')?.id).toBe('claude');
+		expect(aiModel('GPT-5')?.id).toBe('chatgpt');
+		expect(aiModel('OpenAI o3')?.id).toBe('chatgpt');
+		expect(aiModel('Gemini 3 Pro')?.id).toBe('gemini');
+		expect(aiModel('GLM 5.3')?.id).toBe('glm');
+		expect(aiModel('Z.ai')?.id).toBe('glm');
+		expect(aiModel('deepseek-chat')?.id).toBe('deepseek');
+		expect(aiModel('Mistral')).toBeUndefined();
+		expect(aiModel('')).toBeUndefined();
+	});
+
+	test('a social copy of a post with an AI\'s words goes out under a warning', async () => {
+		expect(aiWarning('<p>All mine.</p>')).toBeUndefined();
+		expect(aiWarning('<p>Mine. <ai by="Claude Fable 5.2">Not mine.</ai> <ai by="gpt-5">Nor this.</ai></p>')).toBe('Partly written by AI: Claude Fable 5.2, gpt-5');
+		expect(aiWarning('<ai><p>None of it mine.</p></ai>')).toBe('Written by AI');
+
+		const post = parsePost('---\ndate: 2026-12-06\n---\nMine. <ai by="Claude Fable 5.2">Not mine.</ai>', 'notes', '2026-12-06-mixed.md');
+		const publication = await publicationForPost(post);
+		expect(publication.warning).toBe('Partly written by AI: Claude Fable 5.2');
+		expect((await publicationForPost(parsePost('---\ndate: 2026-12-06\n---\nAll mine.', 'notes', '2026-12-06-mine.md'))).warning).toBeUndefined();
+
+		// Mastodon carries it as the content warning; the text is as it was.
+		const copy = { ...publication, idempotencyKey: 'k' };
+		let sent: URLSearchParams | undefined;
+		await syndicate('mastodon', copy, { mastodon: { instance: 'https://mastodon.social', token: 'secret' } }, async (_url, init) => {
+			sent = new URLSearchParams(String(init?.body));
+			return Response.json({ url: 'https://mastodon.social/@casey/1', id: '1' });
+		});
+		expect(sent?.get('spoiler_text')).toBe('Partly written by AI: Claude Fable 5.2');
+		expect(sent?.get('status')).not.toContain('written by AI');
+
+		// Bluesky has no label for it, so a copy nobody rewrote opens with it, inside the limit.
+		const blue = syndicationText(copy, 300, 3000, 'bluesky');
+		expect(blue.startsWith('Partly written by AI: Claude Fable 5.2\n\nMine. Not mine.')).toBe(true);
+		expect(syndicationText({ ...copy, text: 'word '.repeat(200) }, 300, 3000, 'bluesky').length).toBeLessThanOrEqual(300);
+		expect(syndicationText({ ...copy, draft: 'Rewritten.' }, 300, 3000, 'bluesky')).toBe('Rewritten.');
+	});
+
+	test('each model has its mark, drawn in its brand colour', async () => {
+		const css = await Bun.file(new URL('../src/app.css', import.meta.url)).text();
+		for (const one of AI_MODELS) {
+			expect(await Bun.file(new URL(`../static/logos/ai/${one.id}.svg`, import.meta.url)).exists()).toBe(true);
+			expect(css).toContain(`--logo-ai: url('/logos/ai/${one.id}.svg'); --logo-ai-color: var(--brand-ai-${one.id});`);
+		}
+	});
+
+	test('the tip names the maker and the model as the mark has it', () => {
+		expect(aiLabel('Claude')).toBe('Anthropic · Claude');
+		expect(aiLabel('Claude Fable 5.2')).toBe('Anthropic · Claude Fable 5.2');
+		expect(aiLabel('gpt-5')).toBe('OpenAI · gpt-5');
+		expect(aiLabel('OpenAI')).toBe('OpenAI · ChatGPT');
+		expect(aiLabel('OpenAI o3')).toBe('OpenAI o3');
+		expect(aiLabel('DeepSeek')).toBe('DeepSeek');
+		expect(aiLabel('GLM 5.3')).toBe('Z.ai · GLM 5.3');
+		expect(aiLabel('Mistral Large')).toBe('Mistral Large');
+		expect(aiLabel('')).toBe('AI');
+		expect(aiLabel(null)).toBe('AI');
+	});
+
+	test('the stylesheet has a rule and tokens for each, matching the same words', async () => {
+		const css = await Bun.file(new URL('../src/app.css', import.meta.url)).text();
+		for (const model of AI_MODELS) {
+			expect(css).toContain(`ai:is(${model.match.map(word => `[by*='${word}' i]`).join(', ')})`);
+			expect(css).toContain(`${model.font}:`);
+			expect(css).toContain(`${model.color}:`);
+			expect(css).toContain(`'${model.face}'`);
+			expect(css).toContain(`--brand-ai-${model.id}: ${model.brand};`);
+			// A maker's own face is only ever named for a reader who has it: no file of it is served.
+			if (model.own) expect(css).not.toMatch(new RegExp(`@font-face[^}]*'${model.own}'`));
+		}
+	});
+});

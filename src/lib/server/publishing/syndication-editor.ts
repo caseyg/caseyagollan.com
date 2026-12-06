@@ -27,6 +27,8 @@ export interface Destination {
  available: boolean; pending: boolean;
  /** A send recorded here whose link is not yet saved on the post. */
  unrecorded: boolean;
+ /** The content warning this network's posts go out under, when an AI wrote some of the post. */
+ warning?: string;
 }
 
 /** Use the same owner session as /account, without minting an access token. */
@@ -74,7 +76,9 @@ export async function editorDestinations(config: PublishingConfig, post: Post): 
   // A send in progress shows what it is sending; otherwise the post's stored thread, or one generated post.
   const thread = receipt?.thread?.length ? receipt.thread : receipt?.draft === undefined && publication.thread ? publication.thread : [receipt?.draft ?? syndicationText({ ...publication, idempotencyKey: 'preview', template: templates[service] }, limit, service === 'bluesky' ? 3000 : Infinity)];
   return { service, name: names[service], links, unrecorded: links.length > saved.length, available: !!config.state && !!config.syndication?.[service],
-   pending: receipt?.status === 'sending', limit, draft: thread[0], thread };
+   pending: receipt?.status === 'sending', limit, draft: thread[0], thread,
+   // Mastodon posts go out under this content warning; Bluesky has none, so its text opens with it.
+   ...(service === 'mastodon' && publication.warning ? { warning: publication.warning } : {}) };
  }));
 }
 
@@ -154,7 +158,7 @@ export async function sendEditorDrafts(config: PublishingConfig, post: Post, rev
   try { prepared[target.service] = await preparePhotos(target.service, photos, photoSources(config)); }
   catch (cause) { throw new ProtocolError(422, 'invalid_request', cause instanceof DeliveryError ? `${cause.message}. Nothing was posted.` : `The photos could not be read for ${target.name}. Nothing was posted.`); }
  }
- const event: DeliveryEvent = { source: publication.url, revision: publication.revision, action: 'publish', targets: [], syndicateTo: [], text: publication.text, title: publication.title, published: publication.published, sourcePath: publication.sourcePath, ...(publication.previousUrls?.length ? { previousSources: publication.previousUrls } : {}) };
+ const event: DeliveryEvent = { source: publication.url, revision: publication.revision, action: 'publish', targets: [], syndicateTo: [], text: publication.text, title: publication.title, published: publication.published, sourcePath: publication.sourcePath, ...(publication.previousUrls?.length ? { previousSources: publication.previousUrls } : {}), ...(publication.warning ? { warning: publication.warning } : {}) };
  const progress: DeliveryProgress = { webmentions: [], syndication: {}, syndicationStartedAt: {} };
  const messages: string[] = [];
  for (const target of chosen) {

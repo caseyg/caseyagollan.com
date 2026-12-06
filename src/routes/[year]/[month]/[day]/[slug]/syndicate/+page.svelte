@@ -8,7 +8,7 @@
 	import OwnerSignIn from '$lib/components/composer/OwnerSignIn.svelte';
 	import SyndicationList from '$lib/components/composer/SyndicationList.svelte';
 	import AttachedPhotos from '$lib/components/editor/AttachedPhotos.svelte';
-	import { Notice, Page, PageHeader, CheckboxGroup, ToggleChip } from '$lib/components/ui';
+	import { Chip, Notice, Page, PageHeader, CheckboxGroup, ToggleChip } from '$lib/components/ui';
 	import ThreadComposer from '$lib/components/composer/ThreadComposer.svelte';
 	import { characterCount, mentionQuery, altLength, PHOTO_LIMITS, type SocialService, type FollowedAccount } from '$lib/social-text';
 	import { maxThreadPosts, splitIntoThread } from '$lib/social-thread';
@@ -189,6 +189,7 @@
 							<ToggleChip value={destination.service} title="Post to {destination.name}">{destination.name}</ToggleChip>
 						{/each}
 					</CheckboxGroup>
+					{#each chosen as destination (destination.service)}{#if destination.warning}<Chip title="{destination.name} content warning">CW: {destination.warning}</Chip>{/if}{/each}
 					{#if chosen.length > 1}<Button variant="icon" icon="link" label={linked ? 'Text is shared. Edit each separately' : 'Share one text'} pressed={linked} onclick={toggleLinked} />{/if}
 					{#snippet end()}
 						{#each shown as destination (destination.service)}

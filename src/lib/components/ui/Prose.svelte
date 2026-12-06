@@ -68,6 +68,12 @@
 		transition: text-decoration-color var(--duration) var(--ease);
 	}
 
+	/* A link in words an AI wrote keeps their ink (see `ai` in app.css). */
+	.prose :global(ai a) {
+		color: inherit;
+		text-decoration-color: color-mix(in srgb, currentColor 55%, transparent);
+	}
+
 	.prose :global(a:hover) {
 		text-decoration-color: currentColor;
 	}

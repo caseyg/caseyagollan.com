@@ -15,6 +15,104 @@
 	line-gap-override: 0%;
 }
 
+/* iA Writer Duo (SIL Open Font License, static/fonts/ia-writer-duo/LICENSE.md): the face of text an AI wrote. */
+@font-face {
+	font-family: 'iA Writer Duo';
+	src: url('/fonts/ia-writer-duo/iAWriterDuoS-Regular.woff2') format('woff2');
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'iA Writer Duo';
+	src: url('/fonts/ia-writer-duo/iAWriterDuoS-Italic.woff2') format('woff2');
+	font-weight: 400;
+	font-style: italic;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'iA Writer Duo';
+	src: url('/fonts/ia-writer-duo/iAWriterDuoS-Bold.woff2') format('woff2');
+	font-weight: 700;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'iA Writer Duo';
+	src: url('/fonts/ia-writer-duo/iAWriterDuoS-BoldItalic.woff2') format('woff2');
+	font-weight: 700;
+	font-style: italic;
+	font-display: swap;
+}
+
+/* Faces for the words of particular models, all under the SIL Open Font License (a LICENSE sits beside each). */
+@font-face {
+	font-family: 'Source Serif 4';
+	src: url('/fonts/source-serif-4/SourceSerif4-latin.woff2') format('woff2');
+	font-weight: 100 900;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'Source Serif 4';
+	src: url('/fonts/source-serif-4/SourceSerif4-latin-italic.woff2') format('woff2');
+	font-weight: 100 900;
+	font-style: italic;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'Inter';
+	src: url('/fonts/inter/Inter-latin.woff2') format('woff2');
+	font-weight: 100 900;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'Inter';
+	src: url('/fonts/inter/Inter-latin-italic.woff2') format('woff2');
+	font-weight: 100 900;
+	font-style: italic;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'Google Sans Flex';
+	src: url('/fonts/google-sans-flex/GoogleSansFlex-latin.woff2') format('woff2');
+	font-weight: 100 900;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'Geist';
+	src: url('/fonts/geist/Geist-latin.woff2') format('woff2');
+	font-weight: 100 900;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'DM Sans';
+	src: url('/fonts/dm-sans/DMSans-latin.woff2') format('woff2');
+	font-weight: 100 900;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'DM Sans';
+	src: url('/fonts/dm-sans/DMSans-latin-italic.woff2') format('woff2');
+	font-weight: 100 900;
+	font-style: italic;
+	font-display: swap;
+}
+
 :root {
 	/* Color: gray ground, white ink, blue for actions and selection. */
 	--bg-primary: gray;
@@ -33,6 +131,31 @@
 
 	/* Type */
 	--font-sans: ff-dagny-web-pro, 'Dagny Fallback', system-ui, -apple-system, sans-serif;
+	/* Text an AI wrote (<ai>): its own face and a quieter ink, so Casey's words stay the white ones. */
+	--font-ai: 'iA Writer Duo', var(--font-mono);
+	--text-ai: rgb(255 255 255 / 0.62);
+	/*
+	 * A model the mark names (<ai by="Claude">) has its maker's face and colour; the list is AI_MODELS
+	 * in src/lib/authorship.ts. A maker's own face that isn't openly licensed (Anthropic Serif, OpenAI
+	 * Sans) is named first and used where the reader has it installed; the site serves only the open
+	 * face after it. --brand-ai-* is the maker's colour as given; where that colour can't be read on
+	 * the gray ground, the words take a tint of it.
+	 */
+	--font-ai-claude: 'Anthropic Serif', 'Source Serif 4', Georgia, serif;
+	--brand-ai-claude: #d97757;
+	--text-ai-claude: color-mix(in oklab, var(--brand-ai-claude) 38%, white);
+	--font-ai-chatgpt: 'OpenAI Sans', 'Inter', system-ui, sans-serif;
+	--brand-ai-chatgpt: #000000;
+	--text-ai-chatgpt: var(--brand-ai-chatgpt);
+	--font-ai-gemini: 'Google Sans Flex', system-ui, sans-serif;
+	--brand-ai-gemini: #4285f4;
+	--text-ai-gemini: color-mix(in oklab, var(--brand-ai-gemini) 38%, white);
+	--font-ai-glm: 'Geist', system-ui, sans-serif;
+	--brand-ai-glm: #000000;
+	--text-ai-glm: var(--brand-ai-glm);
+	--font-ai-deepseek: 'DM Sans', system-ui, sans-serif;
+	--brand-ai-deepseek: #4d6bfe;
+	--text-ai-deepseek: color-mix(in oklab, var(--brand-ai-deepseek) 38%, white);
 	--font-mono: ui-monospace, 'SF Mono', Menlo, Monaco, 'Cascadia Mono', monospace;
 	--fs-2xs: 0.6875rem;
 	--fs-xs: 0.75rem;
@@ -142,6 +265,123 @@ body {
 	font-kerning: normal;
 	margin: 0;
 	overflow-x: hidden;
+}
+
+/*
+ * Authorship: words an AI wrote are wrapped in <ai> wherever writing is shown (posts, cards,
+ * the editor). Duo is wider than the text face, so it is set a little smaller to sit on the line.
+ */
+ai {
+	font-family: var(--font-ai);
+	font-size: 0.9em;
+	font-weight: var(--fw-regular);
+	letter-spacing: 0;
+	color: var(--text-ai);
+}
+
+ai:is([by*='claude' i], [by*='anthropic' i]) {
+	font-family: var(--font-ai-claude);
+	font-size: 1em;
+	color: var(--text-ai-claude);
+}
+
+ai:is([by*='gpt' i], [by*='openai' i]) {
+	font-family: var(--font-ai-chatgpt);
+	font-size: 0.95em;
+	color: var(--text-ai-chatgpt);
+}
+
+ai:is([by*='gemini' i], [by*='google' i]) {
+	font-family: var(--font-ai-gemini);
+	font-size: 0.97em;
+	color: var(--text-ai-gemini);
+}
+
+ai:is([by*='glm' i], [by*='z.ai' i], [by*='zhipu' i]) {
+	font-family: var(--font-ai-glm);
+	font-size: 0.97em;
+	color: var(--text-ai-glm);
+}
+
+ai:is([by*='deepseek' i]) {
+	font-family: var(--font-ai-deepseek);
+	font-size: 0.97em;
+	color: var(--text-ai-deepseek);
+}
+
+/* Round whole paragraphs and lists it is a block, which keeps their space from what follows. */
+ai:has(> :is(p, ul, ol, blockquote, pre, h1, h2, h3, h4, table, figure)) {
+	display: block;
+	margin: 0 0 1em;
+}
+
+/*
+ * Each run opens with its maker's mark in the maker's colour (static/logos/ai/, one file per model
+ * id, a sparkle for a model with none). A run round whole paragraphs carries it on its first one.
+ * Not in the editor, where a caret would have to step round it.
+ */
+ai {
+	--logo-ai: url('/logos/ai/ai.svg');
+	--logo-ai-color: currentColor;
+}
+
+ai:is([by*='claude' i], [by*='anthropic' i]) { --logo-ai: url('/logos/ai/claude.svg'); --logo-ai-color: var(--brand-ai-claude); }
+ai:is([by*='gpt' i], [by*='openai' i]) { --logo-ai: url('/logos/ai/chatgpt.svg'); --logo-ai-color: var(--brand-ai-chatgpt); }
+ai:is([by*='gemini' i], [by*='google' i]) { --logo-ai: url('/logos/ai/gemini.svg'); --logo-ai-color: var(--brand-ai-gemini); }
+ai:is([by*='glm' i], [by*='z.ai' i], [by*='zhipu' i]) { --logo-ai: url('/logos/ai/glm.svg'); --logo-ai-color: var(--brand-ai-glm); }
+ai:is([by*='deepseek' i]) { --logo-ai: url('/logos/ai/deepseek.svg'); --logo-ai-color: var(--brand-ai-deepseek); }
+
+ai:not(:has(> :is(p, ul, ol, blockquote, pre, h1, h2, h3, h4, table, figure)))::before,
+ai:has(> :is(p, ul, ol, blockquote, pre, h1, h2, h3, h4, table, figure)) > :is(p, h1, h2, h3, h4, blockquote):first-child::before {
+	content: '';
+	display: inline-block;
+	width: 0.82em;
+	height: 0.82em;
+	margin-right: 0.3em;
+	vertical-align: -0.08em;
+	background: var(--logo-ai-color);
+	mask: var(--logo-ai) center / contain no-repeat;
+}
+
+ai ai::before,
+[contenteditable='true'] ai::before {
+	content: none !important;
+}
+
+/*
+ * Whatever their face and colour, words an AI wrote are a little out of focus until they are
+ * looked at: under the pointer, with focus inside, or tapped (AuthorTips sets data-shown). Not in
+ * the editor, where they are being worked on, nor for a reader who asks for more contrast.
+ */
+ai {
+	filter: blur(0.03em);
+	transition: filter var(--duration) var(--ease);
+}
+
+ai:is(:hover, :focus-within, [data-shown]),
+ai ai,
+[contenteditable='true'] ai {
+	filter: none;
+}
+
+@media (prefers-contrast: more) {
+	ai {
+		filter: none;
+	}
+}
+
+@media print {
+	ai {
+		filter: none;
+	}
+}
+
+ai :is(strong, b) {
+	font-weight: 700;
+}
+
+ai a:any-link {
+	color: inherit;
 }
 
 ::selection {

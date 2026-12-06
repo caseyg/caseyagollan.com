@@ -17,7 +17,14 @@ export interface SyndicationPost {url:string;text:string;title?:string;published
  /** A reviewed thread: each entry is one post, sent as a reply to the one before. */
  thread?:string[];
  /** Photos fitted to this network, uploaded with their alt text, each on the post of the thread it names. */
- media?:PreparedPhoto[]}
+ media?:PreparedPhoto[];
+ /**
+  * Said over the copy when an AI wrote some of the post's words. Mastodon carries it as the
+  * content warning of every post sent. Bluesky has no label for it (its self-labels are a fixed
+  * set about adult and graphic media, and `bot` is for automated accounts), so there it leads
+  * the text of a copy nobody rewrote.
+  */
+ warning?:string}
 /**
  * One key per social post. Bluesky links name the same post by DID or by handle
  * (bsky.app/profile/did:plc:…/post/X and bsky.app/profile/caseyagollan.com/post/X),
@@ -36,9 +43,10 @@ export function syndicationText(post:SyndicationPost,limit:number,byteLimit=Infi
   return post.draft;
  }
  const link=publicUrl(post.url).href;
- const text=renderTemplate(post.template ?? DEFAULT_TEMPLATE,{title:post.title,text:post.text,link},service,{characters:limit,bytes:byteLimit});
+ const lead=service==='bluesky' && post.warning ? `${post.warning}\n\n` : '';
+ const text=renderTemplate(post.template ?? DEFAULT_TEMPLATE,{title:post.title,text:post.text,link},service,{characters:limit-characterCount(lead,service),bytes:byteLimit-new TextEncoder().encode(lead).length});
  if(text===null) throw new DeliveryError('Post cannot fit the provider length limit',false);
- return text;
+ return lead+text;
 }
 function origin(value:string):string {
  const url=publicUrl(value);if(url.pathname!=='/' || url.search || url.hash) throw new DeliveryError('Provider must be an HTTPS origin',false);return url.origin;
@@ -145,6 +153,7 @@ export async function syndicate(service:'mastodon'|'bluesky',post:SyndicationPos
    try {
     const body=new URLSearchParams({status:texts[index],visibility:'public'});
     if(index) body.set('in_reply_to_id',parts[index-1].id);
+    if(post.warning) body.set('spoiler_text',post.warning);
     // Text is checked before photos upload, so a draft that is too long uploads nothing.
     const media=mediaFor(post,index,texts.length);
     for(const id of media.length ? await uploadMastodonMedia(base,account.token,media,send) : []) body.append('media_ids[]',id);
