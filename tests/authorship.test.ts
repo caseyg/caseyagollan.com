@@ -78,6 +78,14 @@ describe('models with a look of their own', () => {
 		expect(aiModel('')).toBeUndefined();
 	});
 
+	test('each model has its mark, drawn in its brand colour', async () => {
+		const css = await Bun.file(new URL('../src/app.css', import.meta.url)).text();
+		for (const one of AI_MODELS) {
+			expect(await Bun.file(new URL(`../static/logos/ai/${one.id}.svg`, import.meta.url)).exists()).toBe(true);
+			expect(css).toContain(`--logo-ai: url('/logos/ai/${one.id}.svg'); --logo-ai-color: var(--brand-ai-${one.id});`);
+		}
+	});
+
 	test('the tip names the maker and the model as the mark has it', () => {
 		expect(aiLabel('Claude')).toBe('Anthropic · Claude');
 		expect(aiLabel('Claude Fable 5.2')).toBe('Anthropic · Claude Fable 5.2');

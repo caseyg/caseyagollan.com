@@ -316,6 +316,39 @@ ai:has(> :is(p, ul, ol, blockquote, pre, h1, h2, h3, h4, table, figure)) {
 }
 
 /*
+ * Each run opens with its maker's mark in the maker's colour (static/logos/ai/, one file per model
+ * id, a sparkle for a model with none). A run round whole paragraphs carries it on its first one.
+ * Not in the editor, where a caret would have to step round it.
+ */
+ai {
+	--logo-ai: url('/logos/ai/ai.svg');
+	--logo-ai-color: currentColor;
+}
+
+ai:is([by*='claude' i], [by*='anthropic' i]) { --logo-ai: url('/logos/ai/claude.svg'); --logo-ai-color: var(--brand-ai-claude); }
+ai:is([by*='gpt' i], [by*='openai' i]) { --logo-ai: url('/logos/ai/chatgpt.svg'); --logo-ai-color: var(--brand-ai-chatgpt); }
+ai:is([by*='gemini' i], [by*='google' i]) { --logo-ai: url('/logos/ai/gemini.svg'); --logo-ai-color: var(--brand-ai-gemini); }
+ai:is([by*='glm' i], [by*='z.ai' i], [by*='zhipu' i]) { --logo-ai: url('/logos/ai/glm.svg'); --logo-ai-color: var(--brand-ai-glm); }
+ai:is([by*='deepseek' i]) { --logo-ai: url('/logos/ai/deepseek.svg'); --logo-ai-color: var(--brand-ai-deepseek); }
+
+ai:not(:has(> :is(p, ul, ol, blockquote, pre, h1, h2, h3, h4, table, figure)))::before,
+ai:has(> :is(p, ul, ol, blockquote, pre, h1, h2, h3, h4, table, figure)) > :is(p, h1, h2, h3, h4, blockquote):first-child::before {
+	content: '';
+	display: inline-block;
+	width: 0.82em;
+	height: 0.82em;
+	margin-right: 0.3em;
+	vertical-align: -0.08em;
+	background: var(--logo-ai-color);
+	mask: var(--logo-ai) center / contain no-repeat;
+}
+
+ai ai::before,
+[contenteditable='true'] ai::before {
+	content: none !important;
+}
+
+/*
  * Whatever their face and colour, words an AI wrote are a little out of focus until they are
  * looked at: under the pointer, with focus inside, or tapped (AuthorTips sets data-shown). Not in
  * the editor, where they are being worked on, nor for a reader who asks for more contrast.
