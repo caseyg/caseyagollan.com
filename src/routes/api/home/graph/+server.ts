@@ -2,7 +2,7 @@ import type { RequestHandler } from './$types';
 import { cleanGraph } from '$lib/graph-markdown';
 import { readCuration, summarizePage, writeCuration } from '$lib/server/graph-curation';
 import { httpUrl } from '$lib/graph-curation';
-import { commitGraph, readFound, readGraph, withoutSaved, writeGraph } from '$lib/server/home-graph';
+import { commitGraph, readGraph, withoutSaved, writeGraph } from '$lib/server/home-graph';
 import { ProtocolError } from '$lib/server/publishing/auth';
 import { publishingConfig } from '$lib/server/publishing/config';
 import { editorSession, validateEditorSubmission } from '$lib/server/publishing/syndication-editor';
@@ -12,17 +12,9 @@ export const prerender = false;
 
 const PRIVATE = { 'cache-control': 'no-store' };
 
-/**
- * The homepage graph as last saved, for everyone: `graph` is null until one is saved. With
- * `?found`, the signed-in owner also gets what the day's searches found for each topic, for the editor.
- */
-export const GET: RequestHandler = async ({ request, platform, url }) => {
-	const env = platform?.env;
-	const graph = await readGraph(env?.PUBLISHING_STATE);
-	if (!url.searchParams.has('owner')) return Response.json({ graph }, { headers: { 'cache-control': 'public, max-age=60' } });
-	const owner = url.searchParams.has('found') && !!(await editorSession(request, env ?? {}).catch(() => null));
-	return Response.json(owner ? { graph, found: await readFound(env?.INSIGHT_CACHE) } : { graph }, { headers: PRIVATE });
-};
+/** The homepage graph as last saved, for everyone: `graph` is null until one is saved. */
+export const GET: RequestHandler = async ({ platform, url }) =>
+	Response.json({ graph: await readGraph(platform?.env?.PUBLISHING_STATE) }, { headers: url.searchParams.has('owner') ? PRIVATE : { 'cache-control': 'public, max-age=60' } });
 
 /**
  * Owner only, with the session's CSRF token. `{ markdown, base }` saves the file: here at once,

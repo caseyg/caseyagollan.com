@@ -188,7 +188,6 @@
 						<Button size="sm" href="/readwise">Review bookmarks</Button>
 						<Button size="sm" href="/home/edit">Homepage text</Button>
 						<Button size="sm" href="/posts/stats/people/edit">People</Button>
-						<Button size="sm" href="/?graph=edit">Homepage graph</Button>
 					</span>
 				{/if}
 			</div>
