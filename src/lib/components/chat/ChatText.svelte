@@ -3,6 +3,7 @@
 	import { renderContent } from '$lib/utils/renderContent';
 	import { createStreamingRenderer } from '$lib/utils/streamingMarkdown';
 	import { linkRemoteImages } from '$lib/utils/chatImages';
+	import { localizeLinks } from '$lib/wiki/links';
 
 	interface Props {
 		/** Markdown. */
@@ -18,7 +19,7 @@
 	const streamBlocks = createStreamingRenderer();
 	// Pictures from other sites become links: a reply may carry an address a page talked the model into writing.
 	const origin = typeof location === 'undefined' ? undefined : location.origin;
-	const blocks = $derived((streaming ? streamBlocks(text) : [renderContent(text, 'markdown')]).map((block) => linkRemoteImages(block, origin)));
+	const blocks = $derived((streaming ? streamBlocks(text) : [renderContent(text, 'markdown')]).map((block) => localizeLinks(linkRemoteImages(block, origin))));
 </script>
 
 <!-- One stretch of a message's text. A reply has several when the agent took steps part-way through. -->

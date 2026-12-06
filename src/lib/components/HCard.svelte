@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { SITE_IDENTITY, type SiteIdentity } from '$lib/identity';
+	import { wikiHref } from '$lib/wiki/links';
 
 	interface Props {
 		/**
@@ -24,7 +25,9 @@
 			<p class="p-note note">{identity.note}</p>
 			<ul class="profiles" aria-label="Elsewhere">
 				{#each identity.profiles as profile (profile.href)}
-					<li><a class="u-url" href={profile.href} rel="me">{profile.label}</a></li>
+					<!-- The wiki is read on this site; the head's rel=me link still names cag.wiki. -->
+					{@const local = wikiHref(profile.href)}
+					<li>{#if local}<a href={local}>{profile.label}</a>{:else}<a class="u-url" href={profile.href} rel="me">{profile.label}</a>{/if}</li>
 				{/each}
 			</ul>
 		</div>
