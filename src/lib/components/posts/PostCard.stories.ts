@@ -20,3 +20,5 @@ export const CompactArticle: Story = { name: 'Compact article with a picture', a
 export const CompactNote: Story = { name: 'Compact note with pictures', args: { compact: true, post: { ...note, photo: [{ url: '/sisu.gif', alt: 'Sisu' }, { url: '/author-avatar.webp', alt: 'Casey Gollan' }] } } };
 /** The one post a page leads with, as the homepage does its newest article. */
 export const FeaturedArticle: Story = { name: 'Featured article', args: { featured: true, post: { ...article, photo: [{ url: '/sisu.gif', alt: 'An animated illustration of Sisu' }] } } };
+// On a phone the text keeps the card's whole width and the picture sits at the right, beside the title.
+export const FeaturedArticleOnAPhone: Story = { name: 'Featured article on a phone', globals: { viewport: { value: 'mobile1' } }, args: { featured: true, post: { ...article, photo: [{ url: '/sisu.gif', alt: 'An animated illustration of Sisu' }] } } };

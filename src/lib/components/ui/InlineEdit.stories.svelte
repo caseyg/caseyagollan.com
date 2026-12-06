@@ -18,11 +18,11 @@
 	}
 </script>
 
-<!-- The pencil swaps the words for a field; Save (or ⌘↵) puts the new words back. -->
+<!-- Right-click the words, or hold a finger on them, for Edit; Save (or ⌘↵) puts the new words back. -->
 <Story asChild name="Editable">
 	<div style="max-width: 28rem">
 		<InlineEdit label="outside work" editable bind:editing {busy} canSave={!!draft.trim()} onedit={() => (draft = words)} onsave={save}>
-			<p style="margin: 0; padding-right: var(--space-7)">{words}</p>
+			<p style="margin: 0">{words}</p>
 			{#snippet editor()}<TextField label="Outside work" hideLabel multiline bind:value={draft} />{/snippet}
 		</InlineEdit>
 	</div>

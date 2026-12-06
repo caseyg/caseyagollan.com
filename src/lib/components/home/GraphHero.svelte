@@ -1,7 +1,7 @@
 <script lang="ts">
     /*
      * The homepage's graph with the bio that rewrites itself beside it and the insight cards under
-     * both, with the owner's graph menu and the bio's pencil.
+     * both, with the owner's graph menus and the bio's Edit.
      */
     import { onMount, untrack } from "svelte";
     import { browser } from "$app/environment";
@@ -17,7 +17,7 @@
     import { GRAPH_MARKDOWN, type Node as GraphNode } from "$lib/data/graph-data";
     import { CENTER, cleanGraph, currentGraph, editGraph, graphHash, graphView, parseGraph, topicName, type GraphEdit, type SavedGraph } from "$lib/graph-markdown";
     import { HOME_GRAPH_API, readDemoGraph, writeDemoGraph } from "$lib/home-graph";
-    import { Button, FloatingBar, Icon, Notice, Popover, Row, RowList } from "$lib/components/ui";
+    import { Button, ContextMenu, FloatingBar, Icon, Notice, Popover, Row, RowList } from "$lib/components/ui";
     import { displayUrl } from "$lib/components/ui/LinkPreviewCard.svelte";
     import { wikiSourcesFor } from "$lib/wiki-sources";
     import type { InsightResponse, InsightSource } from "$lib/insight-types";
@@ -28,7 +28,7 @@
         size?: "screen" | "band";
         /** The text the bio starts from, before topics rewrite it. */
         intro?: string;
-        /** Shows the bio's pencil. */
+        /** Lets the owner edit the bio from a right-click or a held finger. */
         editable?: boolean;
         /** Keeps a new starting text. Throws with what to tell the owner when it couldn't. */
         onsave?: (text: string) => Promise<void>;
@@ -270,6 +270,23 @@
     }
 
     const hiddenCount = $derived(curation.blockedUrls.length + curation.blockedDomains.length + curation.blockedTopics.length);
+
+    // The graph reads as it does for everyone until the owner asks: a right-click, or a held finger, on
+    // the space between topics has what the bar has, and the bar itself shows once there is something to undo or save.
+    let backgroundMenu: ContextMenu | undefined = $state();
+    let barOpen = $state(false);
+    const barShown = $derived(barOpen || past.length > 0 || future.length > 0 || changed || !!failure);
+    const backgroundItems = $derived([
+        { value: "unfold", label: "Unfold everything", icon: "layout-web" as const, disabled: showAll },
+        { value: "fold", label: "Fold everything", icon: "circle" as const, disabled: !showAll && graphFocusNodeId === CENTER },
+        ...(hiddenCount ? [{ value: "hidden", label: "Never shown…", icon: "eye-off" as const, group: "hidden" }] : []),
+    ]);
+    function onBackgroundAction(value: string) {
+        if (value === "unfold") showAll = true;
+        else if (value === "fold") foldAll();
+        else barOpen = true;
+    }
+
 
     $effect(() => {
         const topic = graphFocusNodeId;
@@ -733,8 +750,10 @@
                 onConnectTo={connectTo}
                 onNodeContextMenu={curationMode === "off" ? undefined : handleNodeContextMenu}
                 onLinkContextMenu={curationMode === "off" ? undefined : (source, target, event) => graphMenu?.open({ kind: "edge", source, target }, { x: event.clientX, y: event.clientY })}
+                onBackgroundContextMenu={curationMode === "off" ? undefined : (event) => void backgroundMenu?.openAt({ x: event.clientX, y: event.clientY })}
             />
-            {#if curationMode !== "off"}
+            {#if curationMode !== "off"}<ContextMenu bind:this={backgroundMenu} items={backgroundItems} title="Graph" onAction={onBackgroundAction} />{/if}
+            {#if curationMode !== "off" && barShown}
                 <div class="graph-bar">
                     <FloatingBar label="Graph" size="sm">
                         <Button variant="icon" icon="layout-web" label="Unfold everything" disabled={showAll} onclick={() => (showAll = true)} />
@@ -771,6 +790,10 @@
                             <span class="floating-bar-divider" aria-hidden="true"></span>
                             <Button variant="primary" size="sm" disabled={saving} onclick={saveGraph}>{saving ? "Saving…" : "Save"}</Button>
                             {#if graphMarkdown !== savedMarkdown}<Button variant="quiet" size="sm" disabled={saving} onclick={discard}>Cancel</Button>{/if}
+                        {/if}
+                        {#if barOpen}
+                            <span class="floating-bar-divider" aria-hidden="true"></span>
+                            <Button variant="icon" icon="close" label="Hide graph controls" onclick={() => (barOpen = false)} />
                         {/if}
                     </FloatingBar>
                     {#if failure}<Notice tone="error">{failure}</Notice>{/if}

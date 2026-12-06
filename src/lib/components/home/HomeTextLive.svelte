@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Button } from '$lib/components/ui';
+	import { goto } from '$app/navigation';
+	import { ContextArea } from '$lib/components/ui';
 	import TelescopicText from '$lib/components/ui/TelescopicText.svelte';
 	import { demoRequested, HOME_TEXT_API, HOME_TEXT_EDIT, readDemoText } from '$lib/home-text';
 	import { ownerSignedIn } from '$lib/owner';
@@ -32,13 +33,7 @@
 	});
 </script>
 
-<!-- The homepage's telescopic text as Casey last saved it, with a way to its editor for the signed-in owner (or `?owner=demo` off production). -->
-<TelescopicText source={newer ?? source} localHref={wikiHref} />
-{#if mode !== 'off'}<p class="edit"><Button size="sm" icon="pencil" href={mode === 'demo' ? `${HOME_TEXT_EDIT}?owner=demo` : HOME_TEXT_EDIT}>Edit</Button></p>{/if}
-
-<style>
-	.edit {
-		display: flex;
-		margin: var(--space-4) 0 0;
-	}
-</style>
+<!-- The homepage's telescopic text as Casey last saved it. A right-click, or a held finger, takes the signed-in owner (or `?owner=demo` off production) to its editor. -->
+<ContextArea enabled={mode !== 'off'} items={[{ value: 'edit', label: 'Edit text', icon: 'pencil' }]} onAction={() => goto(mode === 'demo' ? `${HOME_TEXT_EDIT}?owner=demo` : HOME_TEXT_EDIT)}>
+	<TelescopicText source={newer ?? source} localHref={wikiHref} />
+</ContextArea>

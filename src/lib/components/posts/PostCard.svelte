@@ -119,10 +119,25 @@
 		justify-self: start;
 	}
 
-	@media (max-width: 480px) {
+	/* On a phone the text keeps the card's whole width: the thumbnail sits at the right, beside the title only. */
+	@media (max-width: 600px) {
 		.has-thumb {
-			grid-template-columns: 4.5rem minmax(0, 1fr);
+			grid-template-columns: minmax(0, 1fr) 4.5rem;
 			column-gap: var(--space-3);
+		}
+
+		.has-thumb > :global(*) {
+			grid-column: 1 / -1;
+		}
+
+		.has-thumb > :global(.post-title) {
+			grid-column: 1;
+			grid-row: 2;
+		}
+
+		.has-thumb > .thumb {
+			grid-column: 2;
+			grid-row: 2;
 		}
 	}
 

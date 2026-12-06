@@ -1,12 +1,13 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import Button from './Button.svelte';
+	import ContextArea from './ContextArea.svelte';
 	import Notice from './Notice.svelte';
 
 	interface Props {
-		/** What is edited, for the pencil's name: "Edit Currently". */
+		/** What is edited, for the menu's item: "Edit Currently". */
 		label: string;
-		/** Shows the pencil. Off, this is only its children. */
+		/** Lets a right-click or a held finger open it for editing. Off, this is only its children. */
 		editable?: boolean;
 		editing?: boolean;
 		busy?: boolean;
@@ -44,9 +45,10 @@
 </script>
 
 <!--
-	Something on a page that its owner changes where it stands: a pencil in its corner swaps it for
-	an editor, with Save and Cancel under it (⌘↵ saves). Saving is the caller's; it sets `editing`
-	off when done, or `error` to say why not.
+	Something on a page that its owner changes where it stands. It reads as it does for everyone
+	until a right-click, or a held finger, offers Edit, which swaps it for an editor with Save and
+	Cancel under it (⌘↵ saves). Saving is the caller's; it sets `editing` off when done, or `error`
+	to say why not.
 -->
 {#if editing}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -59,23 +61,12 @@
 		</div>
 	</div>
 {:else}
-	<div class="inline-edit">
+	<ContextArea enabled={editable} items={[{ value: 'edit', label: `Edit ${label}`, icon: 'pencil' }]} onAction={edit}>
 		{@render children()}
-		{#if editable}<span class="pencil"><Button variant="icon" size="sm" icon="pencil" label="Edit {label}" onclick={edit} /></span>{/if}
-	</div>
+	</ContextArea>
 {/if}
 
 <style>
-	.inline-edit {
-		position: relative;
-	}
-
-	.pencil {
-		position: absolute;
-		top: 0;
-		right: 0;
-	}
-
 	.actions {
 		display: flex;
 		gap: var(--space-2);
