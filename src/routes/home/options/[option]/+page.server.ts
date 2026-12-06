@@ -5,6 +5,7 @@ import { articleLead } from '$lib/post-lead';
 import { DEFAULT_HOME_TEXT } from '$lib/home-text';
 import { cleanTelescope } from '$lib/telescope';
 import { HOME_OPTIONS, type HomeOption, type LatestLine } from '$lib/home-options';
+import { loadHomeAbout } from '$lib/server/home-about';
 import type { EntryGenerator, PageServerLoad } from './$types';
 
 export const entries: EntryGenerator = () => HOME_OPTIONS.map(({ value }) => ({ option: value }));
@@ -57,6 +58,7 @@ export const load: PageServerLoad = async ({ params, fetch }) => {
 		} catch { /* The repository's copy stands in. */ }
 	}
 	return {
+		...(await loadHomeAbout(fetch, building)),
 		option: params.option as HomeOption,
 		homeText,
 		feed: own.slice(0, 6),

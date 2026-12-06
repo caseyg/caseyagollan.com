@@ -2,7 +2,7 @@
     /*
      * The homepage's graph with the bio that rewrites itself beside it and the insight cards under
      * both, as one piece that can sit anywhere on a page. For now a copy of that part of
-     * `src/routes/+page.svelte` (without the owner's graph menu), made to try homepage layouts;
+     * `src/routes/+page.svelte`, the owner's graph menu included, made to try homepage layouts;
      * the layout that is chosen should move the homepage onto this component instead of keeping both.
      */
     import { onMount } from "svelte";
@@ -11,7 +11,13 @@
     import PersistentDocument from "$lib/components/PersistentDocument.svelte";
     import InsightCard from "$lib/components/InsightCard.svelte";
     import { cue } from "$lib/sound.svelte";
-    import { curateInsights, emptyCuration, parseCuration, type GraphCuration } from "$lib/graph-curation";
+    import GraphNodeMenu from "$lib/components/GraphNodeMenu.svelte";
+    import { applyAction, curateInsights, emptyCuration, isPinned, parseCuration, urlKey, type CurationAction, type GraphCuration } from "$lib/graph-curation";
+    import { ownerHint } from "$lib/owner";
+    import { GRAPH_MARKDOWN, type Node as GraphNode } from "$lib/data/graph-data";
+    import { currentGraph, graphView, parseGraph, type SavedGraph } from "$lib/graph-markdown";
+    import { HOME_GRAPH_API, HOME_GRAPH_EDIT, readDemoGraph } from "$lib/home-graph";
+    import { goto } from "$app/navigation";
     import { wikiSourcesFor } from "$lib/wiki-sources";
     import type { InsightResponse, InsightSource } from "$lib/insight-types";
     import { cleanSources, HOME_BIO } from "$lib/home-insights";
@@ -59,11 +65,38 @@
     let graphFocusNodeId: string | null = $state('Casey');
     let clickedTopics: Set<string> = $state(new Set());
 
-    // Owner choices of which sources the graph shows; read here, changed on the homepage.
+    // Owner choices of which sources the graph shows. Everyone sees them; only the owner changes them.
     let curation: GraphCuration = $state(emptyCuration());
+    let curationCsrf: string | null = null;
+    // "demo" lets the menu be tried where sign-in is off, such as branch previews; nothing is saved.
+    let curationMode: "off" | "owner" | "demo" = $state("off");
+    let graphMenu: GraphNodeMenu | undefined = $state();
     // Casey's own wiki pages that the site search finds for a topic always show, ahead of web results.
     let wikiByTopic: Map<string, InsightSource[]> = $state(new Map());
-    let graphInsights = $derived(curateInsights(insightsByTopic, curation, wikiByTopic));
+    // The graph itself: the build's file, or one saved at /home/graph since.
+    let graphMarkdown: string = $state(GRAPH_MARKDOWN);
+    const graph = $derived(graphView(parseGraph(graphMarkdown)));
+    /** Pages the graph file sets under a topic count as always shown, ahead of the menu's own pins. */
+    const shown: GraphCuration = $derived({
+        ...curation,
+        pinned: Object.fromEntries([...new Set([...Object.keys(graph.sources), ...Object.keys(curation.pinned)])].map((topic) => [topic, [...(graph.sources[topic] ?? []), ...(curation.pinned[topic] ?? [])]])),
+    });
+    let graphInsights = $derived(curateInsights(insightsByTopic, shown, wikiByTopic));
+
+    async function loadGraph() {
+        if (location.hostname !== "caseyagollan.com" && new URLSearchParams(location.search).get("owner") === "demo") {
+            const demo = readDemoGraph();
+            if (demo) graphMarkdown = demo;
+            return;
+        }
+        try {
+            const response = await fetch(ownerHint() ? `${HOME_GRAPH_API}?owner` : HOME_GRAPH_API);
+            if (!response.ok) return;
+            const next = currentGraph(GRAPH_MARKDOWN, ((await response.json()) as { graph?: SavedGraph | null }).graph);
+            if (next !== graphMarkdown) graphMarkdown = next;
+        } catch { /* The graph from the build stays. */ }
+    }
+    const editGraphHref = (topic: string) => `${HOME_GRAPH_EDIT}?${(curationMode as string) === "demo" ? "owner=demo&" : ""}focus=${encodeURIComponent(topic)}`;
 
     $effect(() => {
         const topic = graphFocusNodeId;
@@ -75,10 +108,80 @@
     });
 
     onMount(() => {
-        void fetch("/api/graph-curation").then(async (response) => {
-            if (response.ok) curation = parseCuration(((await response.json()) as { curation?: unknown }).curation);
-        }).catch(() => { /* The graph shows what it finds. */ });
+        void loadGraph();
+        void loadCuration();
     });
+
+    async function loadCuration() {
+        const owner = ownerHint();
+        try {
+            const response = await fetch(owner ? "/api/graph-curation?owner" : "/api/graph-curation", { credentials: "same-origin" });
+            if (response.ok) {
+                const data = (await response.json()) as { curation?: unknown; owner?: boolean; csrf?: string };
+                curation = parseCuration(data.curation);
+                if (data.owner && data.csrf) {
+                    curationCsrf = data.csrf;
+                    curationMode = "owner";
+                }
+            }
+        } catch (error) {
+            console.error("Failed to load graph curation:", error);
+        }
+        if (curationMode === "off" && location.hostname !== "caseyagollan.com" && new URLSearchParams(location.search).get("owner") === "demo") {
+            curationMode = "demo";
+        }
+    }
+
+    async function curate(action: CurationAction) {
+        if (curationMode === "demo") {
+            curation = applyAction(curation, action.action === "attach"
+                ? { action: "pin", topic: action.topic, source: { url: action.url, title: new URL(action.url).hostname, page_age: null, cited_text: null } }
+                : action);
+            return;
+        }
+        const response = await fetch("/api/graph-curation", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json", "x-csrf-token": curationCsrf ?? "" },
+            body: JSON.stringify(action),
+        });
+        const data = (await response.json().catch(() => ({}))) as { curation?: unknown; error?: string };
+        if (!response.ok) throw new Error(data.error ?? "That change wasn’t saved.");
+        curation = parseCuration(data.curation);
+    }
+
+    function sourceFor(topic: string, url: string) {
+        return graphInsights.get(topic)?.sources?.find((source) => source.url === url);
+    }
+
+    function handleNodeContextMenu(node: GraphNode, event: MouseEvent) {
+        const at = { x: event.clientX, y: event.clientY };
+        if (node.type === "citation" && node.url && node.parent) {
+            const inFile = (graph.sources[node.parent] ?? []).some((source) => urlKey(source.url) === urlKey(node.url!));
+            graphMenu?.open({ kind: "url", topic: node.parent, url: node.url, title: node.title, pinned: isPinned(node.parent, node.url, curation), inFile }, at);
+        } else if (node.type !== "loading" && node.type !== "citation") {
+            graphMenu?.open({ kind: "topic", topic: node.id }, at);
+        }
+    }
+
+    const graphMenuHandlers = {
+        onPin: (topic: string, url: string) => {
+            const found = sourceFor(topic, url);
+            const source = { url, title: found?.title || new URL(url).hostname, page_age: found?.page_age ?? null, cited_text: found?.cited_text ?? null };
+            return curate({ action: "pin", topic, source });
+        },
+        onUnpin: (topic: string, url: string) => curate({ action: "unpin", topic, url }),
+        onBlockUrl: (url: string) => curate({ action: "block-url", url }),
+        onBlockDomain: (url: string) => curate({ action: "block-domain", url }),
+        onEdit: (topic: string) => goto(editGraphHref(topic)),
+        onAttach: async (topic: string, url: string) => {
+            await curate({ action: "attach", topic, url });
+            if (graphFocusNodeId !== topic) {
+                graphFocusNodeId = topic;
+                void handleTopicClick(topic);
+            }
+        },
+    };
 
     // Derive loading topics from insights that are currently streaming
     let loadingTopics: string[] = $derived(
@@ -397,8 +500,18 @@
 <section class="graph-hero graph-hero--{size}" bind:this={root}>
     <div class="panes">
         <div class="pane-graph">
-            <SkillsGraph onTopicClick={handleTopicClick} bind:focusNodeId={graphFocusNodeId} insightsData={graphInsights} {loadingTopics} />
+            <SkillsGraph
+                onTopicClick={handleTopicClick}
+                bind:focusNodeId={graphFocusNodeId}
+                insightsData={graphInsights}
+                graph={graphMarkdown === GRAPH_MARKDOWN ? undefined : graph}
+                {loadingTopics}
+                onNodeContextMenu={curationMode === "off" ? undefined : handleNodeContextMenu}
+            />
         </div>
+        {#if curationMode !== "off"}
+            <GraphNodeMenu bind:this={graphMenu} {...graphMenuHandlers} note={curationMode === "demo" ? "Preview only: not saved." : undefined} />
+        {/if}
         <div class="pane-bio" class:updating={isDocumentUpdating}>
             <PersistentDocument content={documentContent} isUpdating={isDocumentUpdating} editEvent={currentEditEvent} onAnimationStateChange={handleAnimationStateChange} />
         </div>

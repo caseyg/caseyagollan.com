@@ -43,6 +43,13 @@
 	</div>
 </Story>
 
+<!-- One section under another name, its first paragraph only, with the h-card; the editor still holds all of it. -->
+<Story asChild name="First paragraph, renamed">
+	<div style="max-width: 36rem; padding: var(--space-6); font-weight: var(--fw-light); line-height: 1.6">
+		<HomeAbout {about} html={draw(about)} editable {save} parts={['currently', 'card']} titles={{ currently: 'Now' }} brief moreHref="#more" />
+	</div>
+</Story>
+
 <Story asChild name="On a phone" globals={{ viewport: { value: 'mobile1' } }}>
 	<div style="padding: var(--space-4); font-weight: var(--fw-light); line-height: 1.6">
 		<HomeAbout {about} html={draw(about)} editable {save} />

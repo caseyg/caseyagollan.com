@@ -4,7 +4,7 @@
 	import { SITE_IDENTITY, type SiteIdentity } from '$lib/identity';
 	import { localizeLinks } from '$lib/wiki/links';
 	import HCard from '$lib/components/HCard.svelte';
-	import { InlineEdit, Spinner } from '$lib/components/ui';
+	import { Button, InlineEdit, Spinner } from '$lib/components/ui';
 	import HCardFields from './HCardFields.svelte';
 
 	type Part = 'currently' | 'exploring' | 'card';
@@ -19,11 +19,22 @@
 		editable?: boolean;
 		/** Keeps the parts given. Throws with what to tell the owner when it couldn't. */
 		save?: (patch: Partial<HomeAbout>) => Promise<void>;
+		/** Which parts to draw, for a page that sets them apart. */
+		parts?: Part[];
+		/** Other names for the sections. */
+		titles?: Partial<Record<'currently' | 'exploring', string>>;
+		/** Shows only the first paragraph of each section; its editor still holds all of it. */
+		brief?: boolean;
+		/** Where the rest of a brief section is read. */
+		moreHref?: string;
 	}
 
-	let { about, html, identity = SITE_IDENTITY, editable = false, save }: Props = $props();
+	let { about, html, identity = SITE_IDENTITY, editable = false, save, parts = ['currently', 'exploring', 'card'], titles = {}, brief = false, moreHref }: Props = $props();
 
-	const sections = [{ id: 'currently', title: 'Currently' }, { id: 'exploring', title: 'Exploring' }] as const;
+	const all = [{ id: 'currently', title: 'Currently' }, { id: 'exploring', title: 'Exploring' }] as const;
+	const sections = $derived(all.filter(({ id }) => parts.includes(id)).map(({ id, title }) => ({ id, title: titles[id] ?? title })));
+	/** A section as shown: all of it, or its first paragraph. */
+	const shown = (text: string) => (brief ? text.slice(0, text.indexOf('</p>') + 4 || undefined) : text);
 
 	let editing = $state<Part | null>(null);
 	let busy = $state(false);
@@ -69,13 +80,15 @@
 	The homepage under the fold: Currently and Exploring side by side, then the representative
 	h-card. For the owner each of the three has a pencil that edits it where it stands.
 -->
-<div class="two-column-section">
+{#if sections.length}
+<div class="two-column-section" class:alone={sections.length === 1}>
 	{#each sections as section (section.id)}
 		<section class="info-section" id={section.id}>
 			<InlineEdit label={section.title} {editable} editing={open(section.id)} {busy} {error} {canSave} onedit={() => edit(section.id)} onsave={keep} oncancel={() => (editing = null)}>
 				<h2>{section.title}</h2>
 				<!-- Sanitized where it is rendered (renderContent). -->
-				<div class="words">{@html localizeLinks(html[section.id])}</div>
+				<div class="words">{@html localizeLinks(shown(html[section.id]))}</div>
+				{#if brief && moreHref}<p class="more"><Button size="sm" variant="quiet" href={moreHref}>More</Button></p>{/if}
 				{#snippet editor()}
 					<h2>{section.title}</h2>
 					{#if Editor}
@@ -88,6 +101,8 @@
 		</section>
 	{/each}
 </div>
+{/if}
+{#if parts.includes('card')}
 <!-- The representative h-card: who this site belongs to, and the profiles that link back (rel=me). -->
 <div class="profile-card">
 	<InlineEdit label="bio and links" {editable} editing={open('card')} {busy} {error} {canSave} onedit={() => edit('card')} onsave={keep} oncancel={() => (editing = null)}>
@@ -95,12 +110,22 @@
 		{#snippet editor()}<HCardFields bind:bio bind:links />{/snippet}
 	</InlineEdit>
 </div>
+{/if}
 
 <style>
 	.two-column-section {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 		gap: var(--spacing-lg);
+	}
+
+	.two-column-section.alone {
+		grid-template-columns: 1fr;
+	}
+
+	.more {
+		display: flex;
+		margin: 0;
 	}
 
 	/* Clear of the pinned navigation when jumped to from the menu. */

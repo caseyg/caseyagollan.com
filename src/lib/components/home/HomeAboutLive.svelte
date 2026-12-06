@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, type ComponentProps } from 'svelte';
 	import { cleanAbout, HOME_ABOUT_API, readDemoAbout, sameAbout, writeDemoAbout, type HomeAbout as About, type HomeAboutHtml } from '$lib/home-about';
 	import { demoRequested } from '$lib/home-text';
 	import { ownerHint } from '$lib/owner';
@@ -9,9 +9,14 @@
 		/** The sections and h-card the page was built with. */
 		about: About;
 		html: HomeAboutHtml;
+		/** Passed on to HomeAbout. */
+		parts?: ComponentProps<typeof HomeAbout>['parts'];
+		titles?: ComponentProps<typeof HomeAbout>['titles'];
+		brief?: boolean;
+		moreHref?: string;
 	}
 
-	let { about: built, html: builtHtml }: Props = $props();
+	let { about: built, html: builtHtml, ...rest }: Props = $props();
 
 	// What was saved since the build, once the browser has asked.
 	let newer = $state<{ about: About; html: HomeAboutHtml } | null>(null);
@@ -74,4 +79,4 @@
 </script>
 
 <!-- HomeAbout with what Casey last saved, and its pencils for the signed-in owner (or `?owner=demo` off production). -->
-<HomeAbout {about} {html} editable={mode !== 'off'} {save} />
+<HomeAbout {about} {html} editable={mode !== 'off'} {save} {...rest} />
