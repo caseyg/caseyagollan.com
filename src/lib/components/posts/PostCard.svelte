@@ -18,9 +18,11 @@
 		activeTag?: string;
 		/** For a short list beside other things, such as the homepage's: pictures are thumbnails and an article's summary is three lines. */
 		compact?: boolean;
+		/** The one post a page leads with, such as the homepage's newest article: a large title and a longer summary. */
+		featured?: boolean;
 	}
 
-	let { post, showType = true, activeTag, compact = false }: Props = $props();
+	let { post, showType = true, activeTag, compact = false, featured = false }: Props = $props();
 
 	function getPreview(content: string, maxLength: number = 280): string {
 		// Strip HTML tags
@@ -46,7 +48,7 @@
 	const lead = $derived(articleLead(post));
 </script>
 
-<article class="{post.microformatType ?? 'h-entry'} post" class:compact>
+<article class="{post.microformatType ?? 'h-entry'} post" class:compact class:featured>
 	{#each anchors as id (id)}<span {id} class="anchor" aria-hidden="true"></span>{/each}
 	<HCard variant="author" />
 
@@ -64,7 +66,7 @@
 		action={getPostAction(post)}
 	/>
 
-	<PostTitle {post} href={isArticle ? permalink : undefined} />
+	<PostTitle {post} href={isArticle ? permalink : undefined} size={featured ? 'display' : 'subtitle'} />
 
 	<PostDetails {post} />
 	{#if post.indexActivities}
@@ -80,7 +82,7 @@
 	{#if post.summary && !isArticle && post.type !== 'note' && post.type !== 'reply'}<p class="p-summary">{post.summary}</p>{/if}
 	{#if isArticle}
 		<p class="p-summary preview">
-			{post.summary || getPreview(post.content)}
+			{post.summary || getPreview(post.content, featured ? 420 : 280)}
 		</p>
 		<Button href={permalink} size="sm" class="read-more">Read more <span aria-hidden="true">→</span></Button>
 	{:else if post.type === 'note' || post.type === 'reply'}
@@ -167,5 +169,19 @@
 		color: var(--text-secondary);
 		font-size: 0.9375rem;
 		line-height: var(--lh-normal);
+	}
+
+	.featured :global(.post-title .heading) {
+		font-size: clamp(var(--fs-2xl), 4vw, 3.25rem);
+		font-weight: var(--fw-semibold);
+		line-height: 1.08;
+	}
+
+	.featured .preview {
+		max-width: var(--measure);
+		margin: var(--space-3) 0 var(--space-4);
+		font-size: var(--fs-md);
+		font-weight: var(--fw-light);
+		line-height: var(--lh-relaxed);
 	}
 </style>

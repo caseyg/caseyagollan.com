@@ -102,21 +102,24 @@
 		</main>
 	</div>
 {:else if option === 'front'}
-	<!-- 5. A front page: notes in cards, articles beside them, then the graph with the bio that rewrites itself, then Now. -->
+	<!-- 5. A front page: the newest article large with other recent ones beside it, notes in one row, the graph with the bio that rewrites itself, then Now. -->
 	<section class="band band--top">{@render hello()}</section>
-	<section class="band band--tight front">
-		<div>
-			{@render heading('Notes', '/type/notes/', 'All notes')}
-			<div class="note-cards">
-				{#each data.noteCards as post (post.filePath)}<PostCard {post} compact showType={false} />{/each}
+	<section class="band band--tight">
+		{@render heading('Articles', '/type/articles/', 'All articles')}
+		<div class="front">
+			<div>{#each data.articleCards.slice(0, 1) as post (post.filePath)}<PostCard {post} featured showType={false} />{/each}</div>
+			<div>
+				{#each data.articleCards.slice(1) as post, i (post.filePath)}
+					{#if i > 0}<Divider />{/if}
+					<PostCard {post} compact showType={false} />
+				{/each}
 			</div>
 		</div>
-		<div>
-			{@render heading('Articles', '/type/articles/', 'All articles')}
-			{#each data.articleCards as post, i (post.filePath)}
-				{#if i > 0}<Divider />{/if}
-				<PostCard {post} compact showType={false} />
-			{/each}
+	</section>
+	<section class="band band--tight">
+		{@render heading('Notes', '/type/notes/', 'All notes')}
+		<div class="note-row">
+			{#each data.noteCards as post (post.filePath)}<PostCard {post} compact showType={false} />{/each}
 		</div>
 	</section>
 	<GraphHero size="band" />
@@ -286,11 +289,21 @@
 		align-items: start;
 	}
 
-	.note-cards {
+	/* Notes in one row: side by side where they fit, a row to swipe along where they don't. */
+	.note-row {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
-		gap: var(--space-5) var(--space-4);
+		grid-auto-columns: minmax(17rem, 1fr);
+		grid-auto-flow: column;
+		gap: var(--space-4);
 		align-items: start;
+		overflow-x: auto;
+		scroll-snap-type: x proximity;
+		scrollbar-width: thin;
+	}
+
+	.note-row > :global(*) {
+		min-width: 0;
+		scroll-snap-align: start;
 	}
 
 	/* Index */

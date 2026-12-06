@@ -18,3 +18,5 @@ export const ArticleWithAPicture: Story = { name: 'Article with a picture', args
 export const CompactArticle: Story = { name: 'Compact article with a picture', args: { compact: true, post: { ...article, photo: [{ url: '/sisu.gif', alt: 'An animated illustration of Sisu' }] } } };
 /** A compact note's pictures are thumbnails in a row. */
 export const CompactNote: Story = { name: 'Compact note with pictures', args: { compact: true, post: { ...note, photo: [{ url: '/sisu.gif', alt: 'Sisu' }, { url: '/author-avatar.webp', alt: 'Casey Gollan' }] } } };
+/** The one post a page leads with, as the homepage does its newest article. */
+export const FeaturedArticle: Story = { name: 'Featured article', args: { featured: true, post: { ...article, photo: [{ url: '/sisu.gif', alt: 'An animated illustration of Sisu' }] } } };
