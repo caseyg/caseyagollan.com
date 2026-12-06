@@ -38,6 +38,7 @@ export { default as Pagination } from './Pagination.svelte';
 export { default as JsonView } from './JsonView.svelte';
 export { default as LinkPreviewCard } from './LinkPreviewCard.svelte';
 export { default as BarChart } from './BarChart.svelte';
+export { default as ChartTip } from './ChartTip.svelte';
 export { default as BarList } from './BarList.svelte';
 export { default as StatTable } from './StatTable.svelte';
 export { default as TimeStrip } from './TimeStrip.svelte';

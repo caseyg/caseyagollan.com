@@ -284,3 +284,23 @@ test('rows of people carry what they stand for, so a renamed one is still found'
 	const rows = peopleStats(data, map, new Date('2026-02-01')).people;
 	expect(rows.map((row) => row.id)).toEqual([`person:${map.people[0].id}`, '@b.bsky.social']);
 });
+
+test('on the people page a bar and a mark name whose post was answered and how it begins', async () => {
+	const { peopleStats } = await import('../src/lib/people-stats');
+	const { EMPTY_PEOPLE } = await import('../src/lib/people');
+	const stats = peopleStats(
+		{
+			tagNames: {},
+			people: { '@ada@example.social': 'https://example.social/@ada' },
+			entries: [
+				{ d: '2026-11-03', t: 'like', w: 0, s: 1, a: '@ada@example.social', l: 'Grilled lettuce' },
+				{ d: '2026-11-09', t: 'repost', w: 0, s: 1, a: '@ada@example.social' }
+			]
+		},
+		EMPTY_PEOPLE,
+		new Date(2026, 11, 5)
+	);
+	expect(stats.months[0]).toMatchObject({ label: 'November 2026', href: '/2026/11/', tip: { items: [{ icon: '🔁', text: '@ada@example.social' }, { icon: '♥', text: '@ada@example.social: Grilled lettuce' }], more: 0 } });
+	expect(stats.people[0].marks![0]).toMatchObject({ href: '/2026/11/' });
+	expect(stats.people[0].marks![1]).toBeUndefined();
+});

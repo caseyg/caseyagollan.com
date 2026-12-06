@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { SITE_IDENTITY, type SiteIdentity } from '$lib/identity';
 	import { wikiHref } from '$lib/wiki/links';
+	import Button from '$lib/components/ui/Button.svelte';
 
 	interface Props {
 		/**
@@ -27,7 +28,7 @@
 				{#each identity.profiles as profile (profile.href)}
 					<!-- The wiki is read on this site; the head's rel=me link still names cag.wiki. -->
 					{@const local = wikiHref(profile.href)}
-					<li>{#if local}<a href={local}>{profile.label}</a>{:else}<a class="u-url" href={profile.href} rel="me">{profile.label}</a>{/if}</li>
+					<li>{#if local}<Button size="sm" href={local}>{profile.label}</Button>{:else}<Button size="sm" class="u-url" href={profile.href} rel="me">{profile.label}</Button>{/if}</li>
 				{/each}
 			</ul>
 		</div>
@@ -81,26 +82,21 @@
 		content: '· ';
 	}
 
+	/* The profiles are outline buttons, as the "Read more" of a post card is. */
 	.profiles {
 		display: flex;
 		flex-wrap: wrap;
-		gap: var(--space-1) var(--space-3);
-		margin: var(--space-1) 0 0;
+		gap: var(--space-2);
+		margin: var(--space-2) 0 0;
 		padding: 0;
 		list-style: none;
 	}
 
-	.profiles a,
 	.name a {
 		text-underline-offset: var(--underline-offset);
 	}
 
-	.profiles a {
-		color: inherit;
-	}
-
-	.name a:hover,
-	.profiles a:hover {
+	.name a:hover {
 		text-decoration: underline;
 	}
 </style>

@@ -37,7 +37,7 @@
 </Story>
 
 <Story asChild name="Markdown image, selected">
-	<Prose><p>&nbsp;</p><EditableFigure variant="image" figure={markdownImage} selected onchange={changes => update(markdownImage, changes)} /><p>A Markdown image on its own line has alt text but no caption or placement.</p></Prose>
+	<Prose><p>&nbsp;</p><EditableFigure variant="image" figure={markdownImage} selected onchange={changes => update(markdownImage, changes)} /><p>A Markdown image on its own line has the same controls. Placing it beside the text or captioning it makes it a figure.</p></Prose>
 </Story>
 
 <Story asChild name="Main image">

@@ -32,7 +32,7 @@
 {#snippet figures(row: ActivityRow)}
 	<td class="figure">{row.count.toLocaleString('en-US')}</td>
 	<td class="figure ago">{agoLabel(row.ago)}</td>
-	<td class="strip"><TimeStrip values={row.months} /></td>
+	<td class="strip"><TimeStrip values={row.months} marks={row.marks} /></td>
 {/snippet}
 
 <!--

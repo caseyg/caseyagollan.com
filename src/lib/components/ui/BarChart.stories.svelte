@@ -9,7 +9,8 @@
 </script>
 
 <!--
-	Counts over time. Point at a bar, or focus the chart and use the arrow keys, for that span's figures.
+	Counts over time. Point at a bar, or focus the chart and use the arrow keys, for that span's figures
+	and the posts behind them; press it, or Enter, for its month in the archive.
 	Two series are stacked and told apart by strength of the one ink; a legend names them.
 -->
 <Story name="Two series" args={{ title: 'Posts a month', series: ['My posts', 'Likes and reposts'], buckets: stats.months }} />

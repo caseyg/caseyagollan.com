@@ -62,7 +62,7 @@
 	function figure(editor: LexicalEditor) {
 		const src = window.prompt('Image URL', 'https://')?.trim();
 		if (!src || !/^(https?:\/\/|\/)\S+$/.test(src)) return;
-		editor.update(() => insertNodes([createFigureNode({ src, alt: '', caption: '', align: 'full' })]));
+		editor.update(() => insertNodes([createFigureNode({ src, alt: '', caption: '', align: 'full' }, null, 'image')]));
 	}
 
 	/** Quotes the selected blocks, or takes them out of a quote that holds several. */

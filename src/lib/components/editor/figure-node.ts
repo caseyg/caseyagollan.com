@@ -47,6 +47,8 @@ export class FigureNode extends DecoratorNode<unknown> {
 		const writable = this.getWritable();
 		writable.__figure = { ...writable.__figure, ...changes };
 		writable.__source = null;
+		// Markdown has no way to say where a picture sits or to caption it, so a picture with either is a figure; one with neither is a Markdown image.
+		writable.__kind = writable.__figure.align === 'full' && !writable.__figure.caption.trim() ? 'image' : 'figure';
 		return writable;
 	}
 

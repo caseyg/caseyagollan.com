@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { $createParagraphNode, $createTextNode, $getRoot, createEditor, type ElementNode } from 'lexical';
 import { $insertMarkdown, $pasteMarkdown, exportMarkdown, hasFormatting, importMarkdown, joinEmphasisAroundLinks, keepSpelling, looksLikeMarkdown, nodes, roundTrips, transformersFor } from '../src/lib/markdown-editor';
+import { $isFigureNode } from '../src/lib/components/editor/figure-node';
 import { $isQuoteBlockNode, $leaveQuoteOnEnter, $unquoteOnBackspace, $unquoteSelection } from '../src/lib/components/editor/quote-node';
 
 function load(markdown: string) {
@@ -213,5 +214,25 @@ describe('pasting Markdown', () => {
 			expect($pasteMarkdown(clipboard({ 'text/plain': '- one' }))).toBe(false);
 			expect($insertMarkdown('')).toBe(false);
 		}, { discrete: true });
+	});
+});
+
+describe('a picture\'s placement', () => {
+	const picture = () => $getRoot().getChildren().find($isFigureNode)!;
+
+	test('a Markdown image placed beside the text becomes a figure, and goes back when it is full width again', () => {
+		const { editor, write } = load('Before.\n\n![A cart](https://files.example/cart.png)\n\nAfter.');
+		editor.update(() => { picture().setFigure({ align: 'right' }); }, { discrete: true });
+		expect(write()).toBe('Before.\n\n<figure class="align-right"><img src="https://files.example/cart.png" alt="A cart"></figure>\n\nAfter.');
+		editor.update(() => { picture().setFigure({ align: 'narrow', caption: 'A cart.' }); }, { discrete: true });
+		expect(write()).toContain('<figure class="align-right narrow"><img src="https://files.example/cart.png" alt="A cart"><figcaption>A cart.</figcaption></figure>');
+		editor.update(() => { picture().setFigure({ align: 'full', caption: '' }); }, { discrete: true });
+		expect(write()).toBe('Before.\n\n![A cart](https://files.example/cart.png)\n\nAfter.');
+	});
+
+	test('a caption alone keeps a full-width picture a figure', () => {
+		const { editor, write } = load('![A cart](https://files.example/cart.png)');
+		editor.update(() => { picture().setFigure({ caption: 'A cart.' }); }, { discrete: true });
+		expect(write()).toBe('<figure><img src="https://files.example/cart.png" alt="A cart"><figcaption>A cart.</figcaption></figure>');
 	});
 });
