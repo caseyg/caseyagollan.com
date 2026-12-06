@@ -3,6 +3,6 @@
  * styled or edited as part of where it was written, such as a menu written inside an editor's text.
  */
 export function portal(element: HTMLElement): () => void {
-	document.body.append(element);
+	document.body.appendChild(element);
 	return () => element.remove();
 }
