@@ -37,7 +37,7 @@ Ranges at the end of the file, as iA Writer keeps them, were not used: they brea
 A post may carry an [AI Attribution](https://aiattribution.github.io) statement as one string property:
 
 ```json
-{ "type": ["h-entry"], "properties": { "content": ["…"], "ai-attribution": ["AIA Ph Nc Hin R Claude v1.0"] } }
+{ "type": ["h-entry"], "properties": { "content": ["…"], "ai-attribution": ["AIA Ph SeCe Hin R Claude v1.0"] } }
 ```
 
 The value is the abbreviated statement: `AIA`, then the proportion (`EAI`, `PAI`, `HAb`, `Ph`, `Eh`), the contribution (`Se`, `Ce`, `Nc`), who initiated it (`Hin`, `Ain`), review (`R`, `Nr`), an optional model name, and the version.
@@ -45,6 +45,8 @@ The value is the abbreviated statement: `AIA`, then the proportion (`EAI`, `PAI`
 When the property is absent and the content has `ai` elements, this site works the statement out: the share of words inside them gives the proportion (under 40% `Ph`, 40 to 60% `HAb`, above that `PAI`, all of them `EAI`), and the rest is `Nc Hin R` with the names from `by`. The property overrides this, for a post where the model edited rather than wrote, or was not reviewed. The statement is shown on the post's page, linked to the standard's reader.
 
 This site's composers write the property from a form with the toolkit's five parts (proportion, contributions, initiative, review, model); a Micropub client may send the same string as `ai-attribution`.
+
+The parts of one question are written as one word, as the toolkit writes them (`SeCe`, `HinAin`); a reader should accept them apart too. Feeds (RSS, Atom, JSON Feed) close an item's HTML with the statement in words, linked to the toolkit, because feed readers drop the `ai` element and keep only its words.
 
 ## Open questions
 

@@ -132,8 +132,8 @@ export interface AttributionParts {
 	proportion?: string;
 	/** Any of `Se`, `Ce`, `Nc`. */
 	contributions: string[];
-	/** `Hin` or `Ain`. */
-	initiative?: string;
+	/** `Hin`, `Ain` or both. */
+	initiatives: string[];
 	/** `R` or `Nr`. */
 	review?: string;
 	/** The model or application, as written. */
@@ -146,6 +146,8 @@ export const ATTRIBUTION_CHOICES = {
 	review: [['R', 'Reviewed'], ['Nr', 'No human review']]
 } satisfies Record<string, [code: string, name: string][]>;
 const NAMES: Record<string, string> = Object.fromEntries(Object.values(ATTRIBUTION_CHOICES).flat());
+const CODE = /EAI|PAI|HAb|Ph|Eh|Se|Ce|Nc|Hin|Ain|Nr|R/g;
+const CODES = /^(?:EAI|PAI|HAb|Ph|Eh|Se|Ce|Nc|Hin|Ain|Nr|R)+$/;
 const first = (value: unknown) => (Array.isArray(value) ? value[0] : value);
 
 /** A written statement taken apart; nothing for a value that isn't one. */
@@ -154,14 +156,16 @@ export function attributionParts(value: unknown): AttributionParts | undefined {
 	if (typeof short !== 'string' || !/^AIA\s+\S/.test(short.trim())) return undefined;
 	const words = short.trim().split(/\s+/).slice(1);
 	if (/^v\d/.test(words.at(-1) ?? '')) words.pop();
-	const parts: AttributionParts = { contributions: [] };
+	const parts: AttributionParts = { contributions: [], initiatives: [] };
 	const has = (group: keyof typeof ATTRIBUTION_CHOICES, code: string) => ATTRIBUTION_CHOICES[group].some(([known]) => known === code);
-	while (words.length && NAMES[words[0]]) {
-		const code = words.shift()!;
-		if (has('proportion', code)) parts.proportion = code;
-		else if (has('contributions', code)) parts.contributions.push(code);
-		else if (has('initiative', code)) parts.initiative = code;
-		else parts.review = code;
+	// The toolkit writes the parts of one question as one word ("SeCe", "HinAin"); apart is read too.
+	while (words.length && CODES.test(words[0])) {
+		for (const code of words.shift()!.match(CODE)!) {
+			if (has('proportion', code)) parts.proportion = code;
+			else if (has('contributions', code)) parts.contributions.push(code);
+			else if (has('initiative', code)) parts.initiatives.push(code);
+			else parts.review = code;
+		}
 	}
 	if (words.length) parts.model = words.join(' ');
 	return parts;
@@ -169,10 +173,24 @@ export function attributionParts(value: unknown): AttributionParts | undefined {
 
 /** The abbreviated statement for these parts, in the toolkit's order; empty when none is chosen. */
 export function attributionStatement(parts: AttributionParts): string {
-	const order = ATTRIBUTION_CHOICES.contributions.map(([code]) => code).filter(code => parts.contributions.includes(code));
-	const codes = [parts.proportion, ...order, parts.initiative, parts.review, parts.model?.trim().replace(/\s+/g, ' ')].filter(Boolean);
+	const joined = (group: 'contributions' | 'initiative', chosen: string[]) => ATTRIBUTION_CHOICES[group].map(([code]) => code).filter(code => chosen.includes(code)).join('');
+	const codes = [parts.proportion, joined('contributions', parts.contributions), joined('initiative', parts.initiatives), parts.review, parts.model?.trim().replace(/\s+/g, ' ')].filter(Boolean);
 	return codes.length ? ['AIA', ...codes, VERSION].join(' ') : '';
 }
+
+/** The statement as one hashtag, its codes joined with underscores and no model: "#AIA_Ph_SeCe_Hin_R". */
+export function attributionTag(value: unknown): string {
+	const words = attributionStatement({ ...(attributionParts(value) ?? { contributions: [], initiatives: [] }), model: undefined }).split(' ').slice(0, -1);
+	return words.length ? `#${words.join('_')}` : '';
+}
+
+/** A statement's component abbreviations in order, for its icons and its words. */
+export function attributionCodes(parts: AttributionParts): string[] {
+	return [parts.proportion, ...parts.contributions, ...parts.initiatives, parts.review].filter((code): code is string => !!code);
+}
+
+/** What a component's abbreviation stands for ("Ph": "Primarily human"). */
+export const attributionName = (code: string) => NAMES[code] ?? code;
 
 /** A statement written by hand (the `ai-attribution` property), with its words where it can be read. */
 export function statedAttribution(value: unknown): Attribution | undefined {
@@ -180,7 +198,7 @@ export function statedAttribution(value: unknown): Attribution | undefined {
 	if (!parts) return undefined;
 	const short = String(first(value)).trim().replace(/\s+/g, ' ');
 	const version = short.split(' ').at(-1)!.match(/^v\d.*/)?.[0] ?? '';
-	const codes = [parts.proportion, ...parts.contributions, parts.initiative, parts.review].filter((code): code is string => !!code).map(code => NAMES[code]);
+	const codes = attributionCodes(parts).map(code => NAMES[code]);
 	return { short, full: `AIA ${[...codes, [parts.model, version].filter(Boolean).join(' ')].filter(Boolean).join(', ')}` };
 }
 

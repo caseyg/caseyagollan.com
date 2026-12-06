@@ -1,6 +1,7 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import PostOptions from './PostOptions.svelte';
+	import AttributionOptions from '$lib/storybook/AttributionOptions.svelte';
 
 	const { Story } = defineMeta({ title: 'Composer/PostOptions', component: PostOptions, tags: ['!autodocs'] });
 </script>
@@ -14,13 +15,21 @@
 	<div style="max-width: 40rem"><PostOptions format="markdown" source slug="mentions-across-sites" published="2026-12-03T11:26" timeZone="America/New_York" /></div>
 </Story>
 
-<!-- The post's AI Attribution statement: left to its marks until how much is an AI's is picked, which opens the rest. -->
+<!-- The post's AI Attribution statement, asked one question at a time: each row appears once the one before it has an answer, and "Entirely human" asks nothing more. Under the options, what the answers write as they change: the YAML line, the toolkit's icons, the hashtag, and the chip on the post. -->
 <Story asChild name="AI attribution from the marks">
-	<div style="max-width: 40rem"><PostOptions format="markdown" source={false} slug="" published="" attribution="" marked /></div>
+	<AttributionOptions marked />
+</Story>
+
+<Story asChild name="AI attribution half answered">
+	<AttributionOptions statement="AIA Ph SeCe v1.0" />
 </Story>
 
 <Story asChild name="AI attribution stated">
-	<div style="max-width: 40rem"><PostOptions format="markdown" source={false} slug="" published="" attribution="AIA Ph Se Ce Hin R Claude Fable 5.2 v1.0" /></div>
+	<AttributionOptions statement="AIA Ph SeCe Hin R Claude Fable 5.2 v1.0" />
+</Story>
+
+<Story asChild name="AI attribution entirely human">
+	<AttributionOptions statement="AIA Eh v1.0" />
 </Story>
 
 <!-- Plain text and HTML have no source to switch to; a review adds its headline. -->

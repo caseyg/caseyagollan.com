@@ -31,16 +31,24 @@
 
 	const ID = $props.id();
 
-	// The statement's parts, as the toolkit's form has them. Picking how much is an AI's opens the rest.
+	/*
+	 * The statement's parts, as the toolkit's form has them, asked one at a time: how much is an
+	 * AI's, then what it contributed, then who began that, then whether it was read, then the model.
+	 * Each row appears once the one before it has an answer; "Entirely human" asks nothing more.
+	 */
 	const AUTO = 'auto';
-	const parts = $derived<AttributionParts>(attributionParts(attribution) ?? { contributions: [] });
+	const NONE: AttributionParts = { contributions: [], initiatives: [] };
+	const parts = $derived<AttributionParts>(attributionParts(attribution) ?? NONE);
 	// The model as typed, so a space isn't tidied away mid-word.
 	let model = $state(untrack(() => parts.model ?? ''));
 	function stated(patch: Partial<AttributionParts>) {
 		const next = { ...parts, model, ...patch };
-		// A statement that starts from nothing says what is most often so: asked for, and read.
-		if (!parts.proportion && next.proportion && next.proportion !== 'Eh') Object.assign(next, { initiative: next.initiative ?? 'Hin', review: next.review ?? 'R' });
-		attribution = !next.proportion ? '' : next.proportion === 'Eh' ? attributionStatement({ proportion: 'Eh', contributions: [] }) : attributionStatement(next);
+		// An answer taken back takes the answers after it with it.
+		if (!next.proportion || next.proportion === 'Eh') Object.assign(next, { contributions: [] });
+		if (!next.contributions.length) Object.assign(next, { initiatives: [] });
+		if (!next.initiatives.length) next.review = undefined;
+		if (!next.review) next.model = model = '';
+		attribution = attributionStatement(next);
 	}
 	const proportions = $derived([{ value: AUTO, label: marked ? 'From the marks' : 'None' }, ...ATTRIBUTION_CHOICES.proportion.map(([value, label]) => ({ value, label }))]);
 
@@ -112,13 +120,26 @@
 						</CheckboxGroup>
 					{/snippet}
 				</Row>
-				<Row title="Initiated by">
-					{#snippet action()}
-						<SegmentedPill segments={[{ value: 'Hin', label: 'Me' }, { value: 'Ain', label: 'The AI' }]} size="md" tone="quiet" label="Initiated by" value={parts.initiative ?? 'Hin'} onValueChange={(initiative) => stated({ initiative })} />
-					{/snippet}
-				</Row>
-				<Row title="Reviewed">{#snippet action()}<Switch bind:checked={() => parts.review !== 'Nr', (checked) => stated({ review: checked ? 'R' : 'Nr' })} aria-label="Reviewed" />{/snippet}</Row>
-				<Row title="Model" fill>{#snippet action()}<TextField bare label="Model" bind:value={() => model, (value) => { model = value; stated({ model: value }); }} placeholder="None" autocomplete="off" />{/snippet}</Row>
+				{#if parts.contributions.length}
+					<Row title="Initiated by">
+						{#snippet action()}
+							<CheckboxGroup layout="row" label="Initiated by" bind:value={() => parts.initiatives, (initiatives) => stated({ initiatives })}>
+								<ToggleChip value="Hin">Me</ToggleChip>
+								<ToggleChip value="Ain">The AI</ToggleChip>
+							</CheckboxGroup>
+						{/snippet}
+					</Row>
+					{#if parts.initiatives.length}
+						<Row title="Reviewed">
+							{#snippet action()}
+								<SegmentedPill segments={[{ value: 'R', label: 'Yes' }, { value: 'Nr', label: 'No' }]} size="md" tone="quiet" label="Reviewed" value={parts.review ?? ''} onValueChange={(review) => stated({ review })} />
+							{/snippet}
+						</Row>
+						{#if parts.review}
+							<Row title="Model" fill>{#snippet action()}<TextField bare label="Model" bind:value={() => model, (value) => { model = value; stated({ model: value }); }} placeholder="None" autocomplete="off" />{/snippet}</Row>
+						{/if}
+					{/if}
+				{/if}
 			{/if}
 		{/if}
 	</RowList>

@@ -110,14 +110,16 @@ describe('models with a look of their own', () => {
 	});
 
 	test('a statement comes apart into the toolkit\'s parts and goes back together', () => {
-		const parts = attributionParts('AIA Ph Se Ce Hin R Claude Fable 5.2 v1.0')!;
-		expect(parts).toEqual({ proportion: 'Ph', contributions: ['Se', 'Ce'], initiative: 'Hin', review: 'R', model: 'Claude Fable 5.2' });
-		expect(attributionStatement(parts)).toBe('AIA Ph Se Ce Hin R Claude Fable 5.2 v1.0');
-		expect(attributionStatement({ proportion: 'PAI', contributions: ['Nc', 'Se'], review: 'Nr' })).toBe('AIA PAI Se Nc Nr v1.0');
-		expect(attributionStatement({ proportion: 'Eh', contributions: [] })).toBe('AIA Eh v1.0');
-		expect(attributionStatement({ contributions: [] })).toBe('');
+		const parts = attributionParts('AIA Ph SeCe Hin R Claude Fable 5.2 v1.0')!;
+		expect(parts).toEqual({ proportion: 'Ph', contributions: ['Se', 'Ce'], initiatives: ['Hin'], review: 'R', model: 'Claude Fable 5.2' });
+		// As the toolkit writes it: the parts of one question run together.
+		expect(attributionStatement(parts)).toBe('AIA Ph SeCe Hin R Claude Fable 5.2 v1.0');
+		expect(attributionParts('AIA Ph Se Ce Hin R Claude v1.0')).toEqual({ proportion: 'Ph', contributions: ['Se', 'Ce'], initiatives: ['Hin'], review: 'R', model: 'Claude' });
+		expect(attributionStatement({ proportion: 'PAI', contributions: ['Nc', 'Se'], initiatives: ['Ain', 'Hin'], review: 'Nr' })).toBe('AIA PAI SeNc HinAin Nr v1.0');
+		expect(attributionStatement({ proportion: 'Eh', contributions: [], initiatives: [] })).toBe('AIA Eh v1.0');
+		expect(attributionStatement({ contributions: [], initiatives: [] })).toBe('');
 		expect(attributionParts('not one')).toBeUndefined();
-		expect(statedAttribution('AIA Ph Se Ce Hin R Claude Fable 5.2 v1.0')?.full).toBe('AIA Primarily human, Stylistic edits, Content edits, Human-initiated, Reviewed, Claude Fable 5.2 v1.0');
+		expect(statedAttribution('AIA Ph SeCe Hin R Claude Fable 5.2 v1.0')?.full).toBe('AIA Primarily human, Stylistic edits, Content edits, Human-initiated, Reviewed, Claude Fable 5.2 v1.0');
 	});
 
 	test('the composer sends a written statement as ai-attribution, and a post keeps it', () => {

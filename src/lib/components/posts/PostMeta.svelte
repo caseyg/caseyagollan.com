@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Chip } from '$lib/components/ui';
+	import AttributionIcons from './AttributionIcons.svelte';
 	import PostInteractions from './PostInteractions.svelte';
 	import { POST_TYPE_EMOJI, POST_TYPE_PLURALS } from '$lib/posts-types';
 	import { formatRelativeDate, formatAbsoluteDate } from '$lib/utils/formatDate';
@@ -89,7 +90,7 @@
 			<Chip href="/tags/{cat.toLowerCase()}/" active={cat.toLowerCase() === activeTag?.toLowerCase()}>#<span class="p-category">{cat}</span></Chip>
 		{/each}
 		{#if attribution}
-			<Chip href={AI_ATTRIBUTION_URL} class="ai-attribution" title={attribution.full} target="_blank" rel="noopener">{attribution.short}</Chip>
+			<Chip href={AI_ATTRIBUTION_URL} class="ai-attribution" title={attribution.full} target="_blank" rel="noopener"><AttributionIcons statement={attribution.short} /> {attribution.short}</Chip>
 		{/if}
 	</div>
 	{#if showInteractions || editHref}
