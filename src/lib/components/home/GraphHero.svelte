@@ -1,9 +1,7 @@
 <script lang="ts">
     /*
      * The homepage's graph with the bio that rewrites itself beside it and the insight cards under
-     * both, as one piece that can sit anywhere on a page. For now a copy of that part of
-     * `src/routes/+page.svelte`, the owner's graph menu included, made to try homepage layouts;
-     * the layout that is chosen should move the homepage onto this component instead of keeping both.
+     * both, with the owner's graph menu and the bio's pencil.
      */
     import { onMount, untrack } from "svelte";
     import { browser } from "$app/environment";
