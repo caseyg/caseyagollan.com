@@ -25,6 +25,11 @@ export const WithMainImage: Story = {
 		value: 'A paragraph before the pictures.\n\n![Casey in front of an ice cream cone sculpture](/author-avatar.webp)\n\nA paragraph between them.\n\n<figure><img src="/sisu.gif" alt="Sisu"><figcaption>Another picture, not the main one.</figcaption></figure>\n\nA paragraph after them.'
 	}
 };
+/** A picture that opens the post: with no room above it inside the editor, its controls sit on its top edge instead of being cut off. */
+export const WithImageFirst: Story = {
+	name: 'With image first',
+	args: { bare: true, mainImage: '', value: '![Casey in front of an ice cream cone sculpture](/author-avatar.webp)\n\nA paragraph after it.' }
+};
 /** A quote of several paragraphs, with a heading, a rule and a list inside, shows as one quote. Enter on its empty last line leaves it; Backspace at its start unquotes the first line. */
 export const WithLongQuote: Story = {
 	args: {

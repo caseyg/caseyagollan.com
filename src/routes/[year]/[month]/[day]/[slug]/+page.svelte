@@ -17,9 +17,9 @@
 	const lead = $derived(pageLead(data.post));
 
 	const permalink = `/${data.year}/${data.month}/${data.day}/${data.post.slug}/`;
-	// The description is the post's visible text, not its Markdown or HTML source.
+	// The description is the post's visible text, not its Markdown or HTML source, and not its pictures' captions.
 	const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ' };
-	const plain = (html: string) => html.replace(/<[^>]*>/g, ' ')
+	const plain = (html: string) => html.replace(/<figure[\s>][\s\S]*?<\/figure>/gi, ' ').replace(/<[^>]*>/g, ' ')
 		.replace(/&#x([0-9a-f]+);|&#(\d+);|&(amp|lt|gt|quot|nbsp);/gi, (match, hex: string, dec: string, name: string) => hex || dec ? String.fromCodePoint(parseInt(hex ?? dec, hex ? 16 : 10)) : entities[name.toLowerCase()] ?? match)
 		.replace(/\s+/g, ' ').trim();
 	const description = $derived(data.post.summary || plain(renderContentSync(data.post.content, data.post.contentFormat)).slice(0, 160));
