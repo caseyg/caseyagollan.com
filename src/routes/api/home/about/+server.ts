@@ -8,7 +8,7 @@ import { editorSession, validateEditorSubmission } from '$lib/server/publishing/
 export const prerender = false;
 
 const PRIVATE = { 'cache-control': 'no-store' };
-const KEYS = ['currently', 'exploring', 'bio', 'links'] as const;
+const KEYS = ['intro', 'currently', 'exploring', 'bio', 'links'] as const;
 
 /**
  * The homepage's sections and h-card as saved, for everyone: `about` is null until something is
@@ -25,7 +25,7 @@ export const GET: RequestHandler = async ({ request, platform }) => {
 };
 
 /**
- * Saves the parts sent (any of `currently`, `exploring`, `bio`, `links`) over what is saved, and
+ * Saves the parts sent (any of `intro`, `currently`, `exploring`, `bio`, `links`) over what is saved, and
  * commits the whole to the content repository where publishing is on. Owner only, with the
  * session's CSRF token.
  */
@@ -45,7 +45,7 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 	const before = (await readHomeAbout(bucket)) ?? DEFAULT_HOME_ABOUT;
 	const sent = Object.fromEntries(KEYS.filter((key) => body && key in body).map((key) => [key, body![key]]));
 	const about: HomeAbout | null = cleanAbout({ ...before, ...sent });
-	if (!about) return Response.json({ error: 'Each section and the bio need some words, and every link a name and a web address.' }, { status: 400, headers: PRIVATE });
+	if (!about) return Response.json({ error: 'Each part needs some words, and every link a name and a web address.' }, { status: 400, headers: PRIVATE });
 	try {
 		await writeHomeAbout(bucket, about);
 	} catch {

@@ -13,7 +13,7 @@
 	async function save(patch: Partial<About>) {
 		await new Promise((done) => setTimeout(done, 300));
 		const next = cleanAbout({ ...about, ...patch });
-		if (!next) throw new Error('Each section and the bio need some words, and every link a name and a web address.');
+		if (!next) throw new Error('Each part needs some words, and every link a name and a web address.');
 		about = next;
 	}
 	const refuse = async () => { await new Promise((done) => setTimeout(done, 300)); throw new Error('Saved to the site, but not to GitHub. Save again to retry.'); };
