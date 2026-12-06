@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { fromHtml } from 'hast-util-from-html';
-import { AI_MODELS, aiModel, attribution, authorship, postAttribution, statedAttribution } from '../src/lib/authorship';
+import { AI_MODELS, aiLabel, aiModel, attribution, authorship, postAttribution, statedAttribution } from '../src/lib/authorship';
 import { renderContent } from '../src/lib/utils/renderContent';
 import { htmlToMarkdown } from '../src/lib/utils/htmlToMarkdown';
 import { readableText } from '../src/lib/server/publishing/readable-text';
@@ -76,6 +76,19 @@ describe('models with a look of their own', () => {
 		expect(aiModel('deepseek-chat')?.id).toBe('deepseek');
 		expect(aiModel('Mistral')).toBeUndefined();
 		expect(aiModel('')).toBeUndefined();
+	});
+
+	test('the tip names the maker and the model as the mark has it', () => {
+		expect(aiLabel('Claude')).toBe('Anthropic · Claude');
+		expect(aiLabel('Claude Fable 5.2')).toBe('Anthropic · Claude Fable 5.2');
+		expect(aiLabel('gpt-5')).toBe('OpenAI · gpt-5');
+		expect(aiLabel('OpenAI')).toBe('OpenAI · ChatGPT');
+		expect(aiLabel('OpenAI o3')).toBe('OpenAI o3');
+		expect(aiLabel('DeepSeek')).toBe('DeepSeek');
+		expect(aiLabel('GLM 5.3')).toBe('Z.ai · GLM 5.3');
+		expect(aiLabel('Mistral Large')).toBe('Mistral Large');
+		expect(aiLabel('')).toBe('AI');
+		expect(aiLabel(null)).toBe('AI');
 	});
 
 	test('the stylesheet has a rule and tokens for each, matching the same words', async () => {

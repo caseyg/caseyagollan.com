@@ -315,6 +315,34 @@ ai:has(> :is(p, ul, ol, blockquote, pre, h1, h2, h3, h4, table, figure)) {
 	margin: 0 0 1em;
 }
 
+/*
+ * Whatever their face and colour, words an AI wrote are a little out of focus until they are
+ * looked at: under the pointer, with focus inside, or tapped (AuthorTips sets data-shown). Not in
+ * the editor, where they are being worked on, nor for a reader who asks for more contrast.
+ */
+ai {
+	filter: blur(0.03em);
+	transition: filter var(--duration) var(--ease);
+}
+
+ai:is(:hover, :focus-within, [data-shown]),
+ai ai,
+[contenteditable='true'] ai {
+	filter: none;
+}
+
+@media (prefers-contrast: more) {
+	ai {
+		filter: none;
+	}
+}
+
+@media print {
+	ai {
+		filter: none;
+	}
+}
+
 ai :is(strong, b) {
 	font-weight: 700;
 }

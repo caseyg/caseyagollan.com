@@ -1,6 +1,7 @@
 <script lang="ts">
 	/** Living reference for the tokens in `src/app.css`. Values are read from the page, so this never drifts. */
 	import { AI_GENERAL, AI_MODELS } from '$lib/authorship';
+	import AuthorTips from '$lib/components/AuthorTips.svelte';
 
 	let { section }: { section: 'color' | 'type' | 'space' | 'authorship' } = $props();
 
@@ -75,6 +76,8 @@
 		</ul>
 	{:else if section === 'authorship'}
 		<p class="intro">Casey's words are the white ones. Words an AI wrote are wrapped in <code class="inline">&lt;ai&gt;</code> and set in a face and colour of their own; <code class="inline">&lt;ai by="Claude"&gt;</code> says which, and a model on this list takes its maker's. The site serves only openly licensed faces (SIL Open Font License). Where a maker's own face isn't open, it is named first and shows for a reader who has it installed, with the open one after it. The swatch is the maker's colour as given; a colour too close to the gray ground to read is lightened for the words. The list is <code class="inline">AI_MODELS</code> in <code class="inline">src/lib/authorship.ts</code>, with a rule for each under <code class="inline">ai</code> in <code class="inline">src/app.css</code>.</p>
+		<p class="intro">Whatever their look, an AI's words are a little out of focus until pointed at, focused or tapped, and then say whose they are: the maker and the model as the mark names it.</p>
+		<AuthorTips />
 		<ul class="authors">
 			<li>
 				<span><strong>Casey</strong><small>no mark</small></span>
@@ -94,7 +97,7 @@
 				<span class="said"><ai>A model wrote this sentence, with <strong>bold</strong>, <em>italics</em> and a <a href="https://example.com">link</a>.</ai></span>
 			</li>
 		</ul>
-		<p class="said mixed">I started this paragraph. <ai by="Claude">Claude carried it on for a sentence,</ai> <ai by="ChatGPT">ChatGPT added a clause,</ai> <ai by="Gemini">Gemini another,</ai> <ai by="GLM">GLM a fourth,</ai> <ai by="DeepSeek">DeepSeek a fifth,</ai> <ai>and a model nobody named finished the thought.</ai> The last word is mine.</p>
+		<p class="said mixed">I started this paragraph. <ai by="Claude Fable 5.2">Claude carried it on for a sentence,</ai> <ai by="ChatGPT">ChatGPT added a clause,</ai> <ai by="Gemini">Gemini another,</ai> <ai by="GLM">GLM a fourth,</ai> <ai by="DeepSeek">DeepSeek a fifth,</ai> <ai>and a model nobody named finished the thought.</ai> The last word is mine.</p>
 	{:else if section === 'type'}
 		<p class="intro">One family, FF Dagny, across a nine-step scale. Size and weight carry hierarchy; color only steps down for metadata. Large sizes tighten slightly, small uppercase labels open up, and numerals are tabular wherever they line up in columns.</p>
 		<ul class="scale">

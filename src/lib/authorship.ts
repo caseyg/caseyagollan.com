@@ -55,6 +55,21 @@ export function aiModel(by: string | null | undefined): AiModel | undefined {
 	return said ? AI_MODELS.find(one => one.match.some(word => said.includes(word))) : undefined;
 }
 
+/**
+ * What a mark says about who wrote its words, for the tip shown over them: the maker and the
+ * model as the mark names it ("Anthropic · Claude Fable 5.2"), the name alone for a model the
+ * list doesn't know, and "AI" for a mark that names none.
+ */
+export function aiLabel(by: string | null | undefined): string {
+	const said = (by ?? '').trim();
+	if (!said) return 'AI';
+	const known = aiModel(said);
+	if (!known) return said;
+	// "OpenAI" alone names the maker, not a model.
+	if (said.toLowerCase() === known.maker.toLowerCase()) return known.maker === known.name ? known.name : `${known.maker} · ${known.name}`;
+	return said.toLowerCase().includes(known.maker.toLowerCase()) ? said : `${known.maker} · ${said}`;
+}
+
 const SKIPPED = new Set(['script', 'style', 'template', 'pre', 'code', 'iframe']);
 const count = (text: string) => text.match(/[\p{L}\p{N}]+(?:['’.-][\p{L}\p{N}]+)*/gu)?.length ?? 0;
 
