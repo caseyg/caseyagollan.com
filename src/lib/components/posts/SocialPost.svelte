@@ -29,7 +29,7 @@
 		byline?: boolean;
 		/** More chips beside the links out, such as the post's response counts. */
 		actions?: Snippet;
-		/** A row across the foot of the post, under a line, such as its links out and response counts where they would crowd the meta line. */
+		/** A row across the foot of the post, under a line, such as its response counts where they would crowd the meta line. */
 		footer?: Snippet;
 		children: Snippet;
 	}

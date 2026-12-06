@@ -20,9 +20,11 @@
 		indexActivities?: import('$lib/posts-types').Post['indexActivities'];
 		/** For replies, likes and reposts: the verb and whose post it acts on. */
 		action?: import('$lib/utils/post-details').PostAction;
+		/** The links out and counts follow the date, where the right edge would set them beside something else. */
+		packed?: boolean;
 	}
 
-	let { type, date = '', year, showInteractions = true, permalink, syndication = [], showType = true, category, activeTag, indexActivities, action }: Props = $props();
+	let { type, date = '', year, showInteractions = true, permalink, syndication = [], showType = true, category, activeTag, indexActivities, action, packed = false }: Props = $props();
 
 	function getCategories(cat: string | string[] | undefined): string[] {
 		if (!cat) return [];
@@ -52,7 +54,7 @@
 	const metaSyndication = $derived(hasCard ? [] : (syndication ?? []));
 </script>
 
-<div class="post-meta">
+<div class="post-meta" class:packed>
 	<div class="meta-group meta-primary">
 		{#if showType}
 			{#if activityTypes}
@@ -123,6 +125,14 @@
 	.meta-secondary {
 		margin-right: calc(-1 * var(--space-2));
 		margin-left: auto;
+	}
+
+	.packed {
+		justify-content: flex-start;
+	}
+
+	.packed .meta-secondary {
+		margin: 0;
 	}
 
 	.meta-secondary:empty {
