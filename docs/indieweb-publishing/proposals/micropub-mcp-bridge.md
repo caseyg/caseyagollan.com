@@ -50,22 +50,18 @@ An IndieAuth server that does these three things can be signed in to by a generi
 
 ## The whole site as an MCP server
 
-`/mcp` (2026-11-27) is a second server on the same transport, for the site rather than for Micropub: search, reading pages, the owner's saves and tables, and the four posting tools as the chat has them (the one-line-per-post list, one post's Markdown source, create, update). Its tools are the chat's own registrations, not copies. It needs a token with `read`; posting tools call Micropub with the caller's own token, so `create`, `draft` and `update` decide what a client may write, as for any Micropub client. `/micropub/mcp` stays as specified above for clients that want Micropub alone.
+`/mcp` (2026-11-27) is a second server on the same transport, for the site rather than for Micropub: search, reading pages, the owner's saves, and the four posting tools as the chat has them (the one-line-per-post list, one post's Markdown source, create, update). Its tools are the chat's own registrations, not copies. It needs a token with `read`; posting tools call Micropub with the caller's own token, so `create`, `draft` and `update` decide what a client may write, as for any Micropub client. `/micropub/mcp` stays as specified above for clients that want Micropub alone.
 
 ### A view of the site inside the client (MCP Apps)
 
-Some MCP clients draw a page a server provides beside a tool's result (the MCP Apps extension, `io.modelcontextprotocol/ui`). This site uses it for tables, its canvases of posts and notes: `table_open` names a `ui://` resource, and the client shows the table as a live canvas the person can use while the other `table_*` tools change it.
+Until 2026-12-06 this server also showed the site's tables (canvases of posts and notes) as a live view inside the client, through the MCP Apps extension (`io.modelcontextprotocol/ui`). Tables are now a separate site, sandtable.place, and the view went with them. What it taught, for any personal site that tries the same:
 
-What generalizes to any personal site:
-
-- **The view has no session.** It runs in the client's sandbox at an address that isn't the site's, without cookies. Everything it does goes through tool calls its host relays with the same token the connection was approved with: load, save, and a long poll for the next change. Those tools are marked `visibility: ["app"]`, so a model is never offered them.
-- **The page is a shell.** The resource is a few lines of HTML that load a script from the site, so the site's own components draw the view and a deploy updates it. The resource names every host it loads from (`_meta.ui.csp`), and the site lets other origins read only what is public anyway (the script, the search index, public posts' sources).
-- **One live view per thing.** Opening the same table again replaces the earlier view, which is told to stop saving, so two canvases never write over each other.
-- **Scopes still decide.** Reading a table needs `read`; changing one needs `update` and making one `create`, the scopes Micropub already defines. A connection without them gets a canvas to look at.
-- **Links out carry a pass.** The browser inside an MCP client often can't use the owner's passkey, so a link the server gives to something private (a draft table) carries a short-lived pass to that one thing. The browser that opens it trades the pass for a cookie scoped to that thing, with no more permission than the connection had. Only hashes of passes are stored.
-- **The view is optional.** A model asks for its first change the moment the tool that shows the view answers, before the view has loaded, and some clients draw no view at all. So every tool that changes a table works without one: a change waits a few seconds for a view that was just opened, and otherwise is made to the saved table by the server, with the same layout code the canvas runs. Only the tool that shows the view is left out for a client that didn't declare the extension.
-- **A change made behind a view retires it.** When the server changes the saved copy, a view left open from before is told it is out of date and its saves are refused, so an older canvas never writes over newer work.
-- **A model needs to see what it made.** Each change answers with what is wrong with the layout (overlaps, arrows through cards, labels that can't be read), and with no canvas open the tool that looks at the table returns a drawing made from the saved copy.
+- **The view has no session.** It runs in the client's sandbox at an address that isn't the site's, without cookies. Everything it does goes through tool calls its host relays with the same token the connection was approved with. Those tools are marked `visibility: ["app"]`, so a model is never offered them.
+- **The page is a shell.** The resource is a few lines of HTML that load a script from the site, so the site's own components draw the view and a deploy updates it. The resource names every host it loads from (`_meta.ui.csp`).
+- **One live view per thing.** Opening the same thing again replaces the earlier view, which is told to stop saving.
+- **Scopes still decide.** Reading needs `read`; changing needs `update` and making `create`, the scopes Micropub already defines.
+- **Links out carry a pass.** A link the server gives to something private carries a short-lived pass to that one thing, with no more permission than the connection had. Only hashes of passes are stored.
+- **The view is optional.** Every tool that changes something works without a view open, and a change made behind a view retires it.
 
 ## In-process use
 

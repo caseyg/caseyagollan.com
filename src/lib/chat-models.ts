@@ -19,7 +19,7 @@ export interface ChatModelSpec {
 	detail: string;
 	/** US dollars per million tokens. */
 	price: { input: number; output: number; cacheRead?: number; cacheWrite?: number };
-	/** Reads pictures (`view_image`, `table_look`). */
+	/** Reads pictures (`view_image`). */
 	images?: boolean;
 }
 

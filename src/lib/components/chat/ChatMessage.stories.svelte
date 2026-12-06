@@ -1,7 +1,7 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import ChatMessage from './ChatMessage.svelte';
-	import { answer, draft, failed, question, streaming, tableAnswer, working } from './fixtures';
+	import { answer, draft, failed, question, streaming, workAnswer, working } from './fixtures';
 
 	const { Story } = defineMeta({ title: 'Chat/ChatMessage', component: ChatMessage, args: { message: question } });
 </script>
@@ -18,7 +18,7 @@
 <Story name="Working on a step" args={{ message: working }} />
 
 <!-- Older replies don't say where their steps happened: they come first, as before. -->
-<Story name="Table work, compact" args={{ message: tableAnswer, compact: true }} />
+<Story name="Many steps, compact" args={{ message: workAnswer, compact: true }} />
 
 <!-- Still writing: unfinished Markdown is closed (remend) so it renders cleanly. -->
 <Story name="Streaming" args={{ message: streaming }} />

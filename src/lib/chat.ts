@@ -35,7 +35,7 @@ export interface ChatToolUse {
 	links?: { url: string; title: string }[];
 	/** A page the assistant put in the chat to preview (`show_page`). */
 	peek?: { url: string; title: string; excerpt?: string };
-	/** A picture the assistant looked at (`view_image`), or its snapshot of a table (`table_look`). */
+	/** A picture the assistant looked at (`view_image`). */
 	picture?: { src: string; alt: string };
 	/** Where in the reply's `content` the step happened: the length of the text written before it. */
 	at?: number;
@@ -93,11 +93,9 @@ const STEP_KINDS: [test: (tool: string) => boolean, one: string, many: (count: n
 	[(tool) => tool === 'view_image', 'looked at a picture', (count) => `looked at ${count} pictures`],
 	[(tool) => tool === 'my_saves', 'looked through your saves', () => 'looked through your saves'],
 	[(tool) => tool === 'codemode', 'asked your connected services', () => 'asked your connected services'],
-	[(tool) => tool === 'table_new' || tool === 'create_table', 'made a table', (count) => `made ${count} tables`],
-	[(tool) => tool === 'table_look', 'looked at the table', () => 'looked at the table'],
-	[(tool) => tool === 'table_read', 'read the table', () => 'read the table'],
+	// Chats from when tables were part of this site (they are at sandtable.place now) still read as what they did.
 	[(tool) => tool === VOICE_TOOL, 'took a voice note', (count) => `took ${count} voice notes`],
-	[(tool) => tool.startsWith('table_'), 'changed the table', (count) => `made ${count} changes to the table`],
+	[(tool) => tool.startsWith('table_') || tool === 'create_table', 'worked on a table', () => 'worked on a table'],
 	[(tool) => tool === 'micropub_create_post' || tool === 'micropub_update_post', 'saved a post', (count) => `saved ${count} posts`],
 	[(tool) => tool.startsWith('micropub_'), 'looked through your posts', () => 'looked through your posts'],
 	[() => true, 'took a step', (count) => `took ${count} other steps`]
@@ -133,8 +131,6 @@ export interface ChatMessage {
 	/** `streaming` while the agent is still writing; `failed` when it stopped with an error. */
 	status: 'done' | 'streaming' | 'failed';
 	createdAt: number;
-	/** For `user`: what they had selected on the table when they wrote it. */
-	selection?: ChatSelection;
 	/** For `user`: the skills the message invoked with `/name`, somewhere in its text. */
 	skills?: string[];
 }
@@ -150,24 +146,19 @@ export interface ChatThreadSummary {
 	participants?: ChatAuthor[];
 	/** When Casey put the chat away: it leaves the list of chats and waits under Archived. */
 	archivedAt?: number;
-	/** The pages and tables the chat has been to, most recent first; see `ChatVisit`. */
+	/** The pages the chat has been to, most recent first; see `ChatVisit`. */
 	visits?: ChatVisit[];
-	/** A voice note taken on a table, kept as a chat: what was said, and what was made of it. */
+	/** A voice note once taken on a table, kept as a chat: what was said, and what was made of it. */
 	voice?: boolean;
 }
 
 /**
- * A page of the site a chat has to do with: one Casey wrote from, one the assistant took them to,
- * or a table the chat changed (`edited`). Kept with the thread so its page can link back to them
- * and a table can list the chats that changed it.
+ * A page of the site a chat has to do with: one Casey wrote from, or one the assistant took them
+ * to. Kept with the thread so its page can link back to them.
  */
 export interface ChatVisit {
 	path: string;
 	title?: string;
-	/** The table the page shows. */
-	table?: string;
-	/** The chat changed that table. */
-	edited?: boolean;
 	at: number;
 }
 
@@ -178,48 +169,32 @@ export const VISITS_MAX = 12;
 const visitTitle = (title: string | undefined) => title?.replace(/\s+[-·|]\s+Casey Gollan\s*$/i, '').replace(/\s+/g, ' ').trim().slice(0, 120) ?? '';
 
 /**
- * The thread's pages with one more visit: a page already there moves to the front, keeps `edited`
- * once it was, and takes the newer title. The chat's own pages (/chat) aren't places it has been.
+ * The thread's pages with one more visit: a page already there moves to the front and takes the
+ * newer title. The chat's own pages (/chat) aren't places it has been.
  */
 export function addVisit(visits: readonly ChatVisit[], visit: Omit<ChatVisit, 'at'> & { at?: number }, now = Date.now()): ChatVisit[] {
 	const path = visit.path.split(/[?#]/)[0];
 	if (!path.startsWith('/') || path.startsWith('//') || path === '/chat' || path.startsWith('/chat/')) return [...visits];
 	const before = visits.find((one) => one.path === path);
 	const title = visitTitle(visit.title) || before?.title;
-	const table = visit.table ?? before?.table;
-	const next: ChatVisit = { path, ...(title ? { title } : {}), ...(table ? { table } : {}), ...(visit.edited || before?.edited ? { edited: true } : {}), at: visit.at ?? now };
-	const rest = visits.filter((one) => one.path !== path);
-	// Tables the chat changed are what a table asks for: they are the last to be forgotten.
-	const kept = [next, ...rest];
-	while (kept.length > VISITS_MAX) {
-		const drop = kept.findLastIndex((one) => !one.edited);
-		kept.splice(drop > 0 ? drop : kept.length - 1, 1);
-	}
-	return kept;
+	const next: ChatVisit = { path, ...(title ? { title } : {}), at: visit.at ?? now };
+	return [next, ...visits.filter((one) => one.path !== path)].slice(0, VISITS_MAX);
 }
 
 /** Visits as kept with a thread, cleaned up: whatever was stored, only well-formed ones come back. */
 export function chatVisits(value: unknown): ChatVisit[] {
 	if (!Array.isArray(value)) return [];
 	return value.flatMap((one): ChatVisit[] => {
-		const { path, title, table, edited, at } = (one ?? {}) as Record<string, unknown>;
+		const { path, title, at } = (one ?? {}) as Record<string, unknown>;
 		if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//')) return [];
-		return [{ path: path.slice(0, 500), ...(typeof title === 'string' && title ? { title: title.slice(0, 120) } : {}), ...(typeof table === 'string' && /^[a-z0-9-]{4,40}$/.test(table) ? { table } : {}), ...(edited === true ? { edited: true } : {}), at: Number(at) || 0 }];
+		// Tables moved to sandtable.place: a table an old chat was on is no longer a page here.
+		if (path === '/tables' || path.startsWith('/tables/')) return [];
+		return [{ path: path.slice(0, 500), ...(typeof title === 'string' && title ? { title: title.slice(0, 120) } : {}), at: Number(at) || 0 }];
 	}).slice(0, VISITS_MAX);
 }
 
-/** The tables a chat changed, by id. */
-export const editedTables = (thread: Pick<ChatThreadSummary, 'visits'>): string[] => [...new Set((thread.visits ?? []).filter((visit) => visit.edited && visit.table).map((visit) => visit.table!))];
-
-/** What a visit is called in a link: the page's title (a table's name alone), or its address. */
-export const visitLabel = (visit: ChatVisit): string => (visit.table ? visit.title?.replace(/\s+-\s+Tables$/, '') : visit.title) || (visit.path === '/' ? 'Home' : decodeURIComponent(visit.path).replace(/^\/|\/$/g, ''));
-
-/** A list of chats with the ones that changed a table first, apart from the rest. */
-export function chatsForTable(threads: readonly ChatThreadSummary[], table: string | undefined): { here: ChatThreadSummary[]; rest: ChatThreadSummary[] } {
-	if (!table) return { here: [], rest: [...threads] };
-	const here = threads.filter((thread) => editedTables(thread).includes(table));
-	return { here, rest: threads.filter((thread) => !here.includes(thread)) };
-}
+/** What a visit is called in a link: the page's title, or its address. */
+export const visitLabel = (visit: ChatVisit): string => visit.title || (visit.path === '/' ? 'Home' : decodeURIComponent(visit.path).replace(/^\/|\/$/g, ''));
 
 export interface ChatSnapshot {
 	thread: ChatThreadSummary;
@@ -242,7 +217,7 @@ export type ChatServerEvent =
 	| { type: 'chat:error'; error: string; id?: string }
 	/** The messages' order, sent when it is more than new ones at the end: a message that waited its turn now sits where it was answered. */
 	| { type: 'chat:order'; ids: string[] }
-	/** The tools changed, such as when Casey opened or left a table. */
+	/** The tools on offer, sent again when the page says where it is. */
 	| { type: 'chat:abilities'; tools: string[] }
 	/** To Casey only: the groups of tools this chat has and what is turned off in it. */
 	| ({ type: 'chat:choices' } & import('./chat-tool-groups').ChatToolChoices)
@@ -251,29 +226,24 @@ export type ChatServerEvent =
 	/** Sent only to the person who asked: go to this page of the site. */
 	| { type: 'chat:navigate'; path: string };
 
-/** Messages a browser sends: readers who are not signed in send nothing, and only Casey's table page answers table ops. */
+/** Messages a browser sends: readers who are not signed in send nothing. */
 export type ChatClientEvent =
-	/** `selection`: what Casey has selected on the open table, so “these” means something. */
 	/**
 	 * `id`: the browser's name for the message, which it is already showing. `queue`: answer it after
 	 * the answer being written; otherwise it joins that answer at its next step.
 	 */
-	| { type: 'chat:say'; text: string; selection?: ChatSelectionItem[]; id?: string; queue?: boolean }
+	| { type: 'chat:say'; text: string; id?: string; queue?: boolean }
 	/** Casey's choice of what is off in this chat; see `chat-tool-groups`. */
 	| { type: 'chat:tools-off'; off: string[] }
 	/** Casey's choice of the model this chat answers with: a key from `chat:models`. */
 	| { type: 'chat:model'; model: string }
-	/** Casey's table page, ready to take the assistant's edits. */
-	| { type: 'table:ready' }
-	/** The page of the site this browser is on now, and the table on it, if any; sent on connect and after each navigation. */
-	| { type: 'page:here'; page: ChatPage }
-	| import('./table-agent').TableOpReply;
+	/** The page of the site this browser is on now; sent on connect and after each navigation. */
+	| { type: 'page:here'; page: ChatPage };
 
-/** Where someone was when they wrote: a path on this site, the page's title, and the table it shows. */
+/** Where someone was when they wrote: a path on this site and the page's title. */
 export interface ChatPage {
 	path: string;
 	title?: string;
-	table?: string;
 	/** The tab is in the background, where a browser slows a page down or freezes it. */
 	hidden?: boolean;
 }
@@ -297,67 +267,21 @@ export function chatSayId(value: unknown): string | null {
 /** A page as sent by a browser, cleaned up; null when it isn't a path on this site. */
 export function chatPage(value: unknown): ChatPage | null {
 	if (!value || typeof value !== 'object') return null;
-	const { path, title, table, hidden } = value as Record<string, unknown>;
+	const { path, title, hidden } = value as Record<string, unknown>;
 	if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//') || path.length > 500) return null;
 	return {
 		path,
 		...(typeof title === 'string' && title.trim() ? { title: title.replace(/\s+/g, ' ').trim().slice(0, 200) } : {}),
-		...(typeof table === 'string' && /^[a-z0-9-]{4,40}$/.test(table) ? { table } : {}),
 		...(hidden === true ? { hidden: true } : {})
 	};
 }
 
-/** One thing selected on a table, as the chat is told of it: its id, kind and a few words of it. */
-export interface ChatSelectionItem {
-	id: string;
-	/** A block's kind (`post`, `book`, …), or `note`, `text`, `frame`, `arrow`, … */
-	type: string;
-	/** A block's title, or the first words of a note or text card. */
-	title?: string;
+/** The line the model reads before each message: who wrote it, and the page they were on. */
+export function sayPrefix(who: string, origin: string, page?: ChatPage | null): string {
+	return `${who} wrote${page ? ` while on ${new URL(page.path, origin).href}${page.title ? ` (“${page.title}”)` : ''}` : ''}:`;
 }
 
-/** What was selected when a message was written: every id, and the first few described. */
-export interface ChatSelection {
-	count: number;
-	items: ChatSelectionItem[];
-}
-
-/** The most selected things a message carries, and that `["selected"]` stands for in a tool's ids. */
-export const SELECTION_MAX = 100;
-/** How many of them the model is told about one by one. */
-export const SELECTION_LISTED = 60;
-
-/** A selection as sent by a browser, cleaned up; null when nothing (usable) is selected. */
-export function chatSelection(value: unknown): ChatSelection | null {
-	if (!Array.isArray(value)) return null;
-	const seen = new Set<string>();
-	const items: ChatSelectionItem[] = [];
-	for (const one of value) {
-		const { id: raw, type, title } = (one ?? {}) as Record<string, unknown>;
-		const id = typeof raw === 'string' ? raw.replace(/^shape:/, '') : '';
-		if (!/^[A-Za-z0-9_-]{1,80}$/.test(id) || seen.has(id)) continue;
-		seen.add(id);
-		const words = typeof title === 'string' ? title.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
-		items.push({ id, type: typeof type === 'string' ? type.replace(/[^\w-]/g, '').slice(0, 20) || 'item' : 'item', ...(words ? { title: words } : {}) });
-		if (items.length >= SELECTION_MAX) break;
-	}
-	return items.length ? { count: items.length, items } : null;
-}
-
-/**
- * The line the model reads before each message: who wrote it, the page they were on, and what
- * they had selected on the table, so “these”, “this one” and “the selected cards” mean something.
- */
-export function sayPrefix(who: string, origin: string, page?: ChatPage | null, selection?: ChatSelection | null): string {
-	const on = page ? ` while on ${new URL(page.path, origin).href}${page.title ? ` (“${page.title}”)` : ''}${page.table ? ', a table' : ''}` : '';
-	if (!selection?.count) return `${who} wrote${on}:`;
-	const listed = selection.items.slice(0, SELECTION_LISTED).map((item) => `${item.id} (${item.type}${item.title ? ` “${item.title.slice(0, 50)}”` : ''})`);
-	const more = selection.count - listed.length;
-	const things = selection.count === 1 ? 'one thing' : `${selection.count} things`;
-	return `${who} wrote${on}, with ${things} selected on the table (${listed.join(', ')}${more > 0 ? `, and ${more} more` : ''}):`;
-}
-
-/** For now chat is Casey's alone: /chat, its sign-in, its sockets and the table overlay need the owner's session. */
+/** For now chat is Casey's alone: /chat, its sign-in and its sockets need the owner's session. */
 export const CHAT_OWNER_ONLY = true;
 
 export const CHAT_MAX_MESSAGE = 4000;

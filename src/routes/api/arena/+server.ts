@@ -1,9 +1,10 @@
 import type { RequestHandler } from './$types';
 import { privateArena, privateBlock, searchArena } from '$lib/server/arena';
 import { editorSession } from '$lib/server/publishing/syndication-editor';
-import { PRIVATE } from '$lib/server/tables-api';
 
 export const prerender = false;
+
+const PRIVATE = { 'cache-control': 'no-store' };
 
 /** Casey's private Are.na matching `?q=`, for the signed-in owner only: `{ blocks }`. */
 export const GET: RequestHandler = async ({ request, url, platform }) => {

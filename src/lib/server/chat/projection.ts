@@ -7,7 +7,7 @@
  * Pure, so it is shared by the page's first render and the live socket, and tested alone.
  */
 import type { SkillReviewRef } from '../../chat-skills';
-import type { ChatAuthor, ChatMessage, ChatSelection, ChatToolUse } from '../../chat';
+import type { ChatAuthor, ChatMessage, ChatToolUse } from '../../chat';
 import { MCP_SERVERS } from '../../mcp-servers';
 import { CODEMODE_TOOL, isMcpTool, scriptCalls } from './mcp-tools';
 
@@ -23,8 +23,6 @@ export interface SayData {
 	at: number;
 	/** What they wrote, as shown; the model's copy starts with who wrote it. */
 	text: string;
-	/** What Casey had selected on the table (the first few described), shown beside the message. */
-	selection?: ChatSelection;
 	/** The skills the message invoked with `/name`; their instructions went to the model with it. */
 	skills?: string[];
 }
@@ -85,8 +83,7 @@ export function projectMessages(entries: readonly Entry[], live: Live = {}, now 
 			reply = undefined;
 			lastSay = entry.data.id;
 			const said = typeof entry.data.text === 'string' ? entry.data.text : message && 'content' in message ? textOf(message.content as Text[] | string) : '';
-			const selection = entry.data.selection;
-			messages.push({ id: entry.data.id, role: 'user', content: said, author: entry.data.author, status: 'done', createdAt: entry.data.at, ...(selection?.count ? { selection } : {}), ...saidSkills(entry.data) });
+			messages.push({ id: entry.data.id, role: 'user', content: said, author: entry.data.author, status: 'done', createdAt: entry.data.at, ...saidSkills(entry.data) });
 		} else if (message?.role === 'assistant') {
 			const assistant = message as Assistant;
 			const target = open(assistant.timestamp ?? now, assistant.model);
@@ -113,7 +110,7 @@ export function projectMessages(entries: readonly Entry[], live: Live = {}, now 
 				const links = linksFrom(result.toolName, textOf(result.content));
 				if (links.length) call.use.links = links;
 			}
-			if (!result.isError && (result.toolName === 'table_look' || result.toolName === 'view_image')) {
+			if (!result.isError && result.toolName === 'view_image') {
 				const picture = pictureFrom(result.toolName, call.args, result.content);
 				if (picture) call.use.picture = picture;
 			}
@@ -162,7 +159,7 @@ export function projectMessages(entries: readonly Entry[], live: Live = {}, now 
 	for (const item of [...waiting.filter((item) => item.mode === 'steer'), ...waiting.filter((item) => item.mode !== 'steer')]) {
 		const data = item.entry.data;
 		if (messages.some((message) => message.id === data.id)) continue;
-		messages.push({ id: data.id, role: 'user', content: typeof data.text === 'string' ? data.text : '', author: data.author, status: 'done', createdAt: data.at, ...(data.selection?.count ? { selection: data.selection } : {}), ...saidSkills(data) });
+		messages.push({ id: data.id, role: 'user', content: typeof data.text === 'string' ? data.text : '', author: data.author, status: 'done', createdAt: data.at, ...saidSkills(data) });
 	}
 	return messages;
 }
@@ -216,16 +213,8 @@ export function toolLabel(name: string, args: Record<string, unknown>): string {
 	if (name === 'skill_add') return typeof args.source === 'string' && args.source ? `Fetched a skill from ${args.source.replace(/^https?:\/\/(www\.)?/, '').slice(0, 70)}` : `Drafted the skill “${String(args.name ?? '').slice(0, 64)}”`;
 	if (name === 'show_page') return `Opened a preview of ${String(args.url ?? '').replace(/^https?:\/\//, '').slice(0, 80)}`;
 	if (name === 'go_to') return `Took you to ${String(args.path ?? '').slice(0, 80)}`;
-	if (name === 'create_table' || name === 'table_new') return `Made a table, “${String(args.name ?? '').slice(0, 60)}”`;
-	if (name === 'table_add') {
-		const groups = (Array.isArray(args.frames) ? args.frames as { items?: unknown }[] : []).filter((group) => Array.isArray(group?.items));
-		const items = [...(Array.isArray(args.items) ? args.items as Record<string, unknown>[] : []), ...groups.flatMap((group) => group.items as Record<string, unknown>[])];
-		const notes = items.filter((item) => typeof item?.note === 'string' || typeof item?.text === 'string').length, links = items.filter((item) => typeof item?.url === 'string').length;
-		const searches = items.filter((item) => typeof item?.search === 'string').map((item) => `“${String(item.search).slice(0, 40)}”`);
-		const places = items.filter((item) => typeof item?.source === 'string' && typeof item?.in === 'string' && item.in).map((item) => `“${String(item.in).slice(0, 40)}”`);
-		const parts = [notes ? `${notes} note${notes === 1 ? '' : 's'}` : '', links ? `${links} link${links === 1 ? '' : 's'}` : '', searches.length && !places.length ? `results for ${searches.join(', ')}` : '', places.length ? `everything in ${places.join(', ')}` : ''].filter(Boolean);
-		return `Added ${parts.join(', ').replace(/, ([^,]*)$/, ' and $1') || 'to the table'}${groups.length > 1 ? ` in ${groups.length} frames` : ''}`.slice(0, 120);
-	}
+	// Tables moved to sandtable.place; chats from before keep their steps, named plainly.
+	if (name === 'create_table' || name.startsWith('table_')) return 'Worked on a table';
 	if (name === CODEMODE_TOOL) {
 		const asked = scriptCalls(String(args.code ?? ''), Object.fromEntries(MCP_SERVERS.map((server) => [server.id, server.name])));
 		return asked.length ? `Asked ${asked[0]}${asked.length > 1 ? ` and ${asked.length - 1} more` : ''}`.slice(0, 100) : 'Ran a script';
@@ -239,78 +228,18 @@ export function toolLabel(name: string, args: Record<string, unknown>): string {
 		if (!place && (args.days || args.since || args.until)) return `Listed ${source} by date`;
 		return place ? `Read ${source}${place}` : `Listed ${source}`;
 	}
-	if (name === 'table_pull') {
-		const blocks = Array.isArray(args.blocks) ? args.blocks.filter((one) => typeof one === 'string' && one.trim()) : [];
-		const what = args.images === false ? 'quotes' : args.quotes === false ? 'pictures' : 'pictures and quotes';
-		const from = blocks.some((one) => /^(all|everything|the whole table)$/i.test(String(one).trim())) ? 'the whole table' : blocks.length ? count(blocks, 'block') : 'the selected blocks';
-		return `Context pull: ${what} from ${from}`;
-	}
-	if (name === 'table_map') {
-		const sources = (Array.isArray(args.sources) ? args.sources : []).map((one) => String(typeof one === 'string' ? one : (one as { source?: unknown } | null)?.source ?? '')).filter(Boolean);
-		const names: Record<string, string> = { readwise: 'Readwise', arena: 'Are.na', raindrop: 'Raindrop', site: 'this site', all: 'every source' };
-		const from = [...new Set(sources.map((source) => names[source] ?? source))].join(', ') || 'saves';
-		const when = args.days === 7 ? ' this week' : typeof args.days === 'number' ? `, last ${args.days} days` : '';
-		return `${Array.isArray(args.redo) && args.redo.length ? 'Reworked the map of' : 'Mapped'} ${from}${when}`;
-	}
-	if (name === 'table_render') {
-		const list = (value: unknown) => (Array.isArray(value) ? value : typeof value === 'string' ? [value] : []).filter((one) => typeof one === 'string' && one.trim());
-		const blocks = list(args.blocks), urls = list(args.urls);
-		const from = urls.length && !blocks.length ? (urls.length === 1 ? String(urls[0]).replace(/^https?:\/\/(www\.)?/, '').slice(0, 60) : count(urls, 'address')) : blocks.length ? count([...blocks, ...urls], 'source') : 'the selected blocks';
-		return `Rendered ${from}${typeof args.pages === 'string' && args.pages.trim() ? `, pages ${args.pages.trim().slice(0, 20)}` : ''}`;
-	}
-	if (name === 'table_read') return Array.isArray(args.ids) && args.ids.length ? `Read ${count(args.ids, 'item')}` : 'Read the table';
-	if (name === 'table_look') return 'Looked at the table';
-	if (name === 'table_connect') { const n = Array.isArray(args.links) ? args.links.length : 0; return `Drew ${n === 1 ? 'a line' : `${n} lines`}`; }
-	if (name === 'table_draw') return Array.isArray(args.strokes) && args.strokes.some((stroke) => (stroke as { around?: unknown })?.around) ? 'Circled something' : 'Drew on the table';
-	if (name === 'table_frame') return `Framed ${args.ids ? count(args.ids, 'item') : 'a space'} as “${String(args.name ?? '').slice(0, 60)}”`;
-	if (name === 'table_group') return typeof args.name === 'string' && args.name && !args.ungroup ? `Framed ${count(args.ids, 'item')} as “${args.name.slice(0, 60)}”` : `${args.ungroup ? 'Ungrouped' : 'Grouped'} ${count(args.ids, 'item')}`;
-	if (name === 'table_edit') {
-		const parts = [Array.isArray(args.edits) && args.edits.length ? `edited ${count(args.edits, 'item')}` : '', Array.isArray(args.remove) && args.remove.length ? `removed ${count(args.remove, 'item')}` : '', typeof args.rename === 'string' && args.rename ? `renamed the table “${args.rename.slice(0, 60)}”` : ''].filter(Boolean).join(', ');
-		return parts ? parts[0].toUpperCase() + parts.slice(1) : 'Edited the table';
-	}
-	if (name === 'table_tidy') return `Tidied ${args.ids ? count(args.ids, 'item') : 'the table'}`;
-	if (name === 'table_align') return `${args.align ? 'Lined up' : 'Spaced out'} ${count(args.ids, 'item')}`;
 	if (name === 'view_image') return `Looked at ${String(args.url ?? '').replace(/^https?:\/\//, '').slice(0, 80)}`;
-	if (name === 'table_add_from_search') return `Added results for “${String(args.query ?? '').slice(0, 60)}”`;
-	if (name === 'table_add_links') return `Added ${count(args.urls, 'link')}`;
-	if (name === 'table_add_note') return args.style === 'text' ? 'Added some text' : 'Added a note';
-	if (name === 'table_move') return `Moved ${count(args.moves, 'item')}`;
-	if (name === 'table_arrange' && (args.layout === 'tidy' || !args.layout)) return args.layout === 'tidy' ? `Tidied ${args.ids ? count(args.ids, 'item') : 'the table'}` : `${args.align ? 'Lined up' : 'Spaced out'} ${count(args.ids, 'item')}`;
-	if (name === 'table_arrange') {
-		const what = args.inside ? 'a frame' : args.ids ? count(args.ids, 'item') : 'the table';
-		const how: Record<string, string> = { pack: 'packed together', columns: 'in columns', row: 'in a row', column: 'in a column', tree: 'as a tree', outline: 'as a compact outline', mindmap: 'as a mind map', radial: 'in rings', layered: 'as a flow', force: 'as a network', cluster: 'into groups', auto: '' };
-		return args.layout === 'auto' ? `Tidied up ${what}` : `Arranged ${what} ${how[String(args.layout)] ?? 'in a grid'}`;
-	}
-	if (name === 'table_remove') return `Removed ${count(args.ids, 'item')}`;
-	if (name === 'table_tag') {
-		const where = args.inside ? 'a frame' : Array.isArray(args.ids) && args.ids.length ? count(args.ids, 'item') : 'the table';
-		const tags = [...(Array.isArray(args.add) ? args.add.map((tag) => `+${tag}`) : []), ...(Array.isArray(args.remove) ? args.remove.map((tag) => `−${tag}`) : [])].join(' ').slice(0, 60);
-		return tags ? `Staged tags for ${where}: ${tags}` : `Read the tags of ${where}`;
-	}
-	if (name === 'table_select') return `Pointed out ${count(args.ids, 'item')}`;
-	if (name === 'table_rename') return `Renamed the table “${String(args.name ?? '').slice(0, 60)}”`;
 	return name.replace(/_/g, ' ');
 }
 
-/** “3 items”, or “the selected items” when the model named Casey's selection rather than ids. */
-const count = (list: unknown, noun: string) => {
-	const all = Array.isArray(list) ? list : [];
-	if (all.some((one) => typeof one === 'string' && /^(selected|selection|the selection|these|those)$/i.test(one.trim()))) return `the selected ${noun}s`;
-	if (all.some((one) => typeof (one as { id?: unknown } | null)?.id === 'string' && /^selected$/i.test(String((one as { id: string }).id).trim()))) return `the selected ${noun}s`;
-	return `${all.length} ${noun}${all.length === 1 ? '' : 's'}`;
-};
-
 /**
- * What readers see of a picture the assistant looked at: the table snapshot itself (a small
- * JPEG it drew), or the address of the image it fetched, never the fetched bytes.
+ * What readers see of a picture the assistant looked at: the address of the image it fetched, never
+ * the fetched bytes.
  */
 export function pictureFrom(name: string, args: Record<string, unknown>, content: ToolResult['content']): ChatToolUse['picture'] | undefined {
-	if (name === 'view_image') {
-		const url = /^The picture at (\S+):$/.exec(content.find((part) => part.type === 'text')?.text ?? '')?.[1] ?? String(args.url ?? '');
-		return /^https?:\/\//.test(url) ? { src: url, alt: 'The picture the assistant looked at' } : undefined;
-	}
-	const image = content.find((part) => part.type === 'image' && part.mimeType === 'image/jpeg' && typeof part.data === 'string');
-	return image ? { src: `data:image/jpeg;base64,${image.data}`, alt: 'What the assistant saw of the table, each item numbered' } : undefined;
+	if (name !== 'view_image') return undefined;
+	const url = /^The picture at (\S+):$/.exec(content.find((part) => part.type === 'text')?.text ?? '')?.[1] ?? String(args.url ?? '');
+	return /^https?:\/\//.test(url) ? { src: url, alt: 'The picture the assistant looked at' } : undefined;
 }
 
 /** The preview `show_page` made: a page's address, title and opening lines. */

@@ -1,6 +1,5 @@
 /**
- * Casey's Are.na channels and blocks for the site search index (and so the tables Add menu and ⌘K,
- * which search the same index). The index is public, so it holds only what anyone can see on Are.na;
+ * Casey's Are.na channels and blocks for the site search index (and so ⌘K, which searches the same index). The index is public, so it holds only what anyone can see on Are.na;
  * private blocks are searched by the Worker for the signed-in owner instead (`$lib/server/arena.ts`).
  *
  * The v3 API reads public content without a token, at 30 requests a minute; a whole profile is about

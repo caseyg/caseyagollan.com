@@ -3,7 +3,7 @@
 	import { Chip, Icon } from '$lib/components/ui';
 
 	interface Props {
-		/** The pages and tables the chat has been to, most recent first. */
+		/** The pages the chat has been to, most recent first. */
 		visits: ChatVisit[];
 		/** Follows a link in place of the browser, so the chat can come along beside the page. */
 		onopen?: (visit: ChatVisit) => void;
@@ -18,14 +18,14 @@
 	}
 </script>
 
-<!-- Where a chat has been: the pages it was written from and the tables it changed, each a link back there. -->
+<!-- Where a chat has been: the pages it was written from, each a link back there. -->
 {#if visits.length}
 	<nav class="chat-visits" aria-label="Pages in this chat">
 		<ul>
 			{#each visits as visit (visit.path)}
 				<li>
-					<Chip variant="soft" size="sm" href={visit.path} title={visit.table && visit.edited ? `${visitLabel(visit)}, changed in this chat` : visitLabel(visit)} onclick={(event: MouseEvent) => open(event, visit)}>
-						<Icon name={visit.table ? 'layout' : 'drafts'} size={14} /><span class="name">{visitLabel(visit)}</span>
+					<Chip variant="soft" size="sm" href={visit.path} title={visitLabel(visit)} onclick={(event: MouseEvent) => open(event, visit)}>
+						<Icon name="drafts" size={14} /><span class="name">{visitLabel(visit)}</span>
 					</Chip>
 				</li>
 			{/each}

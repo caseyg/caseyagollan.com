@@ -36,7 +36,7 @@
 		onchoice?: (key: string, on: boolean) => void;
 		/** Whether the options are showing. */
 		open?: boolean;
-		/** More for the options' panel, under the choices (a table's usage list). */
+		/** More for the options' panel, under the choices. */
 		children?: Snippet;
 	}
 
@@ -51,7 +51,7 @@
 </script>
 
 <!--
-	Listening and its choices, wherever speech is taken (a table's voice note, the chat's dictation):
+	Listening and its choices, wherever speech is taken (the chat's dictation):
 	a microphone that is on or off, and beside it what happens to the words, out of the way until
 	asked for.
 -->

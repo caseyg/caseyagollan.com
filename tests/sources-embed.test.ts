@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { pictureKey } from '../src/lib/server/sources/index';
-import { EMBED_DIMENSIONS, EMBED_MODEL, EMBED_USAGE, FETCH_AT_ONCE, IMAGE_BATCH, READ_MODEL, READ_USAGE, TEXT_ROUND, alike, embedPending, gathered, imageWords, readAbout, readPending, readWords, saidIn, shapeOf, similar, unlooped } from '../src/lib/server/sources/embed';
+import { EMBED_DIMENSIONS, EMBED_MODEL, EMBED_USAGE, FETCH_AT_ONCE, IMAGE_BATCH, READ_MODEL, READ_USAGE, TEXT_ROUND, embedPending, gathered, imageWords, readAbout, readPending, readWords, saidIn, shapeOf, similar, unlooped } from '../src/lib/server/sources/embed';
 import { document, memoryIndex } from './helpers/sources';
 
 /** A stand-in for the embedding model: one direction for tea, one for boats, so likeness can be told. */
@@ -155,50 +155,6 @@ describe('likeness between saved things', () => {
 		expect(reads).toHaveLength(2);
 		// Without the model, only what was kept is answered.
 		expect(await imageWords(index, {}, 'https://images.example/new.png')).toBeUndefined();
-	});
-
-	test('several things at once: what is near more of them comes first, and they themselves are left out', async () => {
-		const index = memoryIndex();
-		index.upsert([
-			document({ id: 'tea', title: 'On kettles', text: 'How a kettle makes tea.' }),
-			document({ id: 'teaboat', title: 'Tea on a boat', text: 'Tea, with a sail up.' }),
-			document({ id: 'boat', title: 'Sailing', text: 'A boat with a sail.' }),
-			document({ id: 'moss', source: 'arena', title: 'Moss', text: 'A garden of moss.', private: false })
-		], '2026-11-27T12:00:00.000Z');
-		const env = { AI: sightedAI({}) };
-		await embedPending(index, env);
-		// A sticky's words alone.
-		expect((await alike(index, env, { owner: true, seeds: [{ words: 'gardens' }], limit: 1 })).map((hit) => hit.key)).toEqual(['arena:moss']);
-		// A saved document and a sticky: what is like both leads, and the document itself is not offered.
-		const both = await alike(index, env, { owner: true, seeds: [{ url: 'https://example.com/tea', words: 'On kettles' }, { words: 'a boat under sail' }], limit: 3 });
-		expect(both[0].key).toBe('readwise:teaboat');
-		expect(both.map((hit) => hit.key)).not.toContain('readwise:tea');
-		// A block the copy doesn't hold is asked about by its words.
-		expect((await alike(index, env, { owner: true, seeds: [{ url: 'https://elsewhere.example/x', words: 'moss in the garden' }], limit: 1 })).map((hit) => hit.key)).toEqual(['arena:moss']);
-		// A visitor still only ever gets what is public.
-		expect((await alike(index, env, { owner: false, seeds: [{ words: 'tea' }, { words: 'moss' }] })).map((hit) => hit.key)).toEqual(['arena:moss']);
-		expect(await alike(index, env, { owner: true, seeds: [] })).toEqual([]);
-		// What one thing's likes are is told before the other's are in; the answer itself isn't told, only returned.
-		const parts: string[][] = [];
-		const whole = await alike(index, env, { owner: true, seeds: [{ url: 'https://example.com/tea', words: 'On kettles' }, { words: 'a boat under sail' }], limit: 3 }, (hits) => void parts.push(hits.map((hit) => hit.key)));
-		expect(parts).toHaveLength(1);
-		expect(parts[0]).not.toContain('readwise:tea');
-		expect(whole.map((hit) => hit.key)).toEqual(both.map((hit) => hit.key));
-		const one: unknown[] = [];
-		await alike(index, env, { owner: true, seeds: [{ words: 'gardens' }] }, (hits) => void one.push(hits));
-		expect(one).toEqual([]);
-	});
-
-	test('a picture finds what reads like the words in it, as well as what looks like it', async () => {
-		const index = memoryIndex(), reads: string[] = [];
-		index.upsert([document({ id: 'moss', title: 'Moss', text: 'A garden of moss.' }), document({ id: 'boat', title: 'Sailing', text: 'A boat with a sail.' })], '2026-11-27T12:00:00.000Z');
-		const flyer = 'https://images.example/flyer.png';
-		const env = { AI: sightedAI({ [flyer]: 'Moss garden open day, Saturday' }, reads), see };
-		await embedPending(index, env);
-		expect((await alike(index, env, { owner: true, seeds: [{ picture: flyer }], limit: 1 })).map((hit) => hit.key)).toEqual(['readwise:moss']);
-		await alike(index, env, { owner: true, seeds: [{ picture: flyer }], limit: 1 });
-		expect(reads).toHaveLength(1);
-		expect(index.imageText(flyer)).toBe('Moss garden open day, Saturday');
 	});
 
 	test('resized copies of a picture share a key', () => {

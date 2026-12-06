@@ -4,7 +4,7 @@
  * `PUBLISHING_STATE` bucket, which only the Worker can read, so a search doesn't page through Are.na.
  */
 import { arenaDocument, fetchArena, isOwn, isVisible, type ArenaDocument } from '$lib/arena';
-import { ARENA_ICON, type Block } from '$lib/tables';
+import { ARENA_ICON, type Block } from '$lib/blocks';
 
 const KEY = 'arena/private.json';
 /** How long a copy is fresh; an older one still answers while a new one is fetched. */
@@ -71,7 +71,7 @@ export function searchArena(documents: ArenaDocument[], query: string, limit = L
 	return scored.sort((a, b) => b.score - a.score).slice(0, limit).map((entry) => entry.document);
 }
 
-/** A private item as a table block: marked private, since tables are public. */
+/** A private item as a card, marked private. */
 export function privateBlock(document: ArenaDocument): Block {
 	const excerpt = document.text.replace(/\s+/g, ' ').trim().slice(0, 300) || undefined;
 	return { kind: 'arena', url: document.url, title: document.title, meta: `Private · ${document.detail}`, excerpt, image: document.image, icon: ARENA_ICON[document.kind] };

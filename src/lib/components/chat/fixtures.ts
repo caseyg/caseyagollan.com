@@ -1,4 +1,4 @@
-import { VOICE_TOOL, type ChatAuthor, type ChatMessage, type ChatSelectionItem, type ChatThreadSummary, type ChatViewer, type ChatVisit } from '$lib/chat';
+import { VOICE_TOOL, type ChatAuthor, type ChatMessage, type ChatThreadSummary, type ChatViewer, type ChatVisit } from '$lib/chat';
 
 /** Sample people and messages for the Chat stories. */
 const at = Date.UTC(2026, 10, 18, 15, 0);
@@ -43,53 +43,38 @@ export const draft: ChatMessage = {
 };
 export const conversation: ChatMessage[] = [question, answer, followUp, streaming];
 
-/** Where a chat has been: a table it changed, a post it was written from, a table it only read. */
+/** Where a chat has been: the pages it was written from. */
 export const visits: ChatVisit[] = [
-	{ path: '/tables/calm-technology', title: 'Calm technology - Tables', table: 'calm-technology', edited: true, at: at - 3600_000 * 2 },
+	{ path: '/library/', title: 'Library', at: at - 3600_000 * 2 },
 	{ path: '/2026/11/14/micropub-threads/', title: 'Syndication threads over Micropub', at: at - 3600_000 * 3 },
-	{ path: '/tables/weekly-posts', title: 'Weekly posts - Tables', table: 'weekly-posts', at: at - 3600_000 * 4 }
+	{ path: '/wiki/platform-cooperativism', title: 'Platform cooperativism - Wiki', at: at - 3600_000 * 4 }
 ];
 
 export const threads: ChatThreadSummary[] = [
 	{ id: 'a1b2c3d4e5', title: 'What has Casey written about Micropub?', createdAt: at, updatedAt: at + 65_000, messageCount: 4, startedBy: ana, participants: [jo, ana] },
-	{ id: 'p6q7r8s9t0', title: 'Calm technology are.na canvas', createdAt: at - 3600_000 * 3, updatedAt: at - 3600_000 * 2, messageCount: 8, startedBy: casey, participants: [casey], visits },
+	{ id: 'p6q7r8s9t0', title: 'Calm technology on Are.na', createdAt: at - 3600_000 * 3, updatedAt: at - 3600_000 * 2, messageCount: 8, startedBy: casey, participants: [casey], visits },
 	{ id: 'v0i1c2e3n4', title: 'Ambient displays and glanceable things', createdAt: at - 3600_000 * 6, updatedAt: at - 3600_000 * 5, messageCount: 6, startedBy: casey, participants: [casey], voice: true, visits: visits.slice(0, 1) },
-	{ id: 'u1v2w3x4y5', title: 'Weekly posts clustered into a table', createdAt: at - 86400_000, updatedAt: at - 86400_000, messageCount: 6, startedBy: casey, participants: [casey] },
+	{ id: 'u1v2w3x4y5', title: 'Weekly posts by theme', createdAt: at - 86400_000, updatedAt: at - 86400_000, messageCount: 6, startedBy: casey, participants: [casey] },
 	{ id: 'f6g7h8i9j0', title: 'Books in the library about cooperatives', createdAt: at - 86400_000 * 3, updatedAt: at - 86400_000 * 2, messageCount: 12, startedBy: jo, participants: [casey, jo] },
 	{ id: 'k1l2m3n4o5', title: 'A very long question that someone asked about the library graph, how it loads, and why the selected book holds still while the rest settle', createdAt: at - 86400_000 * 40, updatedAt: at - 86400_000 * 40, messageCount: 2, startedBy: ana, participants: [ana] }
 ];
 
-/** A table's chat: Casey asks, the assistant changes the table and shows a page. */
-export const tableAsk: ChatMessage = { id: 't1', role: 'user', author: casey, content: 'Add my posts about cooperatives and set them out in a grid', status: 'done', createdAt: at + 200_000 };
-export const tableAnswer: ChatMessage = {
+/** A reply with many kinds of step: one that failed, a picture, and a page the assistant showed. */
+export const workAsk: ChatMessage = { id: 't1', role: 'user', author: casey, content: 'What have I saved and written about cooperatives?', status: 'done', createdAt: at + 200_000 };
+export const workAnswer: ChatMessage = {
 	id: 't2', role: 'assistant', model: 'glm-flash-green', status: 'done', createdAt: at + 215_000,
 	tools: [
-		{ tool: 'table_read', label: 'Read the table', status: 'done', response: JSON.stringify({ name: 'Cooperatives', items: [] }) },
-		{ tool: 'table_add', label: 'Added 3 notes and results for “cooperatives”', status: 'done', request: [{ name: 'Items', value: '[{"note":"Worker co-ops"},{"note":"Platform co-ops"},{"note":"Housing co-ops"},{"search":"cooperatives"}]' }, { name: 'Layout', value: 'grid' }], response: JSON.stringify({ added: [{ id: 'n1', box: [0, 0, 200, 200] }, { id: 'n2', box: [220, 0, 200, 200] }], overlaps: 0 }) },
-		{ tool: 'table_pull', label: 'Context pull: pictures and quotes from 2 blocks', status: 'failed', request: [{ name: 'Blocks', value: '["b1","b2"]' }], error: 'Casey’s table page didn’t answer in time.' },
-		{ tool: 'table_arrange', label: 'Arranged the table in a grid', status: 'done', request: [{ name: 'Layout', value: 'grid' }, { name: 'Columns', value: '3' }] },
-		{ tool: 'table_look', label: 'Looked at the table', status: 'done', picture: { src: 'table-look.jpg', alt: 'What the assistant saw of the table, each item numbered' } },
+		{ tool: 'search_site', label: 'Searched the site for “cooperatives”', status: 'done', request: [{ name: 'Query', value: 'cooperatives' }], response: JSON.stringify({ results: [] }) },
+		{ tool: 'my_saves', label: 'Searched Are.na for “cooperatives”', status: 'done', request: [{ name: 'Source', value: 'arena' }, { name: 'Query', value: 'cooperatives' }] },
+		{ tool: 'fetch_page', label: 'Read example.org/co-ops', status: 'failed', request: [{ name: 'Url', value: 'https://example.org/co-ops' }], error: 'That page didn’t answer in time.' },
+		{ tool: 'view_image', label: 'Looked at files.caseyagollan.com/coop.jpg', status: 'done', picture: { src: 'https://picsum.photos/seed/coop/640/400', alt: 'The picture the assistant looked at' } },
 		{ tool: 'show_page', label: 'Showed Platform cooperativism', status: 'done', peek: { url: 'https://caseyagollan.com/wiki/platform-cooperativism', title: 'Platform cooperativism', excerpt: 'Notes on worker- and user-owned platforms, and the reading list that goes with them.' } }
 	],
-	content: 'Added six posts and set everything out in a three-column grid. The wiki page above has the reading list they come from.'
+	content: 'Six posts and a dozen saves. The wiki page above has the reading list they come from.'
 };
-export const tableConversation: ChatMessage[] = [tableAsk, tableAnswer];
+export const workConversation: ChatMessage[] = [workAsk, workAnswer];
 
-/** What Casey has selected on the table: sent with the message, shown above the composer and on the message. */
-export const selection: ChatSelectionItem[] = [
-	{ id: 'b1', type: 'post', title: 'Writing again' },
-	{ id: 'b2', type: 'book', title: 'The Dispossessed' },
-	{ id: 'n1', type: 'note', title: 'Why the site' }
-];
-export const selectionAsk: ChatMessage = { id: 't3', role: 'user', author: casey, content: 'Frame these as Reading', status: 'done', createdAt: at + 260_000, selection: { count: 3, items: selection } };
-export const selectionAnswer: ChatMessage = {
-	id: 't4', role: 'assistant', model: 'glm-flash-green', status: 'done', createdAt: at + 265_000,
-	content: 'Done: the three are in a frame named **Reading**.',
-	tools: [{ tool: 'table_group', label: 'Framed the selected items as “Reading”', status: 'done' }]
-};
-export const selectionConversation: ChatMessage[] = [selectionAsk, selectionAnswer];
-
-/** A voice note kept as a chat: each thing said, answered by what was made of it. */
+/** A voice note from when the site had tables, kept as a chat: each thing said, answered by what was made of it. */
 export const voiceNote: ChatMessage[] = [
 	{ id: 'v-n-1', role: 'user', author: casey, content: 'Calm technology should inform without demanding attention.', status: 'done', createdAt: at + 300_000 },
 	{ id: 'r-v-n-1', role: 'assistant', status: 'done', createdAt: at + 300_001, content: '', tools: [{ tool: VOICE_TOOL, label: 'Wrote a note', status: 'done', at: 0, response: 'Calm technology should inform without demanding attention.' }] },

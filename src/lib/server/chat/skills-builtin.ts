@@ -27,7 +27,7 @@ If this conversation already holds the workflow (Casey says "turn this into a sk
 
 1. What should the skill get done?
 2. When should it be used: what would Casey say or be doing?
-3. What should the result look like (a draft post, a table laid out a certain way, a list in a set format)?
+3. What should the result look like (a draft post, a list in a set format)?
 
 Ask only for what you can't infer, in one short message, at most three questions. If Casey says "just draft it", draft it.
 
@@ -35,7 +35,7 @@ Ask only for what you can't infer, in one short message, at most three questions
 
 - **name**: lowercase words joined by hyphens, short, said the way Casey would type it after a slash: \`weekly-review\`, \`link-roundup\`.
 - **description**: one or two sentences, under 300 characters, that say what the skill does AND when to use it, with the words Casey would use. You choose skills by this line alone, so make it a little pushy: not "Formats link roundups" but "Write a link roundup post from recent bookmarks and likes. Use whenever Casey asks for a roundup, a links post, or 'what I've been reading'."
-- **instructions**: Markdown, in the imperative, as short as does the job (aim under 400 words; this chat's model has a small memory). Put the steps in order. Name this chat's tools where a step needs one (search_site, fetch_page, my_saves, the micropub_* tools, the table_* tools), and say how many calls it should take.
+- **instructions**: Markdown, in the imperative, as short as does the job (aim under 400 words; this chat's model has a small memory). Put the steps in order. Name this chat's tools where a step needs one (search_site, fetch_page, my_saves, the micropub_* tools), and say how many calls it should take.
 
 Writing that works:
 
@@ -79,7 +79,7 @@ Never recommend from the name alone.
 
 1. **Installs**: prefer 1,000 or more; be wary under 100.
 2. **Source**: well-known publishers (\`anthropics\`, \`vercel-labs\`, \`microsoft\`) are more trustworthy than an unknown author.
-3. **Fit for this chat**: most published skills are for coding agents with a terminal. This chat has no terminal and can't run scripts: it searches and reads the site and the web, reads Casey's saves, drafts posts and arranges tables. A skill that is mostly commands to run won't work here; one that is guidance (how to write, review, plan, research) will. Say so plainly when a skill won't fit.
+3. **Fit for this chat**: most published skills are for coding agents with a terminal. This chat has no terminal and can't run scripts: it searches and reads the site and the web, reads Casey's saves, and drafts posts. A skill that is mostly commands to run won't work here; one that is guidance (how to write, review, plan, research) will. Say so plainly when a skill won't fit.
 
 ## 4. Present the options
 

@@ -1,9 +1,7 @@
 import type { RequestHandler } from './$types';
 import { ownerRequest } from '$lib/server/owner-request';
-import { sourceBackend, sourceBlock, sourcesFor } from '$lib/server/sources/access';
-import type { SourceHit } from '$lib/server/sources/index';
+import { sourceBackend } from '$lib/server/sources/access';
 import { pictureFile, type PictureBucket } from '$lib/server/sources/pictures';
-import { isFeedSource, type FeedItem } from '$lib/table-feed';
 
 export const prerender = false;
 
@@ -13,11 +11,7 @@ const PRIVATE = { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex
  * The site's own copy of Casey's Readwise, Raindrop and Are.na, for the signed-in owner only.
  * Everyone else gets 401 before the copy is touched; there is no public way in.
  *
- * `GET` answers where each source's sync stands; with `?q=` (and optionally `source`, `limit`)
- * it searches and answers `{ total, hits, blocks }`, the blocks being what a table would hold.
- * With `?since=` (an ISO time; optionally `until`, `offset`) it lists what was saved in that time,
- * newest first, as `{ total, items }` for the tables Add menu's feed. What is like the things
- * selected on a table is asked of `/api/sources/alike`. With `?pictures` it answers how far reading
+ * `GET` answers where each source's sync stands. With `?pictures` it answers how far reading
  * the words in stored pictures has got (`PictureReading`), and with `?pictures=failed` the pictures that
  * couldn't be fetched, counted by why, source, year and host (`PictureFailures`). With `?picture=<address>` it answers the
  * site's own copy of the picture saved from that address, exactly as it was fetched, or 404.
@@ -25,23 +19,11 @@ const PRIVATE = { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex
  * `POST` starts a sync; with a JSON body `{ read: <count> }` it instead has the words read in that
  * many more stored pictures (0 stops), which is never done in bulk unasked.
  */
-const feedItem = (hit: SourceHit): FeedItem | null => (isFeedSource(hit.source) && hit.saved ? { block: sourceBlock(hit), at: hit.saved, source: hit.source } : null);
-const isoTime = (value: string | null) => (value && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : undefined);
-
 export const GET: RequestHandler = async ({ request, url, platform }) => {
 	const session = await ownerRequest(request, platform?.env);
 	if (session instanceof Response) return session;
 	const backend = sourceBackend(platform?.env);
 	if (!backend) return Response.json({ available: false, sources: [] }, { headers: PRIVATE });
-	const query = url.searchParams.get('q');
-	const since = isoTime(url.searchParams.get('since'));
-	if (since) {
-		const sources = sourcesFor(backend, { owner: true })!;
-		const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 100, 1), 100);
-		const offset = Math.max(Number(url.searchParams.get('offset')) || 0, 0);
-		const result = await sources.search({ since, until: isoTime(url.searchParams.get('until')), source: url.searchParams.get('source') || undefined, limit, offset });
-		return Response.json({ total: result.total, items: result.hits.map(feedItem).filter((item) => item !== null) }, { headers: PRIVATE });
-	}
 	const picture = url.searchParams.get('picture');
 	if (picture) {
 		const kept = await Promise.resolve(backend.keptPicture?.(picture)).catch(() => null);
@@ -63,11 +45,7 @@ export const GET: RequestHandler = async ({ request, url, platform }) => {
 		const pictures = await Promise.resolve(backend.pictures()).catch(() => null);
 		return Response.json(pictures ? { available: true, pictures } : { available: true, updating: true }, { status: pictures ? 200 : 503, headers: PRIVATE });
 	}
-	if (query === null) return Response.json({ available: true, sources: await backend.status() }, { headers: PRIVATE });
-	const sources = sourcesFor(backend, { owner: true })!;
-	const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 24, 1), 60);
-	const result = await sources.search({ query: query.slice(0, 200), source: url.searchParams.get('source') || undefined, limit });
-	return Response.json({ total: result.total, hits: result.hits, blocks: result.hits.map(sourceBlock) }, { headers: PRIVATE });
+	return Response.json({ available: true, sources: await backend.status() }, { headers: PRIVATE });
 };
 
 /** Starts a sync now, wherever this is (a branch preview only syncs when asked). Answers where each source stands. */

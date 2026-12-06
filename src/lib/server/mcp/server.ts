@@ -135,7 +135,6 @@ export function mcpUnauthorized(resourceMetadata: string, problem?: { error: 'in
 /** The HTTP transport: POST a JSON-RPC message (or batch) and get JSON back. */
 export async function serveMcp(request: Request, server: McpServerInfo): Promise<Response> {
 	if (request.method !== 'POST') return new Response('Use POST with a JSON-RPC message.', { status: 405, headers: { ...MCP_CORS, allow: 'POST, OPTIONS' } });
-	// Roomy enough for a table's whole canvas, which its view inside Claude saves through a tool call.
 	if (Number(request.headers.get('content-length')) > 8 * 1024 * 1024) return new Response('Too large', { status: 413, headers: MCP_CORS });
 	let message: unknown;
 	try { message = await request.json(); } catch { return Response.json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }, { status: 400, headers: MCP_CORS }); }

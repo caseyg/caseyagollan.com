@@ -1,7 +1,5 @@
 import { describe, expect, test } from 'bun:test';
 import { raindropBlock, searchRaindrop } from '../src/lib/server/raindrop';
-import { withOwnerSources } from '../src/lib/table-sources';
-import type { Block } from '../src/lib/tables';
 
 describe('Raindrop bookmarks for the owner', () => {
 	test('a bookmark opens its page and says where it came from', () => {
@@ -35,35 +33,5 @@ describe('Raindrop bookmarks for the owner', () => {
 	test('a Raindrop error is an error, not an empty result', async () => {
 		const fetcher = (async () => new Response('', { status: 401 })) as unknown as typeof fetch;
 		await expect(searchRaindrop('bad', 'x', 10, fetcher)).rejects.toThrow('Raindrop: 401');
-	});
-});
-
-describe('the owner’s Add menu sources', () => {
-	const block = (kind: Block['kind'], title: string): Block => ({ kind, url: `https://${title}.example/`, title });
-	const site = async () => [block('post', 'site')];
-	const sources = { arena: async () => [block('arena', 'arena')], raindrop: async () => [block('raindrop', 'raindrop')] };
-
-	test('the Raindrop filter shows only bookmarks', async () => {
-		expect((await withOwnerSources(site, sources)('', 'raindrop'))?.map((b) => b.title)).toEqual(['raindrop']);
-	});
-
-	test('a search of everything adds private Are.na and Raindrop after the site', async () => {
-		expect((await withOwnerSources(site, sources)('web', 'all'))?.map((b) => b.title)).toEqual(['site', 'arena', 'raindrop']);
-		expect((await withOwnerSources(site, sources)('web', 'book'))?.map((b) => b.title)).toEqual(['site']);
-	});
-
-	test('Readwise follows them, and its filter shows only what was saved there', async () => {
-		const withReadwise = { ...sources, readwise: async () => [block('link', 'readwise')] };
-		expect((await withOwnerSources(site, withReadwise)('web', 'all'))?.map((b) => b.title)).toEqual(['site', 'arena', 'raindrop', 'readwise']);
-		expect((await withOwnerSources(site, withReadwise)('', 'readwise'))?.map((b) => b.title)).toEqual(['readwise']);
-		expect((await withOwnerSources(site, withReadwise)('web', 'raindrop'))?.map((b) => b.title)).toEqual(['raindrop']);
-	});
-
-	test('each source is told as it answers, under the site\'s and in the order they came', async () => {
-		const after = (ms: number, title: string) => async () => { await new Promise((resolve) => setTimeout(resolve, ms)); return [block('link', title)]; };
-		const parts: string[][] = [];
-		const found = await withOwnerSources(site, { arena: after(30, 'arena'), raindrop: after(1, 'raindrop'), readwise: after(15, 'readwise') })('web', 'all', undefined, (blocks) => parts.push(blocks.map((b) => b.title)));
-		expect(parts).toEqual([['site'], ['site', 'raindrop'], ['site', 'raindrop', 'readwise']]);
-		expect(found?.map((b) => b.title)).toEqual(['site', 'raindrop', 'readwise', 'arena']);
 	});
 });

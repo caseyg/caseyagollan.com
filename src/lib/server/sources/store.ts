@@ -9,7 +9,7 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 import { readableMarkdown } from '../chat/fetch-page';
-import { alike, embedPending, readPending, similar, EMBED_USAGE, READ_BATCH, READ_BATCH_MOST, READ_USAGE, type AlikeOptions, type AlikePart, type EmbedEnv, type EmbedUsage, type ReadUsage, type SimilarOptions } from './embed';
+import { embedPending, readPending, similar, EMBED_USAGE, READ_BATCH, READ_BATCH_MOST, READ_USAGE, type EmbedEnv, type EmbedUsage, type ReadUsage, type SimilarOptions } from './embed';
 import { keepPending, type KeptPicture } from './pictures';
 import { SourceIndex, type SearchOptions, type SearchResult, type SourceHit, type StoredDocument } from './index';
 import { readPageText } from './page';
@@ -78,7 +78,6 @@ export class SourceStore extends DurableObject<SourceStoreEnv> {
 	/** Documents like one already here, like some words, or like a picture, nearest first. */
 	async similar(options: SimilarOptions): Promise<(SourceHit & { score: number })[]> { return similar(this.index, this.env, options); }
 	/** Documents like several things at once (blocks, words, pictures), what is near more of them first. */
-	async alike(options: AlikeOptions, onpart?: AlikePart): Promise<(SourceHit & { score: number })[]> { return alike(this.index, this.env, options, onpart); }
 
 	/**
 	 * Has the words read in up to `count` more stored pictures (0 stops). Like syncing, the reading
