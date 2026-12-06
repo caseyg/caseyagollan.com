@@ -7,6 +7,8 @@ import type { RateLimitEnvironment } from './lib/server/rate-limit';
 declare global {
 	const __MICROPUB_ENDPOINT__: string;
 	const __INDIEAUTH_ISSUER__: string;
+	/** The content repository's pages/home/about.md as the build read it, or null. See src/lib/home-about.ts. */
+	const __HOME_ABOUT__: unknown;
 	namespace App {
 		// interface Error {}
 		// interface Locals {}
