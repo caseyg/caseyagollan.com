@@ -21,6 +21,8 @@ function object(value: unknown): Record<string, unknown> {
 }
 
 function validatePath(path: string): void {
+	// The homepage's sections and h-card (home-about.ts). Three deep, so no post reader takes it for a post.
+	if (path === 'pages/home/about.md') return;
 	// Private integration ledger: IDs only, never preview data.
 	if (path === 'integrations/readwise.json') return;
 	const match = path.match(/^([^/]+)\/(\d{4})-(\d{2})-(\d{2})-(.+)\.md$/u);

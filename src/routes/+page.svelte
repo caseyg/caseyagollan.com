@@ -2,7 +2,7 @@
     import { onMount } from "svelte";
     import { browser } from "$app/environment";
     import Nav from "$lib/components/Nav.svelte";
-    import HCard from "$lib/components/HCard.svelte";
+    import HomeAboutLive from "$lib/components/home/HomeAboutLive.svelte";
     import { homeJsonLd, jsonLdScript } from "$lib/json-ld";
     import { Button, Corner, SegmentedPill } from "$lib/components/ui";
     import TelescopicText from "$lib/components/ui/TelescopicText.svelte";
@@ -641,67 +641,7 @@
 
 <!-- Info sections below the fold -->
 <div class="info-sections">
-    <div class="two-column-section">
-        <section class="info-section" id="currently">
-            <h2>Currently</h2>
-            <p>
-                I'm a Senior Manager of Engineering in IBM's Product Excellence
-                Office, leading a team that builds AI productivity platforms for
-                hundreds of product teams across one of the largest and oldest
-                technology companies. Our focus: helping PMs and designers
-                spend less time on synthesis work and more time on strategy.
-                Recently shipped: agents for product teams, a dashboard tracking
-                70+ product strategy metrics, and a research library connecting
-                1,000+ UX insights to roadmaps.
-            </p>
-            <p>
-                I serve on the board of the global ResearchOps Community
-                (18,000+ practitioners) and am a member of ChaCha Club. Before
-                IBM, I co-founded the School for Poetic Computation and led
-                operations at NYU's AI Now Institute.
-            </p>
-            <p>
-                Outside work: knowledge gardening in Obsidian, writing personal
-                software, reading about alternative organizing and technology
-                critique.
-            </p>
-        </section>
-
-        <section class="info-section" id="exploring">
-            <h2>Exploring</h2>
-            <ul>
-                <li>
-                    <strong>Enterprise-scale AI design and deployment</strong> —
-                    Shipping agents, dashboards, and integrations within IBM. Building
-                    a deeper understanding of the unique affordances, possibilities,
-                    and limitations of applied AI with each release.
-                </li>
-                <li>
-                    <strong>Open platforms</strong> — Writing and speaking about
-                    the need for interoperable systems in enterprise product development.
-                    Keeping an eye on platforms that prioritize data ownership, integration,
-                    and extensibility over vendor lock-in.
-                </li>
-                <li>
-                    <strong>Local-first, decentralized, and indieweb software</strong> —
-                    Using Obsidian for local-first knowledge mangement and IndieKit
-                    for social publishing and catchement. Prototyping Otso, a set
-                    of tools for greater data ownership and agency. Always interested
-                    in trying opinionated new software.
-                </li>
-                <li>
-                    <strong>Operations as design</strong> — Advocating for the (often)
-                    invisible "work behind the work": building the systems, culture,
-                    and practices that set teams up for success at scale. Researching
-                    organizational design and politics across large and old institutions.
-                </li>
-            </ul>
-        </section>
-    </div>
-    <!-- The representative h-card: who this site belongs to, and the profiles that link back (rel=me). -->
-    <div class="profile-card">
-        <HCard />
-    </div>
+    <HomeAboutLive about={data.about} html={data.aboutHtml} />
 </div>
 
 <img
@@ -868,53 +808,6 @@
         text-wrap: pretty;
     }
 
-    .two-column-section {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: var(--spacing-lg);
-    }
-
-    /* Clear of the pinned navigation when jumped to from the menu. */
-    .info-section {
-        scroll-margin-top: calc(var(--nav-lane) + var(--space-4));
-    }
-
-    .info-section h2 {
-        font-size: var(--fs-2xl);
-        font-weight: var(--fw-regular);
-        margin-bottom: 1rem;
-        color: var(--text-primary);
-        line-height: 1.3;
-        letter-spacing: var(--tracking-tight);
-    }
-
-    .info-section p {
-        margin-bottom: 1rem;
-    }
-
-    .info-section ul {
-        list-style: none;
-        padding: 0;
-        margin: 0;
-    }
-
-    .info-section li {
-        margin-bottom: 0.5rem;
-    }
-
-    .info-section li strong {
-        font-variant: small-caps;
-        text-transform: lowercase;
-        font-weight: var(--fw-semibold);
-        letter-spacing: 0.02em;
-    }
-
-    .profile-card {
-        margin-top: var(--spacing-lg);
-        padding-top: var(--spacing-md);
-        border-top: 1px solid var(--border-subtle);
-    }
-
     /* Sisu image */
     .sisu-image {
         width: 50vw;
@@ -930,10 +823,6 @@
     @media (max-width: 1024px) {
         .three-pane {
             grid-template-columns: 1fr 1fr;
-        }
-
-        .two-column-section {
-            gap: var(--spacing-md);
         }
     }
 
@@ -967,17 +856,9 @@
             display: none;
         }
 
-        .two-column-section {
-            grid-template-columns: 1fr;
-        }
-
         .info-sections {
             font-size: 1rem;
             padding: var(--spacing-md);
-        }
-
-        .info-section h2 {
-            font-size: 1.5rem;
         }
     }
 
