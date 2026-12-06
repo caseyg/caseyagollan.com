@@ -371,6 +371,9 @@
             if (!change({ edit: "rename-topic", id: topic, name: clean })) throw new Error(`There is already a ${clean}.`);
             if (graphFocusNodeId === topic) graphFocusNodeId = clean;
         },
+        onMoveTopic: (topic: string, to: string) => {
+            if (!change({ edit: "move-topic", id: topic, parent: to })) throw new Error(`${topic} can’t go under ${to}.`);
+        },
         onRemoveTopic: (topic: string) => { change({ edit: "remove-topic", id: topic }); },
         onConnect: (topic: string) => { connecting = topic; },
         onDisconnect: (source: string, target: string) => { change({ edit: "disconnect", source, target }); },
