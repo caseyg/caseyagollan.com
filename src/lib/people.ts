@@ -29,6 +29,10 @@ export interface Identity {
 	count: number;
 	/** Posts that link to it, for a site the posts link to. */
 	links?: number;
+	/** Sites an account's own profile names. */
+	sites?: string[];
+	/** Those of them the network checked link back to the account. */
+	own?: string[];
 }
 
 export interface Suggestion {
@@ -43,10 +47,12 @@ export interface Suggestion {
 	reasons: SuggestionReason[];
 }
 
-export type SuggestionReason = 'handle' | 'name' | 'domain';
+export type SuggestionReason = 'handle' | 'name' | 'domain' | 'profile';
 
 export const EMPTY_PEOPLE: PeopleMap = { people: [] };
 
+/** More accounts than this naming one site in their profiles, and it is a service they share. */
+const PROFILE_SHARED = 3;
 const MAX_PEOPLE = 2000;
 const MAX_MEMBERS = 50;
 const MAX_LENGTH = 200;
@@ -226,6 +232,23 @@ export function suggestMerges(identities: Identity[], map: PeopleMap): Suggestio
 	join(({ id }) => memberDomain(id), 'domain');
 	join(({ name }) => nameKey(name) || undefined, 'name');
 
+	// A site or another account that an account's own profile names is theirs when the posts know it
+	// (answered or linked to), or when the network checked it links back. A site many accounts name is a service, not anyone's.
+	const naming = new Map<string, number>();
+	for (const identity of identities) for (const site of new Set(identity.sites ?? [])) naming.set(site, (naming.get(site) ?? 0) + 1);
+	for (const identity of identities) {
+		for (const site of new Set(identity.sites ?? [])) {
+			if (site === identity.id || (naming.get(site) ?? 0) > PROFILE_SHARED) continue;
+			if (!known.has(site)) {
+				if (!identity.own?.includes(site)) continue;
+				known.set(site, { id: site, label: site, ...(isHandle(site) ? {} : { href: `https://${site}` }), count: 0 });
+				parent.set(site, site);
+			}
+			for (const id of [site, identity.id]) reasons.set(id, (reasons.get(id) ?? new Set()).add('profile'));
+			parent.set(find(site), find(identity.id));
+		}
+	}
+
 	const groups = new Map<string, Identity[]>();
 	for (const identity of known.values()) {
 		const root = find(identity.id);
@@ -304,6 +327,8 @@ export const PEOPLE_STATS = '/posts/stats/people';
 
 /** Who Casey follows, and the sites the posts link to: what the editor offers as it is typed in. */
 export const PEOPLE_FOLLOWS_API = '/api/people/follows';
+/** The sites the accounts' own profiles name. */
+export const PEOPLE_PROFILES_API = '/api/people/profiles';
 /** The stats with people in them, and the groups, for the owner. */
 export const PEOPLE_STATS_API = '/api/people/stats';
 

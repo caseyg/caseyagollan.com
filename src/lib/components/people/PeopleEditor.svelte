@@ -22,7 +22,7 @@
 
 	const SHOWN = 6;
 	const LISTED = 40;
-	const SHARED: Record<SuggestionReason, string> = { handle: 'Same handle', name: 'Same name', domain: 'Same domain' };
+	const SHARED: Record<SuggestionReason, string> = { handle: 'Same handle', name: 'Same name', domain: 'Same domain', profile: 'In their profile' };
 
 	const everyone = $derived(joinIdentities(identities, more));
 	const known = $derived(new Map(everyone.map((identity) => [identity.id, identity])));

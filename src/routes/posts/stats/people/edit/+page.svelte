@@ -5,7 +5,7 @@
 	import { PeopleEditor } from '$lib/components/people';
 	import { PEOPLE_CRUMB } from '$lib/components/posts/trail';
 	import { Button, Notice, Page, PageHeader } from '$lib/components/ui';
-	import { cleanPeopleMap, EMPTY_PEOPLE, joinIdentities, PEOPLE_API, PEOPLE_FOLLOWS_API, PEOPLE_STATS, peopleDemoRequested, readDemoPeople, samePeople, writeDemoPeople, type Identity, type PeopleMap } from '$lib/people';
+	import { cleanPeopleMap, EMPTY_PEOPLE, joinIdentities, PEOPLE_API, PEOPLE_FOLLOWS_API, PEOPLE_PROFILES_API, PEOPLE_STATS, peopleDemoRequested, readDemoPeople, samePeople, writeDemoPeople, type Identity, type PeopleMap } from '$lib/people';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -14,7 +14,9 @@
 	let demo = $state(false);
 	let map = $state<PeopleMap>(data.signedIn ? data.people : EMPTY_PEOPLE);
 	let saved = $state<PeopleMap>(data.signedIn ? data.people : EMPTY_PEOPLE);
-	const identities = $derived(data.identities ?? []);
+	/** The sites each account's own profile names: read a batch at a time, so the suggestions fill in as they come. */
+	let profiles = $state.raw<Record<string, { sites: string[]; own?: string[] }>>({});
+	const identities = $derived((data.identities ?? []).map((identity) => (profiles[identity.id.toLowerCase()] ? { ...identity, ...profiles[identity.id.toLowerCase()] } : identity)));
 	/** Sites the posts link to, then who Casey follows: only offered as a field is typed in, so the page does without them if they can't be read. */
 	const linked = $derived(data.linked ?? []);
 	let follows = $state<Identity[]>([]);
@@ -33,7 +35,22 @@
 		void fetch(demo ? `${PEOPLE_FOLLOWS_API}?owner=demo` : PEOPLE_FOLLOWS_API, { credentials: 'same-origin' })
 			.then(async (response) => (follows = response.ok ? (((await response.json()) as { follows?: Identity[] }).follows ?? []) : []))
 			.catch(() => {});
+		void readProfiles();
 	});
+
+	/** Asks for the profiles until every account's has been read; a batch that brings nothing new ends it. */
+	async function readProfiles() {
+		let left = Infinity;
+		for (let asked = 0; asked < 40; asked++) {
+			const response = await fetch(demo ? `${PEOPLE_PROFILES_API}?owner=demo` : PEOPLE_PROFILES_API, { credentials: 'same-origin' }).catch(() => undefined);
+			if (!response?.ok) return;
+			const answer = (await response.json().catch(() => ({}))) as { profiles?: typeof profiles; remaining?: number };
+			profiles = answer.profiles ?? {};
+			const remaining = answer.remaining ?? 0;
+			if (!remaining || remaining >= left) return;
+			left = remaining;
+		}
+	}
 
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const SAVE_AFTER = 600;
