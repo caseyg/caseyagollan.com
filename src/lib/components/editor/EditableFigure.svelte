@@ -27,6 +27,26 @@
 
 	let { figure, variant = 'figure', selected = false, onchange, onremove, onselect, main = false, onmain }: Props = $props();
 
+	// The controls float above the picture. Where the editor's own edge is too close above to show them
+	// (a picture at the top of a post, or scrolled to the top of the editor), they sit on the picture's top edge instead.
+	let root: HTMLElement | undefined = $state();
+	let controls: HTMLElement | undefined = $state();
+	let inside = $state(false);
+	$effect(() => {
+		if (!selected || !root || !controls) return;
+		const figure = root, bar = controls;
+		let scroller: HTMLElement | null = figure.parentElement;
+		while (scroller && !/auto|scroll|hidden|clip/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+		const place = () => {
+			const edge = scroller ? scroller.getBoundingClientRect().top : 0;
+			inside = figure.getBoundingClientRect().top - edge < bar.offsetHeight + 8;
+		};
+		place();
+		scroller?.addEventListener('scroll', place, { passive: true });
+		window.addEventListener('resize', place);
+		return () => { scroller?.removeEventListener('scroll', place); window.removeEventListener('resize', place); };
+	});
+
 	// A right-click, or a held finger, on the picture.
 	let menu: ContextMenu | undefined = $state();
 	const menuItems = $derived<ContextMenuItem[]>([{ value: 'main', label: 'Use as main image', icon: 'image', checked: main }]);
@@ -83,9 +103,9 @@
 	}
 </script>
 
-<figure class="editable-figure {variant}" class:align-right={variant === 'figure' && figure.align !== 'full'} class:narrow={variant === 'figure' && figure.align === 'narrow'} class:selected>
+<figure bind:this={root} class="editable-figure {variant}" class:align-right={variant === 'figure' && figure.align !== 'full'} class:narrow={variant === 'figure' && figure.align === 'narrow'} class:selected>
 	{#if selected && !photo}
-		<div class="controls" role="toolbar" aria-label={variant === 'image' ? 'Image' : 'Figure'}>
+		<div bind:this={controls} class="controls" class:inside role="toolbar" aria-label={variant === 'image' ? 'Image' : 'Figure'}>
 			{#if !photo}<SegmentedPill size="sm" label="Placement" {segments} value={figure.align} onValueChange={(align) => onchange?.({ align: align as FigureAlign })} />{/if}
 			<Button size="sm" variant="quiet" aria-pressed={editingAlt} onclick={() => (editingAlt = !editingAlt)}>Alt text</Button>
 			{#if onmain}<Button size="sm" variant="quiet" aria-pressed={main} onclick={() => onmain?.(!main)}>Main image</Button>{/if}
@@ -199,13 +219,25 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-1);
+		flex-wrap: wrap;
+		justify-content: flex-end;
 		width: max-content;
+		max-width: calc(100vw - 2 * var(--space-4));
 		margin-bottom: var(--space-2);
 		padding: var(--space-1);
 		border: 1px solid var(--border);
 		border-radius: var(--radius-sm);
 		background: var(--bg-primary);
 		font-size: var(--fs-sm);
+	}
+
+	.controls.inside {
+		top: var(--space-2);
+		right: var(--space-2);
+		bottom: auto;
+		margin-bottom: 0;
+		box-sizing: border-box;
+		max-width: calc(100% - 2 * var(--space-2));
 	}
 
 	.alt {
