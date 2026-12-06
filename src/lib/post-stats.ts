@@ -28,8 +28,9 @@ export interface StatEntry {
 	a?: string;
 	/** Whose site a like, repost, reply or bookmark answers, when no account is known: `example.com`, `github.com/name`. */
 	o?: string;
-	/** Address and a few words naming it, for posts Casey wrote. */
+	/** Address, for posts Casey wrote. */
 	h?: string;
+	/** A few words naming it: its title or how it begins. For a like or plain repost, how the other person's post begins. */
 	l?: string;
 }
 
@@ -45,7 +46,8 @@ export interface StatsData {
 
 /** The stats as everyone gets them: nothing about whose posts a like, repost, reply or bookmark answers. */
 export function withoutPeople(data: StatsData): StatsData {
-	return { entries: data.entries.map(({ a: _a, o: _o, ...entry }) => entry), tagNames: data.tagNames, people: {} };
+	// Nor how their posts begin: the page everyone gets names Casey's own posts only.
+	return { entries: data.entries.map(({ a: _a, o: _o, ...entry }) => (entry.s ? (({ l: _l, ...rest }) => rest)(entry) : entry)), tagNames: data.tagNames, people: {} };
 }
 
 export interface StatRow {
@@ -57,12 +59,35 @@ export interface StatRow {
 	gap?: boolean;
 }
 
+/** A post named in a tooltip. */
+export interface TipItem {
+	icon?: string;
+	text: string;
+}
+
+/** The posts behind one bar or mark: the newest few by name, and how many more there are. */
+export interface BucketTip {
+	items: TipItem[];
+	more: number;
+}
+
+/** One month of a row's strip: what it is called, its page in the archive, and its posts. */
+export interface StripMark {
+	label: string;
+	href: string;
+	tip: BucketTip;
+}
+
 export interface ChartBucket {
 	/** Said in the tooltip: "March 2024". */
 	label: string;
 	/** Marked under the axis where it starts something, such as a year. */
 	tick?: string;
 	values: number[];
+	/** The month's page in the posts archive, opened by pressing the bar. */
+	href?: string;
+	/** The posts counted, named in the tooltip. */
+	tip?: BucketTip;
 }
 
 export interface ActivityRow {
@@ -74,6 +99,8 @@ export interface ActivityRow {
 	ago: number;
 	/** One count per month, oldest first. */
 	months: number[];
+	/** The months that have posts, in the same places: named in a tooltip, and opening the archive. */
+	marks?: (StripMark | undefined)[];
 	/** What the row is the sum of, shown when it is opened: a person's accounts and sites. */
 	parts?: ActivityRow[];
 }
@@ -124,6 +151,14 @@ export function countWords(content: string): number {
 	return text.match(WORD)?.length ?? 0;
 }
 
+const ENTITIES: Record<string, string> = { amp: '&', quot: '"', apos: "'", lt: '<', gt: '>', nbsp: ' ' };
+
+function entity(name: string): string | undefined {
+	if (name[0] !== '#') return ENTITIES[name.toLowerCase()];
+	const code = /^#x/i.test(name) ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
+	return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : undefined;
+}
+
 /** A few words that name a post with no title. */
 export function plainExcerpt(content: string, length = 60): string {
 	const text = content
@@ -131,6 +166,7 @@ export function plainExcerpt(content: string, length = 60): string {
 		.replace(/<[^>]+>/g, ' ')
 		.replace(/!\[([^\]]*)\]\([^)]*\)/g, ' ')
 		.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+		.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (whole, name: string) => entity(name) ?? whole)
 		.replace(/[#*_>`]/g, '')
 		.replace(/\s+/g, ' ')
 		.trim();
@@ -144,6 +180,55 @@ const dayNumber = (day: string) => Math.floor(Date.UTC(+day.slice(0, 4), +day.sl
 const todayNumber = (now: Date) => Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / DAY);
 const monthIndex = (day: string) => +day.slice(0, 4) * 12 + (+day.slice(5, 7) - 1);
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+const TIP_ITEMS = 5;
+const iconOf = (entry: StatEntry) => POST_TYPE_EMOJI[kindOf(entry) as keyof typeof POST_TYPE_EMOJI];
+
+/**
+ * The posts behind a bar or mark, for its tooltip: the newest few that can be named, and a count
+ * of the rest. `say` words an entry differently, such as with whose post it answers.
+ */
+export function bucketTip(list: StatEntry[], say: (entry: StatEntry) => string | undefined = (entry) => entry.l): BucketTip {
+	const items: TipItem[] = [];
+	for (const entry of list.toSorted((a, b) => b.d.localeCompare(a.d))) {
+		const text = say(entry);
+		if (text) items.push({ icon: iconOf(entry), text });
+		if (items.length === TIP_ITEMS) break;
+	}
+	return { items, more: list.length - items.length };
+}
+
+/** A month by its count from year 0: its name, and its page in the posts archive. */
+export function monthPlace(month: number): { label: string; href: string } {
+	const year = Math.floor(month / 12);
+	return { label: `${MONTHS[month % 12]} ${year}`, href: `/${year}/${String((month % 12) + 1).padStart(2, '0')}/` };
+}
+
+/**
+ * Entries counted under each of their keys, month by month from `first`: what an activity table's
+ * row is made of. Shared with the people page.
+ */
+export function tallyMonths<E extends StatEntry & { age: number }, K>(list: E[], keys: (entry: E) => K[], first: number, span: number, say?: (entry: StatEntry) => string | undefined) {
+	const found = new Map<K, { count: number; ago: number; months: number[]; held: Map<number, E[]> }>();
+	for (const entry of list) {
+		const at = monthIndex(entry.d) - first;
+		for (const key of keys(entry)) {
+			const row = found.get(key) ?? { count: 0, ago: Infinity, months: Array<number>(span).fill(0), held: new Map<number, E[]>() };
+			row.count++;
+			row.ago = Math.min(row.ago, entry.age);
+			row.months[at]++;
+			row.held.set(at, [...(row.held.get(at) ?? []), entry]);
+			found.set(key, row);
+		}
+	}
+	return new Map(
+		[...found].map(([key, { held, ...row }]) => {
+			const marks = Array<StripMark | undefined>(span).fill(undefined);
+			for (const [at, entries] of held) marks[at] = { ...monthPlace(first + at), tip: bucketTip(entries, say) };
+			return [key, { ...row, marks }] as const;
+		})
+	);
+}
 
 const number = (n: number) => Math.round(n).toLocaleString('en-US');
 const share = (part: number, whole: number) => (whole ? `${Math.round((100 * part) / whole)}%` : '–');
@@ -193,32 +278,17 @@ export function postStats(data: StatsData, now: Date = new Date()): PostStats {
 	const last = Math.max(now.getFullYear() * 12 + now.getMonth(), monthIndex(entries[entries.length - 1].d));
 	const span = last - first + 1;
 	const bucketOf = (entry: StatEntry) => monthIndex(entry.d) - first;
-	const bucket = (index: number, values: number[]): ChartBucket => {
-		const month = (first + index) % 12;
-		const year = Math.floor((first + index) / 12);
-		return { label: `${MONTHS[month]} ${year}`, values, ...(month === 0 || index === 0 ? { tick: String(year) } : {}) };
+	const inMonth = Array.from({ length: span }, () => [] as typeof entries);
+	for (const entry of entries) inMonth[bucketOf(entry)].push(entry);
+	const bucket = (index: number, values: number[], behind: StatEntry[]): ChartBucket => {
+		const { label, href } = monthPlace(first + index);
+		return { label, values, ...((first + index) % 12 === 0 || index === 0 ? { tick: label.slice(-4) } : {}), ...(behind.length ? { href, tip: bucketTip(behind) } : {}) };
 	};
-	const postCounts = Array.from({ length: span }, () => [0, 0]);
-	const wordCounts = Array.from({ length: span }, () => [0]);
-	for (const entry of entries) {
-		const at = bucketOf(entry);
-		postCounts[at][isOwn(entry) ? 0 : 1]++;
-		if (isOwn(entry)) wordCounts[at][0] += entry.w;
-	}
+	const postCounts = inMonth.map((list) => [own(list).length, list.length - own(list).length]);
+	const wordCounts = inMonth.map((list) => [words(list)]);
 
-	const activity = <K extends string>(from: typeof entries, keys: (entry: StatEntry) => K[], describe: (key: K) => Pick<ActivityRow, 'label' | 'href' | 'icon'>): ActivityRow[] => {
-		const found = new Map<K, { count: number; ago: number; months: number[] }>();
-		for (const entry of from) {
-			for (const key of keys(entry)) {
-				const row = found.get(key) ?? { count: 0, ago: Infinity, months: Array<number>(span).fill(0) };
-				row.count++;
-				row.ago = Math.min(row.ago, entry.age);
-				row.months[bucketOf(entry)]++;
-				found.set(key, row);
-			}
-		}
-		return [...found].map(([key, row]) => ({ ...describe(key), ...row })).sort((a, b) => b.count - a.count || a.ago - b.ago || a.label.localeCompare(b.label));
-	};
+	const activity = <K extends string>(from: typeof entries, keys: (entry: StatEntry) => K[], describe: (key: K) => Pick<ActivityRow, 'label' | 'href' | 'icon'>): ActivityRow[] =>
+		[...tallyMonths(from, keys, first, span)].map(([key, row]) => ({ ...describe(key), ...row })).sort((a, b) => b.count - a.count || a.ago - b.ago || a.label.localeCompare(b.label));
 
 	const kind = (type: string): Pick<ActivityRow, 'label' | 'href' | 'icon'> => ({
 		label: type === 'quotation' ? 'Quotes' : capital(POST_TYPE_PLURALS[type] ?? type),
@@ -247,8 +317,8 @@ export function postStats(data: StatsData, now: Date = new Date()): PostStats {
 	return {
 		columns: empty.columns,
 		rows,
-		months: postCounts.map((values, index) => bucket(index, values)),
-		wordMonths: wordCounts.map((values, index) => bucket(index, values)),
+		months: postCounts.map((values, index) => bucket(index, values, inMonth[index])),
+		wordMonths: wordCounts.map((values, index) => bucket(index, values, own(inMonth[index]))),
 		types,
 		saved,
 		tags,

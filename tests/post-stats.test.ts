@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { agoLabel, countWords, plainExcerpt, postStats, type StatEntry } from '../src/lib/post-stats';
+import { agoLabel, bucketTip, countWords, plainExcerpt, postStats, withoutPeople, type StatEntry } from '../src/lib/post-stats';
 import { statsData } from '../src/lib/server/post-stats';
 import type { Post } from '../src/lib/posts-types';
 
@@ -58,10 +58,37 @@ describe('postStats', () => {
 
 	test('a month per bucket from the first post to this month', () => {
 		expect(stats.months).toHaveLength(36);
-		expect(stats.months[0]).toEqual({ label: 'January 2024', tick: '2024', values: [2, 1] });
-		expect(stats.months.at(-1)).toEqual({ label: 'December 2026', values: [1, 1] });
+		expect(stats.months[0]).toMatchObject({ label: 'January 2024', tick: '2024', values: [2, 1] });
+		expect(stats.months.at(-1)).toMatchObject({ label: 'December 2026', values: [1, 1] });
+		expect(stats.months.at(-1)!.tick).toBeUndefined();
 		expect(stats.months.filter((m) => m.tick).map((m) => m.tick)).toEqual(['2024', '2025', '2026']);
 		expect(stats.wordMonths[0].values).toEqual([906]);
+	});
+
+	test('a bar names its posts, newest first, and opens its month in the archive', () => {
+		// The repost has no words of its own to show here, so it is counted, not named.
+		expect(stats.months[0]).toMatchObject({ href: '/2024/01/', tip: { items: [{ icon: '❝', text: 'D' }, { icon: '📄', text: 'C' }], more: 1 } });
+		expect(stats.wordMonths[0].tip).toEqual({ items: [{ icon: '❝', text: 'D' }, { icon: '📄', text: 'C' }], more: 0 });
+		// A month with no posts has nothing to open.
+		expect(stats.months[1]).toEqual({ label: 'February 2024', values: [0, 0] });
+	});
+
+	test('a row’s strip has a mark for each month with posts', () => {
+		const notes = stats.types.find((t) => t.label === 'Notes')!;
+		expect(notes.marks!.filter(Boolean)).toEqual([{ label: 'December 2026', href: '/2026/12/', tip: { items: [{ icon: '📝', text: 'A' }], more: 0 } }]);
+		expect(notes.marks).toHaveLength(notes.months.length);
+		expect(stats.saved[0].marks!.at(-1)).toMatchObject({ href: '/2026/12/', tip: { items: [], more: 1 } });
+	});
+
+	test('a tooltip names five posts and counts the rest', () => {
+		const tip = bucketTip(Array.from({ length: 8 }, (_, i) => entry(`2026-12-0${i + 1}`, 'note', { l: `N${i + 1}` })));
+		expect(tip.items.map((item) => item.text)).toEqual(['N8', 'N7', 'N6', 'N5', 'N4']);
+		expect(tip.more).toBe(3);
+	});
+
+	test('how a liked post begins stays out of the page everyone gets', () => {
+		const bare = withoutPeople({ tagNames: {}, people: { '@ada@example.social': 'https://example.social/@ada' }, entries: [entry('2026-12-04', 'like', { s: 1, a: '@ada@example.social', l: 'Theirs' }), entry('2026-12-04', 'note', { l: 'Mine', h: '/2026/12/04/a/' })] });
+		expect(bare.entries).toEqual([entry('2026-12-04', 'like', { s: 1 }), entry('2026-12-04', 'note', { l: 'Mine', h: '/2026/12/04/a/' })]);
 	});
 
 	test('types, tags and people with their last day and months', () => {
@@ -95,7 +122,7 @@ describe('statsData', () => {
 
 	test('a like counts no words and names whose post it was', () => {
 		const { entries, people } = statsData([post({ type: 'like', content: 'ignored', socialSnapshots: [snapshot] })]);
-		expect(entries[0]).toEqual({ d: '2026-12-01', t: 'like', w: 0, s: 1, n: ['mastodon'], a: '@ada@example.social' });
+		expect(entries[0]).toEqual({ d: '2026-12-01', t: 'like', w: 0, s: 1, n: ['mastodon'], a: '@ada@example.social', l: 'Their words are not counted' });
 		expect(people).toEqual({ '@ada@example.social': 'https://example.social/@ada' });
 	});
 
@@ -112,4 +139,9 @@ describe('statsData', () => {
 		const { entries } = statsData([post({ content: 'word '.repeat(200) })]);
 		expect(entries[0].l!.length).toBeLessThanOrEqual(61);
 	});
+});
+
+test('an excerpt says entities as the characters they stand for', async () => {
+	const { plainExcerpt } = await import('../src/lib/post-stats');
+	expect(plainExcerpt('<p>read the intro &amp; pre-order, it&#39;s &quot;out&quot;</p>')).toBe('read the intro & pre-order, it\'s "out"');
 });

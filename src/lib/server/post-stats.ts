@@ -73,6 +73,9 @@ export function statsData(posts: Post[]): StatsData {
 		if (written) {
 			entry.h = getPostPermalink(post);
 			entry.l = post.title || plainExcerpt(post.content) || undefined;
+		} else if (snapshot?.html) {
+			// How the liked or reposted post begins, for the owner's tooltips; `withoutPeople` drops it from the public page.
+			entry.l = plainExcerpt(snapshot.html) || undefined;
 		}
 		return entry;
 	});

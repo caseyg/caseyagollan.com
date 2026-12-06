@@ -1,4 +1,6 @@
 <script lang="ts">
+	import ChartTip, { roomAbove } from './ChartTip.svelte';
+
 	interface Bucket {
 		/** Said in the tooltip and the table: "March 2024". */
 		label: string;
@@ -6,6 +8,10 @@
 		tick?: string;
 		/** One figure per series, stacked from the baseline in order. */
 		values: number[];
+		/** Where pressing the bar goes, such as that month's page. */
+		href?: string;
+		/** What the bar counts, by name, for its tooltip: a few items and how many more. */
+		tip?: { items: { icon?: string; text: string }[]; more: number };
 	}
 
 	interface Props {
@@ -36,26 +42,51 @@
 	// The bar being read: under the pointer, or reached with the arrow keys.
 	let active = $state<number | undefined>();
 	let plot: HTMLElement | undefined = $state();
+	let link: HTMLAnchorElement | undefined = $state();
 	function point(event: PointerEvent) {
 		if (!plot || !buckets.length) return;
 		const box = plot.getBoundingClientRect();
-		active = Math.min(buckets.length - 1, Math.max(0, Math.floor(((event.clientX - box.left) / box.width) * buckets.length)));
+		const next = Math.min(buckets.length - 1, Math.max(0, Math.floor(((event.clientX - box.left) / box.width) * buckets.length)));
+		// A tap that chooses a bar only says what it is; the tap after it goes.
+		if (event.type === 'pointerdown') chosen = event.pointerType === 'touch' && next !== active;
+		active = next;
+	}
+	let chosen = false;
+	function go(event: MouseEvent) {
+		if (chosen) event.preventDefault();
+		chosen = false;
 	}
 	function step(event: KeyboardEvent) {
 		const by = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
 		if (event.key === 'Escape') active = undefined;
+		if (event.key === 'Enter') link?.click();
 		if (!by || !buckets.length) return;
 		event.preventDefault();
 		active = Math.min(buckets.length - 1, Math.max(0, (active ?? (by > 0 ? -1 : buckets.length)) + by));
 	}
+	// A finger lifting is not the pointer going away: what a tap chose stays until a tap somewhere else.
+	const leave = (event: PointerEvent) => {
+		if (event.pointerType !== 'touch') active = undefined;
+	};
+	$effect(() => {
+		if (active === undefined) return;
+		const away = (event: PointerEvent) => {
+			if (!plot?.contains(event.target as Node)) active = undefined;
+		};
+		document.addEventListener('pointerdown', away);
+		return () => document.removeEventListener('pointerdown', away);
+	});
 	const shown = $derived(active === undefined ? undefined : buckets[active]);
 	const place = $derived(active === undefined ? 0 : ((active + 0.5) / Math.max(1, buckets.length)) * 100);
 </script>
 
 <!--
 	Counts over time as thin bars, one per span, stacked where there are several series. Pointing at a
-	bar (or the arrow keys, once focused) says its figures; the same figures follow as a table for
-	assistive technology. Series differ by strength of the one ink, not by hue.
+	bar (or the arrow keys, once focused) says its figures and, given a `tip`, names what it counts;
+	pressing it (or Enter) follows its `href`. On a touch screen the first tap says, the second goes:
+	the link is laid over the bar being read, so a tap that starts on the chart is not yet a press
+	of it. The same figures follow as a table for assistive technology, each row linked the same
+	way. Series differ by strength of the one ink, not by hue.
 -->
 <figure class="bar-chart">
 	<figcaption>
@@ -75,7 +106,7 @@
 		bind:this={plot}
 		onpointermove={point}
 		onpointerdown={point}
-		onpointerleave={() => (active = undefined)}
+		onpointerleave={leave}
 		onkeydown={step}
 		onblur={() => (active = undefined)}
 	>
@@ -92,15 +123,19 @@
 			{/each}
 		</div>
 		{#if shown}
-			<div class="tip" style:left={place > 50 ? undefined : `${place}%`} style:right={place > 50 ? `${100 - place}%` : undefined} aria-live="polite">
-				<strong>{shown.label}</strong>
-				{#each shown.values as value, index (index)}
-					<span class="tip-row">
-						{#if series.length > 1}<span class="swatch series-{index}"></span>{/if}
-						<span>{series[index] ?? title}</span>
-						<span class="tip-value">{figure(value)}</span>
-					</span>
-				{/each}
+			{#if shown.href}
+				<a class="go" bind:this={link} href={shown.href} onclick={go} tabindex="-1" aria-label={shown.label} style:left="{(100 * (active ?? 0)) / buckets.length}%" style:width="{100 / buckets.length}%"></a>
+			{/if}
+			<div class="tip" use:roomAbove={active} style:left={place > 50 ? undefined : `${place}%`} style:right={place > 50 ? `${100 - place}%` : undefined}>
+				<ChartTip title={shown.label} items={shown.tip?.items} more={shown.tip?.more}>
+					{#each shown.values as value, index (index)}
+						<span class="tip-row">
+							{#if series.length > 1}<span class="swatch series-{index}"></span>{/if}
+							<span>{series[index] ?? title}</span>
+							<span class="tip-value">{figure(value)}</span>
+						</span>
+					{/each}
+				</ChartTip>
 			</div>
 		{/if}
 	</div>
@@ -114,7 +149,7 @@
 		</thead>
 		<tbody>
 			{#each buckets as bucket, index (index)}
-				{#if total(bucket)}<tr><th scope="row">{bucket.label}</th>{#each bucket.values as value, at (at)}<td>{figure(value)}</td>{/each}</tr>{/if}
+				{#if total(bucket)}<tr><th scope="row">{#if bucket.href}<a href={bucket.href}>{bucket.label}</a>{:else}{bucket.label}{/if}</th>{#each bucket.values as value, at (at)}<td>{figure(value)}</td>{/each}</tr>{/if}
 			{/each}
 		</tbody>
 	</table>
@@ -234,20 +269,19 @@
 		position: absolute;
 		bottom: calc(100% + var(--space-1));
 		z-index: 1;
-		display: grid;
-		gap: 2px;
-		padding: var(--space-2) var(--space-3);
-		border: 1px solid var(--border);
-		border-radius: var(--radius-md);
-		background: var(--bg-primary);
-		color: var(--text-secondary);
-		white-space: nowrap;
 		pointer-events: none;
 	}
 
-	.tip strong {
-		color: var(--text-primary);
-		font-weight: var(--fw-medium);
+	.tip:global(.below) {
+		top: calc(100% + var(--space-1));
+		bottom: auto;
+	}
+
+	/* The bar being read, as a link: it has no look of its own. */
+	.go {
+		position: absolute;
+		inset-block: 0;
+		min-width: 4px;
 	}
 
 	.tip-value {

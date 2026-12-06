@@ -3,7 +3,7 @@
 // browser from the stats page's entries like the rest of its figures.
 
 import { isHandle, personIndex, type Identity, type PeopleMap } from './people';
-import type { ActivityRow, ChartBucket, StatEntry, StatRow, StatsData } from './post-stats';
+import { bucketTip, monthPlace, tallyMonths, type ActivityRow, type ChartBucket, type StatEntry, type StatRow, type StatsData, type StripMark } from './post-stats';
 
 export interface PersonBar {
 	label: string;
@@ -31,7 +31,6 @@ export interface PeopleStats {
 const DAY = 86_400_000;
 const dayNumber = (day: string) => Math.floor(Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10)) / DAY);
 const monthIndex = (day: string) => +day.slice(0, 4) * 12 + (+day.slice(5, 7) - 1);
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const number = (n: number) => Math.round(n).toLocaleString('en-US');
 
 const WINDOWS: { label: string; days: number }[] = [
@@ -85,26 +84,18 @@ export function peopleStats(data: StatsData, map: PeopleMap, now: Date = new Dat
 	const last = Math.max(now.getFullYear() * 12 + now.getMonth(), monthIndex(entries[entries.length - 1].d));
 	const span = last - first + 1;
 	const bucketOf = (entry: StatEntry) => monthIndex(entry.d) - first;
-	const bucket = (at: number, values: number[]): ChartBucket => {
-		const month = (first + at) % 12;
-		const year = Math.floor((first + at) / 12);
-		return { label: `${MONTHS[month]} ${year}`, values, ...(month === 0 || at === 0 ? { tick: String(year) } : {}) };
+	const nameOf = (who: string) => (who.startsWith('person:') ? (map.people.find(({ id }) => `person:${id}` === who)?.name ?? who) : (labels.get(who)?.label ?? who));
+	// A post in a tooltip: whose it answers, then how theirs (or Casey's reply) begins.
+	const say = (entry: StatEntry) => [nameOf((entry as Entry).who), entry.l].filter(Boolean).join(': ');
+	const bucket = (at: number, values: number[], behind: Entry[]): ChartBucket => {
+		const { label, href } = monthPlace(first + at);
+		return { label, values, ...((first + at) % 12 === 0 || at === 0 ? { tick: label.slice(-4) } : {}), ...(behind.length ? { href, tip: bucketTip(behind, say) } : {}) };
 	};
 
-	const tally = <K extends string>(keys: (entry: Entry) => K, list: Entry[] = entries) => {
-		const found = new Map<K, { count: number; ago: number; months: number[] }>();
-		for (const entry of list) {
-			const key = keys(entry);
-			const row = found.get(key) ?? { count: 0, ago: Infinity, months: Array<number>(span).fill(0) };
-			row.count++;
-			row.ago = Math.min(row.ago, entry.age);
-			row.months[bucketOf(entry)]++;
-			found.set(key, row);
-		}
-		return found;
-	};
+	type Tallied = { count: number; ago: number; months: number[]; marks: (StripMark | undefined)[] };
+	const tally = <K extends string>(keys: (entry: Entry) => K, list: Entry[] = entries) => tallyMonths(list, (entry) => [keys(entry)], first, span, say);
 	const order = (a: ActivityRow, b: ActivityRow) => b.count - a.count || a.ago - b.ago || a.label.localeCompare(b.label);
-	const memberRow = (member: string, row: { count: number; ago: number; months: number[] }): ActivityRow => ({ label: labels.get(member)?.label ?? member, href: labels.get(member)?.href, ...row });
+	const memberRow = (member: string, row: Tallied): ActivityRow => ({ label: labels.get(member)?.label ?? member, href: labels.get(member)?.href, ...row });
 
 	const byMember = tally((entry) => entry.member);
 	const people = [...tally((entry) => entry.who)]
@@ -135,13 +126,14 @@ export function peopleStats(data: StatsData, map: PeopleMap, now: Date = new Dat
 
 	const kindCounts = Array.from({ length: span }, () => [0, 0]);
 	const seen = Array.from({ length: span }, () => new Set<string>());
+	const inMonth = Array.from({ length: span }, () => [] as Entry[]);
 	for (const entry of entries) {
 		const at = bucketOf(entry);
+		inMonth[at].push(entry);
 		kindCounts[at][entry.t === 'like' || entry.t === 'repost' ? 0 : 1]++;
 		seen[at].add(entry.who);
 	}
 
-	const nameOf = (who: string) => (who.startsWith('person:') ? (map.people.find(({ id }) => `person:${id}` === who)?.name ?? who) : (labels.get(who)?.label ?? who));
 	const top = (type: string): PersonBar[] =>
 		[...tally((entry) => entry.who, entries.filter((entry) => entry.t === type))]
 			.map(([who, { count }]) => ({ label: nameOf(who), href: who.startsWith('person:') ? undefined : labels.get(who)?.href, value: count }))
@@ -150,9 +142,9 @@ export function peopleStats(data: StatsData, map: PeopleMap, now: Date = new Dat
 	return {
 		columns: empty.columns,
 		rows,
-		months: kindCounts.map((values, at) => bucket(at, values)),
+		months: kindCounts.map((values, at) => bucket(at, values, inMonth[at])),
 		series: SERIES,
-		peopleMonths: seen.map((set, at) => bucket(at, [set.size])),
+		peopleMonths: seen.map((set, at) => bucket(at, [set.size], inMonth[at])),
 		people,
 		places,
 		liked: top('like'),
