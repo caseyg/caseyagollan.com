@@ -304,3 +304,63 @@ test('on the people page a bar and a mark name whose post was answered and how i
 	expect(stats.people[0].marks![0]).toMatchObject({ href: '/2026/11/' });
 	expect(stats.people[0].marks![1]).toBeUndefined();
 });
+
+describe('a person\'s own sites, from their profile', () => {
+	test('links, addresses and bare domains are read; handles and mentions are not', async () => {
+		const { profileSites } = await import('../src/lib/people-profile-links');
+		expect(profileSites('Writing and thinking at wrecka.ge, co-running @unbreaking.org. See https://Example.com/about and me@mail.example.')).toEqual(['wrecka.ge', 'example.com']);
+		expect(profileSites('<a href="https://erinkissane.com" rel="me"><span class="invisible">https://</span><span>erinkissane.com</span></a>')).toEqual(['erinkissane.com']);
+		expect(profileSites('<p>with <a href="https://mas.to/@someone" class="u-url mention">@<span>someone</span></a> on github.com/Ada</p>')).toEqual(['github.com/ada']);
+		expect(profileSites('<a href="https://mas.to/@kissane" rel="me">mas.to/@kissane</a> https://bsky.app/profile/Ada.example https://www.youtube.com/@ada')).toEqual(['@kissane@mas.to', '@ada.example', 'youtube.com/@ada']);
+		expect(profileSites('photo.jpg and v1.2 and e.g. nothing', undefined)).toEqual([]);
+	});
+
+	const accounts: Identity[] = [
+		{ id: '@kissane.myatproto.social', label: '@kissane.myatproto.social', name: 'Erin Kissane', count: 40, sites: ['wrecka.ge', 'atmosphere.coop', '@erin@other.example'] },
+		{ id: '@kissane@mstdn.social', label: '@kissane@mstdn.social', name: 'Erin Kissane', count: 20, sites: ['erinkissane.com', 'incisive.nu'], own: ['erinkissane.com'] },
+		{ id: 'wrecka.ge', label: 'wrecka.ge', count: 0, links: 4 },
+		{ id: 'incisive.nu', label: 'incisive.nu', count: 0, links: 2 },
+		{ id: '@erin@other.example', label: '@erin@other.example', name: 'E', count: 1 }
+	];
+
+	test('a site the posts link to joins the account whose profile names it', () => {
+		const [suggestion] = suggestMerges(accounts, { people: [] });
+		// Linked sites and one the network checked; a site only named, and unknown to the posts, is left out.
+		expect(suggestion.members.sort()).toEqual(['@erin@other.example', '@kissane.myatproto.social', '@kissane@mstdn.social', 'erinkissane.com', 'incisive.nu', 'wrecka.ge']);
+		expect(suggestion.reasons).toContain('profile');
+	});
+
+	test('it is offered to a person already made', () => {
+		const map = mergeMembers({ people: [] }, ['@kissane.myatproto.social', '@kissane@mstdn.social'], 'Erin Kissane');
+		const [suggestion] = suggestMerges(accounts, map);
+		expect(suggestion.person).toBe(map.people[0].id);
+		expect(suggestion.members).toContain('wrecka.ge');
+	});
+
+	test('a site many profiles name is nobody\'s', () => {
+		const many: Identity[] = ['a', 'b', 'c', 'd'].map((name) => ({ id: `@${name}x1.bsky.social`, label: name, count: 3, sites: ['patreon.example'] }));
+		expect(suggestMerges([...many, { id: 'patreon.example', label: 'patreon.example', count: 0, links: 9 }], { people: [] })).toEqual([]);
+	});
+
+	test('profiles are read in batches and kept, unread ones first', async () => {
+		const { syncProfiles } = await import('../src/lib/server/people-profiles');
+		const kept = new Map<string, string>();
+		const bucket = { get: async (key: string) => (kept.has(key) ? { json: async () => JSON.parse(kept.get(key)!) } : null), put: async (key: string, body: string) => void kept.set(key, body) } as unknown as R2Bucket;
+		const asked: string[] = [];
+		const fetcher = (async (input: RequestInfo | URL) => {
+			const address = String(input);
+			asked.push(address);
+			if (address.includes('getProfiles')) return Response.json({ profiles: [{ handle: 'a.bsky.social', description: 'I write at a.example' }] });
+			if (address.includes('mstdn.social')) return Response.json({ note: '<p>hello</p>', fields: [{ value: '<a href="https://b.example">b.example</a>', verified_at: '2026-01-01' }] });
+			return new Response('no', { status: 500 });
+		}) as typeof fetch;
+		const first = await syncProfiles({ PUBLISHING_STATE: bucket }, ['@a.bsky.social', '@b@mstdn.social', '@c@down.example', 'site.example'], { fetcher, now: 1_800_000_000_000 });
+		expect(first.remaining).toBe(0);
+		expect(first.file.profiles['@a.bsky.social'].sites).toEqual(['a.example']);
+		expect(first.file.profiles['@b@mstdn.social']).toMatchObject({ sites: ['b.example'], own: ['b.example'] });
+		expect(first.file.profiles['@c@down.example'].sites).toEqual([]);
+		const calls = asked.length;
+		await syncProfiles({ PUBLISHING_STATE: bucket }, ['@a.bsky.social', '@b@mstdn.social', '@c@down.example'], { fetcher, now: 1_800_000_100_000 });
+		expect(asked.length).toBe(calls);
+	});
+});

@@ -2,6 +2,8 @@ import { getPostPermalink, type Post } from '../posts-types';
 import { postTags } from '../posts-filter';
 import { fediverseHandle, SITE_IDENTITY } from '../identity';
 import { siteOf, type Identity } from '../people';
+import { linkAddresses } from '../people-profile-links';
+import type { SocialSnapshot } from '../social-snapshots';
 import { countWords, plainExcerpt, type StatEntry, type StatNetwork, type StatsData } from '../post-stats';
 
 const NETWORK_HOSTS: Record<string, StatNetwork> = { 'bsky.app': 'bluesky' };
@@ -85,8 +87,12 @@ export function statsData(posts: Post[]): StatsData {
 const LINK = /https?:\/\/[^\s<>"')\]]+/g;
 const MOST_LINKED = 1500;
 
+/** What a saved post links to: in its words, as its link card, and in the post it quotes. */
+const snapshotAddresses = (snapshot: SocialSnapshot): string[] => [...linkAddresses(snapshot.html ?? ''), snapshot.preview?.url ?? '', ...(snapshot.quote ? snapshotAddresses(snapshot.quote) : [])];
+
 /**
- * The sites the posts link to, in their words or as what they bookmark, like, repost or answer:
+ * The sites the posts link to, in their words, as what they bookmark, like, repost or answer, or
+ * in the liked, reposted or quoted post itself:
  * one count per post that links there, most first. Casey's own sites and posts on the social
  * networks (whose people are known by their accounts) are left out.
  */
@@ -94,7 +100,7 @@ export function linkedSites(posts: Post[]): Identity[] {
 	const counts = new Map<string, number>();
 	for (const post of posts) {
 		const sites = new Set<string>();
-		for (const address of [...(post.content.match(LINK) ?? []), answeredAddress(post) ?? '']) {
+		for (const address of [...(post.content.match(LINK) ?? []), answeredAddress(post) ?? '', ...(post.socialSnapshots ?? []).flatMap(snapshotAddresses)]) {
 			const site = address && !networkOf(address) ? siteOf(address.replace(/[.,;:!?]+$/, '')) : undefined;
 			if (site && !OWN_SITES.has(site) && !site.endsWith('.caseyagollan.com')) sites.add(site);
 		}
