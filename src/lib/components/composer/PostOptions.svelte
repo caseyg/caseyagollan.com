@@ -3,6 +3,7 @@
 	import { untrack } from 'svelte';
 	import { Button, CheckboxGroup, ChoiceMenu, Row, RowList, SegmentedPill, Switch, TextField, ToggleChip } from '$lib/components/ui';
 	import { ATTRIBUTION_CHOICES, attributionParts, attributionStatement, type AttributionParts } from '$lib/authorship';
+	import ModelField from '$lib/components/ModelField.svelte';
 	import { POST_FORMATS } from '$lib/posting-settings';
 
 	interface Props {
@@ -136,7 +137,7 @@
 							{/snippet}
 						</Row>
 						{#if parts.review}
-							<Row title="Model" fill>{#snippet action()}<TextField bare label="Model" bind:value={() => model, (value) => { model = value; stated({ model: value }); }} placeholder="None" autocomplete="off" />{/snippet}</Row>
+							<Row title="Model" fill>{#snippet action()}<ModelField bare bind:value={() => model, (value) => { model = value; stated({ model: value }); }} placeholder="None" />{/snippet}</Row>
 						{/if}
 					{/if}
 				{/if}

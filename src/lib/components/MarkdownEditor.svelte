@@ -10,6 +10,9 @@
 	import AiPlugin from '$lib/components/editor/AiPlugin.svelte';
 	import { $selectedAi as selectedAi, $setAi as setAi } from '$lib/components/editor/ai-node';
 	import { AI_MODELS } from '$lib/authorship';
+	import Popover from '$lib/components/ui/Popover.svelte';
+	import Button from '$lib/components/ui/Button.svelte';
+	import ModelField from '$lib/components/ModelField.svelte';
 	import ContextMenu, { type ContextMenuItem } from '$lib/components/ui/ContextMenu.svelte';
 	import QuotePlugin from '$lib/components/editor/QuotePlugin.svelte';
 	import { $unquoteSelection as unquoteSelection } from '$lib/components/editor/quote-node';
@@ -93,15 +96,26 @@
 	function chooseAuthor(_editor: LexicalEditor, button?: HTMLElement) {
 		const box = button?.getBoundingClientRect();
 		if (!composer || !box) return;
+		authorButton = button ?? null;
 		// The menu takes the focus, so the selection is kept to come back to.
 		composer.getEditor().read(() => { selected = getSelection()?.clone() ?? null; author = selectedAi(); });
 		void authorMenu?.openAt({ x: box.left, y: box.bottom + 2 });
 	}
+	let naming = $state(false);
+	let modelName = $state('');
+	let authorButton = $state<HTMLElement | null>(null);
+	function nameModel(event: SubmitEvent) {
+		event.preventDefault();
+		naming = false;
+		if (modelName.trim()) setAuthor(modelName.trim());
+		else run(editor => editor.focus());
+	}
 	function setAuthor(value: string) {
 		if (value === NAMED) {
-			const name = window.prompt('Model', author || '')?.trim();
-			if (!name) return run(editor => editor.focus());
-			value = name;
+			// A small panel by the button, with the models the makers list offered as it is typed.
+			modelName = named ? author ?? '' : '';
+			naming = true;
+			return;
 		}
 		run(editor => editor.update(() => {
 			if (selected) setSelection(selected.clone());
@@ -152,6 +166,12 @@
 		{/each}
 	</Toolbar>
 	<ContextMenu bind:this={authorMenu} items={authors} onAction={setAuthor} />
+	<Popover label="Model" anchor={authorButton} bind:open={naming}>
+		<form class="name-model" onsubmit={nameModel}>
+			<ModelField bind:value={modelName} hideLabel placeholder="Claude Fable 5.2" />
+			<Button type="submit" size="sm">Set</Button>
+		</form>
+	</Popover>
 	<Composer {initialConfig} bind:this={composer}>
 		<Prose class="surface">
 			<ContentEditable className="md-editable" ariaLabel={label} ariaMultiline={true} />
@@ -267,5 +287,16 @@
 
 	.markdown-editor :global(.md-nested) {
 		list-style: none;
+	}
+
+	.name-model {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		min-width: 16rem;
+	}
+
+	.name-model :global(.suggest-field) {
+		flex: 1;
 	}
 </style>
