@@ -9,6 +9,7 @@
 	import MarkdownPastePlugin from '$lib/components/editor/MarkdownPastePlugin.svelte';
 	import QuotePlugin from '$lib/components/editor/QuotePlugin.svelte';
 	import { $unquoteSelection as unquoteSelection } from '$lib/components/editor/quote-node';
+	import { setMainImage } from '$lib/components/editor/main-image';
 	import {
 		Composer, ContentEditable, RichTextPlugin, HistoryPlugin, ListPlugin, LinkPlugin, HorizontalRulePlugin, MarkdownShortcutPlugin, OnChangePlugin,
 		toggleBold, toggleItalic, toggleStrikethrough, formatParagraph, formatHeading, formatBulletList, formatNumberedList, formatQuote, formatCode, undo, redo,
@@ -23,9 +24,17 @@
 		label: string;
 		/** Borderless, for a full-page writing surface such as the composer. */
 		bare?: boolean;
+		/**
+		 * The address of the post's main image, chosen from the pictures in the text by a right-click
+		 * or a held finger. Empty for none; leave undefined where there is none to choose.
+		 */
+		mainImage?: string;
 	}
 
-	let { value = $bindable(''), label, bare = false }: Props = $props();
+	let { value = $bindable(''), label, bare = false, mainImage = $bindable() }: Props = $props();
+
+	// Figures are drawn by the editor, outside this component's markup, so they read this from context.
+	if (untrack(() => mainImage) !== undefined) setMainImage({ get src() { return mainImage ?? ''; }, set(src) { mainImage = src ?? ''; } });
 
 	// Written back with the Markdown marks this post already uses.
 	const transformers = transformersFor(untrack(() => value));

@@ -9,12 +9,12 @@
 
 	import { getPostAction } from '$lib/utils/post-details';
 	import { renderContentSync } from '$lib/utils/renderContent';
-	import { articleLead } from '$lib/post-lead';
+	import { pageLead } from '$lib/post-lead';
 
 	let { data }: { data: PageData } = $props();
 	const creator = fediverseHandle();
-	// An article's pictures from its metadata go above its title.
-	const lead = $derived(articleLead(data.post));
+	// An article's pictures from its metadata go above its title, unless its text already shows them.
+	const lead = $derived(pageLead(data.post));
 
 	const permalink = `/${data.year}/${data.month}/${data.day}/${data.post.slug}/`;
 	// The description is the post's visible text, not its Markdown or HTML source.
@@ -46,7 +46,8 @@
 	<article class="{data.post.microformatType ?? 'h-entry'} post">
 		<HCard variant="author" />
 
-		<PostMedia photos={lead} lead />
+		<PostMedia photos={lead.above} lead />
+		{#each lead.within as picture (picture.url)}<data class="u-featured" value={picture.url}></data>{/each}
 
 		<PostMeta
 			type={data.post.type}
@@ -63,7 +64,7 @@
 			<PostDetails post={data.post} />
 			<NoteCard post={data.post} />
 		{:else}
-			<PostMedia photos={lead.length ? undefined : data.post.photo} videos={data.post.video} audio={data.post.audio} />
+			<PostMedia photos={lead.above.length || lead.within.length ? undefined : data.post.photo} videos={data.post.video} audio={data.post.audio} />
 			<PostDetails post={data.post} />
 			{#if data.post.summary}<p class="p-summary">{data.post.summary}</p>{/if}
 

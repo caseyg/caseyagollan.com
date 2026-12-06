@@ -8,13 +8,15 @@
 		audio?: MediaItem[];
 		/** An article's pictures above its title: featured, with no caption under them. */
 		lead?: boolean;
+		/** The lead as a card in a feed shows it: one small square, cropped to fill it. */
+		thumb?: boolean;
 	}
 
-	let { photos, videos, audio, lead = false }: Props = $props();
+	let { photos, videos, audio, lead = false, thumb = false }: Props = $props();
 </script>
 
 {#if photos && photos.length > 0}
-	<div class="media" class:lead>
+	<div class="media" class:lead class:thumb>
 		{#each photos as img (img.url)}
 			<figure>
 				<img src={img.url} alt={img.alt ?? 'Photo'} class={lead ? 'u-featured' : 'u-photo'} loading={lead ? 'eager' : 'lazy'} />
@@ -73,6 +75,17 @@
 
 	.lead {
 		margin: 0 0 var(--space-4);
+	}
+
+	.thumb,
+	.thumb figure {
+		margin: 0;
+	}
+
+	.thumb img {
+		width: 100%;
+		aspect-ratio: 1;
+		object-fit: cover;
 	}
 
 	.u-photo,

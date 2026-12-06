@@ -60,6 +60,13 @@ describe('composer form', () => {
 		expect(make('itinerary', legs).itinerary).toEqual([{ type: ['h-leg'], properties: { 'transit-type': ['air'], operator: ['JetBlue'], number: ['123'], origin: ['JFK'], destination: ['SFO'], departure: ['2026-12-01T08:00:00-05:00'], arrival: ['2026-12-01T11:30:00-05:00'] } }]);
 	});
 
+	test('an article carries its main image as featured', () => {
+		expect(entryFromFields('article', { name: 'T', content: 'x', featured: ' https://a.example/a.jpg ' }, zone).properties.featured).toEqual(['https://a.example/a.jpg']);
+		expect(entryFromFields('article', { name: 'T', content: 'x' }, zone).properties.featured).toBeUndefined();
+		expect(entryFromFields('note', { content: 'x', featured: 'https://a.example/a.jpg' }, zone).properties.featured).toBeUndefined();
+		expect(fieldsFromForm(new URLSearchParams({ featured: 'https://a.example/a.jpg' })).featured).toBe('https://a.example/a.jpg');
+	});
+
 	test('rejects incomplete posts with a readable message', () => {
 		expect(() => entryFromFields('article', { content: 'x' }, zone)).toThrow('Title is required.');
 		expect(() => entryFromFields('like', { 'like-of': 'javascript:alert(1)' }, zone)).toThrow('http or https');

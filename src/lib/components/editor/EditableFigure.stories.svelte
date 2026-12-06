@@ -16,6 +16,7 @@
 	let markdownImage = $state<Figure>({ src: image, alt: "Casey's avatar", caption: '', align: 'full' });
 	let photo = $state<Figure>({ src: image, alt: '', caption: '', align: 'full' });
 	const update = (figure: Figure, changes: Partial<Figure>) => Object.assign(figure, changes);
+	let main = $state(true);
 </script>
 
 {#snippet text()}
@@ -37,6 +38,10 @@
 
 <Story asChild name="Markdown image, selected">
 	<Prose><p>&nbsp;</p><EditableFigure variant="image" figure={markdownImage} selected onchange={changes => update(markdownImage, changes)} /><p>A Markdown image on its own line has alt text but no caption or placement.</p></Prose>
+</Story>
+
+<Story asChild name="Main image">
+	<Prose><p>&nbsp;</p><EditableFigure variant="image" figure={markdownImage} selected {main} onmain={on => (main = on)} onchange={changes => update(markdownImage, changes)} /><p>Right-click the picture, or hold a finger on it, to make it the post's main image or to stop it being one.</p></Prose>
 </Story>
 
 <Story asChild name="Attached photo">
