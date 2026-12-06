@@ -14,8 +14,9 @@
     import { ownerHint } from "$lib/owner";
     import { GRAPH_MARKDOWN, type Node as GraphNode } from "$lib/data/graph-data";
     import { currentGraph, graphView, parseGraph, type SavedGraph } from "$lib/graph-markdown";
-    import { HOME_GRAPH_API, HOME_GRAPH_EDIT, readDemoGraph } from "$lib/home-graph";
-    import { goto } from "$app/navigation";
+    import { HOME_GRAPH_API, readDemoGraph } from "$lib/home-graph";
+    import GraphEditPane from "./GraphEditPane.svelte";
+    import Button from "$lib/components/ui/Button.svelte";
     import { wikiSourcesFor } from "$lib/wiki-sources";
     import type { InsightResponse, InsightSource } from "$lib/insight-types";
     import { cleanSources, HOME_BIO } from "$lib/home-insights";
@@ -93,13 +94,13 @@
 
     // Owner choices of which sources the graph shows. Everyone sees them; only the owner changes them.
     let curation: GraphCuration = $state(emptyCuration());
-    let curationCsrf: string | null = null;
+    let curationCsrf: string | null = $state(null);
     // "demo" lets the menu be tried where sign-in is off, such as branch previews; nothing is saved.
     let curationMode: "off" | "owner" | "demo" = $state("off");
     let graphMenu: GraphNodeMenu | undefined = $state();
     // Casey's own wiki pages that the site search finds for a topic always show, ahead of web results.
     let wikiByTopic: Map<string, InsightSource[]> = $state(new Map());
-    // The graph itself: the build's file, or one saved at /home/graph since.
+    // The graph itself: the build's file, or one the owner saved since.
     let graphMarkdown: string = $state(GRAPH_MARKDOWN);
     const graph = $derived(graphView(parseGraph(graphMarkdown)));
     /** Pages the graph file sets under a topic count as always shown, ahead of the menu's own pins. */
@@ -122,7 +123,13 @@
             if (next !== graphMarkdown) graphMarkdown = next;
         } catch { /* The graph from the build stays. */ }
     }
-    const editGraphHref = (topic: string) => `${HOME_GRAPH_EDIT}?${(curationMode as string) === "demo" ? "owner=demo&" : ""}focus=${encodeURIComponent(topic)}`;
+    // The owner edits the graph where it stands: the pencil, or "Edit graph" on a topic, swaps it for its editor.
+    let editing: { focus?: string } | null = $state(null);
+    function graphSaved(markdown: string) {
+        graphMarkdown = markdown;
+        // Saving drops the pins the file now holds.
+        if (curationMode === "owner") void loadCuration();
+    }
 
     $effect(() => {
         const topic = graphFocusNodeId;
@@ -134,8 +141,13 @@
     });
 
     onMount(() => {
-        void loadGraph();
-        void loadCuration();
+        // `?graph=edit` (the account page's button, and the editor's old address) opens the editor.
+        const asked = new URLSearchParams(location.search).get("graph") === "edit";
+        void Promise.all([loadGraph(), loadCuration()]).then(() => {
+            if (!asked || curationMode === "off") return;
+            editing = {};
+            root?.querySelector(".pane-graph")?.scrollIntoView({ block: "center" });
+        });
     });
 
     async function loadCuration() {
@@ -199,7 +211,7 @@
         onUnpin: (topic: string, url: string) => curate({ action: "unpin", topic, url }),
         onBlockUrl: (url: string) => curate({ action: "block-url", url }),
         onBlockDomain: (url: string) => curate({ action: "block-domain", url }),
-        onEdit: (topic: string) => goto(editGraphHref(topic)),
+        onEdit: (topic: string) => { editing = { focus: topic }; },
         onAttach: async (topic: string, url: string) => {
             await curate({ action: "attach", topic, url });
             if (graphFocusNodeId !== topic) {
@@ -526,14 +538,21 @@
 <section class="graph-hero graph-hero--{size}" bind:this={root}>
     <div class="panes">
         <div class="pane-graph">
-            <SkillsGraph
-                onTopicClick={handleTopicClick}
-                bind:focusNodeId={graphFocusNodeId}
-                insightsData={graphInsights}
-                graph={graphMarkdown === GRAPH_MARKDOWN ? undefined : graph}
-                {loadingTopics}
-                onNodeContextMenu={curationMode === "off" ? undefined : handleNodeContextMenu}
-            />
+            {#if editing && curationMode !== "off"}
+                <GraphEditPane markdown={graphMarkdown} mode={curationMode} csrf={curationCsrf} bind:curation focus={editing.focus} onsaved={graphSaved} onclose={() => (editing = null)} />
+            {:else}
+                <SkillsGraph
+                    onTopicClick={handleTopicClick}
+                    bind:focusNodeId={graphFocusNodeId}
+                    insightsData={graphInsights}
+                    graph={graphMarkdown === GRAPH_MARKDOWN ? undefined : graph}
+                    {loadingTopics}
+                    onNodeContextMenu={curationMode === "off" ? undefined : handleNodeContextMenu}
+                />
+                {#if curationMode !== "off"}
+                    <span class="pencil"><Button variant="icon" size="sm" icon="pencil" label="Edit graph" onclick={() => (editing = { focus: graphFocusNodeId && graphFocusNodeId !== "Casey" ? graphFocusNodeId : undefined })} /></span>
+                {/if}
+            {/if}
         </div>
         {#if curationMode !== "off"}
             <GraphNodeMenu bind:this={graphMenu} {...graphMenuHandlers} note={curationMode === "demo" ? "Preview only: not saved." : undefined} />
@@ -581,10 +600,21 @@
     }
 
     .pane-graph {
+        position: relative;
         min-width: 0;
         min-height: 0;
         overflow: hidden;
         border-right: 1px solid var(--border);
+    }
+
+    .pencil {
+        position: absolute;
+        top: var(--space-2);
+        right: var(--space-2);
+    }
+
+    .graph-hero--screen .pencil {
+        top: calc(var(--nav-lane) + var(--space-2));
     }
 
     .pane-bio {
