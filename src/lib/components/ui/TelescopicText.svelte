@@ -47,6 +47,17 @@
 		const across = wide ? `${right ? `left: ${x + gap}px` : `right: ${innerWidth - x + gap}px`}; max-width: ${Math.min(576, (right ? innerWidth - x : x) - 2 * gap)}px` : `left: 50%; translate: -50% 0; max-width: ${innerWidth - gap}px`;
 		const down = `${below ? `top: ${y + gap}px` : `bottom: ${innerHeight - y + gap}px`}; max-height: ${Math.max(96, (below ? innerHeight - y : y) - 2 * gap)}px`;
 		zoom = { src, alt, style: `${across}; ${down}` };
+		zoomed = event.currentTarget as Element;
+	}
+
+	/** The picture the large view belongs to. A picture taken off the page gets no pointerleave. */
+	let zoomed: Element | null = null;
+
+	/** Closes the large view once its picture is gone, as when a press unfolds the words holding it. */
+	async function gone() {
+		if (!zoom) return;
+		await tick();
+		if (!zoomed?.isConnected) zoom = null;
 	}
 
 	/** A finger has no hover: a touch shows the large view until the next touch anywhere else. */
@@ -134,7 +145,7 @@
 
 {#snippet draft(list: TelescopeNode[], prefix: string)}{#each list as node, index (index)}{@const path = `${prefix}${index}`}{index ? ' ' : ''}{#if !node.children.length}{@render box(node, path, false)}{:else if unfolded || open[path]}<span class="unfolded opened" data-path={path}>{#if !unfolded}<button type="button" class="toggle" data-toggle={path} aria-label="Fold" aria-expanded="true" onclick={(event) => toggle(event, path, false)}>−</button>{/if}{@render draft(node.children, `${path}.`)}</span>{:else}{@render box(node, path, true)}<button type="button" class="toggle" data-toggle={path} aria-label="Unfold" aria-expanded="false" onclick={(event) => toggle(event, path, true)}>+</button>{/if}{/each}{/snippet}
 
-<svelte:window onpointerdown={away} onscroll={() => (zoom = null)} />
+<svelte:window onpointerdown={away} onclick={gone} onkeyup={gone} onscroll={() => (zoom = null)} />
 
 {#if zoom}<img class="telescope-zoom" src={zoom.src} alt="" style={zoom.style} />{/if}
 
