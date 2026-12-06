@@ -6,8 +6,6 @@ import type { RateLimitEnvironment } from './lib/server/rate-limit';
 
 declare global {
 	const __MICROPUB_ENDPOINT__: string;
-	/** The tldraw key for branch previews; empty in production builds. See src/lib/tldraw-license.ts. */
-	const __TLDRAW_PREVIEW_LICENSE_KEY__: string;
 	const __INDIEAUTH_ISSUER__: string;
 	namespace App {
 		// interface Error {}
@@ -29,13 +27,6 @@ declare global {
 				CLOUDFLARE_API_TOKEN?: string;
 				GITHUB_CONTENT_TOKEN?: string;
 				INFERENCE_COOP_API_KEY: string;
-				/** Who is on a table's page, and its call: one room per table (`src/lib/server/presence/room.ts`). */
-				CURSORS?: DurableObjectNamespace;
-				/** A table changed by several people at once (`src/lib/server/tables/sync-room.ts`). */
-				TABLE_SYNC?: DurableObjectNamespace;
-				/** A Cloudflare TURN key, for calls between networks that block direct connections (`src/lib/server/call.ts`). Without it calls use STUN alone. */
-				TURN_KEY_ID?: string;
-				TURN_KEY_API_TOKEN?: string;
 				/** /chat threads, one Agents SDK agent each (`src/lib/server/chat/agent.ts`). */
 				ChatThread?: DurableObjectNamespace;
 				/** The site's own copy of Casey's Readwise, Raindrop and Are.na (`src/lib/server/sources/store.ts`). Owner-only: read it through `sourcesFor`. */

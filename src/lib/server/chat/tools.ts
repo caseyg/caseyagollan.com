@@ -1,64 +1,49 @@
 /**
  * What the /chat assistant can do, as a Pi extension: its system prompt, the public tools
- * (`search_site`, `fetch_page`, `view_image`, `show_page`, `go_to`, `table_read`), and Casey's
- * tools (Micropub, `table_new`, changing a table, skills) behind a server-side gate.
+ * (`search_site`, `fetch_page`, `view_image`, `show_page`, `go_to`), and Casey's
+ * tools (Micropub, `my_saves`, skills) behind a server-side gate.
  *
  * How the set is shaped, for a small model with eight rounds and a 32k context:
- * - One tool per intent, not per operation. `search_site` both finds and browses by date;
- *   `table_add` puts any mix of notes, links and search results on a table and sets them out.
+ * - One tool per intent, not per operation: `search_site` both finds and browses by date.
  * - Every result is bounded and says what it left out and how to get it, so nothing floods
  *   the context: a page comes 8,000 characters at a time, a post list is a line per post.
- * - Every result is enough to act on without reading again: searches carry each item's text,
- *   and each table change reports where the things it touched ended up.
+ * - Every result is enough to act on without reading again: searches carry each item's text.
  * - The prompt says what day it is and where everything on the site lives.
  * - The last round takes the tools away, so a long answer still ends in words.
  *
  * The gate: Casey's tools are offered to the model, and run, only in a run whose every
  * input is a message the server stored with `owner: true` (Casey's own passkey session).
  * Pi has no approval step, so both the request (its tool list) and the call are checked.
- * Table tools are offered only while the chat has a table: its own, or the one Casey has open beside it.
  */
 import type { Context } from '@earendil-works/chord/context';
 import { GenerationTask, hook, LiveDoc, ToolTask, type Extension, type HookApi, type ToolRegistration } from '@earendil-works/pi-durable';
 import { fetchPage, PAGE_LIMIT } from './fetch-page';
-import { cleanTags } from '$lib/tag-edits';
 import { MICROPUB_TOOLS, micropubMcpClient, type MicropubCall } from './micropub-mcp';
 import { SAY_KIND, type SayData } from './projection';
 import { daysBefore, findDocuments, loadAgentIndex, localDate, searchDocuments, SEARCH_TYPES, type AgentSearchDocument } from './site-search';
 import { publishingConfig, type PublishingEnvironment } from '../publishing/config';
-import { ARENA_ICON, blockKey, type Block } from '../../tables';
-import { passageUrl, pickPieces, remotePiecesUrl, type PieceChoice } from '../../table-pieces';
-import { freeSpot, gridLayout } from '../../table-layout';
-import { remotePagePieces } from '../table-pieces';
-import { safePublicFetch } from '../publishing/public-fetch';
-import { TABLE_ALIGNS, TABLE_ARRANGEMENTS, TABLE_COLORS, TABLE_DIRECTIONS, TABLE_LAYOUTS, TABLE_OWNER_TOOLS, tableListing, type TableCluster, type TableAlign, type TableColor, type TableItem, type TableLink, type TableNote, type TablePlace, type TableStroke, type TableLayout, type TableLook, type TableOp } from '../../table-agent';
-import { imageFromDataUrl, viewImage } from './view-image';
-import { sourceBackend, sourceBlock, sourcesFor, type SourceBackend, type Sources, type SourcesEnv } from '../sources/access';
+import { ARENA_ICON } from '../../blocks';
+import { viewImage } from './view-image';
+import { sourceBackend, sourcesFor, type SourceBackend, type Sources, type SourcesEnv } from '../sources/access';
 import type { SearchResult, SourceHit, StoredDocument } from '../sources/index';
 import { sourceName } from '../sources/registry';
-import { SAVE_SOURCES, SOURCE_NAME, savedAll, savedItem, savedList, savedPlaces, SavesError, type SavedItem, type SavedPage, type SaveSource, type SavesDeps, type SavesEnv } from '../saves';
+import { SAVE_SOURCES, SOURCE_NAME, savedItem, savedList, savedPlaces, SavesError, type SavedItem, type SavedPage, type SaveSource, type SavesDeps, type SavesEnv } from '../saves';
 import { ownerMicropub } from '../publishing/post-editor';
 import { isSkillTool, skillsSection, skillTools } from './skill-tools';
-import { renderTool } from './render-tool';
-import type { ScreenshotEnvironment } from '../screenshot';
 import { CODEMODE_TOOL, isMcpTool } from './mcp-tools';
-import { mapTool, type MapToolDeps } from './map-tool';
-import type { MapModelEnv } from '../maps/model';
 import { isAnthropicModel } from './provider';
 
 export interface ToolDeps {
-	env: PublishingEnvironment & SavesEnv & ScreenshotEnvironment & MapModelEnv & SourcesEnv & { ASSETS?: Pick<Fetcher, 'fetch'>; IMAGES?: ImagesBinding };
+	env: PublishingEnvironment & SavesEnv & SourcesEnv & { ASSETS?: Pick<Fetcher, 'fetch'>; IMAGES?: ImagesBinding };
 	/** The site's own copy of Casey's saves, in place of the `SOURCES` binding: for tests and replays. Null for none. */
 	sources?: () => SourceBackend | null;
-	/** The map pipeline's model, page and picture reach and storage, in place of the real ones: for tests and replays. */
-	mapOverrides?: MapToolDeps['overrides'];
 	/** The site's origin, for its own pages and search index. */
 	origin: () => string;
 	/** After a run answered, for work outside Pi such as naming the thread. */
 	onRunEnd?: () => void;
 	/** Whether only Casey has ever written in this thread, so every run in it is Casey's alone. */
 	onlyOwner?: () => boolean;
-	/** What the thread does for the tools that reach past Pi: a table, a browser. */
+	/** What the thread does for the tools that reach past Pi: the asker's browser. */
 	thread?: ThreadHooks;
 	/** Tool rounds one answer may take; the last request of a run is made without tools, so it ends in words. */
 	maxTurns?: number;
@@ -75,8 +60,6 @@ export interface ToolDeps {
 	savesFetch?: typeof fetch;
 	/** skills.sh and GitHub, in place of the real ones: for tests and replays. */
 	skillsFetch?: typeof fetch;
-	/** The web and Browser Rendering as table_render reaches them, in place of the network: for tests and replays. */
-	renderFetch?: typeof fetch;
 	/** Keeps the Worker alive for work that outlasts a tool call, such as refreshing a cached copy. */
 	waitUntil?: (promise: Promise<unknown>) => void;
 	/** Whether Casey turned this tool off for this chat (the composer's Tools menu). */
@@ -85,56 +68,29 @@ export interface ToolDeps {
 	mcp?: () => string;
 }
 
-/** The chat thread's side of the table and navigation tools. */
+/** The chat thread's side of the navigation tools. */
 export interface ThreadHooks {
-	/** The table this thread belongs to, if it is a table's chat. */
-	table(): string | undefined;
-	/** Ask Casey's open table page to make a change, and wait for what it reports. */
-	tableOp(op: TableOp): Promise<unknown>;
-	/** What is on the table: from Casey's open page if there is one, else as saved. */
-	readTable(): Promise<unknown>;
-	createTable(name: string): Promise<{ id: string; url: string; note?: string }>;
 	/** Send the person who asked to a page of the site, waiting briefly for their page to connect; false if it never does. */
 	navigate(path: string): Promise<boolean>;
-	/** Wait until Casey's page shows this table and can take changes; false if it doesn't in time. */
-	tableOpened(id: string): Promise<boolean>;
 	/** The page the person who last wrote was on, for “this page”. */
 	page?(): { path: string; title?: string } | undefined;
-	/** The ids Casey had selected on the table when writing the latest message: what “these” and `["selected"]` mean. */
-	selection?(): string[];
 }
 
 const text = (value: string) => ({ output: [{ type: 'text' as const, text: value }] });
 const json = (value: unknown) => text(JSON.stringify(value));
-const POINT = { x: { type: 'number', description: 'Left edge, in canvas units.' }, y: { type: 'number', description: 'Top edge, in canvas units.' } };
-const IDS = { type: 'array', items: { type: 'string' }, maxItems: 100, description: 'Item ids; ["selected"] for what Casey had selected.' };
-/** What a model writes for “what Casey has selected” in a list of ids. */
-const SELECTED = /^(selected|selection|the selection|these|those)$/i;
-const COLOR = { type: 'string', enum: [...TABLE_COLORS] };
-const color = (value: unknown): TableColor | undefined => TABLE_COLORS.find((name) => name === value);
-const list = (value: unknown, max: number) => (Array.isArray(value) ? value : []).filter((item): item is Record<string, unknown> => !!item && typeof item === 'object').slice(0, max);
-const at = (args: { x?: unknown; y?: unknown }) => typeof args.x === 'number' && typeof args.y === 'number' ? { x: args.x, y: args.y } : undefined;
-const strings = (value: unknown, max: number) => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string').slice(0, max) : [];
 export const isMicropubTool = (name: string) => name.startsWith('micropub_');
-const WRITES = new Set<string>(TABLE_OWNER_TOOLS);
 /** Reads Casey's Are.na, Raindrop and Readwise with Casey's own tokens, private items included: Casey's runs only. */
 export const SAVES_TOOL = 'my_saves';
-/** Tools only Casey's own runs get: posting, changing a table, and everything that reads with Casey's own sign-ins (my_saves, and scripts over the MCP servers). */
 /** The site's own tools in the groups the composer's Tools menu shows; a tool in none of them can't be turned off. */
 export const OWN_TOOL_GROUPS: { id: string; name: string; summary: string; has: (name: string) => boolean }[] = [
 	{ id: 'site', name: 'Site search and pages', summary: 'Search the site, read pages and look at pictures.', has: (name) => name === 'search_site' || name === 'fetch_page' || name === 'show_page' || name === 'view_image' },
 	{ id: 'navigation', name: 'Navigation', summary: 'Take you to a page of the site.', has: (name) => name === 'go_to' },
 	{ id: 'saves', name: 'Saves', summary: 'List what you saved on Are.na, Raindrop and Readwise.', has: (name) => name === 'my_saves' },
 	{ id: 'skills', name: 'Skills', summary: 'Use your skills, find published ones and offer to add them.', has: (name) => isSkillTool(name) },
-	{ id: 'tables', name: 'Tables', summary: 'Read and change the open table, or start one.', has: (name) => name.startsWith('table_') },
 	{ id: 'publishing', name: 'Publishing', summary: 'Read, write and edit posts.', has: (name) => name.startsWith('micropub_') }
 ];
-export const isOwnerTool = (name: string) => isMicropubTool(name) || WRITES.has(name) || name === SAVES_TOOL || name === CODEMODE_TOOL || isMcpTool(name) || isSkillTool(name);
-/** Tools that need a table open beside the chat: all of them but the one that makes a table. */
-export const isTableTool = (name: string) => name.startsWith('table_') && name !== 'table_new';
-/** The table tools that need a table open already. `table_new`, `table_add` and `table_map` make one, so they are offered without. */
-export const needsTable = (name: string) => isTableTool(name) && name !== 'table_add' && name !== 'table_map';
-const isTableRead = (name: string) => name === 'table_read' || name === 'table_look';
+/** Tools only Casey's own runs get: posting, and everything that reads with Casey's own sign-ins (my_saves, and scripts over the MCP servers). */
+export const isOwnerTool = (name: string) => isMicropubTool(name) || name === SAVES_TOOL || name === CODEMODE_TOOL || isMcpTool(name) || isSkillTool(name);
 
 /** How often one run is carried on after a reply was cut off at the length limit. */
 export const CUT_OFF_RETRIES = 1;
@@ -145,24 +101,16 @@ export const CUT_OFF_NOTE = `(From the chat itself, not a person: ${CUT_OFF_MARK
 /** How many times a run may make the very same call (same tool, same arguments) before it's refused. */
 export const REPEAT_LIMIT = 2;
 
-/**
- * Counts each run's identical calls, so a model stuck re-reading the table gets told to move on.
- * A change to the table starts the reads' count over, since what they'd see has changed.
- */
+/** Counts each run's identical calls, so a model stuck asking the same thing again gets told to move on. */
 export class RepeatGuard {
 	#seen = new Map<string, number>();
 
 	check(name: string, args: unknown): string | undefined {
-		if (!isTableRead(name) && name.startsWith('table_')) {
-			for (const key of [...this.#seen.keys()]) if (key.startsWith('table_read ') || key.startsWith('table_look ')) this.#seen.delete(key);
-		}
 		const key = `${name} ${JSON.stringify(args ?? {})}`;
 		const count = (this.#seen.get(key) ?? 0) + 1;
 		this.#seen.set(key, count);
 		if (count <= REPEAT_LIMIT) return undefined;
-		return isTableRead(name)
-			? 'You already read the table and nothing on it has changed since. Don’t read it again: change it now (table_add puts things on it), or answer.'
-			: `You already called ${name} with exactly these arguments ${REPEAT_LIMIT} times this turn, and the answer won’t change. Use what it returned, or answer.`;
+		return `You already called ${name} with exactly these arguments ${REPEAT_LIMIT} times this turn, and the answer won’t change. Use what it returned, or answer.`;
 	}
 
 	reset() { this.#seen.clear(); }
@@ -172,7 +120,7 @@ export class RepeatGuard {
 export const SITE_SECTIONS: [string, string][] = [
 	['Home', '/'], ['Posts (everything)', '/posts'], ['Notes', '/type/notes'], ['Articles', '/type/articles'], ['Bookmarks', '/type/bookmarks'],
 	['Likes', '/type/likes'], ['Photos', '/type/photos'], ['Videos', '/type/videos'], ['Replies', '/type/replies'], ['Reposts', '/type/reposts'],
-	['Tags', '/tags'], ['Library (books)', '/library'], ['Wiki', '/wiki'], ['Tables', '/tables'], ['Chat', '/chat'], ['Subscribe', '/subscribe']
+	['Tags', '/tags'], ['Library (books)', '/library'], ['Wiki', '/wiki'], ['Chat', '/chat'], ['Subscribe', '/subscribe']
 ];
 
 /** Paths people say for a section that isn't at that address, such as /notes for /type/notes. */
@@ -182,7 +130,7 @@ const SECTION_ALIASES: Record<string, string> = {
 };
 
 /** Routes rendered by the Worker rather than saved as files, so the assets can't vouch for them. */
-const LIVE_ROUTES = /^\/(tables|chat|account|new|editor|wiki|library|posts|tags|subscribe|type)(\/|$)/;
+const LIVE_ROUTES = /^\/(chat|account|new|editor|wiki|library|posts|tags|subscribe|type)(\/|$)/;
 
 /**
  * Where go_to should really send someone: a section's alias resolved (/notes → /type/notes), and
@@ -230,46 +178,6 @@ function siteSection(now: Date, timeZone: string): string {
 	].join('\n');
 }
 
-const TABLE_SECTION = [
-	'A table is open beside this chat: one of Casey’s canvases of blocks (posts, books, wiki pages, Are.na blocks, links), sticky notes, text, arrows and drawings. It is the table Casey has open now, or this chat’s own table when Casey has none open. The table_* tools act on it; Casey sees each change happen and can undo it. Say briefly what you changed. A table is a canvas, not rows and columns: never paste a Markdown table for Casey to copy instead of putting things on it.',
-	[
-		'Working on a table:',
-		'- Casey’s selection: a message written with things selected on the table says so, with their ids and titles. “These”, “this”, “them”, “the selected ones”, or an ask about particular things that doesn’t name them, mean just those: act on them alone, by their ids or with ["selected"] wherever a tool takes ids (`ids`, `remove`, an edit’s `id`, `around`, `below`, `blocks`). Don’t table_read to find them. To summarize, compare or quote them, table_read with ids ["selected"] gives just their words and urls in one call; fetch_page a url only if that isn’t enough. When Casey names other things or says the whole table, the selection doesn’t matter; nor when Casey corrects what you just did (“it’s using the wrong links”, “they overlap”): that is about everything you added.',
-		'- What is on the table is listed at the end of these instructions, current at every step, your own changes included: each item’s id, kind, first words and measured box (canvas units; x grows right, y grows down; the dot grid is 20). Work from that list; don’t table_read to find things or to check your work. The list clips words: table_read with `ids` gives those items’ whole text, for summarizing, comparing or quoting them. table_read with no ids is only for a list that says it was cut short.',
-		'- table_add puts everything for one part of the table on it in one call: any mix of sticky notes (`note`, a few words to two sentences), text cards (`text`, for a paragraph), links (`url`) and search results (`search`), set out together by `layout`. A comparison or grid is one table_add: one note per cell, in reading order, with `columns` set to the number of columns. Clusters, categories or a board’s columns are one table_add with `frames`, a named frame each. Never add things one call at a time, or a frame at a time.',
-		'- table_pull (context pull) is for “pull in the images and quotes” from blocks already there: one block, several, Casey’s selection (leave out `blocks`), or the whole table (blocks ["all"]). One call reads each block’s source and adds its pictures and best passages beside it, each joined to it by a line. Don’t fetch_page the blocks or table_add the pieces yourself, and don’t read the table first: it finds blocks by id or by words from their titles.',
-		'- table_map is for “map / canvas / graph of everything I saved to <source> this week” (or a whole channel, collection or tag), sources mixed freely: one call, no my_saves, table_add or table_arrange. To fix a map, call it again with `redo`.',
-		'- table_render is for “render this PDF’s pages”, “screenshot this page”, “full-page screenshot of <address>”: one call, on blocks, Casey’s selection or `urls`. Don’t fetch_page or table_add first.',
-		'- table_arrange fixes the layout of what is already there in one call: the whole table (no ids), Casey’s selection (ids ["selected"]), or what a frame holds (`inside`). It measures every item and follows the arrows, so nothing overlaps: never work out positions yourself; table_move is for one exact spot or size. “Clean up”, “fix the layout” is `auto`; “org chart”, “hierarchy” is `tree`; “mind map” is `mindmap`; “flow”, “process” is `layered`; “network”, “how these relate” is `force`; “around X” is `radial` with `root`; “group by theme” is `cluster` with `groups` you choose from the items’ words, or `by` kind. A force-directed graph of clusters is cards and arrows, not frames (`force` sees a frame as one box): a text card per cluster, table_connect it to each of its items, then `force`. The arrow layouts draw the arrows already there: with none, connect first. `tidy` only nudges overlaps apart.',
-		'- table_tag reads tags and stages tag changes for posts, Raindrop bookmarks and Readwise items on the table: “tag these as X”, “retag this frame”, “what are these tagged”. One call for all the blocks (no ids: every one; `inside`: a frame’s id or name). Changes are staged for Casey to review and save on the table: say “staged”, never “saved”. Never micropub_update_post for their tags.',
-		'- table_connect draws lines tied to both items, for “leads to”, “source of”, “explains”. Lay things out first, then connect them, with labels of one to three words. table_group puts items in a named frame (or an unnamed group) so they move together. table_edit changes words and colours, gives blocks a different link, removes things, and renames the table. table_draw is the pen, for emphasis: a loop `around` an item, or a line. table_select points something out on Casey’s screen.',
-		'- Don’t guess sizes. Blocks are about 240×240 (books 180×300); sticky notes are 200 wide and grow taller with their text; text cards wrap at the width you give (320 to 480 reads well). Use `below` or `right_of` an id, rather than coordinates, to put new things beside what they belong with, and leave 80 to 120 units between sections.',
-		'- Each change reports `issues` only when something overlaps, is crammed, an arrow runs through a card it doesn’t join (`crossings`), or an arrow’s label can’t be read: under a card (`labels_covered`) or on another label (`labels_colliding`). Fix those with one table_arrange (layout `tidy`, or `auto` when it is a real mess) before you answer: `tidy` also runs the arrows again where the cards now stand, fanning out the ones that share a side of a card, curving round cards in the way and sliding labels clear, so call it after placing cards by hand with table_move. No `issues` means the layout is clean.',
-		'- After building or rearranging more than a few things, call table_look once: it shows you a picture of the table with each item numbered (red means it overlaps). Fix what looks wrong, then answer. Don’t look more than twice.'
-	].join('\n')
-].join('\n\n');
-
-/** Casey's own runs with no table open: what a table is, and that asking for one is a single call. */
-const NO_TABLE_SECTION = 'Tables: none is open beside this chat. A table is one of Casey’s canvases of blocks, notes and arrows; “canvas”, “board”, “map”, “graph” or “cluster these” ask for one. table_add makes a new table and puts everything on it in the same call: `frames` for named groups set out as grids; for a force-directed graph of clusters, no frames but a text card per cluster among the items, then table_connect each card to its links and table_arrange `force`. table_map maps everything saved to a source over some days (“a canvas of what I saved to Readwise this week”), table and all. table_new makes an empty one. The other table_* tools join your tool list as soon as a table is open: Never tell Casey a table tool is missing: call it.';
-
-/** How long the prompt waits for Casey's page to say what is on the table; past it, the model reads the table itself. */
-const TABLE_NOW_WAIT = 2_500;
-
-/** The table as it stands, for the prompt of each step. Nothing when it can't be read in time: table_read still can. */
-async function tableNow(thread: ThreadHooks): Promise<string | undefined> {
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	try {
-		const table = await Promise.race([
-			thread.readTable() as Promise<{ name?: string; items?: TableItem[]; note?: string }>,
-			new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('slow')), TABLE_NOW_WAIT); })
-		]);
-		return `${tableListing(table.items ?? [], thread.selection?.() ?? [], table.name)}${table.note ? `\n(${table.note})` : ''}`;
-	} catch {
-		return 'What is on the table couldn’t be listed just now: table_read lists it.';
-	} finally {
-		clearTimeout(timer);
-	}
-}
 
 /** For Casey's own runs: what my_saves is for, since search alone can't list a channel. */
 const SAVES_SECTION = [
@@ -279,8 +187,7 @@ const SAVES_SECTION = [
 	'- `item` reads one thing whole: an article’s full text, a bookmark’s page, with every highlight and note. `like` finds things similar to one, pictures included.',
 	'- search_site cannot list what a channel holds. “Everything in”, “the whole channel”, “my Raindrop collection”, “my highlights from” mean my_saves with `source` and `in`, never a search.',
 	'- Name the place as Casey did (`in: "Calm Technology Research"`): titles, ids and addresses all work, and a near miss answers with the closest names. Only list a source’s places when Casey asks what there is.',
-	'- To put a whole channel, collection or book’s highlights on a table, don’t list it first: one table_add with an item {source, in} per place does it, each in its own named frame.',
-	'- Items marked `private` are for Casey’s eyes: say so when you put one on a table, since a published table is public.'
+	'- Items marked `private` are for Casey’s eyes: say so when you mention one, since anyone can read this chat.'
 ].join('\n');
 
 /**
@@ -292,7 +199,7 @@ const scriptsSection = (names: string) => [
 	'- my_saves comes first: it holds the whole text of everything saved and answers in one call. Use a script only for what it can’t do: something saved minutes ago, a service’s own features, and changes (saving, tagging, connecting) when such tools are listed.',
 	'- One script per question. Make every call it needs (Promise.all for calls that don’t depend on each other), then `return` only what you will use: title, url, date and a line of text for at most 30 items. Tool results are JSON text: `JSON.parse` them, and never return one whole. Any field can be missing or null (`item.summary?.slice(0, 80) ?? ""`). For a link give the page’s own address, not the service’s reader page.',
 	'- Never fetch the same list twice: `store("docs", list)` what a later script will need, and `load("docs")` it there.',
-	'- A tool that isn’t listed can be found in the same script: `await searchTools("words")`, then call it. That search holds only these services’ tools. Your own tools (table_*, search_site, my_saves, micropub_*) are never in it and never missing because of it: call them directly, not from a script. If a script fails, fix it from the error and run it once more; don’t repeat it unchanged.'
+	'- A tool that isn’t listed can be found in the same script: `await searchTools("words")`, then call it. That search holds only these services’ tools. Your own tools (search_site, my_saves, micropub_*) are never in it and never missing because of it: call them directly, not from a script. If a script fails, fix it from the error and run it once more; don’t repeat it unchanged.'
 ].join('\n');
 
 /** How much of a my_saves list is the items' own words, shared out among them. */
@@ -363,12 +270,6 @@ export function postLine(item: { properties?: Record<string, unknown[]> }) {
 	};
 }
 
-/** What a change to the table reports of the items it touched: where each ended up, briefly. */
-const brief = (item: TableItem) => ({
-	id: item.id, type: item.type,
-	...(item.title ? { title: clip(item.title, 60) } : item.text ? { text: clip(item.text, 60) } : {}),
-	...(item.from && item.to ? { from: item.from, to: item.to } : { x: item.x, y: item.y, w: item.w, h: item.h })
-});
 
 export function chatExtension(deps: ToolDeps): Extension {
 	const now = () => deps.now?.() ?? new Date();
@@ -376,24 +277,6 @@ export function chatExtension(deps: ToolDeps): Extension {
 	const timeZone = config?.timeZone ?? 'America/New_York';
 	const thread = deps.thread;
 	const maxTurns = deps.maxTurns ?? 8;
-	/**
-	 * For each of this site's pages among `urls`, what its search finds it by: its title, then its
-	 * first words. Casey's page looks it up and adds the same rich block (picture, type, excerpt)
-	 * as the Add menu does, rather than a bare link showing its path.
-	 */
-	const findHints = async (urls: string[]): Promise<Record<string, string[]> | undefined> => {
-		const origin = deps.origin();
-		const documents = await loadAgentIndex(deps.env.ASSETS, origin).catch(() => [] as AgentSearchDocument[]);
-		const trim = (path: string) => path.replace(/[?#].*$/, '').replace(/\/+$/, '');
-		const byPath = new Map(documents.map((doc) => [trim(doc.u), doc]));
-		const find: Record<string, string[]> = {};
-		for (const url of urls) {
-			const path = sitePath(url, origin);
-			const doc = path ? byPath.get(trim(path)) : undefined;
-			if (doc) find[url] = [doc.t, doc.x.split(/\s+/).slice(0, 10).join(' ')].filter((words) => words.trim());
-		}
-		return Object.keys(find).length ? find : undefined;
-	};
 	const effort = deps.reasoningEffort || 'low';
 
 	const searchSite: ToolRegistration = {
@@ -571,36 +454,6 @@ export function chatExtension(deps: ToolDeps): Extension {
 			throw new Error('That service couldn’t be reached just now. Tell Casey, and don’t try again this turn.');
 		}
 	};
-	/**
-	 * The pieces of an Are.na channel or block, asked of Are.na itself (its pages are an app's empty
-	 * shell): a channel's blocks (their pictures, and text blocks as quotes), or one block's own
-	 * picture and words and, for a saved link, the pictures and passages of the page it links to.
-	 */
-	const arenaPieces = async (address: string, arena: { block?: string }): Promise<Block[]> => {
-		const piece = (item: { title: string; url: string; image?: unknown; text?: unknown }, from?: string): Block | null => {
-			const words = typeof item.text === 'string' ? item.text.replace(/\s+/g, ' ').trim() : '';
-			if (typeof item.image === 'string' && item.image) return { kind: 'image', url: item.url, title: item.title || from || 'Are.na', meta: from ? `From ${from}` : 'Are.na', image: item.image };
-			return words ? { kind: 'quote', url: passageUrl(item.url, words), title: from ?? item.title, excerpt: words.slice(0, 600) } : null;
-		};
-		if (arena.block) {
-			const block = await savedItem(savesDeps(), 'arena', arena.block) as { title?: string; url?: string; image?: string; content?: string; description?: string; source?: string };
-			const base = { title: block.title ?? 'Are.na block', url: block.url ?? address };
-			const own = [piece({ ...base, image: block.image }), piece({ ...base, text: block.content ?? block.description })].filter((one): one is Block => !!one);
-			const source = block.source && remotePiecesUrl({ kind: 'link', url: block.source });
-			const page = source ? await remotePagePieces(source, deps.savesFetch ?? (((url: string, init?: RequestInit) => safePublicFetch(url, init)) as typeof fetch)).catch(() => [] as Block[]) : [];
-			return [...own, ...page];
-		}
-		const page = await savedAll(savesDeps(), 'arena', { in: address }, 100);
-		return page.items.filter((item) => item.kind !== 'channel').map((item) => piece(item, page.place?.title)).filter((one): one is Block => !!one);
-	};
-	/** A context pull from an Are.na block on the table: its pieces chosen here, and set down by Casey's page. */
-	const pullArena = async (source: TableItem, arena: { block?: string }, choice: PieceChoice, onTable: TableItem[]) => {
-		const there = new Set(onTable.map((item) => blockKey({ url: item.url ?? '', image: item.image })));
-		const { picked, more } = pickPieces((await saves(() => arenaPieces(source.url!, arena))).filter((one) => !there.has(blockKey(one))), choice);
-		if (!picked.length) return { added: [], note: arena.block ? 'This Are.na block has no picture or text to pull, and its link (if it has one) couldn’t be read.' : 'This channel has no pictures or text blocks that aren’t on the table already.' };
-		const ids = idsOf((await run({ op: 'add_blocks', blocks: picked, columns: Math.min(picked.length, 3), at: { x: source.x + source.w + 100, y: source.y } })).added);
-		return { added: ids.map((id, index) => ({ id, kind: picked[index].kind, text: (picked[index].excerpt ?? picked[index].title).slice(0, 80) })), more };
-	};
 	/** The site's own copy of Casey's saves. my_saves is an owner tool (withheld and refused in anyone else's run), so it reads as the owner. */
 	const cache = (): { backend: SourceBackend; sources: Sources } | null => {
 		const backend = deps.sources ? deps.sources() : sourceBackend(deps.env);
@@ -644,7 +497,7 @@ export function chatExtension(deps: ToolDeps): Extension {
 		description: [
 			'Casey’s own saves outside the site: Are.na, Raindrop and Readwise (Reader documents’ whole text, and every highlight), from the site’s own copy.',
 			'`query`: the best matches across every source, through titles, texts, notes and highlights. `days` or `since` alone: what was saved then, newest first. `item`: one thing whole. `like`: things similar to an item or a picture.',
-			'`source` with `in`: everything that place holds, 40 at a time; `source` alone: its places. To put a whole place on the table, skip this: table_add with {source, in}.'
+			'`source` with `in`: everything that place holds, 40 at a time; `source` alone: its places.'
 		].join(' '),
 		parameters: {
 			type: 'object',
@@ -768,7 +621,7 @@ export function chatExtension(deps: ToolDeps): Extension {
 	};
 	const viewImageTool: ToolRegistration = {
 		name: 'view_image',
-		description: 'Look at a picture: a photo post’s image, a block’s cover, any public image URL. You see the image itself.',
+		description: 'Look at a picture: a photo post’s image, a book’s cover, any public image URL. You see the image itself.',
 		parameters: { type: 'object', properties: { url: { type: 'string', description: 'The image’s full URL, or a path on caseyagollan.com.' } }, required: ['url'] },
 		replay: 'safe',
 		async execute(args) {
@@ -777,21 +630,17 @@ export function chatExtension(deps: ToolDeps): Extension {
 		}
 	};
 
-	/** Send the asker to a page of the site; for a table, wait until it is open and can take changes. */
+	/** Send the asker to a page of the site. */
 	const open = async (asked: string) => {
 		const path = await realSitePath(asked, deps.origin(), deps.env.ASSETS);
 		if (!path) throw new Error(`There’s no page at ${asked}. The sections are: ${SITE_SECTIONS.map(([name, at]) => `${name} ${at}`).join(', ')}; for a single page, find its URL with search_site.`);
 		if (!(await thread?.navigate(path))) throw new Error('Their browser isn’t connected to the chat right now; link the page instead.');
-		const table = /^\/tables\/([a-z0-9]+)\/?(?:[?#]|$)/.exec(path)?.[1];
-		if (!table || !thread) return { path };
-		return (await thread.tableOpened(table))
-			? { path, table: 'Open beside the chat now, and the table_* tools work on it.' }
-			: { path, table: 'Still opening. If a table_* tool says there is no table, wait for Casey to say it’s open.' };
+		return { path };
 	};
 	const goTo: ToolRegistration = {
 		name: 'go_to',
 		description: 'Take the person who just asked to a page of caseyagollan.com, in their own browser. Only when they ask to go somewhere; only this site’s pages.',
-		parameters: { type: 'object', properties: { path: { type: 'string', description: 'A section’s path from the list you were given (such as /library or /type/notes), /tables/<id>, or a URL search_site gave.' } }, required: ['path'] },
+		parameters: { type: 'object', properties: { path: { type: 'string', description: 'A section’s path from the list you were given (such as /library or /type/notes), or a URL search_site gave.' } }, required: ['path'] },
 		async execute(args) {
 			const asked = sitePath(String((args as { path?: string }).path ?? ''), deps.origin());
 			if (!asked) throw new Error('go_to only goes to pages on this site.');
@@ -799,554 +648,6 @@ export function chatExtension(deps: ToolDeps): Extension {
 		}
 	};
 
-	// ------------------------------------------------------------------ tables
-
-	const NO_TABLE = 'There’s no table open beside this chat. table_add makes one and puts things on it in one call (table_new makes an empty one); then call this again.';
-	const run = async (op: TableOp) => {
-		if (!thread?.table()) throw new Error(NO_TABLE);
-		return await thread.tableOp(op) as Record<string, unknown>;
-	};
-	/**
-	 * Ids as the model gave them, with `"selected"` standing for everything Casey had selected
-	 * when writing (`[]` when nothing was). Every table tool that takes ids reads them through this.
-	 */
-	const pick = (value: unknown, max = 100): string[] => {
-		const ids = strings(value, max).map((id) => id.trim().replace(/^shape:/, '')).filter(Boolean);
-		if (!ids.some((id) => SELECTED.test(id))) return ids;
-		const chosen = thread?.selection?.() ?? [];
-		if (!chosen.length) throw new Error('Casey had nothing selected on the table. Use the items’ ids.');
-		return [...new Set(ids.flatMap((id) => SELECTED.test(id) ? chosen : [id]))].slice(0, max);
-	};
-	/** One id, where `"selected"` means the one Casey had selected. */
-	const one = (value: unknown): string | undefined => typeof value === 'string' && value.trim() ? (SELECTED.test(value.trim()) ? pick([value])[0] : value.trim()) : undefined;
-	const place = (args: Record<string, unknown>): TablePlace => ({ at: at(args), below: one(args.below), right_of: one(args.right_of) });
-	const placed = (spot: TablePlace) => !!(spot.at || spot.below || spot.right_of);
-	const idsOf = (value: unknown): string[] => (Array.isArray(value) ? value : []).map((one) => typeof one === 'string' ? one : (one as { id?: unknown } | null)?.id).filter((id): id is string => typeof id === 'string');
-	const troubled = (issues: unknown) => { const found = issues as { overlaps?: unknown[]; crowded?: unknown[] } | undefined; return !!(found?.overlaps?.length || found?.crowded?.length); };
-	/**
-	 * What every change answers with: what it did, where the items it touched are now, and
-	 * anything wrong with the layout. Enough that the model never reads the table to see its own work.
-	 */
-	const report = async (done: Record<string, unknown>, ids: string[], issues?: unknown, settle = false) => {
-		let table = await run({ op: 'read' }) as { items?: TableItem[]; issues?: unknown };
-		// `settle`: what was just set down may sit on a neighbour (a frame is wider than what it holds). Push apart once, here.
-		if (settle && issues === undefined && troubled(table.issues)) {
-			issues = (await run({ op: 'tidy' })).issues;
-			table = await run({ op: 'read' }) as { items?: TableItem[]; issues?: unknown };
-		}
-		const wanted = new Set(ids);
-		const items = (table.items ?? []).filter((item) => wanted.has(item.id)).map(brief);
-		const found = (issues ?? table.issues) as { overlaps?: unknown[]; crowded?: unknown[]; crossings?: unknown[]; labels_covered?: unknown[]; labels_colliding?: unknown[] } | undefined;
-		const wrong = found && (found.overlaps?.length || found.crowded?.length || found.crossings?.length || found.labels_covered?.length || found.labels_colliding?.length);
-		return json({ ...done, ...(items.length ? { items: items.slice(0, 60) } : {}), on_table: table.items?.length ?? 0, ...(wrong ? { issues: found } : {}) });
-	};
-	const PLACE = {
-		below: { type: 'string', description: 'Id of an item to put this just under.' },
-		right_of: { type: 'string', description: 'Id of an item to put this just right of.' },
-		x: { type: 'number', description: 'Left edge in canvas units, with y. Leave both places out for an open spot in view.' },
-		y: { type: 'number', description: 'Top edge in canvas units.' }
-	};
-	/** The most blocks one context pull reads; each may add seven cards. */
-	const PULL_MAX = 12;
-	/** The most named groups one table_add sets out. */
-	const FRAMES_MAX = 16;
-	const LAYOUTS = TABLE_LAYOUTS.filter((layout) => layout !== 'pack');
-
-	/** What tells one block from another on a table: its address, and for a passage taken from a page, its opening words. */
-	const blockId = (url: string | undefined, kind: string, words?: string) => `${(url ?? '').replace(/\/+$/, '')}${kind === 'quote' ? ` ${(words ?? '').replace(/\s+/g, ' ').trim().slice(0, 60)}` : ''}`;
-	const SECTION_GAP = 120, FRAME_PAD = 40, BLOCK_STEP = 260;
-	/**
-	 * Whole places of Casey's saves onto the table: each one's items as a grid of blocks in a frame
-	 * named after it, the frames side by side, below what is already there. What the table already
-	 * holds is left out, so asking twice doesn't double a channel.
-	 */
-	const pull = async (pulls: { source: SaveSource; in: string; query?: string; limit: number }[], spot: TablePlace) => {
-		const before = (await run({ op: 'read' }) as { items?: TableItem[] }).items ?? [];
-		const have = new Set(before.filter((item) => item.url).map((item) => blockId(item.url, item.type, item.text)));
-		const top = before.filter((item) => !item.parent && item.type !== 'arrow' && item.type !== 'draw');
-		const anchor = before.find((item) => item.id === (spot.below ?? spot.right_of));
-		let x = spot.at?.x ?? (anchor ? (spot.below ? anchor.x : anchor.x + anchor.w + SECTION_GAP) : top.length ? Math.min(...top.map((item) => item.x)) : 0);
-		const y = spot.at?.y ?? (anchor ? (spot.below ? anchor.y + anchor.h + SECTION_GAP : anchor.y) : top.length ? Math.max(...top.map((item) => item.y + item.h)) + SECTION_GAP : 0);
-		const sections: Record<string, unknown>[] = [];
-		for (const wanted of pulls) {
-			const name = `${SOURCE_NAME[wanted.source]}${wanted.in ? ` “${wanted.in}”` : ''}`;
-			let page: SavedPage;
-			try { page = await saves(() => savedAll(savesDeps(), wanted.source, { in: wanted.in || undefined, query: wanted.query }, wanted.limit)); }
-			catch (error) { sections.push({ name, added: 0, error: String((error as Error).message ?? error) }); continue; }
-			const title = `${page.place?.title ?? name}${wanted.query && wanted.in ? `: “${wanted.query}”` : ''}`.slice(0, 120);
-			const fresh: Block[] = [];
-			let hidden = 0;
-			for (const item of page.items) {
-				const key = item.block && blockId(item.block.url, item.block.kind, item.block.excerpt);
-				if (!item.block || have.has(key!)) continue;
-				have.add(key!);
-				fresh.push(item.block);
-				if (item.private) hidden++;
-			}
-			// Only when it was cut short: a channel's own count can include blocks Are.na won't hand over.
-			const short = !!page.more || page.items.length >= wanted.limit;
-			const total = short ? Math.max(page.total ?? 0, page.items.length) : page.items.length, skipped = page.items.length - fresh.length;
-			const rest = short && total > page.items.length ? { not_added: `${total - page.items.length} more: this took the first ${page.items.length} of ${total}. Tell Casey; go on only if Casey asks.` } : {};
-			if (!fresh.length) { sections.push({ name: title, added: 0, of: total, note: page.items.length ? 'All of these were already on the table.' : 'It holds nothing (or nothing matched).', ...rest }); continue; }
-			const columns = Math.max(2, Math.min(8, Math.ceil(Math.sqrt(fresh.length * 1.4))));
-			const ids = idsOf((await run({ op: 'add_blocks', blocks: fresh, columns, at: { x: x + FRAME_PAD, y: y + FRAME_PAD } })).added);
-			const frame = idsOf((await run({ op: 'frame', name: title, ids })).added)[0];
-			const box = ((await run({ op: 'read' }) as { items?: TableItem[] }).items ?? []).find((item) => item.id === frame);
-			x = (box ? box.x + box.w : x + columns * BLOCK_STEP + FRAME_PAD * 2) + SECTION_GAP;
-			sections.push({
-				name: title, frame, added: ids.length, of: total, ...(page.place?.url ? { url: page.place.url } : {}),
-				...(skipped ? { already_on_table: skipped } : { all_of_it: !short }), ...(hidden ? { private: hidden, note: `${hidden} of these are private: visitors will see them if this table is published. Tell Casey.` } : {}), ...rest
-			});
-		}
-		return sections;
-	};
-
-	/**
-	 * One change to the table at a time. A model asks for several in the same round (a table_add per
-	 * cluster), and each looks for open space before the last has landed, so they pile up.
-	 */
-	let turn: Promise<unknown> = Promise.resolve();
-	const inTurn = (tool: ToolRegistration): ToolRegistration => ({
-		...tool,
-		execute: ((...given: unknown[]) => {
-			const mine = turn.then(() => (tool.execute as (...all: unknown[]) => unknown)(...given));
-			turn = mine.catch(() => undefined);
-			return mine;
-		}) as ToolRegistration['execute']
-	});
-
-	/** A new draft table, opened in Casey's browser. `open` is false when the page didn't show it in time. */
-	const makeTable = async (name: string) => {
-		const table = await thread!.createTable(name.trim().slice(0, 120));
-		const opened = await open(table.url).catch((error) => ({ path: table.url, table: `Made, but not opened: ${String((error as Error).message ?? error)} Give Casey the link.` }));
-		const said = 'table' in opened ? opened.table : undefined;
-		return { url: table.url, table: said, open: !!said?.startsWith('Open beside') };
-	};
-
-	const tableTools: ToolRegistration[] = thread ? ([
-		{
-			name: 'table_new',
-			description: 'Make a new, empty draft table for Casey and open it in Casey’s browser, ready for the other table_* tools. One call: don’t go_to it afterwards.',
-			parameters: { type: 'object', properties: { name: { type: 'string', maxLength: 120 } }, required: ['name'] },
-			async execute(args) {
-				const made = await makeTable(String((args as { name?: string }).name ?? ''));
-				return json({ name: (args as { name?: string }).name, url: made.url, draft: true, ...(made.table ? { table: made.table } : {}), on_table: 0, ...(made.open ? { next: 'Every table_* tool is in your tool list from now on: fill it with table_add.' } : {}) });
-			}
-		},
-		{
-			name: 'table_read',
-			description: 'List what is on the table: each item’s id, kind, title, URL, text and measured box, what Casey has selected, and any layout issues. With `ids` (["selected"] for Casey’s selection), just those items with all their words: for summarizing or comparing them. Rarely needed without ids: your instructions already list the table.',
-			parameters: { type: 'object', properties: { ids: { ...IDS, description: 'Only these items, with their full text; ["selected"] for what Casey had selected. Leave out for the whole table.' } } },
-			replay: 'safe',
-			async execute(args) {
-				if (!thread.table()) throw new Error(NO_TABLE);
-				const only = (args as { ids?: unknown }).ids ? new Set(pick((args as { ids?: unknown }).ids)) : undefined;
-				const table = await thread.readTable() as { items?: TableItem[] } & Record<string, unknown>;
-				if (only) {
-					// Just the items asked about, and whatever sits in the frames among them, with all the words the table keeps.
-					const items = (table.items ?? []).filter((item) => only.has(item.id) || (item.parent && only.has(item.parent)));
-					if (!items.length) throw new Error('None of those ids are on the table.');
-					return text(clip(JSON.stringify({ items, ...(table.note ? { note: table.note } : {}) }), RESULT_LIMIT));
-				}
-				// A block's excerpt is for recognising it, not reading it: its page has the rest.
-				const items = (table.items ?? []).map((item) => item.url && item.text ? { ...item, text: clip(item.text, 100) } : item);
-				return text(clip(JSON.stringify({ ...table, items }), RESULT_LIMIT * 2));
-			}
-		},
-		{
-			name: 'table_add',
-			description: 'Put things on the table, as many as you like in one call, set out together so nothing overlaps: sticky notes, text cards, links, search results, and whole Are.na channels, Raindrop collections or Readwise shelves and books ({source, in}: every item in it, in its own frame named after it). `frames` adds several named groups at once. With no table open, it makes one.',
-			parameters: {
-				type: 'object',
-				properties: {
-					items: {
-						type: 'array', minItems: 1, maxItems: 40,
-						description: 'What to add, in reading order. Each item has exactly one of note, text, url, search, saved, or source with in. “All the blocks from my Are.na channels A and B” is two items: {"source": "arena", "in": "A"}, {"source": "arena", "in": "B"}. An empty item, {}, leaves its cell of a grid of notes empty (the corner, when a comparison has headings along the top and down the side).',
-						items: {
-							type: 'object',
-							properties: {
-								note: { type: 'string', description: 'A sticky note: a few words to two sentences, in plain text (no Markdown).' },
-								text: { type: 'string', description: 'A text card that wraps, for a paragraph or a heading, in plain text (no Markdown).' },
-								url: { type: 'string', description: 'A page to add as a block: this site’s or any link. When you already have the URL (from search_site), use this, not search.' },
-								search: { type: 'string', description: 'Words to search the site (and Casey’s private Are.na and Raindrop) for; the results are added as blocks.' },
-								saved: { type: 'string', description: 'The id of something my_saves found, as its own card. Use this, not `url`, for those.' },
-								source: { type: 'string', enum: [...SAVE_SOURCES], description: 'With `in`: put everything a place of Casey’s Are.na, Raindrop or Readwise holds on the table, in a frame named after it. (For a channel itself as one block, not what is in it, give its `url` instead.)' },
-								in: { type: 'string', description: 'With source: the place, by title, id or address, as for my_saves: an Are.na channel, a Raindrop collection, a Readwise shelf, tag:<name>, or a highlighted book’s title (its highlights become quote cards). Add `search` to take only what matches those words.' },
-								filter: { type: 'string', enum: ['all', 'post', 'book', 'wiki', 'arena', 'raindrop'], description: 'With search: only this kind.' },
-								limit: { type: 'integer', minimum: 1, maximum: 100, description: 'With search: how many results, 6 if left out (12 at most). With source: at most this many, 100 if left out.' },
-								w: { type: 'number', description: 'With text: the card’s width, 160 to 800; 360 if left out.' },
-								color: COLOR
-							}
-						}
-					},
-					frames: {
-						type: 'array', maxItems: FRAMES_MAX,
-						description: 'Named groups (clusters, categories) in one call: each {name, items} becomes its own frame, in rows. `items` as above.',
-						items: { type: 'object', properties: { name: { type: 'string', maxLength: 120 }, items: { type: 'array', maxItems: 40, items: { type: 'object' } } }, required: ['name', 'items'] }
-					},
-					layout: { type: 'string', enum: LAYOUTS, description: 'grid (rows and columns line up; the default), columns (masonry, for notes of different lengths), row, or column.' },
-					columns: { type: 'integer', minimum: 1, maximum: 12, description: 'Columns for grid and columns: for a comparison, the number of things compared.' },
-					frame: { type: 'string', maxLength: 120, description: 'Put the new items in a frame with this name.' },
-					table: { type: 'string', maxLength: 120, description: 'A new table’s name, when none is open.' },
-					...PLACE
-				}
-			},
-			async execute(args) {
-				const input = args as Record<string, unknown>;
-				// Models fill in every property of an item, often with empty strings: an item is its first one with words in it.
-				const said_ = (value: unknown) => typeof value === 'string' && value.trim() ? value.trim() : undefined;
-				const items = list(input.items, 40);
-				const groups = list(input.frames, FRAMES_MAX).map((group) => ({ name: (said_(group.name) ?? 'Group').slice(0, 120), items: list(group.items, 40) })).filter((group) => group.items.length);
-				if (!items.length && !groups.length) throw new Error('Give `items`: a list such as [{"note": "…"}, {"url": "…"}, {"search": "…"}], or `frames`: [{"name": "…", "items": […]}].');
-				// No table yet: make one, so “put these on a canvas” is this one call.
-				let made: Awaited<ReturnType<typeof makeTable>> | undefined;
-				if (!thread.table()) {
-					made = await makeTable(said_(input.table) ?? said_(input.frame) ?? (groups.length === 1 ? groups[0].name : 'Untitled table'));
-					if (!made.open || !thread.table()) throw new Error(`A new draft table was made at ${made.url}, but it hasn’t opened in Casey’s browser, so nothing is on it yet. Give Casey the link, and add to it once Casey says it is open.`);
-				}
-				const layout = LAYOUTS.find((one) => one === input.layout);
-
-				/** One set of items, set out together, in a frame when it is named. */
-				const addSet = async (set: Record<string, unknown>[], options: { spot: TablePlace; columns?: number; frame?: string }) => {
-					const { spot, columns } = options;
-					const notes: TableNote[] = [], urls: string[] = [];
-					const pulls: { source: SaveSource; in: string; query?: string; limit: number }[] = [];
-					const added: string[] = [], said: string[] = [], kept: string[] = [];
-					let kinds = 0;
-					for (const item of set) {
-						const from = sourceOf(item.source), within = said_(item.in);
-						if (said_(item.saved)) { kept.push(said_(item.saved)!); continue; }
-						// A whole place, or what matches in it. All of Readwise by words goes the same way; Are.na and Raindrop by words alone are the table's own search.
-						if (from && (within || (from === 'readwise' && said_(item.search)))) { pulls.push({ source: from, in: within ?? '', query: said_(item.search)?.slice(0, 200), limit: Math.min(100, Math.max(1, Number(item.limit) || 100)) }); continue; }
-						if (from && from !== 'readwise' && said_(item.search) && !said_(item.url)) item.filter = from;
-						const url = said_(item.url), search = url ? undefined : said_(item.search), card = said_(item.text), sticky = said_(item.note);
-						// This site's pages go as full addresses: a bare path isn't a link to Casey's page.
-						if (url) { const path = sitePath(url, deps.origin()); urls.push(path ? new URL(path, deps.origin()).href : url); }
-						else if (search) {
-							const result = await run({ op: 'add_from_search', query: search.slice(0, 200), filter: item.filter as never, limit: Math.min(12, Number(item.limit) || 6), columns });
-							const got = idsOf(result.added);
-							added.push(...got);
-							kinds++;
-							said.push(got.length ? `“${search}”: ${got.length} added` : `“${search}”: nothing new matched`);
-						} else if (card || sticky) notes.push({ text: (card ?? sticky)!, style: card ? 'text' : 'note', w: card ? Number(item.w) || undefined : undefined, color: color(item.color) });
-						// An item with no words holds a cell of the grid open: the corner of a comparison with headings on both sides.
-						else notes.push({ text: '', blank: true });
-					}
-					if (urls.length) { added.push(...idsOf((await run({ op: 'add_links', urls: urls.slice(0, 40), find: await findHints(urls.slice(0, 40)), columns })).added)); kinds++; }
-					if (kept.length) {
-						// Things from the copy of Casey's saves: the card is a copy of what it shows (title, excerpt, address, picture), and holds nothing else of the document.
-						const held = cache();
-						const found = held ? (await Promise.all(kept.slice(0, 40).map((key) => held.sources.get(key, { limit: 1 }).catch(() => null)))).filter((document) => document !== null) : [];
-						if (found.length) { added.push(...idsOf((await run({ op: 'add_blocks', blocks: found.map(sourceBlock), columns: columns ?? Math.min(found.length, 4) })).added)); kinds++; }
-						if (found.length < kept.length) said.push(`${kept.length - found.length} saved item${kept.length - found.length === 1 ? '' : 's'} couldn’t be found by id: give the id exactly as my_saves listed it.`);
-						const hidden = found.filter((document) => document.private && document.source === 'arena').length;
-						if (hidden) said.push(`${hidden} of these ${hidden === 1 ? 'is' : 'are'} private on Are.na: visitors will see ${hidden === 1 ? 'it' : 'them'} if this table is published. Tell Casey.`);
-					}
-					let issues: unknown;
-					const cells = notes.filter((note) => !note.blank);
-					if (cells.length) {
-						// Notes alone are made and set out in one change on Casey's page; mixed with blocks, everything is arranged together below.
-						const result = await run({ op: 'add_notes', notes: kinds ? cells : notes, layout, columns, ...(kinds ? {} : spot) });
-						added.push(...idsOf(result.added));
-						issues = result.issues;
-						kinds++;
-					}
-					if (added.length && (kinds > 1 || (!cells.length && (layout || placed(spot))))) {
-						issues = (await run({ op: 'arrange', layout: layout ?? 'grid', ids: added, columns: columns ?? Math.min(added.length, 4), ...spot })).issues;
-					}
-					// Set down on something that was already there: push apart once, here, rather than ask the model to.
-					if (troubled(issues)) issues = (await run({ op: 'tidy' })).issues;
-					const frame = added.length && options.frame ? idsOf((await run({ op: 'frame', name: options.frame.slice(0, 120), ids: added })).added)[0] : undefined;
-					const sections = pulls.length ? await pull(pulls, added.length ? {} : spot) : [];
-					return { added, said, frame, sections, issues, asked: pulls.length };
-				};
-
-				const sets: (Awaited<ReturnType<typeof addSet>> & { name?: string })[] = [];
-				if (items.length) sets.push(await addSet(items, { spot: place(input), columns: Number(input.columns) || undefined, frame: said_(input.frame) }));
-				// The groups go in rows, each frame beside the last, measured as it lands.
-				const perRow = Math.ceil(Math.sqrt(groups.length));
-				let next: TablePlace | undefined = sets.length ? {} : place(input), rowLeft: number | undefined, rowBottom = -Infinity, inRow = 0;
-				for (const group of groups) {
-					const columns = Number(input.columns) || Math.max(2, Math.min(8, Math.ceil(Math.sqrt(group.items.length * 1.4))));
-					const set = await addSet(group.items, { spot: next ?? {}, columns, frame: group.name });
-					sets.push({ ...set, name: group.name });
-					const box = set.frame ? ((await run({ op: 'read' }) as { items?: TableItem[] }).items ?? []).find((item) => item.id === set.frame) : undefined;
-					if (!box) { next = {}; continue; }
-					rowLeft ??= box.x;
-					rowBottom = Math.max(rowBottom, box.y + box.h);
-					next = ++inRow % perRow ? { at: { x: box.x + box.w + SECTION_GAP + FRAME_PAD, y: box.y + FRAME_PAD } } : { at: { x: rowLeft + FRAME_PAD, y: rowBottom + SECTION_GAP + FRAME_PAD } };
-					if (inRow % perRow === 0) rowBottom = -Infinity;
-				}
-				const added = sets.flatMap((set) => set.added), said = sets.flatMap((set) => set.said), sections = sets.flatMap((set) => set.sections);
-				if (!added.length && !said.length && !sets.some((set) => set.asked)) throw new Error('Nothing was added: each item needs words in exactly one of note, text, url, search or saved, such as {"note": "Micropub"}, or a source with in, such as {"source": "arena", "in": "Calm Technology Research"}.');
-				const tableMade = made ? { table: made.url, table_made: 'A new draft table, open beside the chat now.' } : {};
-				if (!added.length && !sections.length) return json({ added: 0, ...tableMade, searches: said });
-				const framed = sets.filter((set) => set.frame);
-				const issues = sets.length === 1 && !framed.length && !sections.length ? sets[0].issues : undefined;
-				const total = added.length + sections.reduce((sum, section) => sum + (Number(section.added) || 0), 0);
-				const named = framed.filter((set) => set.name);
-				return report({
-					added: total, ...tableMade, ...(said.length ? { searches: said } : {}),
-					...(framed.length && !named.length ? { frame: framed[0].frame } : {}),
-					...(named.length ? { frames: named.map((set) => ({ name: set.name, frame: set.frame, added: set.added.length })) } : {}),
-					...(sections.length ? { sections } : {})
-				}, named.length > 1 ? framed.map((set) => set.frame!) : [...added, ...sections.map((section) => section.frame).filter((id): id is string => typeof id === 'string')], issues, framed.length > 0);
-			}
-		},
-		{
-			name: 'table_pull',
-			description: 'Context pull: take the pictures and quotes out of one block, several, or the whole table, in one call. Each block’s source is read (a post, wiki page or link’s page; an Are.na channel’s blocks; an Are.na block’s own picture and text and the page it links to), and its pictures and most quotable passages are added as their own cards beside it, each joined to the block by a line. Leave out `blocks` for the ones Casey has selected; ["all"] for every block on the table. Reports what it added, with each quote’s opening words.',
-			parameters: {
-				type: 'object',
-				properties: {
-					blocks: { type: 'array', maxItems: 12, items: { type: 'string' }, description: 'The blocks to pull from: their ids, or words from their titles; ["all"] for the whole table. Leave out for Casey’s selection.' },
-					images: { type: 'boolean', description: 'Pull pictures; true if left out. false for quotes only.' },
-					quotes: { type: 'boolean', description: 'Pull quotes; true if left out. false for pictures only.' },
-					limit: { type: 'integer', minimum: 1, maximum: 12, description: 'The most of each kind per block: 4 pictures and 3 quotes if left out.' },
-					match: { type: 'array', maxItems: 8, items: { type: 'string' }, description: 'Only passages (and pictures, by caption) holding one of these words or phrases, when Casey asks for particular ones.' }
-				}
-			},
-			async execute(args) {
-				const input = args as Record<string, unknown>;
-				const table = await run({ op: 'read' }) as { items?: TableItem[]; selected?: string[] };
-				const blocks = (table.items ?? []).filter((item) => item.url);
-				const asked = strings(input.blocks, 12).map((one) => one.trim()).filter(Boolean);
-				// The whole table: every block, but not the pieces already pulled out of one.
-				const whole = asked.some((one) => /^(all|everything|the whole table|table)$/i.test(one));
-				const everything = blocks.filter((item) => item.type !== 'image' && item.type !== 'quote');
-				// Casey's selection as it was when they asked: this run's own additions get selected as they land.
-				const chosen_ = thread.selection?.().length ? thread.selection() : table.selected ?? [];
-				const selection = blocks.filter((item) => chosen_.includes(item.id));
-				const named = asked.filter((one) => !SELECTED.test(one));
-				const sources = whole ? everything.slice(0, PULL_MAX) : named.length ? [...named.map((one) => namedBlock(blocks, one)), ...(named.length < asked.length ? selection : [])] : selection;
-				const skipped = whole ? Math.max(0, everything.length - PULL_MAX) : 0;
-				const missing = named.filter((_, index) => !sources[index]);
-				const chosen = [...new Map(sources.filter((item): item is TableItem => !!item).map((item) => [item.id, item])).values()];
-				if (!chosen.length) throw new Error(whole ? 'There are no blocks on the table to pull from.' : named.length
-					? `No block on the table matches ${missing.map((one) => `“${one}”`).join(', ')}. The blocks are: ${blocks.slice(0, 20).map((item) => `${item.id} “${clip(item.title ?? '', 40)}”`).join(', ') || 'none'}.`
-					: 'Casey has no blocks selected. Name the blocks: their ids or words from their titles.');
-				const choice = { images: input.images !== false, quotes: input.quotes !== false, limit: Number(input.limit) || undefined, match: strings(input.match, 8) };
-				if (!choice.images && !choice.quotes) throw new Error('Ask for pictures, quotes or both.');
-				const added: string[] = [], pulled: Record<string, unknown>[] = [], links: TableLink[] = [];
-				for (const source of chosen) {
-					// An are.na page is an app's empty shell (placeholder words until its script runs): Are.na itself is asked instead.
-					const arena = arenaAddress(source.url ?? '');
-					const result = await (arena ? pullArena(source, arena, choice, blocks) : run({ op: 'add_pieces', block: source.id, ...choice })).catch((error: Error) => ({ error: error.message })) as { added?: { id: string; kind: string; text?: string }[]; more?: { images: number; quotes: number }; note?: string; error?: string };
-					const got = result.added ?? [];
-					const more = result.more && (result.more.images || result.more.quotes) ? { left_out: result.more } : {};
-					pulled.push({
-						from: source.id, title: clip(source.title ?? '', 60),
-						pictures: got.filter((one) => one.kind === 'image').length,
-						quotes: got.filter((one) => one.kind !== 'image').map((one) => clip(one.text ?? '', 60)),
-						...more, ...(result.note || result.error ? { note: result.note ?? result.error } : {})
-					});
-					if (!got.length) continue;
-					const ids = got.map((one) => one.id);
-					added.push(...ids);
-					// Beside the block they came from, in the nearest open space, so nothing already there has to move; a line from the block to each.
-					const now = ((await run({ op: 'read' })) as { items?: TableItem[] }).items ?? [];
-					const mine = new Set(ids);
-					const boxes = now.filter((item) => mine.has(item.id)).map(({ id, x, y, w, h }) => ({ id, x, y, w, h }));
-					const columns = Math.min(ids.length, ids.length === 4 ? 2 : 3);
-					const set = gridLayout(boxes, columns, { x: 0, y: 0 });
-					const size = { w: Math.max(...set.map((spot) => spot.x + (boxes.find((box) => box.id === spot.id)?.w ?? 0)), 0), h: Math.max(...set.map((spot) => spot.y + (boxes.find((box) => box.id === spot.id)?.h ?? 0)), 0) };
-					const taken = now.filter((item) => !mine.has(item.id) && !item.parent && !['arrow', 'draw', 'line', 'highlight'].includes(item.type));
-					await run({ op: 'arrange', layout: 'grid', ids, columns, at: freeSpot(taken, size, { x: source.x + source.w + 100, y: source.y }) });
-					links.push(...ids.map((id) => ({ from: source.id, to: id })));
-				}
-				if (!added.length) return json({ added: 0, pulled, note: 'Nothing was added: tell Casey what each block’s page had, from `pulled`.' });
-				if (links.length) await run({ op: 'connect', links });
-				// Each set went into open space, so the layout's other troubles aren't this change's to report.
-				return report({ added: added.length, pulled, ...(skipped ? { blocks_left: skipped } : {}), note: `Done: tell Casey what you pulled.${skipped ? ` ${skipped} more blocks weren’t pulled from (${PULL_MAX} at a time): say so.` : ''} If \`left_out\` counts more, say so; pull them only if Casey asks.` }, added, {});
-			}
-		},
-		mapTool({
-			env: deps.env, origin: deps.origin, now, timeZone, table: () => thread.table(), makeTable, run, overrides: deps.mapOverrides,
-			// A table is public: Casey's private Are.na only where the thread is Casey's alone, as table_add has it.
-			saves: () => (deps.onlyOwner?.() ? savesDeps() : { ...savesDeps(), env: { ...deps.env, ARENA_PAT: undefined } })
-		}),
-		renderTool({ env: deps.env, origin: deps.origin, run, report, selection: () => thread.selection?.() ?? [], named: namedBlock, saves: () => savesDeps(), fetcher: deps.renderFetch }),
-		{
-			name: 'table_arrange',
-			description: 'Fix the layout of the whole table, some items, or what one frame holds, in one call. It measures everything, so you never work out coordinates. Can also line items up (`align`) or space them evenly (`distribute`).',
-			parameters: {
-				type: 'object',
-				properties: {
-					layout: { type: 'string', enum: [...TABLE_ARRANGEMENTS, 'tidy'], description: 'auto: the best fit for what is there (“clean this up”). grid; columns (masonry); row; column; pack (tightest); tidy (only push overlaps apart). From the arrows: tree (org chart), outline (a compact tree growing right), mindmap (one idea in the middle, branches both sides), radial (rings around the middle), layered (a flow, where arrows merge or loop), force (a network). cluster: named groups, each in its own frame.' },
-					ids: { ...IDS, description: 'Only these, set out in the order you give them; ["selected"] for Casey’s selection. Leave out for the whole table (a frame moves as one with what it holds).' },
-					inside: { type: 'string', description: 'A frame’s id or name: arrange what it holds, and refit it.' },
-					direction: { type: 'string', enum: [...TABLE_DIRECTIONS], description: 'Which way a tree or flow grows; down if left out.' },
-					root: { type: 'string', description: 'Id of the item a tree, mindmap or radial starts from, if not the obvious one.' },
-					groups: {
-						type: 'array', maxItems: 12, description: 'For cluster: each group’s short name and its items’ ids. Each gets a frame; items in none go last.',
-						items: { type: 'object', properties: { name: { type: 'string', maxLength: 60 }, ids: { type: 'array', items: { type: 'string' }, maxItems: 100 } }, required: ['ids'] }
-					},
-					by: { type: 'string', enum: ['kind', 'color', 'connected'], description: 'For cluster without groups.' },
-					frame: { type: 'boolean', description: 'For cluster: false for no frames.' },
-					arrows: { type: 'string', enum: ['keep', 'straight', 'elbow'], description: 'Leave out normally: the arrow layouts straighten arrows. keep leaves their bends; elbow squares them off (org charts).' },
-					columns: { type: 'integer', minimum: 1, maximum: 20 },
-					gap: { type: 'number', description: 'Space between items; 20 if left out.' },
-					align: { type: 'string', enum: [...TABLE_ALIGNS] },
-					distribute: { type: 'string', enum: ['horizontal', 'vertical'] },
-					...PLACE
-				}
-			},
-			async execute(args) {
-				const input = args as Record<string, unknown>;
-				const ids = input.ids ? pick(input.ids) : undefined;
-				// Ids written out are in the order meant (“research, then draft…”); a selection keeps the order it reads in.
-				const ordered = !!ids && strings(input.ids, 100).every((id) => !SELECTED.test(id.trim()));
-				const align = TABLE_ALIGNS.find((one) => one === input.align), distribute = input.distribute === 'horizontal' || input.distribute === 'vertical' ? input.distribute : undefined;
-				// Models reach for the words they know: masonry is columns, org chart a tree, flow layered.
-				const ALIASES: Record<string, string> = { masonry: 'columns', org: 'tree', orgchart: 'tree', hierarchy: 'tree', mindnode: 'outline', compact: 'outline', flow: 'layered', flowchart: 'layered', dag: 'layered', network: 'force', graph: 'force', 'mind map': 'mindmap', 'mind-map': 'mindmap', circle: 'radial', group: 'cluster', clusters: 'cluster' };
-				const asked = typeof input.layout === 'string' ? input.layout.trim().toLowerCase() : undefined;
-				const wanted = asked && (ALIASES[asked] ?? asked);
-				const layout = wanted === 'tidy' ? 'tidy' : TABLE_ARRANGEMENTS.find((one) => one === wanted) ?? (input.groups || input.by ? 'cluster' : undefined);
-				if (!layout && !align && !distribute) throw new Error(`Say how: a \`layout\` (${[...TABLE_ARRANGEMENTS, 'tidy'].join(', ')}), an \`align\`, or a \`distribute\`.`);
-				const done: Record<string, unknown> = {};
-				let issues: unknown;
-				const touched = [...(ids ?? [])];
-				if (layout === 'tidy') { const result = await run({ op: 'tidy', ids }); done.moved = result.moved; issues = result.issues; }
-				else if (layout) {
-					const groups: TableCluster[] = list(input.groups, 12).map((group) => ({ ...(typeof group.name === 'string' && group.name.trim() ? { name: group.name.trim().slice(0, 60) } : {}), ids: pick(group.ids) })).filter((group) => group.ids.length);
-					// Groups that table_add already put in frames of their own are not framed again inside new ones: the frames are set out instead.
-					const held = layout === 'cluster' && groups.length ? ((await run({ op: 'read' }) as { items?: TableItem[] }).items ?? []) : [];
-					const frameOf = (group: TableCluster) => { const parents = new Set(group.ids.map((id) => held.find((item) => item.id === id)?.parent)); const only = parents.size === 1 ? [...parents][0] : undefined; return only && held.find((item) => item.id === only)?.type === 'frame' ? only : undefined; };
-					const frames = held.length ? groups.map(frameOf) : [];
-					const framed = frames.length > 0 && frames.every(Boolean) ? [...new Set(frames as string[])] : undefined;
-					const result = framed ? { ...await run({ op: 'arrange', layout: 'grid', ids: framed, ...place(input) }), note: 'Those groups are frames already, so they were set out side by side, not framed again.' } : await run({
-						op: 'arrange', layout, ids, ...(ordered ? { ordered } : {}), inside: one(input.inside), columns: Number(input.columns) || undefined, gap: typeof input.gap === 'number' ? input.gap : undefined,
-						direction: TABLE_DIRECTIONS.find((way) => way === input.direction), root: one(input.root), ...(groups.length ? { groups } : {}),
-						by: input.by === 'kind' || input.by === 'color' || input.by === 'connected' ? input.by : undefined, ...(input.frame === false ? { frame: false } : {}),
-						arrows: input.arrows === 'keep' || input.arrows === 'straight' || input.arrows === 'elbow' ? input.arrows : undefined, ...place(input)
-					});
-					// `layout` is the canvas's word that nothing overlaps; `as` is the layout it used (what auto chose).
-					const { issues: found, layout: _clean, ...rest } = result;
-					Object.assign(done, rest);
-					issues = found;
-					touched.push(...idsOf(result.frames));
-				}
-				if (align || distribute) {
-					if (!ids || ids.length < 2) throw new Error('To align or distribute, name at least two ids.');
-					const result = await run({ op: 'align', ids, align, distribute });
-					done.aligned = result.aligned;
-					issues = result.issues;
-				}
-				return report(done, touched, issues);
-			}
-		},
-		{
-			name: 'table_move',
-			description: 'Move items to exact spots, and resize blocks and text cards, by id. x and y are each item’s top-left. For setting several things out, table_arrange is better.',
-			parameters: { type: 'object', properties: { moves: { type: 'array', minItems: 1, maxItems: 100, items: { type: 'object', properties: { id: { type: 'string' }, ...POINT, w: { type: 'number' }, h: { type: 'number' } }, required: ['id'] } } }, required: ['moves'] },
-			async execute(args) {
-				const moves = (Array.isArray((args as { moves?: unknown }).moves) ? (args as { moves: unknown[] }).moves : []).filter((move): move is { id: string } => typeof (move as { id?: unknown } | null)?.id === 'string').slice(0, 100)
-					.map((move) => ({ ...move, id: one(move.id) ?? move.id }));
-				const result = await run({ op: 'move', moves });
-				return report({ moved: result.moved }, moves.map((move) => move.id), result.issues);
-			}
-		},
-		{
-			name: 'table_connect',
-			description: 'Draw lines between items, all in one call. Each line is tied to both items and follows them when they move. Plain unless `arrow` (a head at `to`, where direction matters). Optional: a label of one to three words, a colour, a bend (curve, -300 to 300), a dash style, heads at both ends.',
-			parameters: { type: 'object', properties: { links: { type: 'array', minItems: 1, maxItems: 50, items: { type: 'object', properties: { from: { type: 'string', description: 'Id of the item the line starts at.' }, to: { type: 'string', description: 'Id of the item it ends at.' }, label: { type: 'string', maxLength: 200 }, color: COLOR, bend: { type: 'number' }, kind: { type: 'string', enum: ['arc', 'elbow'] }, dash: { type: 'string', enum: ['draw', 'solid', 'dashed', 'dotted'] }, arrow: { type: 'boolean' }, both_ends: { type: 'boolean' } }, required: ['from', 'to'] } } }, required: ['links'] },
-			async execute(args) {
-				const links = list((args as { links?: unknown }).links, 50).filter((link) => typeof link.from === 'string' && typeof link.to === 'string').map((link) => ({ from: one(link.from)!, to: one(link.to)!, label: typeof link.label === 'string' ? link.label.slice(0, 200) : undefined, color: color(link.color), bend: typeof link.bend === 'number' ? link.bend : undefined, kind: link.kind === 'elbow' ? 'elbow' : undefined, dash: (['draw', 'solid', 'dashed', 'dotted'] as const).find((dash) => dash === link.dash), arrow: link.arrow === true || undefined, both_ends: link.both_ends === true } satisfies TableLink));
-				const result = await run({ op: 'connect', links });
-				const arrows = idsOf(result.added);
-				return json({ arrows, ...(result.not_found ? { not_found: result.not_found, note: 'Those ids aren’t on the table: use the ids table_read or a change reported.' } : {}), ...(result.issues ? { issues: result.issues } : {}) });
-			}
-		},
-		{
-			name: 'table_group',
-			description: 'Gather items so they move together: with `name`, inside a named frame drawn around them; without, as a group with no visible box. `ungroup` takes groups and frames apart, leaving their items where they are.',
-			parameters: { type: 'object', properties: { ids: IDS, name: { type: 'string', maxLength: 120, description: 'The frame’s name; leave out for a plain group.' }, color: COLOR, ungroup: { type: 'boolean' } }, required: ['ids'] },
-			async execute(args) {
-				const input = args as Record<string, unknown>;
-				const ids = pick(input.ids);
-				if (input.ungroup === true) return json(await run({ op: 'ungroup', ids }));
-				if (typeof input.name === 'string' && input.name.trim()) {
-					const result = await run({ op: 'frame', name: input.name.slice(0, 120), ids, color: color(input.color) });
-					return json({ frame: idsOf(result.added)[0], holds: result.holds, ...(result.issues ? { issues: result.issues } : {}) });
-				}
-				return json(await run({ op: 'group', ids }));
-			}
-		},
-		{
-			name: 'table_edit',
-			description: 'Change things already on the table, all in one call: `edits` sets the words or colour of notes, text cards, arrow labels and frame names (blocks show their page and can’t be reworded), or a block’s link (`url`); `remove` takes items off; `rename` renames the table.',
-			parameters: {
-				type: 'object',
-				properties: {
-					edits: { type: 'array', maxItems: 100, items: { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string' }, color: COLOR, url: { type: 'string', description: 'A block’s new link.' } }, required: ['id'] } },
-					remove: { ...IDS, description: 'Ids of items to take off the table.' },
-					rename: { type: 'string', maxLength: 120, description: 'A new name for the table.' }
-				}
-			},
-			async execute(args) {
-				const input = args as Record<string, unknown>;
-				// An edit of `"selected"` is the same edit to each selected item: “make these red”.
-				const asked = list(input.edits, 100).filter((edit) => typeof edit.id === 'string').flatMap((edit) => pick([edit.id]).map((id) => ({ id, text: typeof edit.text === 'string' ? edit.text : undefined, color: color(edit.color), url: typeof edit.url === 'string' && edit.url.trim() ? edit.url.trim() : undefined }))).slice(0, 100);
-				const edits = asked.filter((edit) => edit.text !== undefined || edit.color).map(({ id, text, color }) => ({ id, text, color }));
-				// This site's pages go as full addresses, as when they are added.
-				const links = asked.filter((edit) => edit.url).map((edit) => { const path = sitePath(edit.url!, deps.origin()); return { id: edit.id, url: path ? new URL(path, deps.origin()).href : edit.url! }; });
-				const remove = pick(input.remove);
-				const name = typeof input.rename === 'string' ? input.rename.trim().slice(0, 120) : '';
-				if (!edits.length && !links.length && !remove.length && !name) throw new Error('Give `edits`, `remove` or `rename`.');
-				const done: Record<string, unknown> = {};
-				let issues: unknown;
-				if (edits.length) { const result = await run({ op: 'edit', edits }); done.edited = result.edited; issues = result.issues; }
-				if (links.length) {
-					const result = await run({ op: 'relink', links, find: await findHints(links.map((link) => link.url)) });
-					done.relinked = result.relinked;
-					if (idsOf(result.skipped).length) done.not_relinked = { ids: idsOf(result.skipped), note: 'Not blocks, or not links: only a block’s link can change.' };
-				}
-				if (remove.length) done.removed = (await run({ op: 'remove', ids: remove })).removed;
-				if (name) done.name = (await run({ op: 'rename', name })).name;
-				// Rewording a note changes its height: say where the edited ones are now.
-				return report(done, edits.filter((edit) => edit.text !== undefined).map((edit) => edit.id), remove.length ? undefined : issues);
-			}
-		},
-		{
-			name: 'table_draw',
-			description: 'Draw with the pen, for emphasis: a loop around an item (`around`), or a stroke through points in canvas units (two points make a line).',
-			parameters: { type: 'object', properties: { strokes: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'object', properties: { around: { type: 'string', description: 'Id of an item to circle; "selected" circles each selected item.' }, points: { type: 'array', maxItems: 200, items: { type: 'object', properties: POINT, required: ['x', 'y'] } }, closed: { type: 'boolean' }, color: COLOR, size: { type: 'string', enum: ['s', 'm', 'l', 'xl'] } } } } }, required: ['strokes'] },
-			async execute(args) {
-				// A loop `around` `"selected"` is a loop around each selected item: “circle these”.
-				const strokes = list((args as { strokes?: unknown }).strokes, 20).flatMap((stroke) => typeof stroke.around === 'string' && SELECTED.test(stroke.around.trim()) ? pick([stroke.around], 20).map((around) => ({ ...stroke, around })) : [stroke]).slice(0, 20);
-				return json(await run({ op: 'draw', strokes: strokes.map((stroke) => ({ around: typeof stroke.around === 'string' ? stroke.around : undefined, points: list(stroke.points, 200).map((point) => ({ x: Number(point.x), y: Number(point.y) })), closed: stroke.closed === true, color: color(stroke.color), size: (['s', 'm', 'l', 'xl'] as const).find((size) => size === stroke.size) } satisfies TableStroke)) }));
-			}
-		},
-		{
-			name: 'table_select',
-			description: 'Select items on Casey’s screen and zoom to them, to point them out.',
-			parameters: { type: 'object', properties: { ids: IDS, zoom: { type: 'boolean' } }, required: ['ids'] },
-			async execute(args) { return json(await run({ op: 'select', ids: pick((args as { ids?: unknown }).ids), zoom: (args as { zoom?: unknown }).zoom !== false })); }
-		},
-		{
-			name: 'table_tag',
-			description: 'Tags of posts, Raindrop bookmarks and Readwise items on the table. `add`/`remove` stage a change Casey reviews and saves: say “staged”, not “saved”.',
-			parameters: { type: 'object', properties: { ids: IDS, inside: { type: 'string' }, add: { type: 'array', items: { type: 'string' } }, remove: { type: 'array', items: { type: 'string' } } } },
-			async execute(args) {
-				const input = args as Record<string, unknown>;
-				const add = cleanTags(strings(input.add, 20)), remove = cleanTags(strings(input.remove, 20));
-				return json(await run({ op: 'tag', ...(input.ids ? { ids: pick(input.ids) } : {}), inside: one(input.inside), ...(add.length ? { add } : {}), ...(remove.length ? { remove } : {}) }));
-			}
-		},
-		{
-			name: 'table_look',
-			description: 'See the table as Casey does: a picture of it (or of some items) with each item numbered, red where items overlap, plus the key to the numbers and any layout issues.',
-			parameters: { type: 'object', properties: { ids: { ...IDS, description: 'Only these items.' } } },
-			replay: 'safe',
-			async execute(args) {
-				const look = await run({ op: 'look', ids: (args as { ids?: unknown }).ids ? pick((args as { ids?: unknown }).ids) : undefined }) as unknown as TableLook | { empty: true };
-				if ('empty' in look) return text('The table is empty.');
-				const image = imageFromDataUrl(look.image);
-				const notes = JSON.stringify({ key: look.key, issues: look.issues });
-				return { output: [{ type: 'text' as const, text: `The table, ${look.width}×${look.height}px, each item numbered at its top-left corner (key below). ${notes}` }, ...(image ? [{ type: 'image' as const, ...image }] : [])] };
-			}
-		}
-	] as ToolRegistration[]).map(inTurn) : [];
 
 	const nameOf = (tool: { function?: { name?: string }; name?: string }) => tool.function?.name ?? tool.name ?? '';
 	return {
@@ -1358,14 +659,9 @@ export function chatExtension(deps: ToolDeps): Extension {
 			{ key: 'saves', render: () => { if (!deps.onlyOwner?.()) return undefined; const names = deps.mcp?.(); return names ? `${SAVES_SECTION}\n\n${scriptsSection(names)}` : SAVES_SECTION; }, tag: false },
 			// Casey's skills by name and a line each; a skill's own words are read only when it is used (`skill-tools.ts`).
 			{ key: 'skills', render: () => deps.onlyOwner?.() && !deps.off?.('use_skill') ? skillsSection(deps.env.PUBLISHING_STATE) : undefined, tag: false },
-			...(thread ? [
-				{ key: 'table', render: () => thread.table() ? TABLE_SECTION : deps.onlyOwner?.() ? NO_TABLE_SECTION : undefined, tag: false },
-				// Last, since it changes with every step and everything above it stays the same.
-				{ key: 'table-now', render: () => thread.table() ? tableNow(thread) : undefined, tag: false }
-			] : [])
 		],
 		// The model's own tools: scripts (codemode) call only the MCP servers' tools, so these stay out of their listing.
-		tools: [searchSite, fetchTool, viewImageTool, showPage, ...(thread ? [goTo] : []), mySaves, ...skillTools({ bucket: () => deps.env.PUBLISHING_STATE, fetcher: deps.skillsFetch }), ...micropub, ...tableTools].map((tool) => ({ ...tool, callers: ['model'] as const })),
+		tools: [searchSite, fetchTool, viewImageTool, showPage, ...(thread ? [goTo] : []), mySaves, ...skillTools({ bucket: () => deps.env.PUBLISHING_STATE, fetcher: deps.skillsFetch }), ...micropub].map((tool) => ({ ...tool, callers: ['model'] as const })),
 		hooks: [
 			hook(GenerationTask, {
 				async beforeProviderRequest(request, api, context) {
@@ -1393,12 +689,11 @@ export function chatExtension(deps: ToolDeps): Extension {
 						// its next request repeats, which costs the prompt cache and can void its earlier thinking.
 						return { payload: claude ? { ...payload, tool_choice: { type: 'none' } } : { ...rest, messages } };
 					}
-					// Take Casey's tools out of any request whose run isn't Casey's alone, and the table's when no table is open.
-					const table = !!thread?.table();
+					// Take Casey's tools out of any request whose run isn't Casey's alone.
 					const owner = payload.tools.some((tool) => isOwnerTool(nameOf(tool))) && (deps.onlyOwner?.() || await ownerRun(api, context));
-					const tools = payload.tools.filter((tool) => (owner || !isOwnerTool(nameOf(tool))) && (table || !needsTable(nameOf(tool))) && !deps.off?.(nameOf(tool)));
+					const tools = payload.tools.filter((tool) => (owner || !isOwnerTool(nameOf(tool))) && !deps.off?.(nameOf(tool)));
 					if (tools.length === payload.tools.length) return { payload };
-					console.log(JSON.stringify({ event: 'chat_tools_withheld', owner, table, offered: tools.length, withheld: payload.tools.length - tools.length }));
+					console.log(JSON.stringify({ event: 'chat_tools_withheld', owner, offered: tools.length, withheld: payload.tools.length - tools.length }));
 					return { payload: { ...payload, tools: tools.length ? tools : undefined, ...(tools.length ? {} : { tool_choice: undefined }) } };
 				},
 				/**
@@ -1418,7 +713,6 @@ export function chatExtension(deps: ToolDeps): Extension {
 			hook(ToolTask, {
 				async beforeTool(call, api, context) {
 					if (deps.off?.(call.name)) return { block: 'Casey turned this tool off for this chat. Do without it, or say that it is off.' };
-					if (needsTable(call.name) && !thread?.table()) return { block: NO_TABLE };
 					const repeated = repeats.check(call.name, call.arguments);
 					if (repeated) return { block: repeated };
 					if (!isOwnerTool(call.name)) return undefined;
@@ -1427,21 +721,6 @@ export function chatExtension(deps: ToolDeps): Extension {
 			})
 		]
 	};
-}
-
-/**
- * The block a model means: by its id, or by words from its title (each word starting a word of
- * the title, so “le guin” finds “Ursula K. Le Guin on …”).
- */
-export function namedBlock<T extends { id: string; title?: string; url?: string }>(blocks: T[], asked: string): T | undefined {
-	const words = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean);
-	const id = asked.trim().replace(/^shape:/, '');
-	const want = words(asked);
-	// Models also name a block by its page's address.
-	const address = (value: string) => value.trim().replace(/^https?:\/\/(www\.)?caseyagollan\.com/, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
-	return blocks.find((item) => item.id === id)
-		?? (/^(https?:\/\/|\/)/.test(asked.trim()) ? blocks.find((item) => item.url && address(item.url) === address(asked)) : undefined)
-		?? (want.length ? blocks.find((item) => { const title = words(item.title ?? ''); return want.every((word) => title.some((part) => part.startsWith(word))); }) : undefined);
 }
 
 /** A path on this site from what the model gave: a path, or a URL on this site's origin. Null for anywhere else. */

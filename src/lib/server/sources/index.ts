@@ -351,7 +351,7 @@ export class SourceIndex {
 		return this.sql.all<{ text: string; about: string; model: string | null }>("SELECT text, about, model FROM image_text WHERE same = ? AND url != ? AND model LIKE '%' || ? LIMIT 1", key, url, READ_MARK)[0];
 	}
 
-	/** Marks a picture that couldn't be read, so a pass over them all doesn't try it again. Asking about it on a table still does. */
+	/** Marks a picture that couldn't be read, so a pass over them all doesn't try it again. */
 	failImageText(url: string, now = new Date().toISOString()): void {
 		this.sql.all("INSERT OR IGNORE INTO image_text (url, text, model, at) VALUES (?, '', 'failed', ?)", url, now);
 	}

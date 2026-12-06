@@ -11,7 +11,6 @@ export const Posts: Story = { args: { currentPage: 'posts' } };
 /** Pages outside the sections, such as an error page, mark none. */
 export const Elsewhere: Story = { args: { currentPage: undefined } };
 export const Wiki: Story = { args: { currentPage: 'wiki' } };
-export const Tables: Story = { args: { currentPage: 'tables' } };
 /**
  * Where a page's trail would be left too little room, as on a phone, the sections fold into one
  * menu named for the section being viewed, and Search stays at the end of the row.

@@ -93,7 +93,7 @@
 		if (await deliver()) dictation?.cleared();
 	}
 
-	// Voice: the same listening as a table's voice note, written into this box. Only Casey's, since
+	// Voice: what is said is written into this box. Only Casey's, since
 	// the speech model and the model that corrects are paid for.
 	// svelte-ignore state_referenced_locally
 	const dictation = viewer.owner && voice !== false
@@ -149,7 +149,7 @@
 	const sendIcon = $derived(queue ? 'plus' : 'send');
 	const sendLabel = $derived(queue ? 'Send after this answer' : 'Send');
 
-	const TOOL_NAMES: Record<string, string> = { search_site: 'search the site', fetch_page: 'read pages', show_page: 'show page previews', view_image: 'look at pictures', table_read: 'look at this table', table: 'change this table', micropub: 'post to your site (drafts)', skills: 'use your skills' };
+	const TOOL_NAMES: Record<string, string> = { search_site: 'search the site', fetch_page: 'read pages', show_page: 'show page previews', view_image: 'look at pictures', micropub: 'post to your site (drafts)', skills: 'use your skills' };
 	const toolText = $derived(tools.map((tool) => TOOL_NAMES[tool] ?? tool).join(', '));
 </script>
 

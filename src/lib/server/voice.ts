@@ -1,15 +1,15 @@
 /**
- * The Worker's side of voice notes on tables (`src/lib/voice-notes.ts` has the rules).
+ * The Worker's side of dictating into the chat (`src/lib/voice.ts` has the rules).
  *
  * Listening: the owner's browser opens a WebSocket and sends its microphone as raw 16-bit PCM;
  * the Worker hands that socket to a Workers AI speech model, which answers on it with what it
  * hears, as it hears it. Deepgram's Flux is the default because it marks the end of a turn of
- * speech, which is where one block ends and the next begins. No audio is kept anywhere.
+ * speech, which is where a pause sends the message. No audio is kept anywhere.
  *
- * Refining: one small completion about a finished block (fix what was misheard, name the block
- * it follows), answered by whichever of the chat's providers can answer here.
+ * Refining: one small completion about a finished passage (fix what was misheard), answered by
+ * whichever of the chat's providers can answer here.
  */
-import { VOICE_MODEL, VOICE_TERMS_MAX, cleanWords, parseRefine, readable, refineLog, refinePrompt, shortIds, type VoiceRefineAnswer, type VoiceRefineRequest } from '../voice-notes';
+import { VOICE_MODEL, parseRefine, readable, refinePrompt, type VoiceRefineAnswer, type VoiceRefineRequest } from '../voice';
 import { CHAT_PROVIDERS } from '../chat-models';
 import { chatModels, type ChatModelEnv } from './chat/provider';
 
@@ -17,10 +17,8 @@ export interface VoiceEnv extends ChatModelEnv {
 	AI?: { run(model: string, input: Record<string, unknown>, options?: Record<string, unknown>): Promise<unknown> };
 	/** Another Workers AI realtime speech model, such as `@cf/deepgram/nova-3` for languages Flux doesn't hear. */
 	VOICE_MODEL?: string;
-	/** The model that corrects and places blocks, as the Model menu names it (`anthropic:claude-haiku-5-5`); the chat's own otherwise. */
+	/** The model that corrects passages, as the Model menu names it (`anthropic:claude-haiku-5-5`); the chat's own otherwise. */
 	VOICE_TEXT_MODEL?: string;
-	/** `on` sends the known words to the speech model as key terms. Off by default: Flux closed the socket when given them. */
-	VOICE_KEYTERMS?: string;
 }
 
 const refuse = (status: number, message: string) => new Response(message, { status, headers: { 'cache-control': 'no-store' } });
@@ -44,39 +42,28 @@ export function listenOptions(model: string, rate: number): Record<string, strin
 }
 
 /**
- * `GET /api/tables/voice/listen` as a WebSocket, from the site's own pages, for the signed-in
+ * `GET /api/voice/listen` as a WebSocket, from the site's own pages, for the signed-in
  * owner only (`owner` is the Worker's own check of the passkey session). Answers with the
  * model's socket, so audio goes up and transcripts come down without passing through any code here.
  */
 export async function voiceListen(request: Request, env: VoiceEnv, owner: () => Promise<boolean>): Promise<Response> {
-	if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return refuse(426, 'Voice notes listen over a WebSocket.');
+	if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return refuse(426, 'Dictation listens over a WebSocket.');
 	if (!sameOrigin(request)) return refuse(403, 'Forbidden');
 	if (!(await owner().catch(() => false))) return refuse(403, 'Only the owner can dictate here.');
 	if (!env.AI) return refuse(503, 'No speech model here.');
 	const asked = Number(new URL(request.url).searchParams.get('rate'));
 	const rate = Number.isFinite(asked) && asked >= 8000 && asked <= 48000 ? Math.round(asked) : 16000;
 	const model = env.VOICE_MODEL || VOICE_MODEL;
-	// Known words could be the model's key terms, but Flux on Workers AI opened and then closed the socket at the first words when
-	// given `keyterm` (Casey's preview, 2026-11-28), so they are sent only where `VOICE_KEYTERMS` says to try again. The text model gets them either way.
-	const terms = env.VOICE_KEYTERMS === 'on' ? cleanWords(new URL(request.url).searchParams.getAll('term')).slice(0, VOICE_TERMS_MAX) : [];
-	const open = async (input: Record<string, string | string[]>) => {
-		const answer = await env.AI!.run(model, input, { websocket: true });
-		return answer instanceof Response && answer.status < 400 ? answer : undefined;
-	};
 	try {
-		const options = listenOptions(model, rate);
-		const answer = (terms.length ? await open({ ...options, keyterm: terms }).catch((error) => {
-			console.error(JSON.stringify({ event: 'voice_terms_refused', model, error: String((error as Error)?.message ?? error).slice(0, 200) }));
-			return undefined;
-		}) : undefined) ?? (await open(options));
-		return answer ?? refuse(502, 'The speech model didn’t open.');
+		const answer = await env.AI.run(model, listenOptions(model, rate), { websocket: true });
+		return answer instanceof Response && answer.status < 400 ? answer : refuse(502, 'The speech model didn’t open.');
 	} catch (error) {
 		console.error(JSON.stringify({ event: 'voice_listen_failed', model, error: String((error as Error)?.message ?? error).slice(0, 200) }));
 		return refuse(502, 'The speech model didn’t open.');
 	}
 }
 
-/** The fast model a voice note prefers: an answer in under half a second is what makes a spoken command feel heard (Casey chose it, 2026-11-28). */
+/** The fast model dictation prefers (Casey chose it, 2026-11-28). */
 export const VOICE_FAST_MODEL = 'cerebras:qwen-3.8-27b';
 
 /** The model that answers: `VOICE_TEXT_MODEL` if it can answer here, else the fast one, else the chat's own, else any provider with a key. */
@@ -91,13 +78,11 @@ export function fastTextModel(env: ChatModelEnv & Pick<VoiceEnv, 'VOICE_TEXT_MOD
 
 export const canRefine = (env: VoiceEnv) => !!fastTextModel(env);
 
-/** A finished block, corrected and placed by a model; `null` when no model can answer here. Throws when one fails. */
+/** A finished passage, corrected by a model; `null` when no model can answer here. Throws when one fails. */
 export async function refineSpeech(env: VoiceEnv, request: VoiceRefineRequest, signal?: AbortSignal): Promise<VoiceRefineAnswer | null> {
 	const found = fastTextModel(env);
 	if (!found) return null;
-	// The model is shown short ids (`b1`…) in place of the canvas's long random ones, and its answer is read back into them.
-	const brief = shortIds(request);
-	const { system, user } = refinePrompt(brief.request);
+	const { system, user } = refinePrompt(request);
 	const began = Date.now();
 	const ask = async () => {
 		const reply = await found.models.completeSimple(
@@ -115,13 +100,9 @@ export async function refineSpeech(env: VoiceEnv, request: VoiceRefineRequest, s
 	const retried = !readable(said(reply));
 	if (retried) reply = await ask();
 	const text = said(reply);
-	const used = reply.usage as { input?: number; output?: number; cacheRead?: number; cost?: { total?: number } } | undefined;
-	const input = (used?.input ?? 0) + (used?.cacheRead ?? 0), output = used?.output ?? 0;
-	// pi-ai prices an answer from the provider's rates; where it has none, the model's own listed rates do.
-	const rates = found.model.cost as { input?: number; output?: number } | undefined;
-	const usd = used?.cost?.total ?? (input * (rates?.input ?? 0) + output * (rates?.output ?? 0)) / 1_000_000;
-	const answer = brief.back(parseRefine(text, brief.request));
-	// One line per answer (`voice_refine`): what was heard, what came back, how long it took.
-	console.log(JSON.stringify({ event: 'voice_refine', ...refineLog(request, text, answer, { ms: Date.now() - began, model: `${found.model.provider}:${found.model.id}`, input, output }), ...(retried ? { retried: true } : {}) }));
-	return { ...answer, usage: { provider: found.model.provider, model: found.model.id, input, output, usd, speech: env.VOICE_MODEL || VOICE_MODEL } };
+	const answer = parseRefine(text, request);
+	const used = reply.usage as { input?: number; output?: number; cacheRead?: number } | undefined;
+	// One line per answer (`voice_refine`): how long it took and whether the correction was kept.
+	console.log(JSON.stringify({ event: 'voice_refine', ms: Date.now() - began, model: `${found.model.provider}:${found.model.id}`, tokens_in: (used?.input ?? 0) + (used?.cacheRead ?? 0), tokens_out: used?.output ?? 0, kept: answer.text !== request.text, ...(retried ? { retried: true } : {}) }));
+	return answer;
 }

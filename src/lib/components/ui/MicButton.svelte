@@ -19,8 +19,8 @@
 </script>
 
 <!--
-	The microphone that switches listening on and off, wherever speech is taken: a table's voice
-	note, the chat's dictation. Listening, it is the site's active blue, with a ring that swells as
+	The microphone that switches listening on and off, wherever speech is taken, such as the chat's
+	dictation. Listening, it is the site's active blue, with a ring that swells as
 	the microphone hears more.
 -->
 <span class="mic-button" class:listening data-status={status} style:--level={listening ? level.toFixed(2) : 0}>

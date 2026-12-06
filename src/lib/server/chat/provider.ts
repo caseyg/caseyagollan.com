@@ -16,7 +16,7 @@ export const PROVIDER_ID = DEFAULT_CHAT_PROVIDER;
  * The context Pi assumes, well under what the model takes (it answers past 90k tokens). Pi
  * compacts a thread's history into a summary as it nears this, which keeps each request (and
  * its cost) bounded however long the chat. At 32k, with Pi's default 16k held back for the
- * answer, one table answer (13k tokens of tools, prompt and search results) on top of a few
+ * answer, one long answer (13k tokens of tools, prompt and search results) on top of a few
  * earlier ones started a blocking compaction mid-answer, and a failed one ended the answer
  * with “the model answered with an error” (chat dm2wwyw4rf).
  */
@@ -39,7 +39,7 @@ function openAIModel(provider: ChatProviderSpec, spec: ChatModelSpec, baseUrl: s
 		// `reasoning` with every level mapped to one effort: pi-ai then always sends `reasoning_effort`.
 		// Unset, GLM thinks without limit and sometimes returns no text at all.
 		reasoning: true, thinkingLevelMap: { off: effort, minimal: effort, low: effort, medium: effort, high: effort, xhigh: effort },
-		// glm-flash (GLM 5.3) reads images: `view_image` and `table_look` send pictures.
+		// glm-flash (GLM 5.3) reads images: `view_image` sends pictures.
 		input: spec.images ? ['text', 'image'] : ['text'],
 		// Dollars per million tokens, so each answer's usage carries its cost.
 		cost: { input: spec.price.input, output: spec.price.output, cacheRead: spec.price.cacheRead ?? spec.price.input, cacheWrite: spec.price.cacheWrite ?? 0 },
@@ -62,7 +62,7 @@ function anthropicModel(provider: ChatProviderSpec, spec: ChatModelSpec, effort:
 		 * Prompt caching: pi-ai marks the tools, the system prompt and the newest message as cache
 		 * breakpoints on every request (five-minute retention, renewed by each hit), and Pi's transcript
 		 * only ever grows, so each step re-reads everything before it at a tenth of the price. What keeps
-		 * that true here: prompt sections that change mid-chat (the open table's listing) go in as system
+		 * that true here: prompt sections that change mid-chat go in as system
 		 * messages after the history, never as edits to the prompt, and the request hook adds nothing
 		 * to a Claude request that isn't in the transcript.
 		 */

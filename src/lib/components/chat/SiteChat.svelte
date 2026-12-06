@@ -3,7 +3,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { chatAuthor, chatHref, chatsForTable, SELECTION_LISTED, SELECTION_MAX, type ChatMessage, type ChatPage, type ChatSelectionItem, type ChatSendOptions, type ChatSnapshot, type ChatThreadSummary, type ChatViewer } from '$lib/chat';
+	import { chatAuthor, chatHref, type ChatMessage, type ChatPage, type ChatSendOptions, type ChatSnapshot, type ChatThreadSummary, type ChatViewer } from '$lib/chat';
 	import { LiveThread } from '$lib/chat-client.svelte';
 	import { siteChat, type ChatPlacement } from '$lib/site-chat.svelte';
 	import type { ChatPlace } from './ChatModeMenu.svelte';
@@ -12,8 +12,7 @@
 	/**
 	 * Casey's chat on every page, from the root layout. It stays mounted while the site
 	 * navigates, so the conversation, the sheet and the scroll position carry over, and it tells
-	 * the thread which page Casey is on so the assistant can answer about it. On a table page
-	 * it also makes the table changes the assistant asks for.
+	 * the thread which page Casey is on so the assistant can answer about it.
 	 */
 	let { viewer }: { viewer: ChatViewer } = $props();
 
@@ -40,7 +39,6 @@
 	const narrow = new MediaQuery('max-width: 899px', false);
 	// /chat has its own full-page chat.
 	const hidden = $derived(page.url.pathname === '/chat' || page.url.pathname.startsWith('/chat/'));
-	const onTable = $derived(!!siteChat.table);
 
 	const read = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
 	const write = (key: string, value: string | null) => {
@@ -48,11 +46,11 @@
 	};
 
 	onMount(() => {
-		const saved = read(MODE_KEY) ?? read('table-chat');
+		const saved = read(MODE_KEY);
 		// Open was once floating or docked; both are docked now.
 		if (saved === 'floating' || saved === 'docked') mode = 'docked';
 		if (read(PLACEMENT_KEY) === 'floating') placement = 'floating';
-		sheetExpanded = (read(SHEET_KEY) ?? read('table-chat-sheet')) !== 'folded';
+		sheetExpanded = read(SHEET_KEY) !== 'folded';
 		threadId = read(THREAD_KEY);
 		loaded = true;
 	});
@@ -63,11 +61,6 @@
 		write(PLACEMENT_KEY, placement);
 		write(SHEET_KEY, sheetExpanded ? 'open' : 'folded');
 		write(THREAD_KEY, threadId);
-	});
-
-	// No chat going yet: a table page's own thread becomes the chat.
-	$effect(() => {
-		if (loaded && !threadId && siteChat.table?.thread) threadId = siteChat.table.thread;
 	});
 
 	function placeholderSnapshot(id: string, first: ChatMessage | null): ChatSnapshot {
@@ -87,8 +80,7 @@
 		// A chat just started keeps showing its first message until the thread sends it back.
 		const thread = new LiveThread(placeholderSnapshot(id, untrack(() => starting)), untrack(() => viewer), undefined, {
 			onnavigate: (path) => void goto(path),
-			onreturn: giveBack,
-			ontableop: (event) => siteChat.table?.ontableop(event) ?? Promise.resolve({ ok: false, error: 'Casey doesn’t have a table open right now.' })
+			onreturn: giveBack
 		});
 		thread.here(untrack(here));
 		thread.connect();
@@ -99,10 +91,10 @@
 
 	function here(): ChatPage {
 		const hiddenTab = typeof document !== 'undefined' && document.hidden;
-		return { path: page.url.pathname + page.url.search, title: typeof document === 'undefined' ? undefined : document.title, ...(siteChat.table ? { table: siteChat.table.table } : {}), ...(hiddenTab ? { hidden: true } : {}) };
+		return { path: page.url.pathname + page.url.search, title: typeof document === 'undefined' ? undefined : document.title, ...(hiddenTab ? { hidden: true } : {}) };
 	}
 
-	// A tab in the background is slowed down or frozen, so the thread sends table changes to the one in front.
+	// The thread is told when this tab goes to the background or comes back.
 	$effect(() => {
 		const thread = live;
 		if (!thread) return;
@@ -114,7 +106,6 @@
 	// Tell the thread where Casey is after each navigation, once the new page has set its title.
 	$effect(() => {
 		void page.url.href;
-		void siteChat.table;
 		const thread = live;
 		if (!thread) return;
 		const frame = requestAnimationFrame(() => thread.here(here()));
@@ -164,18 +155,16 @@
 
 	function send(text: string, { queue }: ChatSendOptions): boolean {
 		startError = null;
-		// What's selected on the table goes with the message: the assistant acts on just that when asked about “these”.
-		const selection = siteChat.table?.selection?.slice(0, SELECTION_MAX);
-		if (live) return live.status === 'live' && live.say(text, selection, queue);
+		if (live) return live.status === 'live' && live.say(text, queue);
 		if (starting) return false;
-		starting = { id: 'starting', role: 'user', content: text, author: chatAuthor(viewer), status: 'done', createdAt: Date.now(), ...(selection?.length ? { selection: { count: selection.length, items: selection.slice(0, SELECTION_LISTED) } } : {}) };
-		void start(text, selection);
+		starting = { id: 'starting', role: 'user', content: text, author: chatAuthor(viewer), status: 'done', createdAt: Date.now() };
+		void start(text);
 		return true;
 	}
 
 	/** Make the thread for a first message that's already on screen. */
-	async function start(text: string, selection?: ChatSelectionItem[]) {
-		const response = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, page: here(), ...(selection?.length ? { selection } : {}) }) }).catch(() => null);
+	async function start(text: string) {
+		const response = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, page: here() }) }).catch(() => null);
 		const body = (await response?.json().catch(() => null)) as { id?: string; error?: string } | null;
 		if (!response?.ok || !body?.id) {
 			startError = body?.error ?? 'That didn’t send. Try again.';
@@ -186,30 +175,10 @@
 		threadId = body.id;
 	}
 
-	const chats = async (query: string) => {
-		const response = await fetch(`/api/chat?threads${query}`, { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
-		return ((await response?.json().catch(() => null)) as { threads?: ChatThreadSummary[] } | null)?.threads ?? [];
-	};
-
-	/** The chats that changed the table this page shows, however long ago: first in the list, set apart. */
-	let tableChats = $state<{ table: string; threads: ChatThreadSummary[] } | null>(null);
-
 	async function listThreads() {
-		const table = siteChat.table?.table;
-		const [recent, changed] = await Promise.all([chats(''), table ? chats(`&table=${encodeURIComponent(table)}`) : []]);
-		threads = recent;
-		tableChats = table ? { table, threads: changed } : null;
+		const response = await fetch('/api/chat?threads', { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
+		threads = ((await response?.json().catch(() => null)) as { threads?: ChatThreadSummary[] } | null)?.threads ?? [];
 	}
-
-	// On a table: its chats, from the ones asked for by table and any among the recent ones (a chat that changed it a moment ago).
-	const tableThreads = $derived.by(() => {
-		const table = siteChat.table?.table;
-		if (!table) return [];
-		const asked = tableChats?.table === table ? tableChats.threads : [];
-		const recent = chatsForTable(threads ?? [], table).here;
-		const byId = new Map([...asked, ...recent].map((thread) => [thread.id, thread]));
-		return [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt);
-	});
 
 	function pick(id: string) {
 		starting = null;
@@ -241,7 +210,6 @@
 			href={threadId ? chatHref(threadId) : undefined}
 			error={live?.error || startError}
 			offline={live?.status === 'offline'}
-			launcher={onTable ? 'top-right' : 'bottom-right'}
 			sheet={narrow.current}
 			bind:sheetExpanded
 			bind:sheetRestHeight
@@ -250,10 +218,6 @@
 			onlistthreads={listThreads}
 			onpick={pick}
 			current={threadId ?? undefined}
-			here={tableThreads}
-			hereLabel="This table"
-			selection={siteChat.table?.selection ?? []}
-			ondeselect={() => siteChat.table?.deselect?.()}
 			{placement}
 			onplace={place}
 		/>
@@ -262,8 +226,7 @@
 
 <style>
 	/*
-	 * Folded, a round button floating at bottom right (on a table the canvas toolbar and tldraw's
-	 * watermark own the bottom, so it waits under the navigation). Open, the site's side panel on
+	 * Folded, a round button floating at bottom right. Open, the site's side panel on
 	 * wide screens. Both place themselves; only the narrow screens' sheet needs putting along the bottom.
 	 */
 	@media (max-width: 899px) {

@@ -59,7 +59,7 @@
 		position: relative;
 		display: inline-flex;
 		gap: var(--nav-inset);
-		/* Its own type size, whatever the page around it uses (a table's page is scaled for its canvas). */
+		/* Its own type size, whatever the page around it uses. */
 		font-size: var(--fs-base);
 	}
 

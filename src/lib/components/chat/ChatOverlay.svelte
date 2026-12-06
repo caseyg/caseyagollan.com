@@ -4,12 +4,11 @@
 </script>
 
 <script lang="ts">
-	import { latestAssistantLine, type ChatMessage, type ChatSendOptions, type ChatSelectionItem, type ChatThreadSummary, type ChatViewer } from '$lib/chat';
+	import { latestAssistantLine, type ChatMessage, type ChatSendOptions, type ChatThreadSummary, type ChatViewer } from '$lib/chat';
 	import { BottomSheet, Button, FloatingButton, Notice, SidePanel, type FloatingCorner } from '$lib/components/ui';
 	import ChatConversation from './ChatConversation.svelte';
 	import ChatModeMenu, { type ChatPlace } from './ChatModeMenu.svelte';
 	import ChatPromptInput from './ChatPromptInput.svelte';
-	import ChatSelection from './ChatSelection.svelte';
 	import ChatSignIn from './ChatSignIn.svelte';
 	import ChatThreadList from './ChatThreadList.svelte';
 
@@ -59,20 +58,13 @@
 		onpick?: (id: string) => void;
 		/** The chat that's open, marked in the list. */
 		current?: string;
-		/** Chats to do with the page beside the chat (the ones that changed its table), set apart at the top of the list. */
-		here?: ChatThreadSummary[];
-		hereLabel?: string;
-		/** What is selected on the table beside the chat: shown above the composer, and what “these” will mean. */
-		selection?: ChatSelectionItem[];
-		/** Clears that selection. */
-		ondeselect?: () => void;
 		/** On a wide screen, open is a panel down the side of the page (which makes room for it) or a window floating over its corner. */
 		placement?: 'sidebar' | 'floating';
 		/** With it, the title bar offers Sidebar, Floating and Full screen; full screen is for the caller to carry out (the chat's own page). */
 		onplace?: (place: ChatPlace) => void;
 	}
 
-	let { title, messages, viewer, tools = [], choices = null, onchoices, models = null, onmodel, mode = $bindable('minimized'), onsend, text = $bindable(''), action = '', returnTo, href, error = null, signinError = null, offline = false, placeholder = '', launcher, sheet = false, sheetExpanded = $bindable(true), sheetRestHeight = $bindable(0), intro, onnew, threads, onlistthreads, onpick, current, here = [], hereLabel, selection = [], ondeselect, placement = 'sidebar', onplace }: Props = $props();
+	let { title, messages, viewer, tools = [], choices = null, onchoices, models = null, onmodel, mode = $bindable('minimized'), onsend, text = $bindable(''), action = '', returnTo, href, error = null, signinError = null, offline = false, placeholder = '', launcher, sheet = false, sheetExpanded = $bindable(true), sheetRestHeight = $bindable(0), intro, onnew, threads, onlistthreads, onpick, current, placement = 'sidebar', onplace }: Props = $props();
 
 	/** Showing the list of chats instead of the conversation. */
 	let listing = $state(false);
@@ -114,7 +106,7 @@
 
 {#snippet conversation()}
 	{#if listing}
-		{#if threads}<ChatThreadList {threads} {current} {here} {hereLabel} onselect={pick} compact />{:else}<p class="empty">Loading…</p>{/if}
+		{#if threads}<ChatThreadList {threads} {current} onselect={pick} compact />{:else}<p class="empty">Loading…</p>{/if}
 	{:else}
 	<ChatConversation {messages} viewerId={viewer?.id} compact>
 		{#snippet empty()}{#if intro}<p class="empty">{intro}</p>{/if}{/snippet}
@@ -126,7 +118,6 @@
 	{#if error}<Notice tone="error">{error}</Notice>{/if}
 	{#if offline}<Notice>Reconnecting…</Notice>{/if}
 	{#if viewer}
-		{#if selection.length}<ChatSelection items={selection} onclear={ondeselect ?? (() => {})} />{/if}
 		<ChatPromptInput {viewer} bind:value={text} {onsend} {action} {returnTo} {tools} {choices} {onchoices} {models} {onmodel} {placeholder} label="Message the assistant" compact />
 	{:else}
 		<ChatSignIn {returnTo} error={signinError} open={!!signinError} />
@@ -134,7 +125,7 @@
 {/snippet}
 
 <!--
-	A chat beside something else on the page, such as a table's canvas: a round floating button when
+	A chat beside the page: a round floating button when
 	folded, or the site's side panel, which the page makes room for (`placement` floating: a window over
 	the page's corner instead). With `onplace` the title bar switches between those and full screen.
 	With `sheet`, docked is a bottom sheet instead, which folds to the newest reply's last line and the
@@ -164,7 +155,7 @@
 {/if}
 
 <style>
-	/* Its own type size, whatever the page around it uses (a table's page is scaled for its canvas). */
+	/* Its own type size, whatever the page around it uses. */
 	:global(.chat-overlay) {
 		font-size: var(--fs-base);
 	}

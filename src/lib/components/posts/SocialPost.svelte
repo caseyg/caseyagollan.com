@@ -25,7 +25,7 @@
 		context?: Snippet;
 		/** Small markers after the time, such as "♥ liked" linking to the like. */
 		marks?: { icon: string; label: string; href?: string }[];
-		/** Shows the avatar and the name, handle, time and links line. Off, only the post's content is drawn, as a table block with its details hidden. */
+		/** Shows the avatar and the name, handle, time and links line. Off, only the post's content is drawn. */
 		byline?: boolean;
 		/** More chips beside the links out, such as the post's response counts. */
 		actions?: Snippet;

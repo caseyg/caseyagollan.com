@@ -35,7 +35,7 @@
 
 	onMount(() => {
 		void (async () => {
-			// A page shown inside another (a table's preview in a chat answer or a post) is not
+			// A page shown inside another (a preview in a chat answer or a post) is not
 			// where Casey is: a second chat there opened inside the first.
 			if (framed()) return;
 			if (CHAT_OWNER_ONLY && !(await ownerSignedIn())) return;

@@ -26,13 +26,9 @@ Everything in the copy is private unless a plugin says otherwise (only Casey's o
 - A reader who is not the owner sees only public documents, and never their places or tags.
 - `sourcesFor(backend, { owner })` binds the reader; pass `owner: true` only after a session check or in an owner-only chat run.
 - The Durable Object has no `fetch` handler. The only route is `/api/sources`, which answers 401 to anyone but the signed-in owner before the copy is touched. A test scans the source tree so a new reader of the copy has to be added to its list on purpose.
-- A table or a post that uses a cached document gets a copy of its title, excerpt, address and picture (`sourceBlock`), with no key back into the copy. Publishing the table publishes exactly that.
+- A post that uses a cached document gets a copy of its title, excerpt, address and picture (`sourceBlock`), with no key back into the copy.
 - Kept pictures are under `private/` in the bucket, which nothing serves; `/api/sources?picture=` is behind the same owner check as the rest. A private Are.na block's picture is as private as the block.
 - Logs carry counts only, never titles or addresses.
-
-## The tables Add menu
-
-`/api/sources` also serves the tables Add menu, still for the owner only: `?since=<ISO time>` lists what was saved since then, newest first, as blocks with their times (the menu's Recent feed, `src/lib/table-feed.ts`), and `POST /api/sources/alike` with `{ seeds: [{ url?, words?, picture? }] }` answers what is like the things selected on a table by the stored vectors (`alike` in `embed.ts`). A block is asked about by its address, or by its words when the copy doesn't hold it; a picture by how it looks and by the words read in it; a sticky or text box by its words. Up to 12 things are asked about at once, and the answers are put together by rank (reciprocal rank fusion), so what is near several of them comes first.
 
 ## Where it syncs
 

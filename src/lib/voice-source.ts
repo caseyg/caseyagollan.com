@@ -1,17 +1,16 @@
 /**
- * Where a voice note's words come from, in the browser. A source listens until it is stopped and
- * reports `VoiceEvent`s (`src/lib/voice-notes.ts`). Two are built in:
+ * Where dictated words come from, in the browser. A source listens until it is stopped and
+ * reports `VoiceEvent`s (`src/lib/voice.ts`). Two are built in:
  *
  * - `workerSource`: the microphone as 16-bit PCM over a WebSocket to the site's Worker, which
  *   passes it to a Workers AI speech model. Works the same in every browser, and the model marks
  *   pauses itself.
  * - `browserSource`: the browser's own dictation (`SpeechRecognition`), for where the Worker has
- *   no speech model (a local run, the tables demo). Pauses are timed here.
+ *   no speech model (a local run). Pauses are timed here.
  *
  * `listen` tries them in order and settles on the first that starts.
  */
-import { voiceTurn, type VoiceTurn } from './voice-thread';
-import { VOICE_THREAD_PATH, VOICE_WORDS_PATH, VOICE_LISTEN_PATH, VOICE_TERMS_MAX, VOICE_LOG_PATH, VOICE_PAUSE_MS, VOICE_REFINE_PATH, sttEvents, type VoiceEvent, type VoiceLogEntry, type VoiceRefineAnswer, type VoiceRefineRequest } from './voice-notes';
+import { VOICE_LISTEN_PATH, VOICE_PAUSE_MS, VOICE_REFINE_PATH, sttEvents, type VoiceEvent, type VoiceRefineAnswer, type VoiceRefineRequest } from './voice';
 
 export interface VoiceListener {
 	onevent(event: VoiceEvent): void;
@@ -72,32 +71,23 @@ export function loudness(samples: Int16Array): number {
 	return Math.min(1, Math.sqrt(sum / samples.length) * 6);
 }
 
-/**
- * `given`: sound to listen to in place of asking for the microphone: the microphone a call already
- * holds (a phone lets a page hold it once), or another person's voice arriving on the call. It
- * isn't this source's to stop.
- */
-export function workerSource(path = VOICE_LISTEN_PATH, words: () => string[] = () => [], given?: () => MediaStream | undefined): VoiceSource {
+export function workerSource(path = VOICE_LISTEN_PATH): VoiceSource {
 	return {
 		name: 'worker',
 		async start(listener) {
-			if ((!given && !navigator.mediaDevices?.getUserMedia) || typeof AudioWorkletNode === 'undefined') throw new VoiceError('This browser can’t share its microphone here.');
+			if (!navigator.mediaDevices?.getUserMedia || typeof AudioWorkletNode === 'undefined') throw new VoiceError('This browser can’t share its microphone here.');
 			// The socket first: without a speech model behind it there is no reason to ask for the microphone.
 			const context = new AudioContext({ sampleRate: 16000 });
 			const address = new URL(`${path}?rate=${context.sampleRate}`, location.href);
-			// Known words go to the speech model as key terms, so a name is heard as it is spelled.
-			for (const word of words().slice(0, VOICE_TERMS_MAX)) address.searchParams.append('term', word);
 			address.protocol = address.protocol === 'https:' ? 'wss:' : 'ws:';
 			const socket = new WebSocket(address);
 			socket.binaryType = 'arraybuffer';
 			let stream: MediaStream | undefined;
 			let stopped = false;
-			const lent = given?.();
-			const borrowed = !!lent?.getAudioTracks().some((track) => track.readyState === 'live');
 			const stop = () => {
 				if (stopped) return;
 				stopped = true;
-				if (!borrowed) stream?.getTracks().forEach((track) => track.stop());
+				stream?.getTracks().forEach((track) => track.stop());
 				void context.close().catch(() => {});
 				if (socket.readyState <= WebSocket.OPEN) socket.close(1000);
 			};
@@ -106,7 +96,7 @@ export function workerSource(path = VOICE_LISTEN_PATH, words: () => string[] = (
 					socket.onopen = () => resolve();
 					socket.onerror = socket.onclose = () => reject(new VoiceError('The speech model isn’t reachable here.'));
 				});
-				stream = borrowed ? lent! : await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+				stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
 				const module = URL.createObjectURL(new Blob([TAP], { type: 'text/javascript' }));
 				await context.audioWorklet.addModule(module).finally(() => URL.revokeObjectURL(module));
 				await context.resume();
@@ -141,21 +131,6 @@ export function workerSource(path = VOICE_LISTEN_PATH, words: () => string[] = (
 			};
 			stream.getAudioTracks()[0]?.addEventListener('ended', () => { if (!stopped) { stop(); listener.onend('The microphone stopped.'); } });
 			return stop;
-		}
-	};
-}
-
-/**
- * Another person's voice, as it arrives on a call, heard by the same speech model: each person on
- * a call is listened to apart from the rest, so what is written down is known to be theirs. It
- * can't start before their sound has arrived, and never falls back to this page's own microphone.
- */
-export function streamSource(stream: () => MediaStream | undefined, path = VOICE_LISTEN_PATH): VoiceSource {
-	return {
-		name: 'worker',
-		start(listener) {
-			if (!stream()?.getAudioTracks().some((track) => track.readyState === 'live')) return Promise.reject(new VoiceError('Their sound hasn’t arrived yet.'));
-			return workerSource(path, () => [], stream).start(listener);
 		}
 	};
 }
@@ -231,8 +206,7 @@ export async function listen(sources: VoiceSource[], listener: VoiceListener): P
 }
 
 /**
- * Asks the site's model about a finished passage (`POST /api/tables/voice`: corrected, and for a
- * table placed). `csrf` is the owner's session token, however the page comes by it. Resolves
+ * Asks the site's model to correct a finished passage (`POST /api/voice`). `csrf` is the owner's session token, however the page comes by it. Resolves
  * `null` where no model is set up; throws when one couldn't be asked.
  */
 export function voiceRefiner(csrf: () => string | Promise<string>, path = VOICE_REFINE_PATH) {
@@ -241,92 +215,6 @@ export function voiceRefiner(csrf: () => string | Promise<string>, path = VOICE_
 		if (response.status === 503) return null;
 		if (!response.ok) throw new Error(`Voice refine answered ${response.status}`);
 		return (await response.json()) as VoiceRefineAnswer;
-	};
-}
-
-/** The owner's known words as the site keeps them (`/api/tables/voice/words`). Each resolves with the list, or `null` when it couldn't be reached or isn't theirs to read. */
-export interface VoiceWordsStore {
-	load(): Promise<string[] | null>;
-	change(add: string[], remove: string[]): Promise<string[] | null>;
-}
-
-export function voiceWords(csrf: () => string | Promise<string>, path = VOICE_WORDS_PATH): VoiceWordsStore {
-	const read = async (response: Response) => (response.ok ? ((await response.json()) as { words?: string[] }).words ?? [] : null);
-	return {
-		load: () => fetch(path, { credentials: 'same-origin' }).then(read).catch(() => null),
-		change: async (add, remove) => fetch(path, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-csrf-token': await csrf() }, body: JSON.stringify({ add, remove }) }).then(read).catch(() => null)
-	};
-}
-
-/**
- * Sends lines for the Worker's log (`POST /api/tables/voice/log`), a few at a time and without
- * ever getting in the way: a line that can't be sent is dropped.
- */
-export function voiceLogger(csrf: () => string | Promise<string>, path = VOICE_LOG_PATH) {
-	let waiting: VoiceLogEntry[] = [];
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	const send = async () => {
-		timer = undefined;
-		const events = waiting;
-		waiting = [];
-		if (!events.length) return;
-		try {
-			await fetch(path, { method: 'POST', keepalive: true, credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-csrf-token': await csrf() }, body: JSON.stringify({ events }) });
-		} catch { /* the log is never worth an error */ }
-	};
-	return (entry: VoiceLogEntry) => {
-		waiting.push(entry);
-		timer ??= setTimeout(() => void send(), 1200);
-	};
-}
-
-/**
- * Keeps a voice note as a chat (`voice-thread.ts`, `POST /api/tables/voice/thread`): given the
- * same lines as the log, it sends each passage's turn a moment after it settles, and the last
- * ones when the note ends. A voice note nothing was said in makes no chat. Like the log, it never
- * gets in the way: turns that can't be sent wait for the next send, and are dropped with the note.
- */
-export function voiceThread(csrf: () => string | Promise<string>, table: () => { id: string; name?: string } | undefined, options: { path?: string; wait?: number; onthread?: (id: string) => void } = {}) {
-	const path = options.path ?? VOICE_THREAD_PATH;
-	let note = '', thread: string | undefined, count = 0;
-	let waiting: VoiceTurn[] = [];
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	let sending: Promise<void> = Promise.resolve();
-	const send = (end: boolean) => {
-		clearTimeout(timer);
-		timer = undefined;
-		const of = note;
-		// One at a time: the first answer names the thread the rest are sent to.
-		sending = sending.then(async () => {
-			const on = table();
-			const turns = waiting;
-			if (of !== note || !on || (!turns.length && !(end && thread))) return;
-			waiting = [];
-			try {
-				const response = await fetch(path, { method: 'POST', keepalive: true, credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-csrf-token': await csrf() }, body: JSON.stringify({ table: on.id, ...(on.name ? { name: on.name } : {}), ...(thread ? { thread } : {}), turns, ...(end ? { end: true } : {}) }) });
-				const body = (response.ok ? await response.json().catch(() => null) : null) as { id?: unknown } | null;
-				if (typeof body?.id === 'string' && of === note) { if (!thread) options.onthread?.(body.id); thread = body.id; }
-				else if (of === note && response.status >= 500) waiting = [...turns, ...waiting];
-			} catch {
-				if (of === note) waiting = [...turns, ...waiting];
-			}
-		});
-		return sending;
-	};
-	return (entry: VoiceLogEntry) => {
-		if (entry.kind === 'start') {
-			note = typeof entry.note === 'string' ? entry.note : String(Date.now());
-			thread = undefined;
-			waiting = [];
-			count = 0;
-			return;
-		}
-		if (entry.kind === 'stop') return void send(true);
-		const turn = voiceTurn(entry);
-		if (!turn) return;
-		// Its own count, so two passages the note numbered alike are both kept.
-		waiting.push({ ...turn, id: `${turn.id.replace(/-\d+$/, '')}-${++count}` });
-		timer ??= setTimeout(() => void send(false), options.wait ?? 1500);
 	};
 }
 

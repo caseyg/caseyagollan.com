@@ -3,7 +3,7 @@
  * Worker secret. Raindrop searches on its side, so nothing is copied or cached here, and none of it
  * goes in the public search index.
  */
-import type { Block } from '$lib/tables';
+import type { Block } from '$lib/blocks';
 
 const API = 'https://api.raindrop.io/rest/v1';
 const LIMIT = 24;
@@ -24,7 +24,7 @@ export interface Raindrop {
 
 const ICON: Record<string, string> = { link: '💧', article: '📄', image: '🖼️', video: '🎬', document: '📎', audio: '🎵' };
 
-/** A bookmark as a table block: it opens the bookmarked page, and says it came from Raindrop. */
+/** A bookmark as a card: it opens the bookmarked page, and says it came from Raindrop. */
 export function raindropBlock(item: Raindrop): Block | null {
 	const url = item.link?.trim();
 	if (!url || !/^https?:\/\//i.test(url)) return null;

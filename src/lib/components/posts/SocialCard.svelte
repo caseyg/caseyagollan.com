@@ -5,7 +5,7 @@
   * The card shell for social posts. Put one SocialPost inside for a single post, or several
   * (with `connected` on all but the last) for a reply and its parent, or a whole thread.
   */
- let { children, label, fill = false }: { children: Snippet; /** Accessible name, e.g. "Conversation". */ label?: string; /** Fills the box it is given, as a block on a table: no outer margin, the page's ground behind it, and what doesn't fit fades out above its bottom edge. */ fill?: boolean } = $props();
+ let { children, label, fill = false }: { children: Snippet; /** Accessible name, e.g. "Conversation". */ label?: string; /** Fills the box it is given, as a card among others: no outer margin, the page's ground behind it, and what doesn't fit fades out above its bottom edge. */ fill?: boolean } = $props();
 </script>
 
 <div class="social-card social-card-scope" class:fill role={label ? 'group' : undefined} aria-label={label}>{@render children()}</div>

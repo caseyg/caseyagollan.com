@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { VoiceDictation, afterText } from '../src/lib/voice-dictation.svelte';
-import type { VoiceEvent, VoiceRefineAnswer, VoiceRefineRequest } from '../src/lib/voice-notes';
+import type { VoiceEvent, VoiceRefineAnswer, VoiceRefineRequest } from '../src/lib/voice';
 import type { VoiceListener, VoiceSource } from '../src/lib/voice-source';
 
 /** A message box, a microphone the test speaks through, and a model that answers when the test lets it. */
@@ -67,7 +67,7 @@ describe('dictating into a message box', () => {
 		await dictation.start();
 		turn('which books are new');
 		await dictation.settled();
-		expect(asked).toEqual([{ text: 'which books are new', correct: true, connect: false, before: 'About the library:' }]);
+		expect(asked).toEqual([{ text: 'which books are new', before: 'About the library:' }]);
 	});
 
 	test('with sending off, passages gather in the box after what was typed', async () => {

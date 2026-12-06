@@ -4,7 +4,7 @@
 	import { getEditor } from 'svelte-lexical';
 
 	/**
-	 * Draws the figures and tables a post opens with. The editor only draws decorator blocks
+	 * Draws the figures a post opens with. The editor only draws decorator blocks
 	 * when they change, so touch each one once without adding an undo step or an edit.
 	 */
 	const editor = getEditor();

@@ -78,23 +78,20 @@ describe('screenshots', () => {
 });
 
 describe('security headers', () => {
-	const request = new Request('https://caseyagollan.com/tables');
+	const request = new Request('https://caseyagollan.com/posts/');
 	test('pages cannot be framed by other sites', () => {
-		const response = withSecurityHeaders(request, '/tables', new Response('<p>', { headers: { 'content-type': 'text/html' } }));
+		const response = withSecurityHeaders(request, new Response('<p>', { headers: { 'content-type': 'text/html' } }));
 		expect(response.headers.get('content-security-policy')).toContain("frame-ancestors 'self'");
 		expect(response.headers.get('x-frame-options')).toBe('SAMEORIGIN');
 		expect(response.headers.get('x-content-type-options')).toBe('nosniff');
 		expect(response.headers.get('strict-transport-security')).toBe('max-age=31536000');
 	});
-	test('table embeds stay frameable, and a route keeps its own policy', () => {
-		const embed = withSecurityHeaders(request, '/tables/[id]/embed', new Response('<p>', { headers: { 'content-type': 'text/html' } }));
-		expect(embed.headers.get('content-security-policy')).not.toContain('frame-ancestors');
-		expect(embed.headers.has('x-frame-options')).toBe(false);
-		const own = withSecurityHeaders(request, '/account', new Response('<p>', { headers: { 'content-type': 'text/html', 'content-security-policy': "frame-ancestors 'none'" } }));
+	test('a route keeps its own policy', () => {
+		const own = withSecurityHeaders(request, new Response('<p>', { headers: { 'content-type': 'text/html', 'content-security-policy': "frame-ancestors 'none'" } }));
 		expect(own.headers.get('content-security-policy')).toBe("frame-ancestors 'none'");
 	});
 	test('JSON gets no page policy, and plain HTTP no HSTS', () => {
-		const response = withSecurityHeaders(new Request('http://localhost:8787/api/x'), '/api/x', Response.json({}));
+		const response = withSecurityHeaders(new Request('http://localhost:8787/api/x'), Response.json({}));
 		expect(response.headers.has('content-security-policy')).toBe(false);
 		expect(response.headers.has('strict-transport-security')).toBe(false);
 		expect(response.headers.get('x-content-type-options')).toBe('nosniff');
