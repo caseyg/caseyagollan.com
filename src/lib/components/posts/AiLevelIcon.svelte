@@ -33,8 +33,8 @@
 		<path class="shape" d={sign.shape} />
 		<text x="12" y={sign.y} text-anchor="middle">AI</text>
 		{#if level === 'none'}
-			<path class="gap" d="M4 20 20 4" />
-			<path class="strike" d="M4 20 20 4" />
+			<path class="gap" d="M5.4 18.6 18.6 5.4" />
+			<path class="strike" d="M5.4 18.6 18.6 5.4" />
 		{/if}
 	</svg>
 	{#if label}<span class="word">{name}</span>{/if}
@@ -53,11 +53,12 @@
 		height: 1.15em;
 	}
 
-	/* Green and red carry white, yellow and orange black, as the standards set them. */
-	.ai-level--none { --sign: var(--level-ai-none); --ink: white; }
+	/* Green and red carry white letters, yellow and orange black, as the standards set them;
+	   all four wear the same black band, so they read as one set. */
+	.ai-level--none { --sign: var(--level-ai-none); --ink: white; --band: var(--level-ai-cut); }
 	.ai-level--some { --sign: var(--level-ai-some); --ink: var(--level-ai-cut); --band: var(--level-ai-cut); }
 	.ai-level--mostly { --sign: var(--level-ai-mostly); --ink: var(--level-ai-cut); --band: var(--level-ai-cut); }
-	.ai-level--slop { --sign: var(--level-ai-slop); --ink: white; }
+	.ai-level--slop { --sign: var(--level-ai-slop); --ink: white; --band: var(--level-ai-cut); }
 
 	.shape {
 		fill: var(--sign);
