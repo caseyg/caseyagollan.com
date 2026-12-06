@@ -1,6 +1,7 @@
 import { getPostPermalink, type Post } from '../posts-types';
 import { postTags } from '../posts-filter';
 import { fediverseHandle, SITE_IDENTITY } from '../identity';
+import { siteOf } from '../people';
 import { countWords, plainExcerpt, type StatEntry, type StatNetwork, type StatsData } from '../post-stats';
 
 const NETWORK_HOSTS: Record<string, StatNetwork> = { 'bsky.app': 'bluesky' };
@@ -18,10 +19,26 @@ function networkOf(address: string): StatNetwork | undefined {
 /** Casey's own accounts: a like or repost of one's own post is not a person answered. */
 const OWN = new Set([fediverseHandle(), ...SITE_IDENTITY.profiles.map(({ href }) => href)]);
 
+/** The property that names what each answering type answers. */
+const ANSWERS: Record<string, string> = { like: 'like-of', repost: 'repost-of', reply: 'in-reply-to', bookmark: 'bookmark-of' };
+const OWN_SITES = new Set(['caseyagollan.com', 'cag.wiki', 'bsky.app', ...SITE_IDENTITY.profiles.map(({ href }) => siteOf(href)).filter((site): site is string => !!site)]);
+
+function answeredAddress(post: Post): string | undefined {
+	const listed = post.properties?.[ANSWERS[post.type]]?.[0];
+	const address = typeof listed === 'string' ? listed : post.type === 'bookmark' ? post.bookmarkOf : post.type === 'reply' ? post.inReplyTo : undefined;
+	return address || undefined;
+}
+
+const answered = (post: Post) => {
+	const address = answeredAddress(post);
+	return address ? siteOf(address) : undefined;
+};
+
 /** What /posts/stats/ is drawn from: one small entry per public post, and the names its tables link by. */
 export function statsData(posts: Post[]): StatsData {
 	const tagNames: Record<string, string> = {};
 	const people: Record<string, string> = {};
+	const names: Record<string, string> = {};
 	const entries = posts.map((post): StatEntry => {
 		// A like, or a repost with nothing added, is someone else's post brought back. A repost with words is a quote, and Casey's own.
 		const words = countWords(post.content);
@@ -47,6 +64,11 @@ export function statsData(posts: Post[]): StatsData {
 		if (snapshot?.author.handle && (!written || post.type === 'reply' || post.type === 'repost') && !OWN.has(snapshot.author.handle) && !OWN.has(snapshot.author.url)) {
 			entry.a = snapshot.author.handle;
 			people[entry.a] ??= snapshot.author.url;
+			if (snapshot.author.name.trim()) names[entry.a] ??= snapshot.author.name.trim();
+		} else if (!entry.a && ANSWERS[post.type]) {
+			// No account is known for it: the site it is on stands for whose it is, once the owner says whose.
+			const site = answered(post);
+			if (site && !OWN_SITES.has(site) && !networkOf(answeredAddress(post) ?? '')) entry.o = site;
 		}
 		if (written) {
 			entry.h = getPostPermalink(post);
@@ -54,5 +76,5 @@ export function statsData(posts: Post[]): StatsData {
 		}
 		return entry;
 	});
-	return { entries, tagNames, people };
+	return { entries, tagNames, people, names };
 }

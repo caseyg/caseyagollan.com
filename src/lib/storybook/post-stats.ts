@@ -1,3 +1,4 @@
+import type { PeopleMap } from '$lib/people';
 import type { StatEntry, StatsData } from '$lib/post-stats';
 
 /** The day the sample is counted back from, so stories never change with the calendar. */
@@ -7,7 +8,18 @@ export const SAMPLE_NOW = new Date(2026, 11, 5);
 export function sampleStats(): StatsData {
 	let seed = 7;
 	const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
-	const people = { '@ada@example.social': 'https://example.social/@ada', '@lin.example.com': 'https://bsky.app/profile/lin.example.com', '@sam@example.town': 'https://example.town/@sam', '@noor.example.org': 'https://bsky.app/profile/noor.example.org' };
+	// Ada has an account on each network, Lin a site of the same name as the handle, and the two Sams go by one name.
+	const people = {
+		'@ada@example.social': 'https://example.social/@ada',
+		'@lin.example.com': 'https://bsky.app/profile/lin.example.com',
+		'@sam@example.town': 'https://example.town/@sam',
+		'@noor.example.org': 'https://bsky.app/profile/noor.example.org',
+		'@ada.bsky.social': 'https://bsky.app/profile/ada.bsky.social',
+		'@samuel.example.net': 'https://bsky.app/profile/samuel.example.net',
+		'@Ines@example.social': 'https://example.social/@Ines'
+	};
+	const names = { '@ada@example.social': 'Ada Okafor', '@ada.bsky.social': 'Ada Okafor', '@lin.example.com': 'Lin Wei', '@sam@example.town': 'Sam Rivera', '@samuel.example.net': 'Sam Rivera', '@noor.example.org': 'Noor', '@Ines@example.social': 'Inés Marchetti' };
+	const sites = ['lin.example.com', 'github.com/ada', 'paper.example.org'];
 	const handles = Object.keys(people);
 	const tags = ['indieweb', 'readinggroup', 'cooperative', 'research'];
 	const entries: StatEntry[] = [];
@@ -33,9 +45,13 @@ export function sampleStats(): StatsData {
 				...(type === 'photo' || random() < 0.15 ? { p: 1 as const } : {}),
 				...(random() < 0.2 ? { g: [tags[Math.floor(random() * tags.length)]] } : {}),
 				...(type === 'note' && random() < 0.08 ? { q: 1 as const } : {}),
-				...(type === 'reply' ? { a: handles[Math.floor(random() * handles.length)] } : {})
+				...(type === 'reply' ? { a: handles[Math.floor(random() * handles.length)] } : {}),
+				...(type === 'bookmark' ? { o: sites[Math.floor(random() * sites.length)] } : {})
 			});
 		}
 	}
-	return { entries, people, tagNames: { indieweb: 'IndieWeb', readinggroup: 'readinggroup', cooperative: 'cooperative', research: 'research' } };
+	return { entries, people, names, tagNames: { indieweb: 'IndieWeb', readinggroup: 'readinggroup', cooperative: 'cooperative', research: 'research' } };
 }
+
+/** The sample's people as an owner might have grouped them: Ada's two accounts and her GitHub as one person. */
+export const samplePeople = (): PeopleMap => ({ people: [{ id: 'ada-okafor', name: 'Ada Okafor', members: ['@ada@example.social', '@ada.bsky.social', 'github.com/ada'] }] });

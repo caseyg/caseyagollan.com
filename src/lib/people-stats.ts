@@ -1,0 +1,162 @@
+// The numbers about people: whose posts Casey likes, reposts, answers and bookmarks, with every
+// account and site the owner grouped counted as one person. Pure and client-safe, worked out in the
+// browser from the stats page's entries like the rest of its figures.
+
+import { isHandle, personIndex, type Identity, type PeopleMap } from './people';
+import type { ActivityRow, ChartBucket, StatEntry, StatRow, StatsData } from './post-stats';
+
+export interface PersonBar {
+	label: string;
+	href?: string;
+	value: number;
+}
+
+export interface PeopleStats {
+	columns: string[];
+	rows: StatRow[];
+	/** Posts answering people a month: likes and reposts, then replies and bookmarks. */
+	months: ChartBucket[];
+	series: string[];
+	/** Different people answered each month. */
+	peopleMonths: ChartBucket[];
+	/** Everyone, most answered first; a person of several accounts carries them as `parts`. */
+	people: ActivityRow[];
+	/** Where they are: Bluesky, each Mastodon server, the web. */
+	places: ActivityRow[];
+	liked: PersonBar[];
+	reposted: PersonBar[];
+	replied: PersonBar[];
+}
+
+const DAY = 86_400_000;
+const dayNumber = (day: string) => Math.floor(Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10)) / DAY);
+const monthIndex = (day: string) => +day.slice(0, 4) * 12 + (+day.slice(5, 7) - 1);
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const number = (n: number) => Math.round(n).toLocaleString('en-US');
+
+const WINDOWS: { label: string; days: number }[] = [
+	{ label: '30 days', days: 30 },
+	{ label: '1 year', days: 365 },
+	{ label: 'All time', days: Infinity }
+];
+const SERIES = ['Likes and reposts', 'Replies and bookmarks'];
+
+/** The account or site an entry answers, as a member. */
+export const entryMember = (entry: StatEntry) => (entry.a ?? entry.o)?.toLowerCase();
+
+/** Every account and site the posts answer, for the editor: most posts first. */
+export function identities(data: StatsData): Identity[] {
+	const found = new Map<string, Identity>();
+	for (const entry of data.entries) {
+		const id = entryMember(entry);
+		if (!id) continue;
+		const known = found.get(id);
+		if (known) known.count++;
+		else if (entry.a) found.set(id, { id, label: entry.a, name: data.names?.[entry.a], href: data.people[entry.a], count: 1 });
+		else found.set(id, { id, label: entry.o!, href: `https://${entry.o}`, count: 1 });
+	}
+	return [...found.values()].sort((a, b) => b.count - a.count || a.id.localeCompare(b.id));
+}
+
+/** Where an account is: "Bluesky", its Mastodon server, or "Web" for a site. */
+function placeOf(member: string): string {
+	if (!isHandle(member)) return 'Web';
+	return member.slice(1).split('@')[1] ?? 'Bluesky';
+}
+
+export function peopleStats(data: StatsData, map: PeopleMap, now: Date = new Date()): PeopleStats {
+	const today = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / DAY);
+	const index = personIndex(map);
+	const labels = new Map(identities(data).map((identity) => [identity.id, identity]));
+	// A site counts only once it is someone's: a bookmarked newspaper is not a person.
+	const entries = data.entries
+		.flatMap((entry) => {
+			const member = entryMember(entry);
+			const person = member ? index.get(member) : undefined;
+			if (!member || (!entry.a && !person)) return [];
+			return [{ ...entry, member, who: person ? `person:${person.id}` : member, age: Math.max(0, today - dayNumber(entry.d)) }];
+		})
+		.sort((a, b) => b.age - a.age);
+	const empty: PeopleStats = { columns: WINDOWS.map(({ label }) => label), rows: [], months: [], series: SERIES, peopleMonths: [], people: [], places: [], liked: [], reposted: [], replied: [] };
+	if (!entries.length) return empty;
+	type Entry = (typeof entries)[number];
+
+	const first = monthIndex(entries[0].d);
+	const last = Math.max(now.getFullYear() * 12 + now.getMonth(), monthIndex(entries[entries.length - 1].d));
+	const span = last - first + 1;
+	const bucketOf = (entry: StatEntry) => monthIndex(entry.d) - first;
+	const bucket = (at: number, values: number[]): ChartBucket => {
+		const month = (first + at) % 12;
+		const year = Math.floor((first + at) / 12);
+		return { label: `${MONTHS[month]} ${year}`, values, ...(month === 0 || at === 0 ? { tick: String(year) } : {}) };
+	};
+
+	const tally = <K extends string>(keys: (entry: Entry) => K, list: Entry[] = entries) => {
+		const found = new Map<K, { count: number; ago: number; months: number[] }>();
+		for (const entry of list) {
+			const key = keys(entry);
+			const row = found.get(key) ?? { count: 0, ago: Infinity, months: Array<number>(span).fill(0) };
+			row.count++;
+			row.ago = Math.min(row.ago, entry.age);
+			row.months[bucketOf(entry)]++;
+			found.set(key, row);
+		}
+		return found;
+	};
+	const order = (a: ActivityRow, b: ActivityRow) => b.count - a.count || a.ago - b.ago || a.label.localeCompare(b.label);
+	const memberRow = (member: string, row: { count: number; ago: number; months: number[] }): ActivityRow => ({ label: labels.get(member)?.label ?? member, href: labels.get(member)?.href, ...row });
+
+	const byMember = tally((entry) => entry.member);
+	const people = [...tally((entry) => entry.who)]
+		.map(([who, row]): ActivityRow => {
+			if (!who.startsWith('person:')) return memberRow(who, row);
+			const person = map.people.find(({ id }) => `person:${id}` === who)!;
+			const parts = person.members.flatMap((member) => (byMember.has(member) ? [memberRow(member, byMember.get(member)!)] : [])).sort(order);
+			return { label: person.name, ...row, parts };
+		})
+		.sort(order);
+
+	const places = [...tally((entry) => placeOf(entry.member))].map(([place, row]): ActivityRow => ({ label: place, href: place.includes('.') ? `https://${place}` : undefined, ...row })).sort(order);
+
+	const firstSeen = new Map<string, number>();
+	for (const entry of entries) if (!firstSeen.has(entry.who)) firstSeen.set(entry.who, entry.age);
+	const column = (measure: (within: Entry[], days: number) => string) => WINDOWS.map(({ days }) => measure(entries.filter((entry) => entry.age < days), days));
+	const kind = (label: string, type: string): StatRow => ({ label, indent: true, values: column((list) => number(list.filter((entry) => entry.t === type).length)) });
+	const rows: StatRow[] = [
+		{ label: 'People', values: column((list) => number(new Set(list.map((entry) => entry.who)).size)) },
+		{ label: 'New', indent: true, values: column((_list, days) => number([...firstSeen.values()].filter((age) => age < days).length)) },
+		{ label: 'Of several accounts', indent: true, values: column((list) => number(new Set(list.filter((entry) => entry.who.startsWith('person:')).map((entry) => entry.who)).size)) },
+		{ label: 'Posts answering them', gap: true, values: column((list) => number(list.length)) },
+		kind('Likes', 'like'),
+		kind('Reposts', 'repost'),
+		kind('Replies', 'reply'),
+		kind('Bookmarks', 'bookmark')
+	];
+
+	const kindCounts = Array.from({ length: span }, () => [0, 0]);
+	const seen = Array.from({ length: span }, () => new Set<string>());
+	for (const entry of entries) {
+		const at = bucketOf(entry);
+		kindCounts[at][entry.t === 'like' || entry.t === 'repost' ? 0 : 1]++;
+		seen[at].add(entry.who);
+	}
+
+	const nameOf = (who: string) => (who.startsWith('person:') ? (map.people.find(({ id }) => `person:${id}` === who)?.name ?? who) : (labels.get(who)?.label ?? who));
+	const top = (type: string): PersonBar[] =>
+		[...tally((entry) => entry.who, entries.filter((entry) => entry.t === type))]
+			.map(([who, { count }]) => ({ label: nameOf(who), href: who.startsWith('person:') ? undefined : labels.get(who)?.href, value: count }))
+			.sort((a, b) => b.value - a.value || a.label.localeCompare(b.label));
+
+	return {
+		columns: empty.columns,
+		rows,
+		months: kindCounts.map((values, at) => bucket(at, values)),
+		series: SERIES,
+		peopleMonths: seen.map((set, at) => bucket(at, [set.size])),
+		people,
+		places,
+		liked: top('like'),
+		reposted: top('repost'),
+		replied: top('reply')
+	};
+}
