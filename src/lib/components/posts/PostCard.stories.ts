@@ -12,5 +12,5 @@ export const Photo: Story = { args: { post: photo } };
 export const Like: Story = { args: { post: reaction } };
 export const Repost: Story = { args: { post: repost } };
 export const LikeWithoutSavedPost: Story = { args: { post: unsavedLike } };
-/** An article with a picture in its metadata leads with it, linked to the article. */
+/** An article with a picture in its metadata shows it as a thumbnail to the left, linked to the article. */
 export const ArticleWithAPicture: Story = { name: 'Article with a picture', args: { post: { ...article, photo: [{ url: '/sisu.gif', alt: 'An animated illustration of Sisu' }] } } };
