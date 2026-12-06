@@ -31,6 +31,8 @@
 	// The changes to the graph itself the owner's menu also offers.
 	const editing = {
 		onAddTopic: (parent: string, name: string) => { if (name === 'Research') throw new Error('There is already a Research.'); log = [`add ${name} under ${parent}`, ...log]; },
+		onConnectTo: (topic: string, to: string) => { log = [`connect ${topic} to ${to}`, ...log]; },
+		onConnectLink: (from: string, url: string, to: string) => { log = [`show ${url} under ${to} too`, ...log]; },
 		onMoveTopic: (topic: string, to: string) => { log = [`move ${topic} under ${to}`, ...log]; },
 		onRename: (topic: string, name: string) => { log = [`rename ${topic} to ${name}`, ...log]; },
 		onRemoveTopic: (topic: string) => { log = [`remove ${topic}`, ...log]; },

@@ -378,6 +378,15 @@
         onConnect: (topic: string) => { connecting = topic; },
         onDisconnect: (source: string, target: string) => { change({ edit: "disconnect", source, target }); },
         // A link shown under another topic: written into the graph there, and taken from where it was kept.
+        onConnectTo: (topic: string, to: string) => {
+            if (!change({ edit: "connect", source: topic, target: to })) throw new Error(`${topic} and ${to} are already connected.`);
+        },
+        // A link under a second topic: written into the graph there, and left where it is.
+        onConnectLink: (from: string, url: string, to: string) => {
+            const found = (graph.sources[from] ?? []).find((source) => urlKey(source.url) === urlKey(url)) ?? sourceFor(from, url);
+            const source: InsightSource = { url, title: found?.title || new URL(url).hostname, page_age: found?.page_age ?? null, cited_text: found?.cited_text ?? null };
+            if (!change({ edit: "add-source", topic: to, source })) throw new Error(`${to} already has that link.`);
+        },
         onMoveLink: async (from: string, url: string, to: string) => {
             const kept = (graph.sources[from] ?? []).find((source) => urlKey(source.url) === urlKey(url));
             const found = kept ?? sourceFor(from, url);
