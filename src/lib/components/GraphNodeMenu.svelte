@@ -26,6 +26,8 @@
 		onRemoveLink?: (topic: string, url: string) => unknown;
 		/** Shows a link under another topic in place of this one. Rejects with a message to show beside the field. */
 		onMoveLink?: (from: string, url: string, to: string) => Promise<unknown> | unknown;
+		/** Nests a topic, with all that hangs off it, under another. Rejects with a message to show beside the field. */
+		onMoveTopic?: (topic: string, to: string) => Promise<unknown> | unknown;
 		/** Writes a suggested topic into the graph under the topic it was suggested for. */
 		onKeepTopic?: (parent: string, name: string) => unknown;
 		/** Stops a suggested topic from being drawn. */
@@ -49,7 +51,7 @@
 		topics?: string[];
 	}
 
-	let { onPin, onUnpin, onBlockUrl, onBlockDomain, onAttach, onAddTopic, onRename, onRemoveTopic, onConnect, onDisconnect, onRemoveLink, onMoveLink, onKeepTopic, onHideTopic, note, topics = [] }: Props = $props();
+	let { onPin, onUnpin, onBlockUrl, onBlockDomain, onAttach, onAddTopic, onRename, onRemoveTopic, onConnect, onDisconnect, onRemoveLink, onMoveLink, onMoveTopic, onKeepTopic, onHideTopic, note, topics = [] }: Props = $props();
 
 	let menu: ContextMenu;
 	let target = $state<GraphMenuTarget | null>(null);
@@ -60,7 +62,7 @@
 	// Only what fits the words so far is in the page.
 	const offered = $derived.by(() => {
 		const typed = formValue.trim().toLowerCase();
-		const from = target?.kind === 'url' ? target.topic : '';
+		const from = target && target.kind !== 'edge' ? target.topic : '';
 		return topics.filter((topic) => topic !== from && topic.toLowerCase().includes(typed)).slice(0, 30);
 	});
 	let formOpen = $state(false);
@@ -98,6 +100,7 @@
 			const topic: ContextMenuItem[] = [{ value: 'link', label: 'Add link…', icon: 'link' }];
 			if (onAddTopic) topic.unshift({ value: 'text', label: 'Add text…', icon: 'type' });
 			if (onConnect) topic.push({ value: 'connect', label: 'Connect', icon: 'line' });
+			if (onMoveTopic && !target.center) topic.push({ value: 'move', label: 'Move to…', icon: 'arrow', group: 'topic' });
 			if (onRename && !target.center) topic.push({ value: 'rename', label: 'Rename…', icon: 'pencil', group: 'topic' });
 			if (onRemoveTopic && !target.center) topic.push({ value: 'remove', label: 'Remove', icon: 'trash', destructive: true, group: 'topic' });
 			return topic;
@@ -142,6 +145,7 @@
 		}
 		if (current.kind === 'topic') {
 			if (value === 'link' || value === 'text') return ask(value);
+			if (value === 'move') return ask('move');
 			if (value === 'rename') return ask('rename', current.topic);
 			if (value === 'connect') return onConnect?.(current.topic);
 			if (value === 'remove') return onRemoveTopic?.(current.topic);
@@ -162,13 +166,13 @@
 		event.preventDefault();
 		if (!target || target.kind === 'edge' || busy) return;
 		const raw = formValue.trim();
-		if (target.kind === 'url') {
+		if (target.kind === 'url' || form === 'move') {
 			const to = topics.find((topic) => topic === raw) ?? topics.find((topic) => topic.toLowerCase() === raw.toLowerCase());
 			if (!to || to === target.topic) { formError = raw ? `There is no other topic named ${raw}.` : 'Enter a topic.'; return; }
 			busy = true;
 			formError = '';
 			try {
-				await onMoveLink?.(target.topic, target.url, to);
+				await (target.kind === 'url' ? onMoveLink?.(target.topic, target.url, to) : onMoveTopic?.(target.topic, to));
 				formOpen = false;
 			} catch (cause) {
 				formError = cause instanceof Error ? cause.message : 'That change couldn’t be made.';

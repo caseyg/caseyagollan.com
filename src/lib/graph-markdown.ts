@@ -221,6 +221,7 @@ export type GraphEdit =
 	| { edit: 'add-topic'; name: string; parent?: string }
 	| { edit: 'rename-topic'; id: string; name: string }
 	| { edit: 'remove-topic'; id: string }
+	| { edit: 'move-topic'; id: string; parent: string }
 	| { edit: 'add-source'; topic: string; source: InsightSource }
 	| { edit: 'remove-source'; topic: string; url: string }
 	| { edit: 'connect'; source: string; target: string }
@@ -263,6 +264,22 @@ function applyEdit(doc: GraphDoc, edit: GraphEdit) {
 			doc.topics = doc.topics.map(to);
 			doc.links = doc.links.map((link) => ({ ...link, source: to(link.source), target: to(link.target) }));
 			doc.sources = doc.sources.map((kept) => ({ ...kept, topic: to(kept.topic) }));
+			return;
+		}
+		case 'move-topic': {
+			const { id, parent } = edit;
+			if (id === CENTER || id === parent || !doc.topics.includes(id) || !has(doc, parent)) return;
+			// Never under itself: what hangs off the topic comes along, so none of it can be the new place.
+			const below = new Set([id]);
+			for (let grew = true; grew; ) {
+				grew = false;
+				for (const link of doc.links) if (!link.cross && below.has(link.source) && !below.has(link.target)) { below.add(link.target); grew = true; }
+			}
+			if (below.has(parent)) return;
+			const joins = (link: GraphLink) => (link.source === parent && link.target === id) || (link.source === id && link.target === parent);
+			// Out of every place it was nested, and no second line to where it is going.
+			doc.links = doc.links.filter((link) => !(joins(link) || (!link.cross && link.target === id)));
+			doc.links.push({ source: parent, target: id, cross: false });
 			return;
 		}
 		case 'remove-topic':

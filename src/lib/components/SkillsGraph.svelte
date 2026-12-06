@@ -1108,7 +1108,17 @@
 		const hold = onHold(graphContainer, (point) => {
 			const under = document.elementFromPoint(point.x, point.y);
 			const at = { clientX: point.x, clientY: point.y };
-			const node = under?.closest('g.node');
+			// A finger covers more than a dot: the nearest topic or link within reach is the one meant, ahead of a line that runs under it.
+			let node: Element | null | undefined = under?.closest('g.node');
+			if (!node) {
+				let nearest = 36;
+				for (const one of graphContainer.querySelectorAll('g.node')) {
+					const box = one.getBoundingClientRect();
+					if (!box.width || getComputedStyle(one).opacity === '0') continue;
+					const away = Math.hypot(Math.max(box.left - point.x, 0, point.x - box.right), Math.max(box.top - point.y, 0, point.y - box.bottom));
+					if (away < nearest) { nearest = away; node = one; }
+				}
+			}
 			if (node) return openNodeMenu(select(node).datum() as Node, at, true);
 			if (under?.classList.contains('link-hit')) openLinkMenu(select(under).datum(), at, true);
 		});

@@ -155,3 +155,17 @@ describe('saved graph', () => {
 		expect(calls.at(-1)!.body).toMatchObject({ sha: 'blob1', branch: 'main', message: 'Update homepage graph' });
 	});
 });
+
+describe('moving a topic', () => {
+	const file = '- Art\n  - Teaching\n    - Projects\n- Design\n';
+	test('nests it, with what hangs off it, under another topic', () => {
+		expect(editGraph(file, { edit: 'move-topic', id: 'Teaching', parent: 'Design' })).toBe('- Art\n- Design\n  - Teaching\n    - Projects\n');
+	});
+	test('up to Casey', () => {
+		expect(parseGraph(editGraph(file, { edit: 'move-topic', id: 'Projects', parent: 'Casey' })).links).toContainEqual({ source: 'Casey', target: 'Projects', cross: false });
+	});
+	test('never under itself or what hangs off it', () => {
+		expect(editGraph(file, { edit: 'move-topic', id: 'Art', parent: 'Projects' })).toBe(editGraph(file));
+		expect(editGraph(file, { edit: 'move-topic', id: 'Art', parent: 'Art' })).toBe(editGraph(file));
+	});
+});
