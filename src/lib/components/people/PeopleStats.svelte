@@ -60,7 +60,7 @@
 			<Heading id="people-charts">Charts</Heading>
 			<div class="charts">
 				<BarChart title="People a month" buckets={stats.peopleMonths} />
-				<BarChart title="Posts answering them a month" series={stats.series} buckets={stats.months} />
+				<BarChart title="Posts answering or linking them a month" series={stats.series} buckets={stats.months} />
 			</div>
 		</section>
 	</div>

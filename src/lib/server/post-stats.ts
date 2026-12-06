@@ -72,6 +72,9 @@ export function statsData(posts: Post[]): StatsData {
 			const site = answered(post);
 			if (site && !OWN_SITES.has(site) && !networkOf(answeredAddress(post) ?? '')) entry.o = site;
 		}
+		// Every site it links to, so a post that links a person's site counts for that person once the owner says whose it is.
+		const linked = [...postSites(post)].filter((site) => site !== entry.o);
+		if (linked.length) entry.k = linked.slice(0, MOST_SITES);
 		if (written) {
 			entry.h = getPostPermalink(post);
 			entry.l = post.title || plainExcerpt(post.content) || undefined;
@@ -86,9 +89,21 @@ export function statsData(posts: Post[]): StatsData {
 
 const LINK = /https?:\/\/[^\s<>"')\]]+/g;
 const MOST_LINKED = 1500;
+/** A post that links more sites than this is a list of links. */
+const MOST_SITES = 24;
 
 /** What a saved post links to: in its words, as its link card, and in the post it quotes. */
 const snapshotAddresses = (snapshot: SocialSnapshot): string[] => [...linkAddresses(snapshot.html ?? ''), snapshot.preview?.url ?? '', ...(snapshot.quote ? snapshotAddresses(snapshot.quote) : [])];
+
+/** The sites one post links to: in its words, as what it answers, and in the post it likes, reposts or quotes. */
+function postSites(post: Post): Set<string> {
+	const sites = new Set<string>();
+	for (const address of [...(post.content.match(LINK) ?? []), answeredAddress(post) ?? '', ...(post.socialSnapshots ?? []).flatMap(snapshotAddresses)]) {
+		const site = address && !networkOf(address) ? siteOf(address.replace(/[.,;:!?]+$/, '')) : undefined;
+		if (site && !OWN_SITES.has(site) && !site.endsWith('.caseyagollan.com')) sites.add(site);
+	}
+	return sites;
+}
 
 /**
  * The sites the posts link to, in their words, as what they bookmark, like, repost or answer, or
@@ -98,14 +113,7 @@ const snapshotAddresses = (snapshot: SocialSnapshot): string[] => [...linkAddres
  */
 export function linkedSites(posts: Post[]): Identity[] {
 	const counts = new Map<string, number>();
-	for (const post of posts) {
-		const sites = new Set<string>();
-		for (const address of [...(post.content.match(LINK) ?? []), answeredAddress(post) ?? '', ...(post.socialSnapshots ?? []).flatMap(snapshotAddresses)]) {
-			const site = address && !networkOf(address) ? siteOf(address.replace(/[.,;:!?]+$/, '')) : undefined;
-			if (site && !OWN_SITES.has(site) && !site.endsWith('.caseyagollan.com')) sites.add(site);
-		}
-		for (const site of sites) counts.set(site, (counts.get(site) ?? 0) + 1);
-	}
+	for (const post of posts) for (const site of postSites(post)) counts.set(site, (counts.get(site) ?? 0) + 1);
 	return [...counts]
 		.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
 		.slice(0, MOST_LINKED)

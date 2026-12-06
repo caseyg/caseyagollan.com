@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { cleanMember, cleanPeopleMap, dismissSuggestion, joinIdentities, memberStem, offerMembers, mergeMembers, publicPeople, removeMember, removePerson, siteOf, suggestMerges, type Identity, type PeopleMap } from '../src/lib/people';
 import { identities, peopleStats } from '../src/lib/people-stats';
-import type { StatEntry, StatsData } from '../src/lib/post-stats';
+import { withoutPeople, type StatEntry, type StatsData } from '../src/lib/post-stats';
 import { commitPeople, PEOPLE_PATH } from '../src/lib/server/people';
 import { linkedSites, statsData } from '../src/lib/server/post-stats';
 import { allFollows, syncFollows } from '../src/lib/server/people-follows';
@@ -362,5 +362,43 @@ describe('a person\'s own sites, from their profile', () => {
 		const calls = asked.length;
 		await syncProfiles({ PUBLISHING_STATE: bucket }, ['@a.bsky.social', '@b@mstdn.social', '@c@down.example'], { fetcher, now: 1_800_000_100_000 });
 		expect(asked.length).toBe(calls);
+	});
+});
+
+describe('posts that link a person\'s site', () => {
+	const data: StatsData = {
+		entries: [
+			{ d: '2026-05-01', t: 'like', w: 0, s: 1, a: '@erin.example', k: ['wrecka.example'] },
+			{ d: '2026-05-02', t: 'like', w: 0, s: 1, a: '@ethan.example', k: ['wrecka.example', 'news.example'] },
+			{ d: '2026-05-03', t: 'note', w: 40, h: '/2026/05/03/a/', l: 'On knowledge', k: ['wrecka.example'] },
+			{ d: '2026-05-04', t: 'note', w: 10, h: '/2026/05/04/b/', k: ['news.example'] }
+		],
+		tagNames: {},
+		people: { '@erin.example': 'https://bsky.app/profile/erin.example', '@ethan.example': 'https://bsky.app/profile/ethan.example' }
+	};
+	const map = mergeMembers({ people: [] }, ['@erin.example', 'wrecka.example'], 'Erin');
+	const stats = peopleStats(data, map, new Date(2026, 4, 20));
+
+	test('count for that person, once each, and the site is listed in their row', () => {
+		const erin = stats.people.find((row) => row.label === 'Erin')!;
+		expect(erin.count).toBe(3);
+		expect(erin.parts?.map((part) => [part.label, part.count])).toEqual([['wrecka.example', 3], ['@erin.example', 1]]);
+		expect(stats.people.find((row) => row.label === '@ethan.example')?.count).toBe(1);
+		// A site that is nobody's is not a person.
+		expect(stats.people.some((row) => row.label === 'news.example')).toBe(false);
+	});
+
+	test('a post is counted once in the figures about posts', () => {
+		const all = (label: string) => stats.rows.find((row) => row.label === label)!.values[2];
+		expect(all('Posts answering or linking them')).toBe('3');
+		expect(all('Likes')).toBe('2');
+		expect(all('Other posts linking them')).toBe('1');
+		expect(stats.months.reduce((sum, month) => sum + month.values[0] + month.values[1], 0)).toBe(3);
+		// A like of someone else's post that links the site is not a like of the person's.
+		expect(stats.liked.find((bar) => bar.label === 'Erin')?.value).toBe(1);
+	});
+
+	test('the page everyone gets carries no links', () => {
+		expect(withoutPeople(data).entries.every((entry) => !('k' in entry))).toBe(true);
 	});
 });

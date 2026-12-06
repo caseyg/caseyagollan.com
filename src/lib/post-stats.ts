@@ -28,6 +28,8 @@ export interface StatEntry {
 	a?: string;
 	/** Whose site a like, repost, reply or bookmark answers, when no account is known: `example.com`, `github.com/name`. */
 	o?: string;
+	/** Sites the post links to: in its words, or in the post it likes, reposts or quotes. The site in `o` is not repeated. */
+	k?: string[];
 	/** Address, for posts Casey wrote. */
 	h?: string;
 	/** A few words naming it: its title or how it begins. For a like or plain repost, how the other person's post begins. */
@@ -47,7 +49,7 @@ export interface StatsData {
 /** The stats as everyone gets them: nothing about whose posts a like, repost, reply or bookmark answers. */
 export function withoutPeople(data: StatsData): StatsData {
 	// Nor how their posts begin: the page everyone gets names Casey's own posts only.
-	return { entries: data.entries.map(({ a: _a, o: _o, ...entry }) => (entry.s ? (({ l: _l, ...rest }) => rest)(entry) : entry)), tagNames: data.tagNames, people: {} };
+	return { entries: data.entries.map(({ a: _a, o: _o, k: _k, ...entry }) => (entry.s ? (({ l: _l, ...rest }) => rest)(entry) : entry)), tagNames: data.tagNames, people: {} };
 }
 
 export interface StatRow {
