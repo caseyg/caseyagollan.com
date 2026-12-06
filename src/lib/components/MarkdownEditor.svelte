@@ -3,10 +3,17 @@
 	import Icon, { type IconName } from '$lib/components/ui/Icon.svelte';
 	import { untrack } from 'svelte';
 	import { TOGGLE_LINK_COMMAND } from '@lexical/link';
-	import { $insertNodes as insertNodes } from 'lexical';
+	import { $getSelection as getSelection, $insertNodes as insertNodes, $setSelection as setSelection, type BaseSelection } from 'lexical';
 	import { $createFigureNode as createFigureNode } from '$lib/components/editor/figure-node';
 	import FigurePlugin from '$lib/components/editor/FigurePlugin.svelte';
 	import MarkdownPastePlugin from '$lib/components/editor/MarkdownPastePlugin.svelte';
+	import AiPlugin from '$lib/components/editor/AiPlugin.svelte';
+	import { $selectedAi as selectedAi, $setAi as setAi } from '$lib/components/editor/ai-node';
+	import { AI_MODELS } from '$lib/authorship';
+	import Popover from '$lib/components/ui/Popover.svelte';
+	import Button from '$lib/components/ui/Button.svelte';
+	import ModelField from '$lib/components/ModelField.svelte';
+	import ContextMenu, { type ContextMenuItem } from '$lib/components/ui/ContextMenu.svelte';
 	import QuotePlugin from '$lib/components/editor/QuotePlugin.svelte';
 	import { $unquoteSelection as unquoteSelection } from '$lib/components/editor/quote-node';
 	import { setMainImage } from '$lib/components/editor/main-image';
@@ -72,14 +79,60 @@
 		if (!unquoted) formatQuote(editor, '');
 	}
 
-	type Tool = { title: string; action: (editor: LexicalEditor) => void; icon?: IconName; text?: string };
+	// Who wrote the selected words: a menu of the AIs with a look of their own, any other AI, or the writer.
+	const MINE = 'mine';
+	const NAMED = 'named';
+	let authorMenu = $state<ContextMenu>();
+	let author = $state<string | null | undefined>();
+	let selected: BaseSelection | null = null;
+	const named = $derived(!!author && !AI_MODELS.some(model => model.name === author));
+	const authors = $derived<ContextMenuItem[]>([
+		...AI_MODELS.map(model => ({ value: model.name, label: model.name, checked: author === model.name })),
+		// A model and version by name ("Claude Fable 5.2", "gpt-5"); it shows the name it has now.
+		{ value: NAMED, label: named ? `${author}…` : 'A specific model…', checked: named },
+		{ value: '', label: 'Another AI', checked: author === '' },
+		{ value: MINE, label: 'My own words', group: 'mine', checked: author === null }
+	]);
+	function chooseAuthor(_editor: LexicalEditor, button?: HTMLElement) {
+		const box = button?.getBoundingClientRect();
+		if (!composer || !box) return;
+		authorButton = button ?? null;
+		// The menu takes the focus, so the selection is kept to come back to.
+		composer.getEditor().read(() => { selected = getSelection()?.clone() ?? null; author = selectedAi(); });
+		void authorMenu?.openAt({ x: box.left, y: box.bottom + 2 });
+	}
+	let naming = $state(false);
+	let modelName = $state('');
+	let authorButton = $state<HTMLElement | null>(null);
+	function nameModel(event: SubmitEvent) {
+		event.preventDefault();
+		naming = false;
+		if (modelName.trim()) setAuthor(modelName.trim());
+		else run(editor => editor.focus());
+	}
+	function setAuthor(value: string) {
+		if (value === NAMED) {
+			// A small panel by the button, with the models the makers list offered as it is typed.
+			modelName = named ? author ?? '' : '';
+			naming = true;
+			return;
+		}
+		run(editor => editor.update(() => {
+			if (selected) setSelection(selected.clone());
+			setAi(value === MINE ? null : value);
+		}));
+		run(editor => editor.focus());
+	}
+
+	type Tool = { title: string; action: (editor: LexicalEditor, button?: HTMLElement) => void; icon?: IconName; text?: string; menu?: boolean };
 	// Empty block type: the format buttons always apply, and Text resets.
 	const groups: { label: string; tools: Tool[] }[] = [
 		{ label: 'Text style', tools: [
 			{ icon: 'bold', title: 'Bold', action: toggleBold },
 			{ icon: 'italic', title: 'Italic', action: toggleItalic },
 			{ icon: 'strikethrough', title: 'Strikethrough', action: toggleStrikethrough },
-			{ icon: 'link', title: 'Add or remove a link', action: link }
+			{ icon: 'link', title: 'Add or remove a link', action: link },
+			{ icon: 'sparkle', title: 'Who wrote this', action: chooseAuthor, menu: true }
 		] },
 		{ label: 'Block', tools: [
 			{ text: '¶', title: 'Paragraph', action: formatParagraph },
@@ -105,13 +158,20 @@
 			<ToolbarGroup class="tool-group" aria-label={group.label}>
 				{#each group.tools as tool (tool.title)}
 					<!-- Keep the selection in the editor while a tool is pressed. -->
-					<ToolbarButton class="tool" title={tool.title} aria-label={tool.title} onmousedown={(event: MouseEvent) => event.preventDefault()} onclick={() => run(tool.action)}>
+					<ToolbarButton class="tool" title={tool.title} aria-label={tool.title} onmousedown={(event: MouseEvent) => event.preventDefault()} aria-haspopup={tool.menu ? 'menu' : undefined} onclick={(event: MouseEvent) => run(editor => tool.action(editor, event.currentTarget as HTMLElement))}>
 						{#if tool.icon}<Icon name={tool.icon} size={16} />{:else}{tool.text}{/if}
 					</ToolbarButton>
 				{/each}
 			</ToolbarGroup>
 		{/each}
 	</Toolbar>
+	<ContextMenu bind:this={authorMenu} items={authors} onAction={setAuthor} />
+	<Popover label="Model" anchor={authorButton} bind:open={naming}>
+		<form class="name-model" onsubmit={nameModel}>
+			<ModelField bind:value={modelName} hideLabel placeholder="Claude Fable 5.2" />
+			<Button type="submit" size="sm">Set</Button>
+		</form>
+	</Popover>
 	<Composer {initialConfig} bind:this={composer}>
 		<Prose class="surface">
 			<ContentEditable className="md-editable" ariaLabel={label} ariaMultiline={true} />
@@ -123,6 +183,7 @@
 		<HorizontalRulePlugin />
 		<FigurePlugin />
 		<QuotePlugin />
+		<AiPlugin />
 		<MarkdownPastePlugin {transformers} />
 		<MarkdownShortcutPlugin {transformers} />
 		<OnChangePlugin {onChange} ignoreSelectionChange ignoreHistoryMergeTagChange />
@@ -226,5 +287,16 @@
 
 	.markdown-editor :global(.md-nested) {
 		list-style: none;
+	}
+
+	.name-model {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		min-width: 16rem;
+	}
+
+	.name-model :global(.suggest-field) {
+		flex: 1;
 	}
 </style>

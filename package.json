@@ -19,6 +19,7 @@
 		"update-library-metadata": "bun utils/update-library-metadata.ts --fetch",
 		"update-library": "bun utils/librarything-to-graph.js",
 		"build:search": "bun utils/build-search.ts",
+		"models": "bun utils/ai-models.ts",
 		"storybook": "storybook dev -p 6006 --no-open",
 		"build-storybook": "storybook build --disable-telemetry -o dist-storybook/storybook",
 		"deploy:storybook": "bun run build-storybook && wrangler deploy -c wrangler.storybook.jsonc"

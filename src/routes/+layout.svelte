@@ -8,6 +8,7 @@
 	import { SITE_IDENTITY } from '$lib/identity';
 	import { OPENSEARCH_PATH, OPENSEARCH_TITLE } from '$lib/opensearch';
 	import WikiPreviews from '$lib/components/wiki/WikiPreviews.svelte';
+	import AuthorTips from '$lib/components/AuthorTips.svelte';
 	import { onMount } from 'svelte';
 	import { ownerSignedIn } from '$lib/owner';
 	import { CHAT_OWNER_ONLY, type ChatViewer } from '$lib/chat';
@@ -74,6 +75,8 @@
 
 <!-- Hovering a link to a wiki page, anywhere on the site, previews it. -->
 <WikiPreviews />
+<!-- Words an AI wrote, anywhere on the site, say which AI when pointed at or tapped. -->
+<AuthorTips />
 
 {#if chatViewer}
 	{#await import('$lib/components/chat/SiteChat.svelte') then { default: SiteChat }}

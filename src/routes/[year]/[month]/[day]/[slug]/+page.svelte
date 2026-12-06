@@ -10,11 +10,18 @@
 	import { getPostAction } from '$lib/utils/post-details';
 	import { renderContentSync } from '$lib/utils/renderContent';
 	import { pageLead } from '$lib/post-lead';
+	import { aiDisclosure, postAttribution } from '$lib/authorship';
 
 	let { data }: { data: PageData } = $props();
 	const creator = fediverseHandle();
 	// An article's pictures from its metadata go above its title, unless its text already shows them.
 	const lead = $derived(pageLead(data.post));
+
+	// Words marked as an AI's give the post its AI Attribution statement, unless one is written on it.
+	const attribution = $derived(postAttribution(renderContentSync(data.post.content, data.post.contentFormat), data.post.properties?.['ai-attribution']));
+	// The same, in the W3C AI Content Disclosure report's terms, for the page's meta element and the article.
+	const disclosure = $derived(aiDisclosure(renderContentSync(data.post.content, data.post.contentFormat), data.post.properties?.['ai-attribution']));
+	const named = $derived({ ...(disclosure?.model && { 'ai-model': disclosure.model }), ...(disclosure?.provider && { 'ai-provider': disclosure.provider }) });
 
 	const permalink = `/${data.year}/${data.month}/${data.day}/${data.post.slug}/`;
 	// The description is the post's visible text, not its Markdown or HTML source, and not its pictures' captions.
@@ -33,6 +40,7 @@
 	<meta name="description" content={description} />
 	<link rel="canonical" href="https://caseyagollan.com{permalink}" />
 	<!-- Mastodon credits links to this post to the author's account. -->
+	{#if disclosure}<meta name="ai-disclosure" content={disclosure.value} {...named} />{/if}
 	{#if creator}<meta name="fediverse:creator" content={creator} />{/if}
 	<!-- schema.org for search engines; the page's microformats carry the same data for IndieWeb tools. -->
 	{@html jsonLd}
@@ -43,7 +51,7 @@
 <PostsLayout>
 	<DateArchiveHeader year={data.year} month={data.month} day={data.day} parent />
 
-	<article class="{data.post.microformatType ?? 'h-entry'} post">
+	<article class="{data.post.microformatType ?? 'h-entry'} post" {...disclosure && { 'ai-disclosure': disclosure.value }} {...named}>
 		<HCard variant="author" />
 
 		<PostMedia photos={lead.above} lead />
@@ -56,6 +64,7 @@
 			syndication={data.post.syndication}
 			category={data.post.category}
 			action={getPostAction(data.post)}
+			{attribution}
 		/>
 
 		<PostTitle post={data.post} context="page" />
@@ -68,7 +77,7 @@
 			<PostDetails post={data.post} />
 			{#if data.post.summary}<p class="p-summary">{data.post.summary}</p>{/if}
 
-			<PostContent content={data.post.content} format={data.post.contentFormat} />
+			<PostContent content={data.post.content} format={data.post.contentFormat} stated={data.post.properties?.['ai-attribution']} />
 		{/if}
 
 		<RespondBar url="https://caseyagollan.com{permalink}" title={data.post.title} syndication={data.post.syndication} />

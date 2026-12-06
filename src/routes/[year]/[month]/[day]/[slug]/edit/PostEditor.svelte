@@ -174,7 +174,8 @@
 	{#if editor.convertedFromHtml}<p class="hint">This post was stored as HTML. It opens as Markdown, and saving stores it as Markdown.</p>
 	{:else if format === 'html'}<p class="hint">This post uses HTML that has no Markdown equivalent, so it stays HTML.</p>{/if}
 	<div hidden={!showOptions}>
-		<PostOptions bind:format bind:source={() => (Editor ? source : undefined), next => { source = !!next; }} />
+		<PostOptions bind:format bind:source={() => (Editor ? source : undefined), next => { source = !!next; }} marked={/<ai[\s>]/.test(content)}
+			bind:attribution={() => properties['ai-attribution']?.[0] ?? '', next => { if (next) properties['ai-attribution'] = [next]; else { const { 'ai-attribution': _, ...rest } = properties; properties = rest; } }} />
 	</div>
 	<ComposerToolbar label="Post options">
 		<Button variant="icon" icon="sliders" label="Format" pressed={showOptions} onclick={() => { showOptions = !showOptions; }} />

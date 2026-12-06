@@ -3,6 +3,11 @@ import { initialize, mswLoader } from 'msw-storybook-addon';
 import { http, HttpResponse } from 'msw';
 import '../src/app.css';
 import './preview.css';
+import { mount } from 'svelte';
+import AuthorTips from '../src/lib/components/AuthorTips.svelte';
+
+// Mounted once for every story, as the site's root layout does for every page.
+mount(AuthorTips, { target: document.body });
 
 initialize({
 	onUnhandledRequest: 'bypass',

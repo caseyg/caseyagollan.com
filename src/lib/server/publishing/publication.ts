@@ -1,3 +1,4 @@
+import { aiWarning } from '../../authorship';
 import { renderPostDetails } from '../../utils/post-details';
 import { fromHtml } from 'hast-util-from-html';
 import type { Post } from '../../posts-types';
@@ -22,6 +23,8 @@ export interface Publication {
  photos?: { url: string; alt: string; post?: number }[];
  /** The social copy as a thread of posts, from the post's `syndication-thread`. */
  thread?: string[];
+ /** Said over a social copy when an AI wrote some of the post's words (`aiWarning`). */
+ warning?: string;
 }
 const CANONICAL = 'https://caseyagollan.com';
 
@@ -56,6 +59,7 @@ export async function publicationForPost(post: Post, origin = CANONICAL): Promis
    targets.add(url.href);
   } catch { /* A malformed relationship or link is not a delivery target. */ }
  }
+ const warning = aiWarning(renderContentSync(post.content, post.contentFormat));
  const text = readableText(tree, { bullet: post.contentFormat === 'html' ? undefined : typedBullet(post.content), onLink: addTarget });
  const photoPosts = storedPhotoPosts(post.properties);
  const photos = (post.photo ?? []).map((photo, index) => ({ photo, post: photoPosts[index] ?? 0 })).filter(({ photo }) => /^https:\/\//.test(photo.url)).map(({ photo, post }) => ({ url: photo.url, alt: (photo.alt ?? '').replace(/\s+/g, ' ').trim(), ...(post ? { post } : {}) }));
@@ -67,6 +71,7 @@ export async function publicationForPost(post: Post, origin = CANONICAL): Promis
   revision: await publicationRevision(post), targets: [...targets], text,
   title: post.title, published: post.date, sourcePath: post.filePath,
   ...(photos.length ? { photos } : {}),
+  ...(warning ? { warning } : {}),
   ...(thread && thread.length > 1 ? { thread } : {}),
   ...(post.previousUrls?.length ? { previousUrls: post.previousUrls.map(path => new URL(path, site).href) } : {}),
   // Imported activities may carry historical destination metadata. Never let a

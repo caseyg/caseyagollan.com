@@ -3,6 +3,7 @@ import { fromHtml } from 'hast-util-from-html';
 import { toHtml } from 'hast-util-to-html';
 import type { Element, Root, RootContent } from 'hast';
 import { sanitizePublishingHtml } from './sanitizeHtml';
+import { discloseAi } from '../authorship';
 import { SITE_FEEDS, SITE_URL } from '$lib/feeds';
 
 // Configure Markdown formatting; the final HTML is sanitized below.
@@ -175,9 +176,10 @@ function renderPlainText(content: string): string {
  * @param content - Raw content string (may contain markdown, URLs, etc.)
  * @returns HTML string ready for rendering with {@html}
  */
-export function renderContent(content: string, format: 'text' | 'html' | 'markdown' = 'markdown'): string {
+export function renderContent(content: string, format: 'text' | 'html' | 'markdown' = 'markdown', disclosure?: 'ai-assisted' | 'ai-autonomous'): string {
 	if (!content) return '';
-	if (format === 'html') return sanitizePublishingHtml(content);
+	// Each run an AI wrote says so in the W3C report's attributes; `disclosure` is the post's own, for runs that state none.
+	if (format === 'html') return discloseAi(sanitizePublishingHtml(content), disclosure);
 	if (format === 'text') return renderPlainText(content);
 
 	// Parse Markdown first so explicit links, images, and code keep their structure.
@@ -185,12 +187,12 @@ export function renderContent(content: string, format: 'text' | 'html' | 'markdo
  enhanceMarkdown(tree);
  const html = toHtml(tree);
 
-	return sanitizePublishingHtml(html);
+	return discloseAi(sanitizePublishingHtml(html), disclosure);
 }
 
 /**
  * Render content synchronously (for use in components)
  */
-export function renderContentSync(content: string, format: 'text' | 'html' | 'markdown' = 'markdown'): string {
-	return renderContent(content, format);
+export function renderContentSync(content: string, format: 'text' | 'html' | 'markdown' = 'markdown', disclosure?: 'ai-assisted' | 'ai-autonomous'): string {
+	return renderContent(content, format, disclosure);
 }

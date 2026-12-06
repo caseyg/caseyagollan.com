@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { $createParagraphNode, $createTextNode, $getRoot, createEditor, type ElementNode } from 'lexical';
+import { $createParagraphNode, $createRangeSelection, $createTextNode, $getRoot, $getSelection, $isRangeSelection, $setSelection, createEditor, type ElementNode } from 'lexical';
+import { $isAiNode, $selectedAi, $setAi, $stepOutOfAi, $toggleAi } from '../src/lib/components/editor/ai-node';
 import { $insertMarkdown, $pasteMarkdown, exportMarkdown, hasFormatting, importMarkdown, joinEmphasisAroundLinks, keepSpelling, looksLikeMarkdown, nodes, roundTrips, transformersFor } from '../src/lib/markdown-editor';
+import { renderContent } from '../src/lib/utils/renderContent';
 import { $isFigureNode } from '../src/lib/components/editor/figure-node';
 import { $isQuoteBlockNode, $leaveQuoteOnEnter, $unquoteOnBackspace, $unquoteSelection } from '../src/lib/components/editor/quote-node';
 
@@ -234,5 +236,89 @@ describe('a picture\'s placement', () => {
 		const { editor, write } = load('![A cart](https://files.example/cart.png)');
 		editor.update(() => { picture().setFigure({ caption: 'A cart.' }); }, { discrete: true });
 		expect(write()).toBe('<figure><img src="https://files.example/cart.png" alt="A cart"><figcaption>A cart.</figcaption></figure>');
+	});
+});
+
+describe('words an AI wrote', () => {
+	const root = $getRoot, range = $createRangeSelection, select = $setSelection;
+	const $type = (text: string) => { const selection = $getSelection(); if ($isRangeSelection(selection)) selection.insertText(text); };
+	/** Selects from one offset of the paragraph's text to another, counting across its nodes. */
+	function $selectText(from: number, to: number) {
+		const texts = root().getAllTextNodes();
+		const at = (offset: number) => {
+			let left = offset;
+			for (const node of texts) {
+				if (left <= node.getTextContentSize()) return { node, offset: left };
+				left -= node.getTextContentSize();
+			}
+			throw new Error('past the end');
+		};
+		const selection = range();
+		const [a, b] = [at(from), at(to)];
+		selection.anchor.set(a.node.getKey(), a.offset, 'text');
+		selection.focus.set(b.node.getKey(), b.offset, 'text');
+		select(selection);
+	}
+
+	test('a marked run is read as a run and written back as it was', () => {
+		for (const markdown of [
+			'I wrote this. <ai>The machine wrote this.</ai> And I wrote this.',
+			'<ai by="Claude">A whole paragraph, with **bold** and a [link](https://example.com/) in it.</ai>',
+			'- mine\n- <ai>its</ai>',
+			'> a quote with <ai>its words</ai> in it'
+		]) {
+			expect(load(markdown).write()).toBe(markdown);
+			expect(roundTrips(markdown)).toBe(true);
+		}
+		const { editor } = load('Mine <ai by="Claude">its</ai>');
+		editor.read(() => {
+			const run = (root().getFirstChild() as ElementNode).getChildAtIndex(1);
+			expect($isAiNode(run) && run.getBy()).toBe('Claude');
+		});
+	});
+
+	test('the button marks the selected words, and takes the mark off words that all have it', () => {
+		const { editor, write } = load('One two three four');
+		editor.update(() => { $selectText(4, 13); $toggleAi(); }, { discrete: true });
+		expect(write()).toBe('One <ai>two three</ai> four');
+		editor.update(() => { $selectText(8, 13); $toggleAi(); }, { discrete: true });
+		expect(write()).toBe('One <ai>two </ai>three four');
+		editor.update(() => { $selectText(0, 18); $toggleAi(); }, { discrete: true });
+		expect(write()).toBe('<ai>One two three four</ai>');
+	});
+
+	test('words are given to a named AI, to another, and back to the writer', () => {
+		const { editor, write } = load('One two three four');
+		editor.update(() => { $selectText(4, 13); $setAi('Claude'); }, { discrete: true });
+		expect(write()).toBe('One <ai by="Claude">two three</ai> four');
+		editor.update(() => { $selectText(8, 13); expect($selectedAi()).toBe('Claude'); $setAi('ChatGPT'); }, { discrete: true });
+		expect(write()).toBe('One <ai by="Claude">two </ai><ai by="ChatGPT">three</ai> four');
+		editor.update(() => { $selectText(0, 8); expect($selectedAi()).toBeUndefined(); $setAi(null); }, { discrete: true });
+		expect(write()).toBe('One two <ai by="ChatGPT">three</ai> four');
+		editor.update(() => { $selectText(0, 3); expect($selectedAi()).toBeNull(); }, { discrete: true });
+	});
+
+	test('marking across emphasis and a link gives one run', () => {
+		const { editor, write } = load('One **two** [three](https://example.com/) four');
+		editor.update(() => { $selectText(0, 18); $toggleAi(); }, { discrete: true });
+		expect(write().match(/<ai>/g)?.length).toBe(1);
+		expect(renderContent(write())).toBe(renderContent('<ai>One **two** [three](https://example.com/) four</ai>'));
+	});
+
+	test('typing in the middle of a run parts it, so what is typed is the writer\'s', () => {
+		const { editor, write } = load('Mine <ai>One two</ai>');
+		editor.update(() => {
+			$selectText(9, 9);
+			expect($stepOutOfAi()).toBe(true);
+			$type('and ');
+		}, { discrete: true });
+		expect(write()).toBe('Mine <ai>One </ai>and <ai>two</ai>');
+		editor.read(() => expect(root().getAllTextNodes().length).toBe(4));
+	});
+
+	test('typing at the end of a run lands after it', () => {
+		const { editor, write } = load('<ai>One two</ai>');
+		editor.update(() => { $selectText(7, 7); $stepOutOfAi(); $type(' three'); }, { discrete: true });
+		expect(write()).toBe('<ai>One two</ai> three');
 	});
 });

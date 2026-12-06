@@ -1,6 +1,8 @@
 <script lang="ts">
 	/** Living reference for the tokens in `src/app.css`. Values are read from the page, so this never drifts. */
-	let { section }: { section: 'color' | 'type' | 'space' } = $props();
+	import { AI_GENERAL, AI_MODELS } from '$lib/authorship';
+
+	let { section }: { section: 'color' | 'type' | 'space' | 'authorship' } = $props();
 
 	const colors = [
 		['--bg-primary', 'Ground. The whole site sits on one flat gray.'],
@@ -71,6 +73,29 @@
 				</li>
 			{/each}
 		</ul>
+	{:else if section === 'authorship'}
+		<p class="intro">Casey's words are the white ones. Words an AI wrote are wrapped in <code class="inline">&lt;ai&gt;</code> and set in a face and colour of their own; <code class="inline">&lt;ai by="Claude"&gt;</code> says which, and a model on this list takes its maker's. The site serves only openly licensed faces (SIL Open Font License). Where a maker's own face isn't open, it is named first and shows for a reader who has it installed, with the open one after it. The swatch is the maker's colour as given; a colour too close to the gray ground to read is lightened for the words. The list is <code class="inline">AI_MODELS</code> in <code class="inline">src/lib/authorship.ts</code>, with a rule for each under <code class="inline">ai</code> in <code class="inline">src/app.css</code>.</p>
+		<p class="intro">Whatever their look, an AI's words are a little out of focus until pointed at, focused or tapped, and then say whose they are: the maker and the model as the mark names it.</p>
+		<ul class="authors">
+			<li>
+				<span><strong>Casey</strong><small>no mark</small></span>
+				<span><code>--font-sans</code><code>--text-primary</code></span>
+				<span class="said">I wrote this sentence myself, and I mean it.</span>
+			</li>
+			{#each AI_MODELS as model (model.id)}
+				<li>
+					<span><strong>{model.name}</strong><small>{model.maker} · by holds {model.match.map((word) => `“${word}”`).join(' or ')}</small></span>
+					<span><code>{model.font}</code><small>{model.own ? `${model.own}, where installed; else ${model.face}` : model.face}</small><code>{model.color}</code><small class="brand"><span class="chip" style:background={model.brand}></span>{model.brand}</small></span>
+					<span class="said"><ai by={model.name}>A model wrote this sentence, with <strong>bold</strong>, <em>italics</em> and a <a href="https://example.com">link</a>.</ai></span>
+				</li>
+			{/each}
+			<li>
+				<span><strong>Another AI</strong><small>any other by, or none</small></span>
+				<span><code>{AI_GENERAL.font}</code><small>{AI_GENERAL.face}</small><code>{AI_GENERAL.color}</code></span>
+				<span class="said"><ai>A model wrote this sentence, with <strong>bold</strong>, <em>italics</em> and a <a href="https://example.com">link</a>.</ai></span>
+			</li>
+		</ul>
+		<p class="said mixed">I started this paragraph. <ai by="Claude Fable 5.2">Claude carried it on for a sentence,</ai> <ai by="ChatGPT">ChatGPT added a clause,</ai> <ai by="Gemini">Gemini another,</ai> <ai by="GLM">GLM a fourth,</ai> <ai by="DeepSeek">DeepSeek a fifth,</ai> <ai>and a model nobody named finished the thought.</ai> The last word is mine.</p>
 	{:else if section === 'type'}
 		<p class="intro">One family, FF Dagny, across a nine-step scale. Size and weight carry hierarchy; color only steps down for metadata. Large sizes tighten slightly, small uppercase labels open up, and numerals are tabular wherever they line up in columns.</p>
 		<ul class="scale">
@@ -165,6 +190,46 @@
 		color: var(--text-muted);
 		font-size: var(--fs-xs);
 		font-variant-numeric: tabular-nums;
+	}
+
+	.authors li {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr);
+		align-items: center;
+		gap: var(--space-4);
+		padding: var(--space-3) 0;
+		border-top: 1px solid var(--border-subtle);
+	}
+
+	.said {
+		font-size: var(--fs-md);
+		line-height: var(--lh-relaxed);
+	}
+
+	.said a {
+		color: inherit;
+		text-decoration: underline;
+	}
+
+	.brand {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+	}
+
+	.chip {
+		width: 0.85rem;
+		height: 0.85rem;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-sm);
+	}
+
+	.mixed {
+		max-width: var(--measure);
+	}
+
+	code.inline {
+		display: inline;
 	}
 
 	.use {

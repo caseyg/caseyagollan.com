@@ -1,5 +1,6 @@
 import { LEG_KEYS, isCiteKind, type ComposerFields, type ComposerKind, type LegFields } from '../../composer-kinds';
 export { fieldsFromForm } from '../../composer-kinds';
+import { attributionParts } from '../../authorship';
 import { ProtocolError } from './auth';
 import { draftFileId, draftFromLegacyJson, draftFromMarkdown, draftTitle, draftToMarkdown, type Draft } from './draft-file';
 export { draftTitle, type Draft } from './draft-file';
@@ -215,6 +216,9 @@ export function entryFromFields(kind: ComposerKind, fields: ComposerFields, time
 			setContent(); break;
 	}
 	if (!['event', 'checkin', 'venue'].includes(kind)) set('location', location(fields.location));
+	// The post's AI Attribution statement, when one was written in the options.
+	const stated = typeof fields['ai-attribution'] === 'string' ? fields['ai-attribution'].trim().replace(/\s+/g, ' ') : '';
+	if (attributionParts(stated)) set('ai-attribution', stated);
 	const category = tags(fields.category);
 	if (category.length) properties.category = category;
 	const photos = list(fields.photo), alts = list(fields['photo-alt']);

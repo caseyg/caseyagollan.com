@@ -60,7 +60,7 @@ export const LEG_KEYS = ['transit-type', 'operator', 'number', 'origin', 'destin
 /** Reads the composer form, in the browser or on the server. Repeated fields stay aligned by position. */
 export function fieldsFromForm(values: URLSearchParams): ComposerFields {
 	const fields: ComposerFields = {};
-	for (const key of ['content', 'format', 'name', 'summary', 'featured', 'category', 'in-reply-to', 'bookmark-of', 'like-of', 'repost-of', 'rsvp', 'start', 'end', 'location', 'location-name', 'item-name', 'item-url', 'rating', 'food-name', 'quote', 'cite-name', 'cite-author', 'cite-url', 'read-status', 'venue-name', 'venue-url', 'street-address', 'locality', 'region', 'country-name', 'activity', 'distance', 'duration', 'ingredients', 'yield', 'slug', 'published']) {
+	for (const key of ['content', 'format', 'name', 'summary', 'featured', 'ai-attribution', 'category', 'in-reply-to', 'bookmark-of', 'like-of', 'repost-of', 'rsvp', 'start', 'end', 'location', 'location-name', 'item-name', 'item-url', 'rating', 'food-name', 'quote', 'cite-name', 'cite-author', 'cite-url', 'read-status', 'venue-name', 'venue-url', 'street-address', 'locality', 'region', 'country-name', 'activity', 'distance', 'duration', 'ingredients', 'yield', 'slug', 'published']) {
 		const value = values.get(key);
 		if (value !== null) fields[key] = value;
 	}
