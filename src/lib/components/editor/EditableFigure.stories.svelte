@@ -47,3 +47,8 @@
 <Story asChild name="Attached photo">
 	<Prose><EditableFigure variant="photo" figure={photo} onchange={changes => update(photo, changes)} /><p>An attached photo shows its alt text beneath it, as the post does. Click beneath the photo to write it.</p></Prose>
 </Story>
+
+<!-- A picture dropped into the text, still on its way to the site: nothing to edit yet. -->
+<Story asChild name="Uploading">
+	<Prose><EditableFigure figure={markdownImage} variant="image" uploading /></Prose>
+</Story>

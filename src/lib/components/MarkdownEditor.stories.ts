@@ -50,3 +50,12 @@ export const WithMixedMarks: Story = {
 };
 /** Words an AI wrote show in their own face. The sparkle button marks the selection, or unmarks it when all of it is marked; typing inside a run parts it round what is typed. */
 export const WithAuthorship: Story = { args: { value: 'I wrote this sentence myself. <ai>This one was written by a model, with **bold** and a [link](https://example.com/) of its own.</ai> Then I carried on.\n\n<ai by="Claude">A whole paragraph of its words.</ai>' } };
+/** Pictures dropped on the text or pasted into it go in where they land, faded under a turning ring until the upload answers (here, after a moment, with a stand-in address). */
+export const TakingPictures: Story = {
+	name: 'Taking pictures',
+	args: {
+		bare: true,
+		value: 'A paragraph before.\n\nDrop a picture between these paragraphs, or paste one where the cursor is.\n\nA paragraph after.',
+		upload: () => new Promise<string>(resolve => setTimeout(() => resolve('/author-avatar.webp'), 1500))
+	}
+};

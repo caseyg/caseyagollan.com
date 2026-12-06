@@ -6,6 +6,8 @@
 	import { $getSelection as getSelection, $insertNodes as insertNodes, $setSelection as setSelection, type BaseSelection } from 'lexical';
 	import { $createFigureNode as createFigureNode } from '$lib/components/editor/figure-node';
 	import FigurePlugin from '$lib/components/editor/FigurePlugin.svelte';
+	import ImagePlugin from '$lib/components/editor/ImagePlugin.svelte';
+	import type { Upload } from '$lib/inline-image';
 	import MarkdownPastePlugin from '$lib/components/editor/MarkdownPastePlugin.svelte';
 	import AiPlugin from '$lib/components/editor/AiPlugin.svelte';
 	import { $selectedAi as selectedAi, $setAi as setAi } from '$lib/components/editor/ai-node';
@@ -36,9 +38,24 @@
 		 * or a held finger. Empty for none; leave undefined where there is none to choose.
 		 */
 		mainImage?: string;
+		/**
+		 * Sends a picture to the site's media. With it, pictures dropped on the text or pasted into it
+		 * go in where they land, shown faded until the upload answers with the address.
+		 */
+		upload?: Upload;
+		/** Takes dropped and pasted pictures instead, where the post holds its pictures outside its text (a photo post). */
+		attach?: (files: File[]) => void;
+		/** How many pictures are on their way. */
+		uploading?: number;
+		/** Called with what went wrong with an upload, and with nothing when the next one starts. */
+		onerror?: (message: string) => void;
 	}
 
-	let { value = $bindable(''), label, bare = false, mainImage = $bindable() }: Props = $props();
+	let { value = $bindable(''), label, bare = false, mainImage = $bindable(), upload, attach, uploading = $bindable(0), onerror }: Props = $props();
+
+	let images: ImagePlugin | undefined = $state();
+	/** Puts pictures into the text where the cursor is. */
+	export function insertFiles(files: File[]) { images?.insertFiles(files); }
 
 	// Figures are drawn by the editor, outside this component's markup, so they read this from context.
 	if (untrack(() => mainImage) !== undefined) setMainImage({ get src() { return mainImage ?? ''; }, set(src) { mainImage = src ?? ''; } });
@@ -184,6 +201,7 @@
 		<FigurePlugin />
 		<QuotePlugin />
 		<AiPlugin />
+		<ImagePlugin bind:this={images} {upload} {attach} bind:uploading {onerror} />
 		<MarkdownPastePlugin {transformers} />
 		<MarkdownShortcutPlugin {transformers} />
 		<OnChangePlugin {onChange} ignoreSelectionChange ignoreHistoryMergeTagChange />
@@ -262,6 +280,13 @@
 		padding: 0.5rem 0.65rem;
 		outline: 0;
 		font-size: inherit;
+	}
+
+	/* A picture held over the text: the editor shows it will take it. */
+	.markdown-editor :global(.md-dropping) {
+		border-radius: var(--radius-sm);
+		outline: 2px dashed var(--border-strong);
+		outline-offset: var(--space-2);
 	}
 
 	.markdown-editor.bare {

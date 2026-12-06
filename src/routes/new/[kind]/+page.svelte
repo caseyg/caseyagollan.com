@@ -2,6 +2,10 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { browser } from '$app/environment';
 	import { page } from '$app/state';
+	import { replaceState } from '$app/navigation';
+	import { postAction } from '$lib/post-action';
+	import { mediaUpload, uploadFailure } from '$lib/inline-image';
+	import MarkdownSource from '$lib/components/editor/MarkdownSource.svelte';
 	import { rememberOwner } from '$lib/owner';
 	import { CITE_KINDS, COMPOSER_KINDS, fieldsFromForm, isCiteKind, isComposerKind, type ComposerFields, type ComposerKind, type LegFields } from '$lib/composer-kinds';
 	import { convertFields } from '$lib/post-type-change';
@@ -38,7 +42,10 @@
 	const kind = $derived(data.kind);
 	const info = $derived(COMPOSER_KINDS[data.kind]);
 	// What is written here is kept in this browser as it is typed (src/lib/local-draft.ts), under the open draft or as the one new post.
-	const localKey = untrack(() => composerKey(data.signedIn ? data.draft?.id : undefined));
+	// The draft open in the form. Save draft changes it where it stands: a new post becomes a draft, a draft gets its next version.
+	let draft = $state(untrack(() => (data.signedIn ? data.draft : undefined)));
+	let drafts = $state(untrack(() => (data.signedIn ? data.drafts : [])));
+	let localKey = untrack(() => composerKey(data.signedIn ? data.draft?.id : undefined));
 	const kept = untrack(() => {
 		if (!browser || !data.signedIn) return undefined;
 		// A post the server has just taken leaves no copy behind.
@@ -81,6 +88,15 @@
 		place: !!(value('venue-url') || value('street-address') || value('locality') || value('region') || value('country-name'))
 	});
 	let uploading = $state(0);
+	// Pictures on their way into the text.
+	let placing = $state(0);
+	let richEditor = $state<{ insertFiles: (files: File[]) => void }>();
+	let sourceField = $state<{ insertFiles: (files: File[]) => unknown }>();
+	// Save draft, done without leaving the page.
+	let saving = $state<'no' | 'saving' | 'saved'>('no');
+	let failure = $state('');
+	// An in-place save answers what the address said about the last page load.
+	let fresh = $state(false);
 	let uploadError = $state('');
 	let locating = $state(false);
 	let locationError = $state('');
@@ -97,6 +113,8 @@
 	const rich = $derived(!!Editor && format === 'markdown' && !source);
 
 	const hasContent = $derived(kind !== 'like');
+	// A photo post is its photos; every other post takes pictures into its text, where the cursor is.
+	const inText = $derived(hasContent && kind !== 'photo');
 	const hasPhotos = $derived(data.signedIn && data.mediaEnabled && !['like', 'repost', 'video', 'audio', 'itinerary', 'event', 'issue', 'collection'].includes(kind));
 	const hasLocation = $derived(['note', 'photo', 'article', 'reply', 'food', 'drink', 'review', 'video', 'audio', 'exercise'].includes(kind));
 	/** Checkins and venues are places: their name is shown, the address waits behind the pin. */
@@ -104,14 +122,14 @@
 	const limit = $derived(syndicateTo.some(uid => uid.endsWith('/bluesky')) ? 300 : syndicateTo.some(uid => uid.endsWith('/mastodon')) ? 500 : 0);
 	const published = $derived(page.url.searchParams.get('published'));
 	// What the delete question calls the open draft.
-	const draftTitle = $derived((data.signedIn && data.draft ? data.drafts.find(draft => draft.id === data.draft?.id)?.title : undefined) ?? 'Untitled');
+	const draftTitle = $derived((draft ? drafts.find(item => item.id === draft?.id)?.title : undefined) ?? 'Untitled');
 	const bookmarklet = $derived(`javascript:(()=>{location.href=${JSON.stringify(`${page.url.origin}/new/bookmark/?url=`)}+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title)+'&selection='+encodeURIComponent(String(getSelection()))})()`);
 
 	const keep = autosaver(() => {
 		if (!data.signedIn) return;
 		const fields = fieldsFromForm(new URLSearchParams(formEntries('composer')));
-		if (!data.draft && blankFields(fields)) dropLocalDraft(localKey);
-		else writeLocalDraft(localKey, fields, { kind, base: data.draft?.sha });
+		if (!draft && blankFields(fields)) dropLocalDraft(localKey);
+		else writeLocalDraft(localKey, fields, { kind, base: draft?.sha });
 	});
 	// Uploads, removed attachments and the rich editor change the post without an input event on the form.
 	let watching = false;
@@ -145,24 +163,75 @@
 		if (target?.matches('input, textarea')) target.focus(); else target?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 	}
 
-	async function upload(files: FileList | null, target: 'photo' | 'video' | 'audio') {
+	const send = untrack(() => mediaUpload(data.signedIn ? data.csrf : ''));
+
+	/** Attaches files to the post, outside its text: a photo post's photos, a video, a recording. */
+	async function upload(files: FileList | File[] | null, target: 'photo' | 'video' | 'audio') {
 		if (!files?.length || !data.signedIn) return;
 		uploadError = '';
 		for (const file of Array.from(files)) {
 			uploading++;
 			try {
-				const body = new FormData();
-				body.append('file', file);
-				const response = await fetch('/new/media/', { method: 'POST', body, credentials: 'same-origin', headers: { 'x-csrf-token': data.csrf } });
-				const location = response.headers.get('Location');
-				if (!response.ok || !location) {
-					const failure = await response.json().catch(() => ({})) as { error_description?: string };
-					throw new Error(failure.error_description ?? 'The upload failed.');
-				}
+				const location = await send(file);
 				if (target === 'photo') photos.push({ url: location, alt: '' }); else if (target === 'video') videos.push(location); else audio.push(location);
-			} catch (cause) { uploadError = `${file.name}: ${cause instanceof Error ? cause.message : 'The upload failed.'}`; }
+			} catch (cause) { uploadError = uploadFailure(file, cause); }
 			finally { uploading--; }
 		}
+	}
+
+	/** Pictures chosen with the image button: into the text where the cursor is, or onto a photo post. */
+	function addPictures(files: FileList | null) {
+		if (!files?.length) return;
+		if (!inText) void upload(files, 'photo');
+		else if (rich) richEditor?.insertFiles(Array.from(files));
+		else void sourceField?.insertFiles(Array.from(files));
+	}
+
+	/**
+	 * Save draft without leaving the page: the form as it stands goes to the `save` action, and the
+	 * answer's id and version become the open draft. The address is rewritten to the draft's, and the
+	 * copy kept in this browser goes, unless more was written while the save was on its way.
+	 */
+	let saved: ReturnType<typeof setTimeout> | undefined;
+	async function saveDraft() {
+		if (!data.signedIn || saving === 'saving') return;
+		keep.cancel();
+		const entries = formEntries('composer').filter(([name]) => name !== 'intent');
+		const sent = JSON.stringify(fieldsFromForm(new URLSearchParams(entries)));
+		clearTimeout(saved);
+		saving = 'saving';
+		failure = '';
+		type Saved = { draft: { id: string; sha: string; kind: ComposerKind; title: string; created: string; updated: string } };
+		const result = await postAction<Saved, { message?: string }>(entries, `${window.location.pathname}?/save`);
+		if (result.type !== 'success' || !result.data?.draft) {
+			saving = 'no';
+			failure = (result.type === 'failure' && result.data?.message) || 'The draft could not be saved. What you wrote is kept in this browser; try again.';
+			// Still unsaved: the copy in this browser stays as it is.
+			keep.touch();
+			return;
+		}
+		const { id, sha, title, created, updated } = result.data.draft;
+		dropLocalDraft(localKey);
+		localKey = composerKey(id);
+		draft = { id, sha, created, updated };
+		drafts = [{ id, kind, title, updated }, ...drafts.filter(item => item.id !== id)];
+		fresh = true;
+		await tick();
+		// Written while the save was on its way: kept here against the version just saved.
+		const now = fieldsFromForm(new URLSearchParams(formEntries('composer')));
+		if (JSON.stringify(now) !== sent) writeLocalDraft(localKey, now, { kind, base: sha }); else dropLocalDraft(localKey);
+		try { replaceState(`${window.location.pathname}?draft=${encodeURIComponent(id)}`, page.state); } catch { /* The address is rewritten by the next save. */ }
+		saving = 'saved';
+		saved = setTimeout(() => { saving = 'no'; }, 2000);
+	}
+
+	function submit(event: SubmitEvent) {
+		const pressed = (event.submitter as HTMLButtonElement | null)?.value ?? 'publish';
+		if (pressed === 'save') { event.preventDefault(); void saveDraft(); return; }
+		keep.flush();
+		markSent({ key: localKey, from: window.location.href, base: draft?.sha });
+		intent = pressed;
+		submitting = true;
 	}
 
 	/**
@@ -170,7 +239,7 @@
 	 * type's page, which answers with the form filled in for that type; nothing is saved by it.
 	 */
 	const retype = (to: ComposerKind) => postEntries([...formEntries('composer').filter(([name]) => name !== 'intent'), ['from', kind]],
-		`/new/${to}/?/retype${data.signedIn && data.draft ? `&draft=${encodeURIComponent(data.draft.id)}` : ''}`);
+		`/new/${to}/?/retype${draft ? `&draft=${encodeURIComponent(draft.id)}` : ''}`);
 
 	function locate() {
 		if (!navigator.geolocation) { locationError = 'This browser cannot share its location.'; return; }
@@ -201,29 +270,31 @@
 		<ComposerBar close={{ href: '/account', label: 'Close' }}>
 			<PostTypeMenu {kind} notes={to => convertFields(kind, to, fieldsFromForm(new URLSearchParams(formEntries('composer')))).notes} onchange={retype} />
 			{#snippet tools()}
-				<HillMenu currentKey={data.draft ? composerDraftKey(data.draft.id) : undefined} fresh={page.url.searchParams.has('saved')} />
-				<DraftsMenu drafts={data.draftsEnabled ? data.drafts : undefined} error={data.draftsError} content={data.contentDrafts} currentId={data.draft?.id} csrf={data.csrf} />
-				{#if data.draft}<ComposerMore draft={{ title: draftTitle }} remove={{ action: '?/discard', fields: { csrf: data.csrf, id: data.draft.id } }} />{/if}
+				<HillMenu currentKey={draft ? composerDraftKey(draft.id) : undefined} fresh={fresh || page.url.searchParams.has('saved')} />
+				<DraftsMenu drafts={data.draftsEnabled ? drafts : undefined} error={data.draftsError} content={data.contentDrafts} currentId={draft?.id} csrf={data.csrf} />
+				{#if draft}<ComposerMore draft={{ title: draftTitle }} remove={{ action: '?/discard', fields: { csrf: data.csrf, id: draft.id } }} />{/if}
 			{/snippet}
 			{#snippet actions()}
 				{#if data.draftsEnabled}
-					<Button type="submit" form="composer" name="intent" value="save" formnovalidate disabled={submitting || uploading > 0}>Save draft</Button>
+					<Button type="submit" form="composer" name="intent" value="save" formnovalidate disabled={submitting || saving === 'saving' || uploading + placing > 0}>{saving === 'saving' ? 'Saving…' : saving === 'saved' ? 'Saved' : 'Save draft'}</Button>
 				{/if}
-				<Button variant="primary" type="submit" form="composer" name="intent" value="publish" disabled={submitting || uploading > 0}>{submitting && intent === 'publish' ? 'Posting…' : 'Publish'}</Button>
+				<Button variant="primary" type="submit" form="composer" name="intent" value="publish" disabled={submitting || saving === 'saving' || uploading + placing > 0}>{submitting && intent === 'publish' ? 'Posting…' : 'Publish'}</Button>
 			{/snippet}
 		</ComposerBar>
 
-		{#if form?.message}<Notice tone="error">{form.message}</Notice>
+		{#if failure}<Notice tone="error">{failure}</Notice>
+		{:else if fresh}<!-- Saved here since: the button says so, and what the address said of the last page is done with. -->
+		{:else if form?.message}<Notice tone="error">{form.message}</Notice>
 		{:else if published}<Notice>Posted. <a href={published}>It will appear here</a> after the site rebuilds, usually within a few minutes.{#if page.url.searchParams.has('draft-kept')} The draft could not be removed; delete it from Drafts.{/if}</Notice>
 		{:else if page.url.searchParams.has('saved')}<Notice>Draft saved.</Notice>
 		{:else if page.url.searchParams.has('deleted')}<Notice>{page.url.searchParams.get('deleted') === 'post' ? 'Post deleted.' : 'Draft deleted.'}</Notice>{/if}
 
-		<form id="composer" class="composer" method="POST" action="?/submit" oninput={keep.touch} onchange={keep.touch} onsubmit={event => { keep.flush(); markSent({ key: localKey, from: window.location.href, base: data.signedIn ? data.draft?.sha : undefined }); intent = (event.submitter as HTMLButtonElement | null)?.value ?? 'publish'; submitting = true; }}>
+		<form id="composer" class="composer" method="POST" action="?/submit" oninput={keep.touch} onchange={keep.touch} onsubmit={submit}>
 			{#if intent}<input type="hidden" name="intent" value={intent} />{/if}
 			<input type="hidden" name="csrf" value={data.csrf} />
-			{#if data.draft}
-				<input type="hidden" name="draft-id" value={data.draft.id} />
-				<input type="hidden" name="draft-sha" value={data.draft.sha} />
+			{#if draft}
+				<input type="hidden" name="draft-id" value={draft.id} />
+				<input type="hidden" name="draft-sha" value={draft.sha} />
 			{/if}
 
 			{#snippet target(name: string, label: string, icon: IconName, required = true)}
@@ -371,10 +442,10 @@
 
 			{#if hasContent}
 				{#if rich && Editor}
-					<div class="rich"><Editor bind:value={content} label="Content" bare bind:mainImage={() => (kind === 'article' ? featured : undefined), src => { featured = src ?? ''; }} /></div>
+					<div class="rich"><Editor bind:this={richEditor} bind:value={content} label="Content" bare upload={inText && hasPhotos ? send : undefined} attach={kind === 'photo' && hasPhotos ? files => void upload(files, 'photo') : undefined} bind:uploading={placing} onerror={message => { uploadError = message; }} bind:mainImage={() => (kind === 'article' ? featured : undefined), src => { featured = src ?? ''; }} /></div>
 				{/if}
 				<div hidden={rich}>
-					<textarea class="body" class:mono={format !== 'text'} class:long={kind === 'article'} name="content" bind:value={content} placeholder={PLACEHOLDERS[kind]} aria-label="Content" rows={kind === 'article' ? 12 : 4}></textarea>
+					<MarkdownSource bind:this={sourceField} bind:value={content} label="Content" placeholder={PLACEHOLDERS[kind]} rows={kind === 'article' ? 12 : 4} mono={format !== 'text'} long={kind === 'article'} upload={inText && hasPhotos ? send : undefined} attach={kind === 'photo' && hasPhotos ? files => void upload(files, 'photo') : undefined} bind:uploading={placing} onerror={message => { uploadError = message; }} />
 				</div>
 			{/if}
 
@@ -411,7 +482,7 @@
 			{#if kind === 'video' && !videos.length}<p class="hint">Add a video with the video button below.</p>{/if}
 			{#if kind === 'audio' && !audio.length}<p class="hint">Add a recording with the microphone button below.</p>{/if}
 
-			{#if hasPhotos}
+			{#if hasPhotos && !inText}
 				<div class="panel row" hidden={!open.photoUrl}>
 					<label class="target grow"><Icon name="link" size={18} /><span class="visually-hidden">Photo URL</span><input id="field-photo-url" type="url" bind:value={photoUrl} placeholder="Add a photo by URL" autocomplete="off" spellcheck="false" /></label>
 					<Button variant="quiet" disabled={!photoUrl} onclick={() => { photos.push({ url: photoUrl, alt: '' }); photoUrl = ''; open.photoUrl = false; }}>Add</Button>
@@ -433,9 +504,9 @@
 
 			<ComposerToolbar>
 				{#if hasPhotos}
-					<Button variant="icon" icon="image" label="Add photos" onclick={() => photoInput?.click()} />
-					<input bind:this={photoInput} class="visually-hidden" tabindex="-1" type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/avif" multiple onchange={event => { void upload(event.currentTarget.files, 'photo'); event.currentTarget.value = ''; }} />
-					<Button variant="icon" icon="link" label="Add a photo by URL" pressed={open.photoUrl} onclick={() => reveal('photoUrl', 'field-photo-url')} />
+					<Button variant="icon" icon="image" label={inText ? 'Add images' : 'Add photos'} onclick={() => photoInput?.click()} />
+					<input bind:this={photoInput} class="visually-hidden" tabindex="-1" type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/avif" multiple onchange={event => { addPictures(event.currentTarget.files); event.currentTarget.value = ''; }} />
+					{#if !inText}<Button variant="icon" icon="link" label="Add a photo by URL" pressed={open.photoUrl} onclick={() => reveal('photoUrl', 'field-photo-url')} />{/if}
 				{/if}
 				{#if kind === 'video' && data.mediaEnabled}
 					<Button variant="icon" icon="video" label="Add a video" onclick={() => videoInput?.click()} />
@@ -486,8 +557,6 @@
 	.title.small { font-size: var(--fs-lg); }
 	.subtitle { color: var(--text-secondary); font-size: var(--fs-lg); }
 	.body { min-height: 6rem; resize: none; font-size: var(--fs-lg); line-height: var(--lh-normal); field-sizing: content; }
-	.body.long { min-height: 18rem; font-size: var(--fs-md); line-height: var(--lh-relaxed); }
-	.body.mono { font-family: var(--font-mono); font-size: var(--fs-base); }
 	.rich { margin: var(--space-1) 0; }
 	.target { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: 999px; color: var(--text-muted); }
 	.target:focus-within { border-color: var(--border-strong); color: var(--text-primary); }

@@ -10,7 +10,7 @@
 	import { sameImage } from '$lib/post-lead';
 
 	/** The rich editor's view of a FigureNode: edits go back to the node, and from there to Markdown. */
-	let { nodeKey, figure, kind = 'figure' }: { nodeKey: NodeKey; figure: Figure; kind?: FigureKind } = $props();
+	let { nodeKey, figure, kind = 'figure', uploading = false }: { nodeKey: NodeKey; figure: Figure; kind?: FigureKind; uploading?: boolean } = $props();
 
 	const editor = getEditor();
 	const mainImage = getMainImage();
@@ -66,4 +66,4 @@
 	});
 </script>
 
-<EditableFigure {figure} variant={kind} {selected} {main} onmain={mainImage ? on => mainImage.set(on ? figure.src : undefined) : undefined} onremove={remove} onchange={changes => withNode(node => node.setFigure(changes))} />
+<EditableFigure {figure} variant={kind} selected={selected && !uploading} {uploading} {main} onmain={mainImage && !uploading ? on => mainImage.set(on ? figure.src : undefined) : undefined} onremove={remove} onchange={changes => withNode(node => node.setFigure(changes))} />

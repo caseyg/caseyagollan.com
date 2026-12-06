@@ -16,6 +16,9 @@
 	import ComposerToolbar from '$lib/components/composer/ComposerToolbar.svelte';
 	import PostOptions from '$lib/components/composer/PostOptions.svelte';
 	import FrontmatterProperties from '$lib/components/editor/FrontmatterProperties.svelte';
+	import MarkdownSource from '$lib/components/editor/MarkdownSource.svelte';
+	import { mediaUpload } from '$lib/inline-image';
+	import { postAction } from '$lib/post-action';
 	import AttachedPhotos from '$lib/components/editor/AttachedPhotos.svelte';
 	import { Notice } from '$lib/components/ui';
 	import type { EditorFields, EditorSource } from '$lib/server/publishing/post-editor';
@@ -75,6 +78,23 @@
 	// An article's main image is one of the pictures in its text, kept as its `featured` property.
 	const picksMain = $derived(kindLabel === 'article' && !editor.readOnly.some(row => row.key === 'featured'));
 	let saving = $state(false);
+	// The stored version this page builds on. A save made here moves it on without the page being loaded again.
+	let revision = $state(untrack(() => editor.revision));
+	// What the last save made here said, in place of what the page was loaded with.
+	let answer = $state<{ message?: string; saved?: boolean }>();
+	const note = $derived(answer ?? form);
+	let savedHere = $state(false);
+	// Pictures dropped on the text, pasted into it or chosen with the image button go in where the cursor is.
+	const send = untrack(() => mediaUpload(csrf));
+	let placing = $state(0);
+	let uploadError = $state('');
+	let richEditor = $state<{ insertFiles: (files: File[]) => void }>();
+	let sourceField = $state<{ insertFiles: (files: File[]) => unknown }>();
+	let imageInput: HTMLInputElement | undefined = $state();
+	function addPictures(files: FileList | null) {
+		if (!files?.length) return;
+		if (rich) richEditor?.insertFiles(Array.from(files)); else void sourceField?.insertFiles(Array.from(files));
+	}
 	// Behind the bar's ⋯: the file on GitHub and the syndicate page.
 	const links = $derived<ComposerLink[]>([
 		...(editor.github ? [{ label: 'Open on GitHub', icon: 'github' as const, href: editor.github, external: true }] : []),
@@ -108,12 +128,49 @@
 	const keep = autosaver(() => {
 		const now = snapshot();
 		if (JSON.stringify(now) === pristine) dropLocalDraft(localKey);
-		else writeLocalDraft(localKey, now, { base: editor.revision });
+		else writeLocalDraft(localKey, now, { base: revision });
 	});
 	$effect(() => {
 		JSON.stringify(snapshot());
 		if (watching) keep.touch();
 	});
+
+	/**
+	 * Save, and Save draft, without leaving the page: the cursor and the scroll stay where they are,
+	 * and the answer's version is what the next save builds on. Publish, Unpublish and a save that
+	 * moves the post answer with another page, as before.
+	 */
+	async function save(pressed: string) {
+		keep.cancel();
+		const entries: [string, string][] = [...formEntries('editor').filter(([key]) => key !== 'intent'), ...(pressed ? [['intent', pressed] as [string, string]] : [])];
+		const sent = JSON.stringify(snapshot());
+		intent = pressed;
+		saving = true;
+		uploadError = '';
+		const result = await postAction<{ saved?: boolean | string; revision?: string; message?: string }, { message?: string }>(entries);
+		if (result.type === 'redirect') { dropLocalDraft(localKey); window.location.assign(result.location); return; }
+		saving = false;
+		intent = '';
+		if (result.type !== 'success') {
+			answer = { message: (result.type === 'failure' && result.data?.message) || 'The post could not be saved. What you wrote is kept in this browser; try again.' };
+			keep.touch();
+			return;
+		}
+		answer = { saved: true, message: result.data?.message };
+		savedHere = !!result.data?.saved;
+		if (result.data?.revision) revision = result.data.revision;
+		pristine = sent;
+		// Written while the save was on its way: kept here against the version just saved.
+		if (JSON.stringify(snapshot()) !== sent) writeLocalDraft(localKey, snapshot(), { base: revision }); else dropLocalDraft(localKey);
+	}
+
+	function submit(event: SubmitEvent) {
+		const pressed = (event.submitter as HTMLButtonElement | null)?.value ?? '';
+		if (pressed === 'save' || pressed === '') { event.preventDefault(); if (!saving) void save(pressed); return; }
+		keep.flush();
+		intent = pressed;
+		saving = true;
+	}
 
 	onMount(() => {
 		void tick().then(() => {
@@ -138,38 +195,39 @@
 <ComposerBar close={{ href: editor.pull ? '/new/' : base, label: editor.pull ? 'Back to the composer' : 'Back to the post' }} title={editor.retype ? undefined : `Edit ${kindLabel}`} icon={kindIcon}>
 	{#if editor.retype}<PostTypeMenu kind={editor.retype.kind} verb="Edit" notes={typeNotes} onchange={retype} />{/if}
 	{#snippet tools()}
-		{#if unpublished}<HillMenu currentKey={contentDraftKey(base)} fresh={!!form?.saved} />{/if}
-		<ComposerMore {links} draft={unpublished ? { title: draftTitle } : undefined} post={unpublished ? undefined : { title: draftTitle }} onunpublish={unpublished ? undefined : unpublish} remove={{ fields: { csrf, revision: editor.revision, intent: 'delete' } }} />
+		{#if unpublished}<HillMenu currentKey={contentDraftKey(base)} fresh={savedHere || !!form?.saved} />{/if}
+		<ComposerMore {links} draft={unpublished ? { title: draftTitle } : undefined} post={unpublished ? undefined : { title: draftTitle }} onunpublish={unpublished ? undefined : unpublish} remove={{ fields: { csrf, revision, intent: 'delete' } }} />
 	{/snippet}
 	{#snippet actions()}
 		{#if unpublished}
-			<Button type="submit" form="editor" name="intent" value="save" disabled={saving}>{saving && intent !== 'publish' ? 'Saving…' : 'Save draft'}</Button>
-			<Button variant="primary" type="submit" form="editor" name="intent" value="publish" disabled={saving}>{saving && intent === 'publish' ? 'Publishing…' : 'Publish'}</Button>
+			<Button type="submit" form="editor" name="intent" value="save" disabled={saving || placing > 0}>{saving && intent !== 'publish' ? 'Saving…' : 'Save draft'}</Button>
+			<Button variant="primary" type="submit" form="editor" name="intent" value="publish" disabled={saving || placing > 0}>{saving && intent === 'publish' ? 'Publishing…' : 'Publish'}</Button>
 		{:else}
-			<Button variant="primary" type="submit" form="editor" disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
+			<Button variant="primary" type="submit" form="editor" disabled={saving || placing > 0}>{saving ? 'Saving…' : 'Save'}</Button>
 		{/if}
 	{/snippet}
 </ComposerBar>
-{#if form?.message}<Notice tone={form.saved ? 'info' : 'error'}>{form.message}</Notice>
+{#if uploadError}<Notice tone="error">{uploadError}</Notice>{/if}
+{#if note?.message}<Notice tone={note.saved ? 'info' : 'error'}>{note.message}</Notice>
 {:else if merged}<Notice tone="info">Published. Pull request #{merged} was merged, and the public page appears after the site rebuilds, usually within a few minutes.</Notice>
 {:else if editor.pull}<Notice tone="info">This draft is on <a href={editor.pull.url} target="_blank" rel="noopener noreferrer">pull request #{editor.pull.number}</a> in the content repository. Save draft commits to its branch. Publish also merges it.</Notice>
 {:else if retyped}<Notice tone="info">Changed to {kindLabel === 'rsvp' ? 'RSVP' : kindLabel}.{#if !unpublished} The public page updates after the site rebuilds, usually within a few minutes.{/if}</Notice>
 {:else if restored}<Notice tone="info">Restored. The public page returns after the site rebuilds, usually within a few minutes.</Notice>
 {:else if moved}<Notice tone="info">Saved at this new address. The old one redirects here once the site rebuilds, usually within a few minutes.</Notice>{/if}
-<form id="editor" class="composer" method="POST" onsubmit={event => { keep.flush(); intent = (event.submitter as HTMLButtonElement | null)?.value ?? ''; saving = true; }}>
+<form id="editor" class="composer" method="POST" onsubmit={submit}>
 	{#if intent}<input type="hidden" name="intent" value={intent} />{/if}
 	<input type="hidden" name="csrf" value={csrf} />
-	<input type="hidden" name="revision" value={editor.revision} />
+	<input type="hidden" name="revision" value={revision} />
 	{#if !reaction}
 		<input class="title" class:small={!name && kindLabel !== 'article'} name="name" bind:value={name} placeholder={kindLabel === 'article' ? 'Title' : 'Title (optional)'} aria-label="Title" autocomplete="off" />
 	{/if}
 	<FrontmatterProperties bind:properties bind:status bind:slug {savedSlug} address={base.slice(0, base.lastIndexOf('/', base.length - 2) + 1)} suggestedSlug={name} readOnly={editor.readOnly} published={editor.published} updated={editor.updated} />
 	<AttachedPhotos bind:photos />
 	{#if rich && Editor}
-		<div class="rich"><Editor bind:value={content} label="Content" bare bind:mainImage={() => (picksMain ? properties.featured?.[0] ?? '' : undefined), src => { if (src) properties.featured = [src]; else { const { featured: _, ...rest } = properties; properties = rest; } }} /></div>
+		<div class="rich"><Editor bind:this={richEditor} bind:value={content} label="Content" bare upload={reaction ? undefined : send} bind:uploading={placing} onerror={message => { uploadError = message; }} bind:mainImage={() => (picksMain ? properties.featured?.[0] ?? '' : undefined), src => { if (src) properties.featured = [src]; else { const { featured: _, ...rest } = properties; properties = rest; } }} /></div>
 	{/if}
 	<div hidden={rich}>
-		<textarea class="body" class:mono={format !== 'text'} name="content" bind:value={content} placeholder={reaction ? 'Add a comment (optional)' : 'Write something'} aria-label="Content" rows={reaction ? 3 : 8}></textarea>
+		<MarkdownSource bind:this={sourceField} bind:value={content} label="Content" placeholder={reaction ? 'Add a comment (optional)' : 'Write something'} rows={reaction ? 3 : 8} mono={format !== 'text'} upload={reaction ? undefined : send} bind:uploading={placing} onerror={message => { uploadError = message; }} />
 	</div>
 	{#if editor.convertedFromHtml}<p class="hint">This post was stored as HTML. It opens as Markdown, and saving stores it as Markdown.</p>
 	{:else if format === 'html'}<p class="hint">This post uses HTML that has no Markdown equivalent, so it stays HTML.</p>{/if}
@@ -178,6 +236,10 @@
 			bind:attribution={() => properties['ai-attribution']?.[0] ?? '', next => { if (next) properties['ai-attribution'] = [next]; else { const { 'ai-attribution': _, ...rest } = properties; properties = rest; } }} />
 	</div>
 	<ComposerToolbar label="Post options">
+		{#if !reaction}
+			<Button variant="icon" icon="image" label="Add images" onclick={() => imageInput?.click()} />
+			<input bind:this={imageInput} class="visually-hidden" tabindex="-1" type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/avif" multiple onchange={event => { addPictures(event.currentTarget.files); event.currentTarget.value = ''; }} />
+		{/if}
 		<Button variant="icon" icon="sliders" label="Format" pressed={showOptions} onclick={() => { showOptions = !showOptions; }} />
 		{#snippet end()}<span class="count">{content.length || ''}</span>{/snippet}
 	</ComposerToolbar>
@@ -192,13 +254,11 @@
 	[hidden] { display: none !important; }
 	a { color: inherit; text-decoration-thickness: from-font; text-underline-offset: var(--underline-offset); }
 	.composer { display: flex; flex-direction: column; gap: var(--space-2); }
-	input, textarea { font: inherit; color: var(--text-primary); }
-	input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 1; }
-	.title, .body { width: 100%; box-sizing: border-box; padding: 0; border: 0; background: transparent; outline: none; }
+	input { font: inherit; color: var(--text-primary); }
+	input::placeholder { color: var(--text-muted); opacity: 1; }
+	.title { width: 100%; box-sizing: border-box; padding: 0; border: 0; background: transparent; outline: none; }
 	.title { font-size: var(--fs-2xl); font-weight: var(--fw-semibold); line-height: var(--lh-tight); letter-spacing: var(--tracking-tight); }
 	.title.small { font-size: var(--fs-lg); font-weight: var(--fw-regular); }
-	.body { min-height: 6rem; resize: none; font-size: var(--fs-lg); line-height: var(--lh-normal); field-sizing: content; }
-	.body.mono { font-family: var(--font-mono); font-size: var(--fs-base); }
 	.rich { margin: var(--space-1) 0; }
 	.count { min-width: 2.5rem; color: var(--text-muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; text-align: right; }
 	.hint { margin: var(--space-1) 0; color: var(--text-muted); font-size: var(--fs-sm); line-height: var(--lh-normal); }

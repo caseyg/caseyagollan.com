@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { SegmentedPill, Button, Chip, ContextMenu, TextField, type ContextMenuItem } from '$lib/components/ui';
+	import { SegmentedPill, Button, Chip, ContextMenu, Spinner, TextField, type ContextMenuItem } from '$lib/components/ui';
 	import { onHold } from '$lib/hold';
 	import { portal } from '$lib/portal';
 	import { sanitizeCaption, type Figure, type FigureAlign } from '$lib/markdown-figure';
@@ -23,9 +23,11 @@
 		main?: boolean;
 		/** Called to make it the main image, or to stop it being one. Leave out where a post has none to choose. */
 		onmain?: (main: boolean) => void;
+		/** The picture is still on its way to the site: it shows faded under a turning ring, and has nothing to edit yet. */
+		uploading?: boolean;
 	}
 
-	let { figure, variant = 'figure', selected = false, onchange, onremove, onselect, main = false, onmain }: Props = $props();
+	let { figure, variant = 'figure', selected = false, onchange, onremove, onselect, main = false, onmain, uploading = false }: Props = $props();
 
 	// The controls float above the picture. Where the editor's own edge is too close above to show them
 	// (a picture at the top of a post, or scrolled to the top of the editor), they sit on the picture's top edge instead.
@@ -103,7 +105,7 @@
 	}
 </script>
 
-<figure bind:this={root} class="editable-figure {variant}" class:align-right={variant === 'figure' && figure.align !== 'full'} class:narrow={variant === 'figure' && figure.align === 'narrow'} class:selected>
+<figure bind:this={root} class="editable-figure {variant}" class:align-right={variant === 'figure' && figure.align !== 'full'} class:narrow={variant === 'figure' && figure.align === 'narrow'} class:selected class:uploading aria-busy={uploading || undefined}>
 	{#if selected && !photo}
 		<div bind:this={controls} class="controls" class:inside role="toolbar" aria-label={variant === 'image' ? 'Image' : 'Figure'}>
 			{#if !photo}<SegmentedPill size="sm" label="Placement" {segments} value={figure.align} onValueChange={(align) => onchange?.({ align: align as FigureAlign })} />{/if}
@@ -118,6 +120,7 @@
 		<button type="button" class="image" class:holdable={!!onmain} aria-label={variant === 'image' ? 'Select image' : 'Select figure'} onclick={() => onselect?.()} oncontextmenu={contextmenu} use:hold>
 			<img src={figure.src} alt={figure.alt} draggable={onmain ? false : undefined} />
 			{#if main && onmain}<Chip variant="soft" class="main-mark">Main image</Chip>{/if}
+			{#if uploading}<Spinner over label="Uploading" />{/if}
 		</button>
 		<!-- Out of the editor's text, which would otherwise style the menu and take it for its own. -->
 		{#if onmain}<div {@attach portal}><ContextMenu bind:this={menu} items={menuItems} onAction={() => onmain?.(!main)} /></div>{/if}
@@ -204,6 +207,14 @@
 	.photo figcaption:focus {
 		border-bottom-color: var(--border-strong);
 		color: var(--text-primary);
+	}
+
+	.uploading .image img {
+		opacity: 0.4;
+	}
+
+	.uploading figcaption {
+		display: none;
 	}
 
 	.editable-figure.selected .image img {
