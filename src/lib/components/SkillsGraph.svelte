@@ -21,8 +21,11 @@
 		focusNodeId = $bindable(),
 		insightsData,
 		loadingTopics = [],
-		onNodeContextMenu
+		onNodeContextMenu,
+		graph
 	}: {
+		/** The topics and their connections, when they aren't the build's (a graph saved since). */
+		graph?: { nodes: Node[]; links: Link[] };
 		onTopicClick?: (topic: string | null) => void;
 		/** Given only to the owner: a right-click on a node opens their menu instead of the browser's. */
 		onNodeContextMenu?: (node: Node, event: MouseEvent) => void;
@@ -33,11 +36,24 @@
 
 	let graphContainer: HTMLDivElement;
 	let focusedNode: string | null = $state(null);
+	const base = $derived(graph ?? { nodes: allNodes, links: allLinks });
+
+	// A graph saved since the build is drawn in place, keeping the focus where its topic still exists.
+	let drawn: typeof base | undefined;
+	$effect(() => {
+		const next = base;
+		if (drawn && drawn !== next && simulation) {
+			const kept = focusedNode && next.nodes.some((node) => node.id === focusedNode) ? focusedNode : 'Casey';
+			applyFocusMode(kept);
+			if (kept !== focusNodeId) focusNodeId = kept;
+		}
+		drawn = next;
+	});
 
 	// Focusing a node further from Casey rises; coming back toward the center falls.
 	const DEPTH: Partial<Record<Node['type'], number>> = { center: 0, category: 1, subcategory: 2, node: 3 };
 	function cueFocus(next: Pick<Node, 'id' | 'type'>) {
-		const from = focusedNode ? allNodes.find((node) => node.id === focusedNode) ?? shownNodes.find((node) => node.id === focusedNode) : undefined;
+		const from = focusedNode ? base.nodes.find((node) => node.id === focusedNode) ?? shownNodes.find((node) => node.id === focusedNode) : undefined;
 		const deeper = (DEPTH[next.type] ?? 3) >= (from ? DEPTH[from.type] ?? 3 : 0);
 		cue('select', { direction: deeper ? 'forward' : 'back' });
 	}
@@ -298,7 +314,7 @@
 			});
 		}
 
-		if (!insightsData) return forLayout([...allNodes], [...allLinks, ...dynamicLinks]);
+		if (!insightsData) return forLayout([...base.nodes], [...base.links, ...dynamicLinks]);
 
 		// Create citation nodes and recommended topic nodes for each topic
 		insightsData.forEach((insight, topicId) => {
@@ -337,7 +353,7 @@
 				console.log(`📌 Topic "${topicId}" has ${insight.recommendedTopics.length} recommendations:`, insight.recommendedTopics);
 				insight.recommendedTopics.forEach((recommendedTopic) => {
 					// Only add as a new node if it doesn't already exist in the base graph or dynamic nodes
-					const existsInBase = allNodes.some(n => n.id === recommendedTopic);
+					const existsInBase = base.nodes.some(n => n.id === recommendedTopic);
 					if (!existsInBase && !dynamicNodeIds.has(recommendedTopic)) {
 						console.log(`  ✅ Creating new node for "${recommendedTopic}"`);
 						dynamicNodes.push({
@@ -362,11 +378,11 @@
 		});
 
 		// Pinned sources can name a topic that isn't in the graph yet; a link to a missing node breaks the layout.
-		const nodes = [...allNodes, ...dynamicNodes];
+		const nodes = [...base.nodes, ...dynamicNodes];
 		const ids = new Set(nodes.map((n) => n.id));
 		return forLayout(
 			nodes.filter((n) => n.type !== 'citation' || ids.has(n.parent ?? '')),
-			[...allLinks, ...dynamicLinks.filter((l) => ids.has(endpoint(l.source)) && ids.has(endpoint(l.target)))]
+			[...base.links, ...dynamicLinks.filter((l) => ids.has(endpoint(l.source)) && ids.has(endpoint(l.target)))]
 		);
 	}
 
@@ -957,7 +973,7 @@
 			// Wait for the simulation to settle a bit
 			setTimeout(() => {
 				// Get category nodes (direct children of Casey)
-				const categoryNodes = allNodes.filter(n => n.type === 'category');
+				const categoryNodes = base.nodes.filter(n => n.type === 'category');
 				if (categoryNodes.length > 0) {
 					// Pick a random category node
 					const randomNode = categoryNodes[Math.floor(Math.random() * categoryNodes.length)];
