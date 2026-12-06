@@ -252,7 +252,7 @@
 	}
 </script>
 
-<svelte:window onpagehide={keep.flush} />
+<svelte:window onpagehide={keep.flush} onkeydown={event => { if (data.signedIn && data.draftsEnabled && event.key === 's' && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey) { event.preventDefault(); if (!submitting && uploading + placing === 0) void saveDraft(); } }} />
 <svelte:document onvisibilitychange={() => { if (document.hidden) keep.flush(); }} />
 
 <svelte:head>
@@ -276,7 +276,8 @@
 			{/snippet}
 			{#snippet actions()}
 				{#if data.draftsEnabled}
-					<Button type="submit" form="composer" name="intent" value="save" formnovalidate disabled={submitting || saving === 'saving' || uploading + placing > 0}>{saving === 'saving' ? 'Saving…' : saving === 'saved' ? 'Saved' : 'Save draft'}</Button>
+					<!-- Pressing it leaves the cursor in the text. -->
+					<Button type="submit" form="composer" name="intent" value="save" formnovalidate onmousedown={(event: MouseEvent) => event.preventDefault()} disabled={submitting || saving === 'saving' || uploading + placing > 0}>{saving === 'saving' ? 'Saving…' : saving === 'saved' ? 'Saved' : 'Save draft'}</Button>
 				{/if}
 				<Button variant="primary" type="submit" form="composer" name="intent" value="publish" disabled={submitting || saving === 'saving' || uploading + placing > 0}>{submitting && intent === 'publish' ? 'Posting…' : 'Publish'}</Button>
 			{/snippet}

@@ -187,7 +187,7 @@
 	});
 </script>
 
-<svelte:window onpagehide={keep.flush} />
+<svelte:window onpagehide={keep.flush} onkeydown={event => { if (event.key === 's' && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey) { event.preventDefault(); if (!saving && placing === 0) void save(unpublished ? 'save' : ''); } }} />
 <svelte:document onvisibilitychange={() => { if (document.hidden) keep.flush(); }} />
 
 <svelte:head><title>Edit {kindLabel} — Casey Gollan</title></svelte:head>
@@ -200,10 +200,10 @@
 	{/snippet}
 	{#snippet actions()}
 		{#if unpublished}
-			<Button type="submit" form="editor" name="intent" value="save" disabled={saving || placing > 0}>{saving && intent !== 'publish' ? 'Saving…' : 'Save draft'}</Button>
+			<Button type="submit" form="editor" name="intent" value="save" onmousedown={(event: MouseEvent) => event.preventDefault()} disabled={saving || placing > 0}>{saving && intent !== 'publish' ? 'Saving…' : 'Save draft'}</Button>
 			<Button variant="primary" type="submit" form="editor" name="intent" value="publish" disabled={saving || placing > 0}>{saving && intent === 'publish' ? 'Publishing…' : 'Publish'}</Button>
 		{:else}
-			<Button variant="primary" type="submit" form="editor" disabled={saving || placing > 0}>{saving ? 'Saving…' : 'Save'}</Button>
+			<Button variant="primary" type="submit" form="editor" onmousedown={(event: MouseEvent) => event.preventDefault()} disabled={saving || placing > 0}>{saving ? 'Saving…' : 'Save'}</Button>
 		{/if}
 	{/snippet}
 </ComposerBar>
