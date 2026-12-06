@@ -1,30 +1,41 @@
+<script module lang="ts">
+	const round = (n: number) => Math.round(n * 100) / 100;
+	/** "AI" as one stroked path, centred on (cx, cy) and h tall: the same letters on every sign. */
+	function letters(cx: number, cy: number, h: number): string {
+		const w = h * 0.84, gap = h * 0.42, x = cx - (w + gap) / 2, top = cy - h / 2, base = cy + h / 2, bar = base - h * 0.3;
+		const at = (y: number) => ((base - y) / h) * (w / 2);
+		return `M${round(x)} ${round(base)} ${round(x + w / 2)} ${round(top)} ${round(x + w)} ${round(base)}M${round(x + at(bar))} ${round(bar)}H${round(x + w - at(bar))}M${round(x + w + gap)} ${round(top)}V${round(base)}`;
+	}
+	// Each step has a shape of its own, so the sign reads without its colour: round, diamond, triangle, octagon.
+	const SIGNS = {
+		none: { shape: 'M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20Z', ai: letters(12, 12, 6.6) },
+		some: { shape: 'M12 2 22 12 12 22 2 12Z', ai: letters(12, 12, 5.8) },
+		mostly: { shape: 'M12 3 22 20.5H2Z', ai: letters(12, 15.4, 5.8) },
+		slop: { shape: 'M8 2.4h8L21.6 8v8L16 21.6H8L2.4 16V8Z', ai: letters(12, 12, 6.6) }
+	} as const;
+</script>
+
 <script lang="ts">
 	import { AI_LEVELS, type AiLevel } from '$lib/authorship';
 
 	/**
-	 * How much of a post is an AI's, as a sign: "AI" struck out in green for none, a warning
-	 * triangle in yellow for some and orange for mostly, a red no-entry for all of it. Colours
-	 * are the `--level-ai-*` tokens.
+	 * How much of a post is an AI's, as a sign. All four are one drawing: a filled shape with
+	 * "AI" set in it, the shape and its colour changing by step (green round, yellow diamond,
+	 * orange triangle, red octagon), and "AI" struck through on the first. Colours are the
+	 * `--level-ai-*` tokens.
 	 */
 	let { level, label = false }: { level: AiLevel; /** The step's name beside the sign. */ label?: boolean } = $props();
 	const name = $derived(AI_LEVELS[level].name);
+	const sign = $derived(SIGNS[level]);
 </script>
 
 <span class="ai-level ai-level--{level}" role="img" aria-label={name} title={label ? undefined : name}>
 	<svg viewBox="0 0 24 24" aria-hidden="true">
+		<path class="shape" d={sign.shape} />
+		<path class="ai" d={sign.ai} />
 		{#if level === 'none'}
-			<!-- The stroke clears a gap through the letters, so the two read apart at text size. -->
-			<mask id="ai-level-strike"><rect width="24" height="24" fill="white" /><path d="M3 21 21 3" stroke="black" stroke-width="3.6" /></mask>
-			<circle cx="12" cy="12" r="10.5" fill="none" stroke="currentColor" stroke-width="1.8" />
-			<path d="M6 16.2 9.2 7.8l3.2 8.4M7.2 13.5h4M16.4 7.8v8.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" mask="url(#ai-level-strike)" />
-			<path d="M4.6 19.4 19.4 4.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-		{:else if level === 'slop'}
-			<circle cx="12" cy="12" r="11" fill="currentColor" />
-			<rect x="5.5" y="10" width="13" height="4" rx="1" class="cut" />
-		{:else}
-			<path d="M10.3 2.9a2 2 0 0 1 3.4 0l9 15.1a2 2 0 0 1-1.7 3H3a2 2 0 0 1-1.7-3Z" fill="currentColor" />
-			<path d="M12 8.5v5.2" fill="none" class="cut-line" stroke-width="2.2" stroke-linecap="round" />
-			<circle cx="12" cy="17.3" r="1.3" class="cut" />
+			<path class="gap" d="M6.2 17.8 17.8 6.2" />
+			<path class="strike" d="M6.2 17.8 17.8 6.2" />
 		{/if}
 	</svg>
 	{#if label}<span>{name}</span>{/if}
@@ -41,14 +52,32 @@
 		flex: none;
 		width: 1.15em;
 		height: 1.15em;
+		fill: none;
+		stroke-linecap: round;
+		stroke-linejoin: round;
 	}
 
-	.ai-level--none svg { color: var(--level-ai-none); }
-	.ai-level--some svg { color: var(--level-ai-some); }
-	.ai-level--mostly svg { color: var(--level-ai-mostly); }
-	.ai-level--slop svg { color: var(--level-ai-slop); }
+	.ai-level--none { --sign: var(--level-ai-none); }
+	.ai-level--some { --sign: var(--level-ai-some); }
+	.ai-level--mostly { --sign: var(--level-ai-mostly); }
+	.ai-level--slop { --sign: var(--level-ai-slop); }
 
-	.cut { fill: var(--level-ai-cut); }
-	.cut-line { stroke: var(--level-ai-cut); }
-	.ai-level--slop .cut { fill: white; }
+	/* The stroke, in the fill's colour, rounds the corners. */
+	.shape {
+		fill: var(--sign);
+		stroke: var(--sign);
+		stroke-width: 2;
+	}
+
+	.ai,
+	.strike {
+		stroke: var(--level-ai-cut);
+		stroke-width: 1.5;
+	}
+
+	.gap {
+		stroke: var(--sign);
+		stroke-width: 3.1;
+		stroke-linecap: butt;
+	}
 </style>

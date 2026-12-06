@@ -35,12 +35,23 @@
 		const seen = new Set<string>();
 		return groups.map((group) => ({ ...group, items: group.items.filter((item) => !seen.has(item) && seen.add(item)) })).filter((group) => group.items.length);
 	});
+	// The group the text names one of, whose mark and name then lead the field.
+	const held = $derived(groups.find((group) => group.items.some((item) => item.toLowerCase() === value.trim().toLowerCase())));
+	let lead = $state(0);
 </script>
 
 <Autocomplete bind:value openOnFocus>
 	<div class="text-field suggest-field {bare ? 'text-field--bare' : ''}">
 		<AutocompleteLabel class={hideLabel || bare ? 'visually-hidden' : 'text-field-label'}>{label}</AutocompleteLabel>
-		<AutocompleteInput class="text-field-control" {name} {placeholder} autocomplete="off" autocapitalize="off" spellcheck={false} />
+		<div class="suggest-field-box" data-lead={held ? '' : undefined} style:--suggest-lead="{lead}px">
+			{#if held}
+				<span class="suggest-field-lead" bind:clientWidth={lead}>
+					{#if held.icon}<span class="suggest-field-icon" style:color={held.color} aria-hidden="true">{@html held.icon}</span>{/if}
+					<span class="suggest-field-group">{held.name}</span>
+				</span>
+			{/if}
+			<AutocompleteInput class="text-field-control" {name} {placeholder} autocomplete="off" autocapitalize="off" spellcheck={false} />
+		</div>
 	</div>
 	<AutocompleteContent class="choice-menu suggest-field-menu" align={bare ? 'end' : 'start'} sideOffset={4} collisionPadding={8}>
 		<AutocompleteList>
@@ -67,6 +78,39 @@
 
 	:global(.suggest-field-menu) {
 		max-height: min(var(--available-height), 20rem);
+	}
+
+	/* The mark and name of the group the text belongs to sit in the field, before the text. */
+	:global(.suggest-field-box) {
+		position: relative;
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: var(--space-2);
+		min-width: 0;
+	}
+
+	:global(.suggest-field-lead) {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		gap: var(--space-2);
+		pointer-events: none;
+	}
+
+	:global(.suggest-field:not(.text-field--bare) .suggest-field-lead) {
+		position: absolute;
+		inset-inline-start: 0.65rem;
+	}
+
+	:global(.suggest-field:not(.text-field--bare) .suggest-field-box[data-lead] .text-field-control) {
+		padding-inline-start: calc(0.65rem + var(--suggest-lead) + var(--space-2));
+	}
+
+	/* In a row the text hugs the end, so the field is as wide as its text and the mark sits by it. */
+	:global(.text-field--bare .suggest-field-box[data-lead] .text-field-control) {
+		width: auto;
+		field-sizing: content;
 	}
 
 	:global(.suggest-field-icon) {
