@@ -5,6 +5,7 @@
 	import HomeAbout from '$lib/components/home/HomeAbout.svelte';
 	import HomeTextLive from '$lib/components/home/HomeTextLive.svelte';
 	import { PostCard } from '$lib/components/posts';
+	import NoteCard from '$lib/components/posts/NoteCard.svelte';
 	import { Button, Corner, Divider, SegmentedPill } from '$lib/components/ui';
 	import { liveHomeAbout } from '$lib/home-about-client.svelte';
 	import type { PageData } from './$types';
@@ -56,13 +57,14 @@
 	<section class="band band--tight">
 		{@render heading('Notes', '/type/notes/', 'All notes')}
 		<div class="note-row">
-			{#each data.noteCards as post (post.filePath)}<PostCard {post} compact showType={false} />{/each}
+			{#each data.noteCards as post (post.filePath)}<NoteCard {post} thumbs counts />{/each}
 		</div>
 	</section>
 	<GraphHero size="band" intro={home.about.intro} editable={home.editable} onsave={(text) => home.save({ intro: text })} />
 	<section class="band band--tight about">
 		<HomeAbout about={home.about} html={home.html} editable={home.editable} save={home.save} />
 	</section>
+	<img src="/sisu.gif" alt="Monument to Finnish Sisu. Rocks are arranged into a large mound at the edge of a grassy plateau, overlooking fields, forests, and lakes, under a bright cloudy sky." class="sisu" />
 
 <style>
 	.band {
@@ -116,7 +118,7 @@
 	.front {
 		display: grid;
 		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-		gap: var(--spacing-lg);
+		gap: calc(var(--spacing-lg) * 1.5);
 		align-items: start;
 	}
 
@@ -137,9 +139,21 @@
 		scroll-snap-align: start;
 	}
 
+	.sisu {
+		display: block;
+		width: 50vw;
+		max-width: var(--content-max-width);
+		margin: var(--spacing-lg) auto;
+		padding: 0 var(--spacing-md);
+	}
+
 	@media (max-width: 900px) {
 		.front {
 			grid-template-columns: 1fr;
+		}
+
+		.sisu {
+			width: 100%;
 		}
 	}
 </style>

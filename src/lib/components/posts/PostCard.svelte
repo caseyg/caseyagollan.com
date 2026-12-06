@@ -64,6 +64,7 @@
 		{activeTag}
 		indexActivities={post.indexActivities}
 		action={getPostAction(post)}
+		packed={featured}
 	/>
 
 	<PostTitle {post} href={isArticle ? permalink : undefined} size={featured ? 'display' : 'subtitle'} />

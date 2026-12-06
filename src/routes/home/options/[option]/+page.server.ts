@@ -29,7 +29,7 @@ export const load: PageServerLoad = async ({ params, fetch }) => {
 		...(await loadHomeAbout(fetch, building)),
 		option: params.option as HomeOption,
 		homeText,
-		noteCards: own.filter((post) => post.type === 'note').slice(0, 4),
+		noteCards: own.filter((post) => post.type === 'note').slice(0, 3),
 		// A card shows a summary or the first words, so the rest of an article needn't travel with the page.
 		articleCards: own.filter((post) => post.type === 'article').slice(0, 4).map((post) => ({ ...post, content: post.content.slice(0, 600) }))
 	};

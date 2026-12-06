@@ -29,10 +29,12 @@
 		byline?: boolean;
 		/** More chips beside the links out, such as the post's response counts. */
 		actions?: Snippet;
+		/** A row under the post's content, inside the card, such as its response counts where they would crowd the meta line. */
+		footer?: Snippet;
 		children: Snippet;
 	}
 
-	let { author, date, url, sources = [], editHref, connected = false, hEntry = false, context, marks = [], byline = true, actions, children }: Props = $props();
+	let { author, date, url, sources = [], editHref, connected = false, hEntry = false, context, marks = [], byline = true, actions, footer, children }: Props = $props();
 </script>
 
 <article class="social-post" class:h-entry={hEntry} class:connected class:content-only={!byline}>
@@ -71,6 +73,7 @@
 		{/if}
 		{#if context && byline}<div class="context">{@render context()}</div>{/if}
 		<div class="body">{@render children()}</div>
+		{#if footer}<div class="footer">{@render footer()}</div>{/if}
 	</div>
 </article>
 
@@ -200,6 +203,19 @@
 		text-wrap: pretty;
 	}
 
+	.footer {
+		display: flex;
+		margin-top: var(--space-2);
+		margin-left: calc(-1 * var(--space-2));
+		color: var(--text-muted);
+		font-size: var(--fs-sm);
+	}
+
+	/* A post nobody has answered yet has nothing to show there. */
+	.footer:not(:has(*)) {
+		display: none;
+	}
+
 	.body :global(p) {
 		margin: 0 0 var(--space-2);
 	}
@@ -232,6 +248,7 @@
 		}
 
 		.context,
+		.footer,
 		.body {
 			grid-column: 1 / -1;
 		}
