@@ -50,11 +50,11 @@
 	const beside = $derived(compact || featured);
 </script>
 
-<article class="{post.microformatType ?? 'h-entry'} post" class:compact class:featured>
+<article class="{post.microformatType ?? 'h-entry'} post" class:has-thumb={lead.length > 0} class:compact class:featured>
 	{#each anchors as id (id)}<span {id} class="anchor" aria-hidden="true"></span>{/each}
 	<HCard variant="author" />
 
-	{#if lead.length}<a href={permalink} class="lead" tabindex="-1" aria-hidden="true"><PostMedia photos={lead.slice(0, 1)} lead thumb={compact} /></a>{/if}
+	{#if lead.length}<a href={permalink} class="thumb" tabindex="-1" aria-hidden="true"><PostMedia photos={lead.slice(0, 1)} lead thumb /></a>{/if}
 
 	<PostMeta
 		type={post.type}
@@ -108,22 +108,36 @@
 		top: calc(-1 * (var(--nav-lane) + var(--space-3)));
 	}
 
-	.lead {
+	/* An article's main image is a thumbnail to the left of everything else on the card. */
+	.has-thumb {
+		display: grid;
+		grid-template-columns: 6rem minmax(0, 1fr);
+		column-gap: var(--space-4);
+		align-items: start;
+	}
+
+	.has-thumb > :global(*) {
+		grid-column: 2;
+	}
+
+	.has-thumb > .thumb {
 		display: block;
+		grid-column: 1;
+		grid-row: 1 / span 12;
 	}
 
-	/* Compact: an article's picture is a thumbnail beside its words. */
-	.compact .lead {
-		float: right;
-		margin: 0 0 var(--space-2) var(--space-3);
+	.has-thumb :global(.read-more) {
+		justify-self: start;
 	}
 
-	.compact::after {
-		content: '';
-		display: block;
-		clear: both;
+	@media (max-width: 480px) {
+		.has-thumb {
+			grid-template-columns: 4.5rem minmax(0, 1fr);
+			column-gap: var(--space-3);
+		}
 	}
 
+	/* Compact: an article's summary is three lines. */
 	.compact .preview {
 		display: -webkit-box;
 		overflow: hidden;

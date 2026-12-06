@@ -6,11 +6,15 @@
 	import type { Figure } from '$lib/markdown-figure';
 	import EditableFigure from './EditableFigure.svelte';
 	import { $isFigureNode as isFigureNode, type FigureKind } from './figure-node';
+	import { getMainImage } from './main-image';
+	import { sameImage } from '$lib/post-lead';
 
 	/** The rich editor's view of a FigureNode: edits go back to the node, and from there to Markdown. */
 	let { nodeKey, figure, kind = 'figure' }: { nodeKey: NodeKey; figure: Figure; kind?: FigureKind } = $props();
 
 	const editor = getEditor();
+	const mainImage = getMainImage();
+	const main = $derived(sameImage(mainImage?.src, figure.src));
 	let selected = $state(false);
 
 	const withNode = (action: (node: import('./figure-node').FigureNode) => void) =>
@@ -62,4 +66,4 @@
 	});
 </script>
 
-<EditableFigure {figure} variant={kind} {selected} onremove={remove} onchange={changes => withNode(node => node.setFigure(changes))} />
+<EditableFigure {figure} variant={kind} {selected} {main} onmain={mainImage ? on => mainImage.set(on ? figure.src : undefined) : undefined} onremove={remove} onchange={changes => withNode(node => node.setFigure(changes))} />

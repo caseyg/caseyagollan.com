@@ -65,6 +65,8 @@
 	let location = $state(value('location'));
 	let category = $state(value('category'));
 	let replyTo = $state(value('in-reply-to'));
+	// An article's main image, chosen from the pictures in its text.
+	let featured = $state(value('featured'));
 	let syndicateTo = $state<string[]>((initial['syndicate-to'] as string[] | undefined) ?? []);
 	let photos = $state<{ url: string; alt: string }[]>(((initial.photo as string[] | undefined) ?? []).map((url, index) => ({ url, alt: (initial['photo-alt'] as string[] | undefined)?.[index] ?? '' })));
 	let videos = $state<string[]>((initial.video as string[] | undefined) ?? []);
@@ -114,7 +116,7 @@
 	// Uploads, removed attachments and the rich editor change the post without an input event on the form.
 	let watching = false;
 	$effect(() => {
-		JSON.stringify([content, format, location, category, replyTo, rating, syndicateTo, photos, videos, audio, children, legs]);
+		JSON.stringify([content, format, location, category, replyTo, featured, rating, syndicateTo, photos, videos, audio, children, legs]);
 		if (watching) keep.touch();
 	});
 
@@ -272,6 +274,7 @@
 			{:else if kind === 'food' || kind === 'drink'}
 				<input class="title" name="food-name" value={value('food-name')} placeholder={kind === 'food' ? 'What did you eat?' : 'What did you drink?'} aria-label={kind === 'food' ? 'What you ate' : 'What you drank'} required autocomplete="off" />
 			{/if}
+			{#if kind === 'article' && featured}<input type="hidden" name="featured" value={featured} />{/if}
 			{#if kind === 'article'}<input class="subtitle" name="summary" value={value('summary')} placeholder="Summary (optional)" aria-label="Summary" autocomplete="off" />{/if}
 
 			{#if kind === 'event'}
@@ -368,7 +371,7 @@
 
 			{#if hasContent}
 				{#if rich && Editor}
-					<div class="rich"><Editor bind:value={content} label="Content" bare /></div>
+					<div class="rich"><Editor bind:value={content} label="Content" bare bind:mainImage={() => (kind === 'article' ? featured : undefined), src => { featured = src ?? ''; }} /></div>
 				{/if}
 				<div hidden={rich}>
 					<textarea class="body" class:mono={format !== 'text'} class:long={kind === 'article'} name="content" bind:value={content} placeholder={PLACEHOLDERS[kind]} aria-label="Content" rows={kind === 'article' ? 12 : 4}></textarea>

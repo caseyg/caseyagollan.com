@@ -72,6 +72,8 @@
 	let Editor = $state<typeof import('$lib/components/MarkdownEditor.svelte').default>();
 	let source = $state(false);
 	const rich = $derived(!!Editor && format === 'markdown' && !source);
+	// An article's main image is one of the pictures in its text, kept as its `featured` property.
+	const picksMain = $derived(kindLabel === 'article' && !editor.readOnly.some(row => row.key === 'featured'));
 	let saving = $state(false);
 	// Behind the bar's ⋯: the file on GitHub and the syndicate page.
 	const links = $derived<ComposerLink[]>([
@@ -164,7 +166,7 @@
 	<FrontmatterProperties bind:properties bind:status bind:slug {savedSlug} address={base.slice(0, base.lastIndexOf('/', base.length - 2) + 1)} suggestedSlug={name} readOnly={editor.readOnly} published={editor.published} updated={editor.updated} />
 	<AttachedPhotos bind:photos />
 	{#if rich && Editor}
-		<div class="rich"><Editor bind:value={content} label="Content" bare /></div>
+		<div class="rich"><Editor bind:value={content} label="Content" bare bind:mainImage={() => (picksMain ? properties.featured?.[0] ?? '' : undefined), src => { if (src) properties.featured = [src]; else { const { featured: _, ...rest } = properties; properties = rest; } }} /></div>
 	{/if}
 	<div hidden={rich}>
 		<textarea class="body" class:mono={format !== 'text'} name="content" bind:value={content} placeholder={reaction ? 'Add a comment (optional)' : 'Write something'} aria-label="Content" rows={reaction ? 3 : 8}></textarea>

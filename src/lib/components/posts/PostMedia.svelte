@@ -8,7 +8,7 @@
 		audio?: MediaItem[];
 		/** An article's pictures above its title: featured, with no caption under them. */
 		lead?: boolean;
-		/** Pictures as small squares in a row, with no captions: a post in a short list. */
+		/** Small squares with no captions: an article's lead as a card in a feed shows it (one, filling the box it is given), or a note's pictures in a row in a short list. */
 		thumb?: boolean;
 	}
 
@@ -77,6 +77,17 @@
 		margin: 0 0 var(--space-4);
 	}
 
+	.thumb,
+	.thumb figure {
+		margin: 0;
+	}
+
+	.thumb img {
+		width: 100%;
+		aspect-ratio: 1;
+		object-fit: cover;
+	}
+
 	.u-photo,
 	.u-featured,
 	.u-video {
@@ -86,24 +97,17 @@
 		border-radius: var(--radius-sm);
 	}
 
-	.thumb {
+	/* A note's pictures: a row of small squares. */
+	.thumb:not(.lead) {
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-2);
+		margin: var(--space-2) 0;
 	}
 
-	.thumb.lead {
-		margin: 0;
-	}
-
-	.thumb figure {
-		margin: 0;
-	}
-
-	.thumb img {
+	.thumb:not(.lead) img {
 		width: 5rem;
 		height: 5rem;
-		object-fit: cover;
 	}
 
 	figcaption {

@@ -187,6 +187,13 @@ describe('on-site post editor', () => {
 		expect(editorOperations(properties, { content: 'Body', format: 'text', status: 'published' })).toEqual({});
 	});
 
+	test('a main image is a featured property, set, changed and taken away', () => {
+		const properties = { name: ['Title'], content: ['![A](https://a.example/a.jpg)'], published: ['2026-11-06T20:00:00-05:00'] };
+		const fields = { name: 'Title', content: '![A](https://a.example/a.jpg)', format: 'text' as const, status: 'published' as const };
+		expect(editorOperations(properties, { ...fields, properties: { featured: ['https://a.example/a.jpg'] } })).toEqual({ replace: { featured: ['https://a.example/a.jpg'] } });
+		expect(editorOperations({ ...properties, featured: ['https://a.example/a.jpg'] }, { ...fields, properties: {} })).toEqual({ delete: ['featured'] });
+	});
+
 	test('frontmatter properties can be added, changed and removed, but structured ones stay put', () => {
 		const properties = { content: ['Body'], published: ['2026-11-06T20:00:00-05:00'], syndication: ['https://a.example/1'], photo: [{ value: 'https://a.example/p.jpg', alt: '' }] };
 		const fields = { content: 'Body', format: 'text' as const, status: 'published' as const };

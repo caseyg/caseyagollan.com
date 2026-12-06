@@ -43,6 +43,8 @@ export interface LegFields { 'transit-type': string; operator: string; number: s
 export interface ComposerFields {
 	[key: string]: string | string[] | LegFields[] | undefined;
 	content?: string; format?: string; name?: string; summary?: string; category?: string;
+	/** An article's main image: the address of one of the pictures in its text. */
+	featured?: string;
 	'in-reply-to'?: string; 'bookmark-of'?: string; 'like-of'?: string; 'repost-of'?: string; rsvp?: string;
 	start?: string; end?: string; location?: string; 'location-name'?: string;
 	'item-name'?: string; 'item-url'?: string; rating?: string; 'food-name'?: string;
@@ -58,7 +60,7 @@ export const LEG_KEYS = ['transit-type', 'operator', 'number', 'origin', 'destin
 /** Reads the composer form, in the browser or on the server. Repeated fields stay aligned by position. */
 export function fieldsFromForm(values: URLSearchParams): ComposerFields {
 	const fields: ComposerFields = {};
-	for (const key of ['content', 'format', 'name', 'summary', 'category', 'in-reply-to', 'bookmark-of', 'like-of', 'repost-of', 'rsvp', 'start', 'end', 'location', 'location-name', 'item-name', 'item-url', 'rating', 'food-name', 'quote', 'cite-name', 'cite-author', 'cite-url', 'read-status', 'venue-name', 'venue-url', 'street-address', 'locality', 'region', 'country-name', 'activity', 'distance', 'duration', 'ingredients', 'yield', 'slug', 'published']) {
+	for (const key of ['content', 'format', 'name', 'summary', 'featured', 'category', 'in-reply-to', 'bookmark-of', 'like-of', 'repost-of', 'rsvp', 'start', 'end', 'location', 'location-name', 'item-name', 'item-url', 'rating', 'food-name', 'quote', 'cite-name', 'cite-author', 'cite-url', 'read-status', 'venue-name', 'venue-url', 'street-address', 'locality', 'region', 'country-name', 'activity', 'distance', 'duration', 'ingredients', 'yield', 'slug', 'published']) {
 		const value = values.get(key);
 		if (value !== null) fields[key] = value;
 	}
