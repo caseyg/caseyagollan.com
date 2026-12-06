@@ -11,6 +11,7 @@
 	import { getPostPermalink, postAnchors } from '$lib/posts-types';
 	import { getPostAction } from '$lib/utils/post-details';
 	import { articleLead } from '$lib/post-lead';
+	import { postPreview } from '$lib/post-preview';
 
 	interface Props {
 		post: Post;
@@ -23,24 +24,6 @@
 	}
 
 	let { post, showType = true, activeTag, compact = false, featured = false }: Props = $props();
-
-	function getPreview(content: string, maxLength: number = 280): string {
-		// Strip HTML tags
-		let stripped = content.replace(/<[^>]*>/g, '');
-		// Strip markdown heading markers
-		stripped = stripped.replace(/^#{1,6}\s+/gm, '');
-		// Strip markdown links [text](url) -> text
-		stripped = stripped.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
-		// Strip markdown emphasis *text* or _text_ or **text** or __text__
-		stripped = stripped.replace(/(\*\*|__)(.*?)\1/g, '$2');
-		stripped = stripped.replace(/(\*|_)(.*?)\1/g, '$2');
-		// Strip markdown code `code`
-		stripped = stripped.replace(/`([^`]+)`/g, '$1');
-		// Normalize whitespace
-		stripped = stripped.replace(/\s+/g, ' ').trim();
-		if (stripped.length <= maxLength) return stripped;
-		return stripped.slice(0, maxLength).trim() + '...';
-	}
 
 	const permalink = $derived(getPostPermalink(post));
 	const isArticle = $derived(post.type === 'article');
@@ -85,7 +68,7 @@
 	{#if post.summary && !isArticle && post.type !== 'note' && post.type !== 'reply'}<p class="p-summary">{post.summary}</p>{/if}
 	{#if isArticle}
 		<p class="p-summary preview">
-			{post.summary || getPreview(post.content, featured ? 420 : 280)}
+			{post.summary || postPreview(post.content, featured ? 420 : 280)}
 		</p>
 		<Button href={permalink} size="sm" class="read-more">Read more <span aria-hidden="true">→</span></Button>
 	{:else if post.type === 'note' || post.type === 'reply'}
