@@ -89,6 +89,30 @@
 	font-display: swap;
 }
 
+@font-face {
+	font-family: 'Geist';
+	src: url('/fonts/geist/Geist-latin.woff2') format('woff2');
+	font-weight: 100 900;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'DM Sans';
+	src: url('/fonts/dm-sans/DMSans-latin.woff2') format('woff2');
+	font-weight: 100 900;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'DM Sans';
+	src: url('/fonts/dm-sans/DMSans-latin-italic.woff2') format('woff2');
+	font-weight: 100 900;
+	font-style: italic;
+	font-display: swap;
+}
+
 :root {
 	/* Color: gray ground, white ink, blue for actions and selection. */
 	--bg-primary: gray;
@@ -110,13 +134,28 @@
 	/* Text an AI wrote (<ai>): its own face and a quieter ink, so Casey's words stay the white ones. */
 	--font-ai: 'iA Writer Duo', var(--font-mono);
 	--text-ai: rgb(255 255 255 / 0.62);
-	/* A model the mark names (<ai by="Claude">) has a face and a tint of its own; the list is AI_MODELS in src/lib/authorship.ts. */
-	--font-ai-claude: 'Source Serif 4', Georgia, serif;
-	--text-ai-claude: rgb(255 219 200);
-	--font-ai-chatgpt: 'Inter', system-ui, sans-serif;
-	--text-ai-chatgpt: rgb(200 242 220);
+	/*
+	 * A model the mark names (<ai by="Claude">) has its maker's face and colour; the list is AI_MODELS
+	 * in src/lib/authorship.ts. A maker's own face that isn't openly licensed (Anthropic Serif, OpenAI
+	 * Sans) is named first and used where the reader has it installed; the site serves only the open
+	 * face after it. --brand-ai-* is the maker's colour as given; where that colour can't be read on
+	 * the gray ground, the words take a tint of it.
+	 */
+	--font-ai-claude: 'Anthropic Serif', 'Source Serif 4', Georgia, serif;
+	--brand-ai-claude: #d97757;
+	--text-ai-claude: color-mix(in oklab, var(--brand-ai-claude) 38%, white);
+	--font-ai-chatgpt: 'OpenAI Sans', 'Inter', system-ui, sans-serif;
+	--brand-ai-chatgpt: #000000;
+	--text-ai-chatgpt: var(--brand-ai-chatgpt);
 	--font-ai-gemini: 'Google Sans Flex', system-ui, sans-serif;
-	--text-ai-gemini: rgb(206 224 255);
+	--brand-ai-gemini: #4285f4;
+	--text-ai-gemini: color-mix(in oklab, var(--brand-ai-gemini) 38%, white);
+	--font-ai-glm: 'Geist', system-ui, sans-serif;
+	--brand-ai-glm: #000000;
+	--text-ai-glm: var(--brand-ai-glm);
+	--font-ai-deepseek: 'DM Sans', system-ui, sans-serif;
+	--brand-ai-deepseek: #4d6bfe;
+	--text-ai-deepseek: color-mix(in oklab, var(--brand-ai-deepseek) 38%, white);
 	--font-mono: ui-monospace, 'SF Mono', Menlo, Monaco, 'Cascadia Mono', monospace;
 	--fs-2xs: 0.6875rem;
 	--fs-xs: 0.75rem;
@@ -256,6 +295,18 @@ ai:is([by*='gemini' i], [by*='google' i]) {
 	font-family: var(--font-ai-gemini);
 	font-size: 0.97em;
 	color: var(--text-ai-gemini);
+}
+
+ai:is([by*='glm' i], [by*='z.ai' i], [by*='zhipu' i]) {
+	font-family: var(--font-ai-glm);
+	font-size: 0.97em;
+	color: var(--text-ai-glm);
+}
+
+ai:is([by*='deepseek' i]) {
+	font-family: var(--font-ai-deepseek);
+	font-size: 0.97em;
+	color: var(--text-ai-deepseek);
 }
 
 /* Round whole paragraphs and lists it is a block, which keeps their space from what follows. */

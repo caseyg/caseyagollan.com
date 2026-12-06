@@ -71,6 +71,9 @@ describe('models with a look of their own', () => {
 		expect(aiModel('GPT-5')?.id).toBe('chatgpt');
 		expect(aiModel('OpenAI o3')?.id).toBe('chatgpt');
 		expect(aiModel('Gemini 3 Pro')?.id).toBe('gemini');
+		expect(aiModel('GLM 5.3')?.id).toBe('glm');
+		expect(aiModel('Z.ai')?.id).toBe('glm');
+		expect(aiModel('deepseek-chat')?.id).toBe('deepseek');
 		expect(aiModel('Mistral')).toBeUndefined();
 		expect(aiModel('')).toBeUndefined();
 	});
@@ -82,6 +85,9 @@ describe('models with a look of their own', () => {
 			expect(css).toContain(`${model.font}:`);
 			expect(css).toContain(`${model.color}:`);
 			expect(css).toContain(`'${model.face}'`);
+			expect(css).toContain(`--brand-ai-${model.id}: ${model.brand};`);
+			// A maker's own face is only ever named for a reader who has it: no file of it is served.
+			if (model.own) expect(css).not.toMatch(new RegExp(`@font-face[^}]*'${model.own}'`));
 		}
 	});
 });

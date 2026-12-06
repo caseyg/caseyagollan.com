@@ -26,7 +26,7 @@ A model wrote this paragraph.
 - `by` optionally names the model or application. No other attribute is kept.
 - Within a line the element wraps phrasing content, and Markdown inside it is read as usual. On lines of its own, with blank lines inside, it wraps blocks, by CommonMark's ordinary HTML block rules. No Markdown parser change is needed, and software that doesn't know the element shows the words unmarked.
 - Micropub: the element travels in `content` (a Markdown or plain string, or `content: [{ "html": … }]`). A server that sanitizes HTML needs to allow `ai` and `by`.
-- Display is the publisher's choice. This site sets the words in iA Writer Duo in a quieter ink, and gives the models it knows a face and tint of their own, matched on words in `by` (Claude: Source Serif 4, ChatGPT: Inter, Gemini: Google Sans Flex; all openly licensed).
+- Display is the publisher's choice. This site sets the words in iA Writer Duo in a quieter ink, and gives the models it knows their maker's colour and an openly licensed face, matched on words in `by` (Claude, ChatGPT, Gemini, GLM, DeepSeek).
 - Plain-text copies (social networks) carry the words with no mark.
 
 Ranges at the end of the file, as iA Writer keeps them, were not used: they break when the text is edited by hand or by a tool that doesn't know them, and a published page has no file to carry them.

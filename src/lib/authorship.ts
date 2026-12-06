@@ -15,11 +15,14 @@ export interface Authorship {
 }
 
 /**
- * The models whose words have a look of their own. A mark belongs to one when its `by` holds any
- * of `match`, whatever else it says ("Claude", "claude-sonnet", "Anthropic's Claude"). The
- * selectors under `ai` in src/app.css say the same and must be kept in step; any other `by`,
- * or none, gets the general face (iA Writer Duo, light gray). Every face is openly licensed:
- * no maker's own typeface is used.
+ * The models whose words have a look of their own: their maker's face and colour. A mark belongs
+ * to one when its `by` holds any of `match`, whatever else it says ("Claude", "claude-sonnet",
+ * "Anthropic's Claude"). The selectors under `ai` in src/app.css say the same and must be kept in
+ * step; any other `by`, or none, gets the general face (iA Writer Duo, light gray).
+ *
+ * `face` is what the site serves, always openly licensed. `own` is the maker's own face where
+ * that one isn't: it is named first in the font stack, so a reader who has it installed sees
+ * it, and its files are never copied to or linked from this site.
  */
 export interface AiModel {
 	id: string;
@@ -27,15 +30,21 @@ export interface AiModel {
 	name: string;
 	maker: string;
 	match: string[];
-	/** The face its words are set in, and the tokens that hold it and its tint. */
 	face: string;
+	own?: string;
+	/** The maker's colour as given, and the tokens for the face, that colour and the ink of the words. */
+	brand: string;
 	font: string;
 	color: string;
 }
+const model = (id: string, name: string, maker: string, match: string[], face: string, brand: string, own?: string): AiModel =>
+	({ id, name, maker, match, face, own, brand, font: `--font-ai-${id}`, color: `--text-ai-${id}` });
 export const AI_MODELS: AiModel[] = [
-	{ id: 'claude', name: 'Claude', maker: 'Anthropic', match: ['claude', 'anthropic'], face: 'Source Serif 4', font: '--font-ai-claude', color: '--text-ai-claude' },
-	{ id: 'chatgpt', name: 'ChatGPT', maker: 'OpenAI', match: ['gpt', 'openai'], face: 'Inter', font: '--font-ai-chatgpt', color: '--text-ai-chatgpt' },
-	{ id: 'gemini', name: 'Gemini', maker: 'Google', match: ['gemini', 'google'], face: 'Google Sans Flex', font: '--font-ai-gemini', color: '--text-ai-gemini' }
+	model('claude', 'Claude', 'Anthropic', ['claude', 'anthropic'], 'Source Serif 4', '#d97757', 'Anthropic Serif'),
+	model('chatgpt', 'ChatGPT', 'OpenAI', ['gpt', 'openai'], 'Inter', '#000000', 'OpenAI Sans'),
+	model('gemini', 'Gemini', 'Google', ['gemini', 'google'], 'Google Sans Flex', '#4285f4'),
+	model('glm', 'GLM', 'Z.ai', ['glm', 'z.ai', 'zhipu'], 'Geist', '#000000'),
+	model('deepseek', 'DeepSeek', 'DeepSeek', ['deepseek'], 'DM Sans', '#4d6bfe')
 ];
 /** Any AI the list doesn't name, or a mark that names none. */
 export const AI_GENERAL = { face: 'iA Writer Duo', font: '--font-ai', color: '--text-ai' };
@@ -43,7 +52,7 @@ export const AI_GENERAL = { face: 'iA Writer Duo', font: '--font-ai', color: '--
 /** The model a mark's `by` belongs to, if it is one with a look of its own. */
 export function aiModel(by: string | null | undefined): AiModel | undefined {
 	const said = (by ?? '').toLowerCase();
-	return said ? AI_MODELS.find(model => model.match.some(word => said.includes(word))) : undefined;
+	return said ? AI_MODELS.find(one => one.match.some(word => said.includes(word))) : undefined;
 }
 
 const SKIPPED = new Set(['script', 'style', 'template', 'pre', 'code', 'iframe']);

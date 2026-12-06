@@ -74,7 +74,7 @@
 			{/each}
 		</ul>
 	{:else if section === 'authorship'}
-		<p class="intro">Casey's words are the white ones. Words an AI wrote are wrapped in <code class="inline">&lt;ai&gt;</code> and set in a face and tint of their own; <code class="inline">&lt;ai by="Claude"&gt;</code> says which, and a model on this list has its own look. Every face is openly licensed (SIL Open Font License): no maker's own typeface is used. The list is <code class="inline">AI_MODELS</code> in <code class="inline">src/lib/authorship.ts</code>, with a rule for each under <code class="inline">ai</code> in <code class="inline">src/app.css</code>.</p>
+		<p class="intro">Casey's words are the white ones. Words an AI wrote are wrapped in <code class="inline">&lt;ai&gt;</code> and set in a face and colour of their own; <code class="inline">&lt;ai by="Claude"&gt;</code> says which, and a model on this list takes its maker's. The site serves only openly licensed faces (SIL Open Font License). Where a maker's own face isn't open, it is named first and shows for a reader who has it installed, with the open one after it. The swatch is the maker's colour as given; a colour too close to the gray ground to read is lightened for the words. The list is <code class="inline">AI_MODELS</code> in <code class="inline">src/lib/authorship.ts</code>, with a rule for each under <code class="inline">ai</code> in <code class="inline">src/app.css</code>.</p>
 		<ul class="authors">
 			<li>
 				<span><strong>Casey</strong><small>no mark</small></span>
@@ -84,7 +84,7 @@
 			{#each AI_MODELS as model (model.id)}
 				<li>
 					<span><strong>{model.name}</strong><small>{model.maker} · by holds {model.match.map((word) => `“${word}”`).join(' or ')}</small></span>
-					<span><code>{model.font}</code><small>{model.face}</small><code>{model.color}</code></span>
+					<span><code>{model.font}</code><small>{model.own ? `${model.own}, where installed; else ${model.face}` : model.face}</small><code>{model.color}</code><small class="brand"><span class="chip" style:background={model.brand}></span>{model.brand}</small></span>
 					<span class="said"><ai by={model.name}>A model wrote this sentence, with <strong>bold</strong>, <em>italics</em> and a <a href="https://example.com">link</a>.</ai></span>
 				</li>
 			{/each}
@@ -94,7 +94,7 @@
 				<span class="said"><ai>A model wrote this sentence, with <strong>bold</strong>, <em>italics</em> and a <a href="https://example.com">link</a>.</ai></span>
 			</li>
 		</ul>
-		<p class="said mixed">I started this paragraph. <ai by="Claude">Claude carried it on for a sentence,</ai> <ai by="ChatGPT">ChatGPT added a clause,</ai> <ai by="Gemini">Gemini another,</ai> <ai>and a model nobody named finished the thought.</ai> The last word is mine.</p>
+		<p class="said mixed">I started this paragraph. <ai by="Claude">Claude carried it on for a sentence,</ai> <ai by="ChatGPT">ChatGPT added a clause,</ai> <ai by="Gemini">Gemini another,</ai> <ai by="GLM">GLM a fourth,</ai> <ai by="DeepSeek">DeepSeek a fifth,</ai> <ai>and a model nobody named finished the thought.</ai> The last word is mine.</p>
 	{:else if section === 'type'}
 		<p class="intro">One family, FF Dagny, across a nine-step scale. Size and weight carry hierarchy; color only steps down for metadata. Large sizes tighten slightly, small uppercase labels open up, and numerals are tabular wherever they line up in columns.</p>
 		<ul class="scale">
@@ -208,6 +208,19 @@
 	.said a {
 		color: inherit;
 		text-decoration: underline;
+	}
+
+	.brand {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+	}
+
+	.chip {
+		width: 0.85rem;
+		height: 0.85rem;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-sm);
 	}
 
 	.mixed {
