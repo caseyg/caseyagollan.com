@@ -29,7 +29,7 @@
 	</div>
 </Story>
 
-<!-- Each part has a pencil: the sections open in the rich editor, the h-card as fields. Saving changes the page. -->
+<!-- Right-click a part, or hold a finger on it, for Edit: the sections open in the rich editor, the h-card as fields. Saving changes the page. -->
 <Story asChild name="Owner">
 	<div style="max-width: var(--content-max-width); margin: 0 auto; padding: var(--space-6); font-weight: var(--fw-light); line-height: 1.6">
 		<HomeAbout {about} html={draw(about)} editable {save} />

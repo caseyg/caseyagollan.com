@@ -13,9 +13,9 @@
 		start = undefined,
 		onsave = undefined
 	}: {
-		/** Shows a pencil that edits the text the bio starts from. */
+		/** Lets a right-click or a held finger edit the text the bio starts from. */
 		editable?: boolean;
-		/** The text the bio starts from, which the pencil edits; `content` when not given. */
+		/** The text the bio starts from, which Edit opens; `content` when not given. */
 		start?: string;
 		/** Keeps the starting text. Throws with what to tell the owner when it couldn't. */
 		onsave?: (text: string) => Promise<void>;
@@ -245,7 +245,7 @@
 
 <style>
 	.bio {
-		/* The pane sets a display size for the graph's labels; the bio, its pencil and its field are text. */
+		/* The pane sets a display size for the graph's labels; the bio and its field are text. */
 		font-size: 0.95rem;
 		line-height: 1.6;
 		overflow-y: auto;
