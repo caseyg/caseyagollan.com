@@ -15,10 +15,13 @@
     import GraphNodeMenu from "$lib/components/GraphNodeMenu.svelte";
     import SoundToggle from "$lib/components/SoundToggle.svelte";
     import { cue } from "$lib/sound.svelte";
-    import { applyAction, curateInsights, emptyCuration, isPinned, parseCuration, type CurationAction, type GraphCuration } from "$lib/graph-curation";
+    import { applyAction, curateInsights, emptyCuration, isPinned, parseCuration, urlKey, type CurationAction, type GraphCuration } from "$lib/graph-curation";
     import { ownerHint } from "$lib/owner";
     import { wikiSourcesFor } from "$lib/wiki-sources";
-    import type { Node as GraphNode } from "$lib/data/graph-data";
+    import { GRAPH_MARKDOWN, type Node as GraphNode } from "$lib/data/graph-data";
+    import { currentGraph, graphView, parseGraph, type SavedGraph } from "$lib/graph-markdown";
+    import { HOME_GRAPH_API, HOME_GRAPH_EDIT, readDemoGraph } from "$lib/home-graph";
+    import { goto } from "$app/navigation";
 
     import type { InsightResponse, InsightSource } from "$lib/insight-types";
     import { cleanSources, HOME_BIO } from "$lib/home-insights";
@@ -109,7 +112,30 @@
     let graphMenu: GraphNodeMenu | undefined = $state();
     // Casey's own wiki pages that the site search finds for a topic always show, ahead of web results.
     let wikiByTopic: Map<string, InsightSource[]> = $state(new Map());
-    let graphInsights = $derived(curateInsights(insightsByTopic, curation, wikiByTopic));
+    // The graph itself: the build's file, or one saved at /home/graph since.
+    let graphMarkdown: string = $state(GRAPH_MARKDOWN);
+    const graph = $derived(graphView(parseGraph(graphMarkdown)));
+    /** Pages the graph file sets under a topic count as always shown, ahead of the menu's own pins. */
+    const shown: GraphCuration = $derived({
+        ...curation,
+        pinned: Object.fromEntries([...new Set([...Object.keys(graph.sources), ...Object.keys(curation.pinned)])].map((topic) => [topic, [...(graph.sources[topic] ?? []), ...(curation.pinned[topic] ?? [])]])),
+    });
+    let graphInsights = $derived(curateInsights(insightsByTopic, shown, wikiByTopic));
+
+    async function loadGraph() {
+        if (location.hostname !== "caseyagollan.com" && new URLSearchParams(location.search).get("owner") === "demo") {
+            const demo = readDemoGraph();
+            if (demo) graphMarkdown = demo;
+            return;
+        }
+        try {
+            const response = await fetch(ownerHint() ? `${HOME_GRAPH_API}?owner` : HOME_GRAPH_API);
+            if (!response.ok) return;
+            const next = currentGraph(GRAPH_MARKDOWN, ((await response.json()) as { graph?: SavedGraph | null }).graph);
+            if (next !== graphMarkdown) graphMarkdown = next;
+        } catch { /* The graph from the build stays. */ }
+    }
+    const editGraphHref = (topic: string) => `${HOME_GRAPH_EDIT}?${(curationMode as string) === "demo" ? "owner=demo&" : ""}focus=${encodeURIComponent(topic)}`;
 
     $effect(() => {
         const topic = graphFocusNodeId;
@@ -183,7 +209,8 @@
     function handleNodeContextMenu(node: GraphNode, event: MouseEvent) {
         const at = { x: event.clientX, y: event.clientY };
         if (node.type === "citation" && node.url && node.parent) {
-            graphMenu?.open({ kind: "url", topic: node.parent, url: node.url, title: node.title, pinned: isPinned(node.parent, node.url, curation) }, at);
+            const inFile = (graph.sources[node.parent] ?? []).some((source) => urlKey(source.url) === urlKey(node.url!));
+            graphMenu?.open({ kind: "url", topic: node.parent, url: node.url, title: node.title, pinned: isPinned(node.parent, node.url, curation), inFile }, at);
         } else if (node.type !== "loading" && node.type !== "citation") {
             graphMenu?.open({ kind: "topic", topic: node.id }, at);
         }
@@ -198,6 +225,7 @@
         onUnpin: (topic: string, url: string) => curate({ action: "unpin", topic, url }),
         onBlockUrl: (url: string) => curate({ action: "block-url", url }),
         onBlockDomain: (url: string) => curate({ action: "block-domain", url }),
+        onEdit: (topic: string) => goto(editGraphHref(topic)),
         onAttach: async (topic: string, url: string) => {
             await curate({ action: "attach", topic, url });
             if (graphFocusNodeId !== topic) {
@@ -365,6 +393,7 @@
     onMount(() => {
         if (browser) {
             void loadCuration();
+            void loadGraph();
             loadAnalyticsWhenIdle();
             void loadHomeText();
         }
@@ -586,6 +615,7 @@
                 onTopicClick={handleTopicClick}
                 bind:focusNodeId={graphFocusNodeId}
                 insightsData={graphInsights}
+                graph={graphMarkdown === GRAPH_MARKDOWN ? undefined : graph}
                 {loadingTopics}
                 onNodeContextMenu={curationMode === "off" ? undefined : handleNodeContextMenu}
             />
