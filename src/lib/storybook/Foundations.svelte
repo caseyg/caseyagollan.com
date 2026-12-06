@@ -74,7 +74,7 @@
 			{/each}
 		</ul>
 	{:else if section === 'authorship'}
-		<p class="intro">Casey's words are the white ones. Words an AI wrote are wrapped in <code class="inline">&lt;ai&gt;</code> and set in a face and colour of their own; <code class="inline">&lt;ai by="Claude"&gt;</code> says which, and a model on this list takes its maker's. The site serves only openly licensed faces (SIL Open Font License). Where a maker's own face isn't open, it is named first and shows for a reader who has it installed, with the open one after it. The swatch is the maker's colour as given; a colour too close to the gray ground to read is lightened for the words. The list is <code class="inline">AI_MODELS</code> in <code class="inline">src/lib/authorship.ts</code>, with a rule for each under <code class="inline">ai</code> in <code class="inline">src/app.css</code>.</p>
+		<p class="intro">Casey's words are the white ones. Words an AI wrote are wrapped in <code class="inline">&lt;ai&gt;</code> and set in a face and colour of their own; <code class="inline">&lt;ai by="Claude"&gt;</code> says which, and a model on this list takes its maker's. Claude and ChatGPT load their faces from the site’s Cloudflare R2 bucket. The swatch is the maker's colour as given; a colour too close to the gray ground to read is lightened for the words. The list is <code class="inline">AI_MODELS</code> in <code class="inline">src/lib/authorship.ts</code>, with a rule for each under <code class="inline">ai</code> in <code class="inline">src/app.css</code>.</p>
 		<p class="intro">Whatever their look, an AI's words are a little out of focus until pointed at, focused or tapped, and then say whose they are: the maker and the model as the mark names it.</p>
 		<ul class="authors">
 			<li>
@@ -85,7 +85,7 @@
 			{#each AI_MODELS as model (model.id)}
 				<li>
 					<span><strong>{model.name}</strong><small>{model.maker} · by holds {model.match.map((word) => `“${word}”`).join(' or ')}</small></span>
-					<span><code>{model.font}</code><small>{model.own ? `${model.own}, where installed; else ${model.face}` : model.face}</small><code>{model.color}</code><small class="brand"><span class="chip" style:background={model.brand}></span>{model.brand}</small></span>
+					<span><code>{model.font}</code><small>{model.own ? `${model.own} · fallback: ${model.face}` : model.face}</small><code>{model.color}</code><small class="brand"><span class="chip" style:background={model.brand}></span>{model.brand}</small></span>
 					<span class="said"><ai by={model.name}>A model wrote this sentence, with <strong>bold</strong>, <em>italics</em> and a <a href="https://example.com">link</a>.</ai></span>
 				</li>
 			{/each}
@@ -96,6 +96,19 @@
 			</li>
 		</ul>
 		<p class="said mixed">I started this paragraph. <ai by="Claude Fable 5.2">Claude carried it on for a sentence,</ai> <ai by="ChatGPT">ChatGPT added a clause,</ai> <ai by="Gemini">Gemini another,</ai> <ai by="GLM">GLM a fourth,</ai> <ai by="DeepSeek">DeepSeek a fifth,</ai> <ai>and a model nobody named finished the thought.</ai> The last word is mine.</p>
+		<ul class="scale" aria-label="R2 web font specimens">
+			{#each ['Anthropic Serif', 'Anthropic Sans', 'Anthropic Mono', 'OpenAI Sans'] as family (family)}
+				<li>
+					<span class="sample" style:font-family={'"' + family + '"'}>{family}</span>
+					<span style:font-family={'"' + family + '"'}>
+						<span style:font-weight="400">Regular</span>
+						<span style:font-weight="500">Medium</span>
+						<span style:font-weight="600">Semibold</span>
+						{#if family !== 'OpenAI Sans'}<em>Italic</em>{/if}
+					</span>
+				</li>
+			{/each}
+		</ul>
 	{:else if section === 'type'}
 		<p class="intro">One family, FF Dagny, across a nine-step scale. Size and weight carry hierarchy; color only steps down for metadata. Large sizes tighten slightly, small uppercase labels open up, and numerals are tabular wherever they line up in columns.</p>
 		<ul class="scale">

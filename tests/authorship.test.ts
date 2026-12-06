@@ -159,8 +159,10 @@ describe('models with a look of their own', () => {
 			expect(css).toContain(`${model.color}:`);
 			expect(css).toContain(`'${model.face}'`);
 			expect(css).toContain(`--brand-ai-${model.id}: ${model.brand};`);
-			// A maker's own face is only ever named for a reader who has it: no file of it is served.
-			if (model.own) expect(css).not.toMatch(new RegExp(`@font-face[^}]*'${model.own}'`));
+			if (model.own) {
+				expect(css).toContain(`${model.font}: '${model.own}', '${model.face}'`);
+				expect(css).toMatch(new RegExp(`@font-face[^}]*font-family: '${model.own}';\\s*src: url\\('https://files\\.caseyagollan\\.com/fonts/`));
+			}
 		}
 	});
 });
