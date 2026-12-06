@@ -19,15 +19,16 @@
 	 * How much of a post is an AI's, as a sign drawn the way safety signs are (ISO 3864 shapes,
 	 * ANSI Z535 colours): each a shape that says "AI", in green, yellow, orange, red, with the
 	 * letters struck through on the first. With `label` it is a signal word panel: the name on
-	 * the sign's colour, the sign in the panel's ink before it. Colours are the `--level-ai-*`
+	 * the sign's colour, the sign in the panel's ink before it, or (`'apart'`) the sign as
+	 * drawn, standing before the highlighted name. Colours are the `--level-ai-*`
 	 * tokens.
 	 */
-	let { level, label = false }: { level: AiLevel; /** The step's name with the sign, as a panel. */ label?: boolean } = $props();
+	let { level, label = false }: { level: AiLevel; /** The step's name with the sign: `true` sets both in one panel, `'apart'` stands the sign beside the highlighted name. */ label?: boolean | 'apart' } = $props();
 	const name = $derived(AI_LEVELS[level].name);
 	const sign = $derived(SIGNS[level]);
 </script>
 
-<span class="ai-level ai-level--{level}" class:panel={label} role="img" aria-label={name} title={label ? undefined : name}>
+<span class="ai-level ai-level--{level}" class:panel={label === true} class:apart={label === 'apart'} role="img" aria-label={name} title={label ? undefined : name}>
 	<svg viewBox="0 0 24 24" aria-hidden="true">
 		<path class="shape" d={sign.shape} />
 		<text x="12" y={sign.y} text-anchor="middle">AI</text>
@@ -108,6 +109,24 @@
 
 	.panel .gap {
 		stroke: var(--ink);
+	}
+
+	/* The sign as drawn, then the name on its highlight, the two the same height. */
+	.apart {
+		gap: 0.4em;
+		vertical-align: baseline;
+	}
+
+	.apart svg {
+		width: 1.3em;
+		height: 1.3em;
+	}
+
+	.apart .word {
+		padding: 0.15em 0.5em;
+		border-radius: 2px;
+		background: var(--sign);
+		color: var(--ink);
 	}
 
 	.word {

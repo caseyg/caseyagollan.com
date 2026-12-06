@@ -8,14 +8,14 @@
 	 * was, each with its maker's mark, maker and name ("Anthropic · Claude Fable 5.2"). Read
 	 * from the post's AI Attribution statement; nothing for one that states no proportion.
 	 */
-	let { statement }: { statement: string } = $props();
+	let { statement, apart = false }: { statement: string; /** The sign beside the highlighted name, not in one panel with it. */ apart?: boolean } = $props();
 	const level = $derived(aiLevel(statement));
 	const models = $derived((attributionParts(statement)?.model ?? '').split(/,\s*/).filter(Boolean));
 </script>
 
 {#if level}
 	<span class="ai-label">
-		<AiLevelIcon {level} label />
+		<AiLevelIcon {level} label={apart ? 'apart' : true} />
 		{#each models as model (model)}<span class="who"><ModelMark by={model} />{aiLabel(model)}</span>{/each}
 	</span>
 {/if}
