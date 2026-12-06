@@ -43,6 +43,11 @@ export interface StatsData {
 	names?: Record<string, string>;
 }
 
+/** The stats as everyone gets them: nothing about whose posts a like, repost, reply or bookmark answers. */
+export function withoutPeople(data: StatsData): StatsData {
+	return { entries: data.entries.map(({ a: _a, o: _o, ...entry }) => entry), tagNames: data.tagNames, people: {} };
+}
+
 export interface StatRow {
 	label: string;
 	values: string[];

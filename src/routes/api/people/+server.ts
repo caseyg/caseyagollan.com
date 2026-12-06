@@ -1,7 +1,7 @@
 import type { RequestHandler } from './$types';
 import { cleanPeopleMap, EMPTY_PEOPLE, publicPeople } from '$lib/people';
-import { commitPeople, readPeople, writePeople } from '$lib/server/people';
-import { publishingConfig } from '$lib/server/publishing/config';
+import { readPeople, writePeople } from '$lib/server/people';
+import { peopleViewer } from '$lib/server/people-access';
 import { ProtocolError } from '$lib/server/publishing/auth';
 import { editorSession, validateEditorSubmission } from '$lib/server/publishing/syndication-editor';
 
@@ -9,11 +9,13 @@ export const prerender = false;
 
 const PRIVATE = { 'cache-control': 'no-store' };
 
-/** The people as grouped, for everyone: the stats pages count each group as one person. */
-export const GET: RequestHandler = async ({ platform }) =>
-	Response.json(publicPeople((await readPeople(platform?.env?.PUBLISHING_STATE)) ?? EMPTY_PEOPLE), { headers: { 'cache-control': 'public, max-age=60' } });
+/** The people as grouped, for the owner alone. Never cached, so a saved change shows on the next load. */
+export const GET: RequestHandler = async ({ request, platform, url }) => {
+	if (!(await peopleViewer(request, platform?.env, url)).allowed) return Response.json({ error: 'Sign in to see the people.' }, { status: 401, headers: PRIVATE });
+	return Response.json(publicPeople((await readPeople(platform?.env?.PUBLISHING_STATE)) ?? EMPTY_PEOPLE), { headers: PRIVATE });
+};
 
-/** Saves the groups, and commits them to the content repository where publishing is on. Owner only, with the session's CSRF token. */
+/** Saves the groups. Owner only, with the session's CSRF token. */
 export const POST: RequestHandler = async ({ request, platform }) => {
 	const env = platform?.env;
 	const session = await editorSession(request, env ?? {}).catch(() => null);
@@ -33,18 +35,8 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 	} catch {
 		return Response.json({ error: 'The people weren’t saved. Try again in a moment.' }, { status: 502, headers: PRIVATE });
 	}
-	// The bucket is what the site shows; the content repository keeps the history. Where publishing
-	// is off (a preview) nothing is committed, and `committed` is null.
-	const config = publishingConfig(env);
-	let committed: boolean | null = null;
-	if (config) {
-		try {
-			await commitPeople(config, map);
-			committed = true;
-		} catch (cause) {
-			console.error('People commit error:', cause);
-			committed = false;
-		}
-	}
+	// The groups stay in the bucket: the content repository is public and the people are the owner's alone,
+	// so nothing is committed (`commitPeople` is kept for a private repository, should there be one).
+	const committed: boolean | null = null;
 	return Response.json({ map, committed }, { headers: PRIVATE });
 };

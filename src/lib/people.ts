@@ -27,6 +27,8 @@ export interface Identity {
 	href?: string;
 	/** Posts that answer it. */
 	count: number;
+	/** Posts that link to it, for a site the posts link to. */
+	links?: number;
 }
 
 export interface Suggestion {
@@ -243,6 +245,8 @@ export function suggestMerges(identities: Identity[], map: PeopleMap): Suggestio
 			.sort()
 			.join(' ');
 		if (dismissed.has(key)) continue;
+		// Accounts only followed or linked to are offered when typed, not as merges of their own.
+		if (!members.some(({ count }) => count > 0)) continue;
 		// The busiest account's name, but a full name before a single word.
 		const named = members.find(({ name }) => name?.trim().includes(' ')) ?? members.find(({ name }) => name?.trim());
 		suggestions.push({
@@ -296,7 +300,44 @@ export const samePeople = (a: PeopleMap, b: PeopleMap) => JSON.stringify([a.peop
 export const PEOPLE_API = '/api/people';
 /** The page that edits them, and the page of figures. */
 export const PEOPLE_EDIT = '/posts/stats/people/edit';
-export const PEOPLE_STATS = '/posts/stats/people/';
+export const PEOPLE_STATS = '/posts/stats/people';
+
+/** Who Casey follows, and the sites the posts link to: what the editor offers as it is typed in. */
+export const PEOPLE_FOLLOWS_API = '/api/people/follows';
+/** The stats with people in them, and the groups, for the owner. */
+export const PEOPLE_STATS_API = '/api/people/stats';
+
+/**
+ * What a field offers for the words typed so far: accounts and sites whose handle, address or name
+ * holds them, those the posts answer first, then those they link to most, then the rest by name.
+ */
+export function offerMembers(known: Identity[], typed: string, limit = 40): Identity[] {
+	const words = typed.trim().toLowerCase().replace(/^https?:\/\/(www\.)?/, '');
+	const rank = (identity: Identity) => {
+		if (!words) return 0;
+		const at = identity.id.replace(/^@/, '');
+		return at.startsWith(words.replace(/^@/, '')) ? 0 : identity.id.includes(words) ? 1 : identity.name?.toLowerCase().includes(words) ? 2 : -1;
+	};
+	return known
+		.flatMap((identity) => {
+			const fit = rank(identity);
+			return fit < 0 ? [] : [{ identity, fit }];
+		})
+		.sort((a, b) => a.fit - b.fit || b.identity.count - a.identity.count || (b.identity.links ?? 0) - (a.identity.links ?? 0) || a.identity.id.localeCompare(b.identity.id))
+		.slice(0, limit)
+		.map(({ identity }) => identity);
+}
+
+/** Lists of accounts and sites as one, each once: an earlier list's entry stands, and takes a name from a later one if it has none. */
+export function joinIdentities(...lists: Identity[][]): Identity[] {
+	const found = new Map<string, Identity>();
+	for (const identity of lists.flat()) {
+		const known = found.get(identity.id);
+		if (!known) found.set(identity.id, identity);
+		else if ((!known.name && identity.name) || (known.links === undefined && identity.links !== undefined)) found.set(identity.id, { ...known, name: known.name ?? identity.name, links: known.links ?? identity.links });
+	}
+	return [...found.values()];
+}
 
 /** Where `?owner=demo` keeps its groups, in the browser. */
 const DEMO_KEY = 'people-demo';

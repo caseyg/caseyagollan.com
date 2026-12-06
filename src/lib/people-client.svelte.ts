@@ -21,7 +21,7 @@ export class LivePeople {
 			return;
 		}
 		try {
-			const response = await fetch(PEOPLE_API);
+			const response = await fetch(PEOPLE_API, { credentials: 'same-origin', cache: 'no-store' });
 			if (!response.ok) return;
 			const saved = cleanPeopleMap(await response.json());
 			if (!samePeople(saved, this.map)) this.map = saved;

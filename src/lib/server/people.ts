@@ -1,7 +1,7 @@
 import { cleanPeopleMap, publicPeople, type PeopleMap } from '$lib/people';
 import { createGitHubStore, GitHubStoreError } from './publishing/github';
 
-/* Public but for `dismissed`: the stats pages show the groups to everyone. */
+/* The owner's alone: only the routes that ask `peopleViewer` send it. */
 const KEY = 'people/people.json';
 
 /** The people Casey grouped, or null where none are saved or the bucket is missing. */

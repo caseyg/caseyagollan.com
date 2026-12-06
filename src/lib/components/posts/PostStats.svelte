@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { BarChart, BarList, Heading, StatTable } from '$lib/components/ui';
-	import { EMPTY_PEOPLE, PEOPLE_STATS, type PeopleMap } from '$lib/people';
+	import { EMPTY_PEOPLE, type PeopleMap } from '$lib/people';
 	import { peopleStats } from '$lib/people-stats';
 	import { postStats, type StatsData, type WritingRow } from '$lib/post-stats';
 	import ActivityTable from './ActivityTable.svelte';
@@ -14,9 +14,11 @@
 		unpublished?: { drafts: number; onHill: number; queued?: number };
 		/** Accounts and sites grouped into people: each group is one row of People, opening to its accounts. */
 		people?: PeopleMap;
+		/** The people page, for the owner: it is theirs alone, so nobody else is shown the way. */
+		peopleHref?: string;
 	}
 
-	let { data, now = new Date(), unpublished, people = EMPTY_PEOPLE }: Props = $props();
+	let { data, now = new Date(), unpublished, people = EMPTY_PEOPLE, peopleHref }: Props = $props();
 
 	const PEOPLE = 12;
 	const WRITING = 10;
@@ -86,7 +88,7 @@
 			{/if}
 			{#if persons.length}
 				<section aria-labelledby="stats-people">
-					<Heading id="stats-people"><a class="more" href={PEOPLE_STATS}>People</a></Heading>
+					<Heading id="stats-people">{#if peopleHref}<a class="more" href={peopleHref}>People</a>{:else}People{/if}</Heading>
 					<ActivityTable label="Person" rows={persons.slice(0, PEOPLE)} external />
 				</section>
 			{/if}

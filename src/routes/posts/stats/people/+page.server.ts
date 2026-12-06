@@ -1,12 +1,27 @@
 import type { Facets } from '$lib/posts-filter';
+import { EMPTY_PEOPLE, publicPeople } from '$lib/people';
 import { getAllPosts } from '$lib/posts';
-import { builtPeople } from '$lib/server/people-built';
+import { readPeople } from '$lib/server/people';
+import { peopleViewer } from '$lib/server/people-access';
 import { statsData } from '$lib/server/post-stats';
+import { COMPOSER_HEADERS } from '$lib/server/publishing/composer-route';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ fetch }) => ({
-	postsMenuSelection: {} as Partial<Facets>,
-	stats: statsData(await getAllPosts()),
-	people: await builtPeople(fetch),
-	built: new Date().toISOString()
-});
+export const prerender = false;
+
+/**
+ * Whose posts the posts answer, for the signed-in owner alone: everyone else is asked to sign in
+ * and is sent no figures. `?owner=demo` off production opens it without signing in.
+ */
+export const load: PageServerLoad = async ({ request, platform, setHeaders, url }) => {
+	setHeaders(COMPOSER_HEADERS);
+	const postsMenuSelection = {} as Partial<Facets>;
+	if (!(await peopleViewer(request, platform?.env, url)).allowed) return { signedIn: false as const, postsMenuSelection };
+	return {
+		signedIn: true as const,
+		postsMenuSelection,
+		stats: statsData(await getAllPosts()),
+		people: publicPeople((await readPeople(platform?.env?.PUBLISHING_STATE)) ?? EMPTY_PEOPLE),
+		built: new Date().toISOString()
+	};
+};

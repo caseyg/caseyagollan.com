@@ -1,7 +1,7 @@
 import { getPostPermalink, type Post } from '../posts-types';
 import { postTags } from '../posts-filter';
 import { fediverseHandle, SITE_IDENTITY } from '../identity';
-import { siteOf } from '../people';
+import { siteOf, type Identity } from '../people';
 import { countWords, plainExcerpt, type StatEntry, type StatNetwork, type StatsData } from '../post-stats';
 
 const NETWORK_HOSTS: Record<string, StatNetwork> = { 'bsky.app': 'bluesky' };
@@ -77,4 +77,28 @@ export function statsData(posts: Post[]): StatsData {
 		return entry;
 	});
 	return { entries, tagNames, people, names };
+}
+
+const LINK = /https?:\/\/[^\s<>"')\]]+/g;
+const MOST_LINKED = 1500;
+
+/**
+ * The sites the posts link to, in their words or as what they bookmark, like, repost or answer:
+ * one count per post that links there, most first. Casey's own sites and posts on the social
+ * networks (whose people are known by their accounts) are left out.
+ */
+export function linkedSites(posts: Post[]): Identity[] {
+	const counts = new Map<string, number>();
+	for (const post of posts) {
+		const sites = new Set<string>();
+		for (const address of [...(post.content.match(LINK) ?? []), answeredAddress(post) ?? '']) {
+			const site = address && !networkOf(address) ? siteOf(address.replace(/[.,;:!?]+$/, '')) : undefined;
+			if (site && !OWN_SITES.has(site) && !site.endsWith('.caseyagollan.com')) sites.add(site);
+		}
+		for (const site of sites) counts.set(site, (counts.get(site) ?? 0) + 1);
+	}
+	return [...counts]
+		.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+		.slice(0, MOST_LINKED)
+		.map(([site, links]): Identity => ({ id: site, label: site, href: `https://${site}`, count: 0, links }));
 }

@@ -19,5 +19,5 @@
 
 <PostsLayout width="full">
 	<PageHeader trail={[postsCrumb('stats'), { ...STATS_CRUMB, current: true }]} title="Stats" />
-	<PostStatsLive data={data.stats} built={data.built} people={data.people} />
+	<PostStatsLive data={data.stats} built={data.built} />
 </PostsLayout>
