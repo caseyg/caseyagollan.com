@@ -2,20 +2,20 @@
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import type { ComponentProps } from 'svelte';
 	import ChatOverlay from './ChatOverlay.svelte';
-	import { owner, selection, selectionConversation, tableConversation, threads as fixtureThreads, visitor } from './fixtures';
+	import { owner, workConversation, threads as fixtureThreads, visitor } from './fixtures';
 
 	const { Story } = defineMeta({
 		title: 'Chat/ChatOverlay',
 		component: ChatOverlay,
 		parameters: { layout: 'fullscreen' },
-		args: { title: 'Cooperatives', messages: tableConversation, viewer: owner, tools: ['search_site', 'fetch_page', 'show_page', 'table_read', 'table'], returnTo: '/tables/demo-table', href: '/chat/a1b2c3d4e5' }
+		args: { title: 'Cooperatives', messages: workConversation, viewer: owner, tools: ['search_site', 'fetch_page', 'show_page'], returnTo: '/posts/', href: '/chat/a1b2c3d4e5' }
 	});
 </script>
 
-<!-- Over a table's canvas: a round floating button, or the site's side panel, which the canvas makes room for beneath the navigation. On a phone, docked is a bottom sheet. -->
+<!-- Over a page: a round floating button, or the site's side panel, which the page makes room for beneath the navigation. On a phone, docked is a bottom sheet. -->
 {#snippet stage(args: ComponentProps<typeof ChatOverlay>, mode: 'minimized' | 'docked')}
 	<div class="stage" data-chat={args.placement === 'floating' ? 'floating' : mode}>
-		<div class="canvas">Canvas</div>
+		<div class="canvas">Page</div>
 		<ChatOverlay {...args} {mode} launcher="bottom-right" onsend={() => true} />
 	</div>
 {/snippet}
@@ -30,16 +30,10 @@
 <!-- Floating: a window over the corner; the page keeps its full width. -->
 <Story name="Floating" args={{ placement: 'floating', onplace: () => {}, onnew: () => {}, onpick: () => {}, onlistthreads: () => {}, threads: fixtureThreads }}>{#snippet template(args)}{@render stage(args, 'docked')}{/snippet}</Story>
 
-<!-- Things are selected on the canvas: the chip above the composer names what “these” will mean (× clears it), and a sent message keeps what was selected. -->
-<!-- Beside a table, the list of chats (the title bar's All chats) opens with the ones that changed that table set apart at the top; New chat is beside it. -->
-<Story name="Beside a table" args={{ onnew: () => {}, onpick: () => {}, onlistthreads: () => {}, threads: fixtureThreads, here: fixtureThreads.slice(1, 3), hereLabel: 'This table', current: fixtureThreads[1].id }}>{#snippet template(args)}{@render stage(args, 'docked')}{/snippet}</Story>
-
-<Story name="With a selection" args={{ messages: selectionConversation, selection }}>{#snippet template(args)}{@render stage(args, 'docked')}{/snippet}</Story>
-
-<!-- Docked on a phone: a bottom sheet over the canvas. Folded, it keeps the composer and the newest reply's last line, and the canvas ends above it. -->
+<!-- Docked on a phone: a bottom sheet over the page. Folded, it keeps the composer and the newest reply's last line, and the page ends above it. -->
 {#snippet phone(args: ComponentProps<typeof ChatOverlay>, expanded: boolean)}
 	<div class="stage" data-chat="sheet">
-		<div class="canvas">Canvas</div>
+		<div class="canvas">Page</div>
 		<div class="sheet-dock">
 			<ChatOverlay {...args} mode="docked" sheet sheetExpanded={expanded} onsend={() => true} />
 		</div>
@@ -55,7 +49,7 @@
 
 <Story name="Visitor, signed out" args={{ viewer: null, messages: [] }}>{#snippet template(args)}{@render stage(args, 'docked')}{/snippet}</Story>
 
-<Story name="Visitor, signed in" args={{ viewer: visitor, tools: ['search_site', 'fetch_page', 'show_page', 'table_read'] }}>{#snippet template(args)}{@render stage(args, 'docked')}{/snippet}</Story>
+<Story name="Visitor, signed in" args={{ viewer: visitor, tools: ['search_site', 'fetch_page', 'show_page'] }}>{#snippet template(args)}{@render stage(args, 'docked')}{/snippet}</Story>
 
 <style>
 	.stage {

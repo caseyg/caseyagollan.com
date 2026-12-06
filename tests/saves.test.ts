@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { pickPlace, savedAll, savedItem, savedList, savedPlaces, SavesError, type SavesDeps } from '../src/lib/server/saves';
+import { pickPlace, savedItem, savedList, savedPlaces, SavesError, type SavesDeps } from '../src/lib/server/saves';
 import { arenaAddress, chatExtension, isOwnerTool, savesListing } from '../src/lib/server/chat/tools';
 
 /** Are.na, Raindrop and Readwise, answered from a few fixtures; `asked` records every address and its credentials. */
@@ -92,15 +92,10 @@ describe('Casey’s saves, read in full', () => {
 		expect((await savedList(deps, 'arena', { in: 'index of calm' })).place?.in).toBe('index-of-calm-technologies');
 	});
 
-	test('searches within a channel, and reads all of one', async () => {
+	test('searches within a channel', async () => {
 		const { deps } = services();
 		const found = await savedList(deps, 'arena', { in: 'calm-technology-research', query: 'weiser' });
 		expect(found.items.map((item) => item.id)).toEqual(['103']);
-		const all = await savedAll(deps, 'arena', { in: 'calm-technology-research' });
-		expect(all.items).toHaveLength(45);
-		// A channel inside a channel is a block that opens it, under its owner.
-		const nested = (await savedAll(deps, 'arena', { in: 'index-of-calm-technologies' })).items[1];
-		expect(nested).toMatchObject({ kind: 'channel', url: 'https://www.are.na/casey-gollan/calm-technology-research' });
 	});
 
 	test('reads one block in full, with the channels it is in', async () => {
@@ -117,7 +112,6 @@ describe('Casey’s saves, read in full', () => {
 		expect((await savedList(deps, 'raindrop', { in: 'design', after: '1' })).more).toBeUndefined();
 		expect((await savedList(deps, 'raindrop', { query: 'tools for thought' })).items.map((item) => item.id)).toEqual(['900']);
 		expect(await savedItem(deps, 'raindrop', '900')).toMatchObject({ note: 'Read this again', highlights: [{ text: 'A highlighted line' }] });
-		expect((await savedAll(deps, 'raindrop', { in: 'all' })).items).toHaveLength(60);
 		expect(asked.filter((one) => one.url.includes('raindrop.io')).every((one) => one.auth === 'Bearer raindrop-secret')).toBe(true);
 	});
 
@@ -159,42 +153,20 @@ describe('Casey’s saves, read in full', () => {
 	});
 });
 
-describe('my_saves and table_add in the chat', () => {
+describe('my_saves in the chat', () => {
 	const out = async (tool: { execute: (...args: never[]) => unknown }, args: unknown) => ((await (tool.execute as (args: unknown, api: unknown, context: unknown) => Promise<{ output: { text: string }[] }>)(args, {}, {})).output[0].text);
 	const assets = { fetch: async () => Response.json([]) } as unknown as Fetcher;
 
-	function setup(start: { id: string; type: string; url?: string; x: number; y: number; w: number; h: number }[] = [], owner = true) {
+	function setup(owner = true) {
 		const { deps, fetcher } = services();
-		const ops: { op: string; blocks?: { url: string; title: string; kind: string }[]; at?: { x: number; y: number }; columns?: number; name?: string; ids?: string[] }[] = [];
-		const items = [...start];
-		let made = 0;
-		const thread = {
-			table: () => 'table1',
-			tableOp: async (op: (typeof ops)[number]) => {
-				ops.push(op);
-				if (op.op === 'read') return { items };
-				if (op.op === 'add_blocks') return { added: op.blocks!.map((block, index) => { const id = `b${++made}`; items.push({ id, type: block.kind, url: block.url, x: op.at!.x + (index % op.columns!) * 260, y: op.at!.y + Math.floor(index / op.columns!) * 260, w: 240, h: 240 }); return id; }) };
-				if (op.op === 'frame') {
-					const inside = items.filter((item) => op.ids!.includes(item.id));
-					const x = Math.min(...inside.map((item) => item.x)) - 40, y = Math.min(...inside.map((item) => item.y)) - 40;
-					const id = `f${++made}`;
-					items.push({ id, type: 'frame', x, y, w: Math.max(...inside.map((item) => item.x + item.w)) + 40 - x, h: Math.max(...inside.map((item) => item.y + item.h)) + 40 - y });
-					return { added: [id], holds: op.ids };
-				}
-				return { layout: 'no overlaps' };
-			},
-			readTable: async () => ({ items }),
-			createTable: async () => ({ id: 'new123', url: '/tables/new123' }),
-			navigate: async () => true,
-			tableOpened: async () => true
-		};
+		const thread = { navigate: async () => true };
 		const extension = chatExtension({ env: { ...deps.env, ASSETS: assets } as never, origin: () => 'https://caseyagollan.com/', thread, savesFetch: fetcher, onlyOwner: () => owner });
-		return { extension, tool: (name: string) => extension.tools!.find((one) => one.name === name)!, ops, items };
+		return { extension, tool: (name: string) => extension.tools!.find((one) => one.name === name)! };
 	}
 
 	test('my_saves is Casey’s alone: withheld from other runs, and refused if called', async () => {
 		expect(isOwnerTool('my_saves')).toBe(true);
-		const { extension } = setup([], false);
+		const { extension } = setup(false);
 		const hooks = extension.hooks as unknown as { handlers: { beforeTool?: (call: unknown, api: unknown, context: unknown) => Promise<{ block?: string } | undefined>; beforeProviderRequest?: (request: unknown, api: unknown, context: unknown) => Promise<{ payload: { tools?: { function: { name: string } }[] } } | undefined> } }[];
 		const api = { conversationId: 'c', snapshot: async () => ({ run: { turns: 0, first: 'e1' } }), entries: async () => ({ items: [{ kind: 'chat.say', data: { owner: false } }] }) };
 		const tools = extension.tools!.map((tool) => ({ type: 'function', function: { name: tool.name } }));
@@ -218,40 +190,6 @@ describe('my_saves and table_add in the chat', () => {
 		await expect(out(tool('my_saves'), { source: 'arena', in: 'no such channel' })).rejects.toThrow(/No channel matches/);
 	});
 
-	test('table_add puts whole channels on the table, each in its own frame, in one call', async () => {
-		const { tool, ops, items } = setup([{ id: 'old', type: 'note', x: 0, y: 0, w: 200, h: 200 }, { id: 'had', type: 'arena', url: 'https://www.are.na/block/100', x: 300, y: 0, w: 240, h: 240 }]);
-		const done = JSON.parse(await out(tool('table_add'), { items: [{ source: 'arena', in: 'Calm Technology Research' }, { source: 'arena', in: 'Index of Calm Technologies' }] }));
-		expect(done.added).toBe(46);
-		expect(done.sections).toMatchObject([
-			{ name: 'Calm Technology Research', added: 44, of: 45, already_on_table: 1, private: 1 },
-			{ name: 'Index of Calm Technologies', added: 2, of: 2 }
-		]);
-		expect(done.sections[0].note).toContain('private');
-		const added = ops.filter((op) => op.op === 'add_blocks');
-		expect(added.map((op) => op.blocks!.length)).toEqual([44, 2]);
-		// Below what was there, the second beside the first, and nothing on top of anything.
-		expect(added[0].at!.y).toBeGreaterThan(240);
-		expect(added[1].at!.x).toBeGreaterThan(added[0].at!.x + 8 * 240);
-		expect(ops.filter((op) => op.op === 'frame').map((op) => op.name)).toEqual(['Calm Technology Research', 'Index of Calm Technologies']);
-		const frames = items.filter((item) => item.type === 'frame');
-		expect(frames[0].x + frames[0].w).toBeLessThan(frames[1].x);
-		expect(done.items.map((item: { type: string }) => item.type)).toEqual(['frame', 'frame']);
-	});
-
-	test('asking twice adds nothing twice, and a wrong name says which names are close', async () => {
-		const { tool } = setup();
-		await out(tool('table_add'), { items: [{ source: 'arena', in: 'Index of Calm Technologies' }] });
-		const again = JSON.parse(await out(tool('table_add'), { items: [{ source: 'arena', in: 'Index of Calm Technologies' }, { source: 'arena', in: 'calm' }] }));
-		expect(again.sections[0]).toMatchObject({ added: 0, note: 'All of these were already on the table.' });
-		expect(again.sections[1].error).toContain('Calm Technology Research');
-	});
-
-	test('a book’s highlights go on as quote cards', async () => {
-		const { tool, ops } = setup();
-		const done = JSON.parse(await out(tool('table_add'), { items: [{ source: 'readwise', in: 'Living With Complexity' }] }));
-		expect(done.sections[0]).toMatchObject({ name: 'Living With Complexity', added: 2 });
-		expect(ops.find((op) => op.op === 'add_blocks')!.blocks!.map((block) => block.kind)).toEqual(['quote', 'quote']);
-	});
 });
 
 describe('are.na addresses given to fetch_page', () => {

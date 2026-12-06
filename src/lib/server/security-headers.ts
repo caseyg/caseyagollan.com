@@ -9,12 +9,8 @@
 export const HSTS = 'max-age=31536000';
 export const PERMISSIONS = 'camera=(self), microphone=(self), payment=(), usb=(), geolocation=(self)';
 export const PAGE_POLICY = "base-uri 'self'; object-src 'none'; frame-ancestors 'self'";
-/** Table embeds are made to be framed by any site. */
-export const EMBED_POLICY = "base-uri 'self'; object-src 'none'";
 
-const EMBED_ROUTES = new Set(['/tables/[id]/embed']);
-
-export function withSecurityHeaders(request: Request, routeId: string | null, response: Response): Response {
+export function withSecurityHeaders(request: Request, response: Response): Response {
 	const set = (headers: Headers) => {
 		const add = (name: string, value: string) => { if (!headers.has(name)) headers.set(name, value); };
 		add('x-content-type-options', 'nosniff');
@@ -22,9 +18,8 @@ export function withSecurityHeaders(request: Request, routeId: string | null, re
 		add('permissions-policy', PERMISSIONS);
 		if (new URL(request.url).protocol === 'https:') add('strict-transport-security', HSTS);
 		if (/^text\/html\b/i.test(headers.get('content-type') ?? '')) {
-			const embed = routeId !== null && EMBED_ROUTES.has(routeId);
-			add('content-security-policy', embed ? EMBED_POLICY : PAGE_POLICY);
-			if (!embed) add('x-frame-options', 'SAMEORIGIN');
+			add('content-security-policy', PAGE_POLICY);
+			add('x-frame-options', 'SAMEORIGIN');
 		}
 	};
 	try {

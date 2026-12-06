@@ -17,12 +17,12 @@ function filled() {
 	return index;
 }
 
-function tools(options: { owner?: boolean; cached?: boolean; ops?: { op: string; blocks?: unknown[] }[]; asked?: string[] } = {}) {
+function tools(options: { owner?: boolean; cached?: boolean; asked?: string[] } = {}) {
 	const index = filled();
 	const savesFetch = (async (input: RequestInfo | URL) => { options.asked?.push(String(input)); return Response.json({ results: [], items: [], data: [] }); }) as typeof fetch;
-	const thread = { table: () => 'abc123', tableOp: async (op: { op: string; blocks?: unknown[] }) => { options.ops?.push(op); return { added: (op.blocks ?? []).map((_block, at) => `s${at}`) }; }, tableItems: async () => [] };
+	const thread = { navigate: async () => true };
 	const extension = chatExtension({
-		env: { READWISE_ACCESS_TOKEN: 'token' } as never, origin: () => 'https://caseyagollan.com/', thread: thread as never, onlyOwner: options.owner === undefined ? undefined : () => options.owner!,
+		env: { READWISE_ACCESS_TOKEN: 'token' } as never, origin: () => 'https://caseyagollan.com/', thread, onlyOwner: options.owner === undefined ? undefined : () => options.owner!,
 		savesFetch, now: () => new Date(NOW), sources: () => (options.cached === false ? null : localBackend(index, { READWISE_ACCESS_TOKEN: 'token', RAINDROP_TOKEN: 'token' })), maxTurns: 8
 	});
 	const tool = (name: string) => extension.tools!.find((one) => one.name === name)!;
@@ -68,18 +68,5 @@ describe('my_saves over the site’s own copy', () => {
 		};
 		expect(await blocked(false)).toContain('Only Casey');
 		expect(await blocked(true)).toBeUndefined();
-	});
-
-	test('table_add with `saved` puts a copy of the few shown fields on the table', async () => {
-		const ops: { op: string; blocks?: Record<string, unknown>[] }[] = [];
-		const { call } = tools({ owner: true, ops: ops as never });
-		const answer = await call('table_add', { items: [{ saved: 'readwise:kettles' }, { saved: 'arena:b1' }] });
-		expect(answer.error).toBe(false);
-		const blocks = ops.flatMap((op) => op.blocks ?? []);
-		expect(blocks).toHaveLength(2);
-		expect(blocks[0]).toMatchObject({ kind: 'link', url: 'https://example.com/kettles', title: 'On kettles', image: 'https://example.com/kettle.jpg' });
-		expect(JSON.stringify(blocks)).not.toContain('marmalade');
-		expect(String(blocks[1].meta)).toStartWith('Private');
-		expect(answer.text.toLowerCase()).toContain('private');
 	});
 });

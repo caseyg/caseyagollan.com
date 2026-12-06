@@ -3,10 +3,10 @@
  * whatever the box already holds, as the words arrive. At a pause the passage is finished: with
  * `correct`, a model fixes what was misheard; with `send`, the message is sent, and listening
  * carries on for the next one, so a conversation can be had by talking. Both choices are kept in
- * this browser. Listening itself is `VoiceListening`, shared with voice notes on tables; the box,
+ * this browser. Listening itself is `VoiceListening`; the box,
  * the sources and the model are handed in, so Storybook and the tests run it with scripted ones.
  */
-import { blockText, hear, type SpokenBlock, type VoiceEvent, type VoiceRefineAnswer, type VoiceRefineRequest } from './voice-notes';
+import { blockText, hear, type SpokenBlock, type VoiceEvent, type VoiceRefineAnswer, type VoiceRefineRequest } from './voice';
 import { VoiceListening, keepChoices, keptChoices } from './voice-listening.svelte';
 import type { VoiceSource } from './voice-source';
 
@@ -106,7 +106,7 @@ export class VoiceDictation extends VoiceListening {
 		if (how.correct && refine) {
 			this.tidying = true;
 			try {
-				const answer = await refine({ text: passage.text, correct: true, connect: false, ...(passage.before.trim() ? { before: passage.before } : {}) });
+				const answer = await refine({ text: passage.text, ...(passage.before.trim() ? { before: passage.before } : {}) });
 				if (!answer) this.notice = 'No model is set up here to correct the text, so it stays as heard.';
 				const heard = afterText(passage.before, passage.text), now = read();
 				// Only where the box still reads as it was heard; words said or typed since are kept after it.

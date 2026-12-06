@@ -53,7 +53,7 @@ export interface SourceDocument {
 	highlights?: SourceHighlight[];
 	/** Addresses the text links to, as written. */
 	links?: string[];
-	/** What the tables use to find this item again for tagging (`raindrop:<id>`, `readwise:document:<id>`). */
+	/** What finds this item again at its service (`raindrop:<id>`, `readwise:document:<id>`). */
 	ref?: string;
 	/** What Casey wrote about it at the source. */
 	note?: string;

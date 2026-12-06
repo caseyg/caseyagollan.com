@@ -72,7 +72,7 @@
 </script>
 
 <Section title="Saved copies">
-	<p>The site keeps its own private copy of what you save elsewhere, whole texts and highlights included, so the chat can search all of it at once without asking each service. Only you can read it; a table or post that uses an item gets a copy of its title, excerpt, link and picture, and nothing else.</p>
+	<p>The site keeps its own private copy of what you save elsewhere, whole texts and highlights included, so the chat can search all of it at once without asking each service. Only you can read it; a post that uses an item gets a copy of its title, excerpt, link and picture, and nothing else.</p>
 	{#if failed}<Notice tone="error">{failed}</Notice>{/if}
 	{#if !info}
 		<p class="hint">Checking…</p>

@@ -19,9 +19,7 @@ import { PiHarness } from 'agents/harness/pi';
 import { createRegistry, Harness, type ConversationWatch, type Extension } from '@earendil-works/pi-durable';
 import { createCodemodeExtension } from '@earendil-works/pi-durable/codemode';
 import { createInlineCodemodeSandbox } from '@earendil-works/pi-codemode/cloudflare';
-import { addVisit, CHAT_MAX_MESSAGE, chatAuthor, chatPage, chatSayId, chatSelection, chatTitle, chatVisits, sayPrefix, SELECTION_LISTED, threadTitle, type ChatVisit, type ChatAuthor, type ChatClientEvent, type ChatPage, type ChatMessage, type ChatServerEvent, type ChatSnapshot, type ChatThreadSummary, type ChatViewer } from '../../chat';
-import { canvasOrder, tableOpTimeout, unansweredTable } from './canvas';
-import { RemoteCanvas, type ViewTurn } from './remote-canvas';
+import { addVisit, CHAT_MAX_MESSAGE, chatAuthor, chatPage, chatSayId, chatTitle, chatVisits, sayPrefix, threadTitle, type ChatVisit, type ChatAuthor, type ChatClientEvent, type ChatPage, type ChatMessage, type ChatServerEvent, type ChatSnapshot, type ChatThreadSummary, type ChatViewer } from '../../chat';
 import { publishingConfig } from '../publishing/config';
 import type { PublishingEnvironment } from '../publishing/config';
 import { randomToken } from '../publishing/dpop';
@@ -40,10 +38,7 @@ import type { McpServer } from '../../mcp-servers';
 import { cleanModelKey, type ChatModelChoices } from '../../chat-models';
 import { cleanOff, groupKey, mcpGroupId, toolKey, toolWords, type ChatToolChoices, type ChatToolGroup } from '../../chat-tool-groups';
 import { OWN_TOOL_GROUPS } from './tools';
-import { itemsFromDocument, tableThreadId, type TableCancelEvent, type TableOp, type TableOpReply } from '../../table-agent';
-import { emptyTable, validId } from '../../tables';
-import { cleanVoiceTurns, mergeByTime, voiceBrief, voiceMessages, voiceTitle, VOICE_TURNS_MAX, type VoiceTurn } from '../../voice-thread';
-import { readTable, writeTable } from '../tables';
+import { mergeByTime, voiceBrief, voiceMessages, type VoiceTurn } from '../../voice-thread';
 
 export interface ChatAgentEnv extends PublishingEnvironment, McpEnv {
 	INFERENCE_COOP_API_KEY?: string;
@@ -64,26 +59,16 @@ export interface ChatAgentEnv extends PublishingEnvironment, McpEnv {
 interface ConnectionState {
 	viewer: ChatViewer | null;
 	at: number;
-	/** Casey's table page, which can take the assistant's edits. */
-	canvas?: boolean;
 	/** The page this browser is on, which the chat now follows across the site. */
 	page?: ChatPage;
-	/** When Casey last did something in this browser (wrote, or brought its tab to the front); see `canvasOrder`. */
+	/** When Casey last did something in this browser (wrote, or brought its tab to the front). */
 	active?: number;
 }
 
 /** How long go_to waits for the asker's page to connect, such as while a new chat's page loads. */
 const NAVIGATE_WAIT = 20_000;
 
-/** How long the assistant waits for Casey's table page to make a change. */
-/** How long go_to waits for a table it sent Casey to to open and take changes. */
-const TABLE_OPEN_WAIT = 20_000;
-/** The largest answer Casey's table page may send: a `look` picture is a few hundred kilobytes. */
-const TABLE_RESULT_MAX = 2_000_000;
-
 const MAX_MESSAGES = 300;
-/** What the assistant asks of a table page that leaves the table as it was. */
-const TABLE_READS = new Set<TableOp['op']>(['read', 'look', 'select']);
 const PER_PERSON_PER_HOUR = 20;
 /** Tool rounds one answer may take. The last request of a run is made without tools (`chatExtension`), so it ends in an answer. */
 const MAX_TURNS = 8;
@@ -190,7 +175,7 @@ export class ChatThread extends Agent<ChatAgentEnv & Cloudflare.Env> {
 
 	/** The groups for the composer's Tools menu, and what is off. Casey's alone. */
 	private choices(): ChatToolChoices {
-		const own: ChatToolGroup[] = OWN_TOOL_GROUPS.map((group) => ({ id: group.id, name: group.name, summary: group.summary, tools: this.ownTools.filter(group.has).map((name) => ({ name, label: toolWords(name.replace(/^(table|micropub)_/, '')) })) })).filter((group) => group.tools.length);
+		const own: ChatToolGroup[] = OWN_TOOL_GROUPS.map((group) => ({ id: group.id, name: group.name, summary: group.summary, tools: this.ownTools.filter(group.has).map((name) => ({ name, label: toolWords(name.replace(/^micropub_/, '')) })) })).filter((group) => group.tools.length);
 		const services: ChatToolGroup[] = this.available.map(({ server, tools }) => ({ id: mcpGroupId(server.id), name: server.name, summary: server.summary, service: true, tools: tools.map((tool) => ({ name: mcpToolName(server, tool.name), label: toolWords(tool.name) })) }));
 		return { groups: [...own, ...services], off: [...this.off()] };
 	}
@@ -306,32 +291,11 @@ export class ChatThread extends Agent<ChatAgentEnv & Cloudflare.Env> {
 		}
 	}
 
-	// ------------------------------------------------------------------ tables and browsers
-
-	/** Table ops sent to Casey's page, waiting for its answer, by op id. */
-	private tableOps = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>();
+	// ------------------------------------------------------------------ browsers
 
 	private hooks(): ThreadHooks {
 		return {
-			table: () => this.table(),
-			tableOp: (op) => this.tableOp(op),
-			readTable: async () => {
-				if (this.canvas()) return this.tableOp({ op: 'read' });
-				const id = this.table();
-				if (!id) throw new Error('There’s no table open beside this chat. Ask Casey to open one.');
-				const table = await readTable(this.env.PUBLISHING_STATE, id);
-				return { name: table?.name, items: itemsFromDocument(table?.document), note: 'As last saved; Casey doesn’t have the table open.' };
-			},
-			createTable: async (name) => {
-				if (!this.env.PUBLISHING_STATE) throw new Error('Tables aren’t available here.');
-				const table = emptyTable(name.trim() || 'Untitled table');
-				await writeTable(this.env.PUBLISHING_STATE, table);
-				this.visit({ path: `/tables/${table.id}`, title: table.name, table: table.id, edited: true });
-				return { id: table.id, url: `/tables/${table.id}`, note: 'A draft: only Casey sees it until it’s published. go_to it to open it and fill it in.' };
-			},
-			tableOpened: (id) => this.tableOpened(id),
 			page: () => this.speakerPage(),
-			selection: () => this.selection(),
 			navigate: async (path) => {
 				const to = this.meta('last_speaker');
 				if (!to) return false;
@@ -349,11 +313,6 @@ export class ChatThread extends Agent<ChatAgentEnv & Cloudflare.Env> {
 	}
 
 	/** The page the person who last wrote is on, from the browser they used most recently. */
-	/** The ids Casey had selected on the table when writing the latest message (none if someone else wrote last). */
-	private selection(): string[] {
-		try { return (JSON.parse(this.meta('selection') ?? '[]') as string[]).filter((id) => typeof id === 'string'); } catch { return []; }
-	}
-
 	private speakerPage(): ChatPage | undefined {
 		const speaker = this.meta('last_speaker');
 		let found: ConnectionState | undefined;
@@ -379,129 +338,12 @@ export class ChatThread extends Agent<ChatAgentEnv & Cloudflare.Env> {
 		return sent;
 	}
 
-	/** Casey's open table pages that can take edits, the one to try first at the front. */
-	private canvases(): Connection<ConnectionState>[] {
-		const open: Connection<ConnectionState>[] = [];
-		for (const connection of this.getConnections<ConnectionState>()) if (connection.state?.canvas && connection.state.viewer?.owner) open.push(connection);
-		// A page left open in another tab (or a phone's sleeping browser) still looks connected.
-		return canvasOrder(open, (connection) => ({ hidden: connection.state?.page?.hidden, active: connection.state?.active ?? connection.state?.at ?? 0 }));
-	}
-
-	private canvas(): Connection<ConnectionState> | undefined {
-		return this.canvases()[0];
-	}
-
-	/** Waiting for Casey's page to show a table, after go_to sent them there. */
-	private tableWaits = new Set<{ id: string; done: (opened: boolean) => void }>();
-
-	private tableOpened(id: string): Promise<boolean> {
-		if (this.canvas()?.state?.page?.table === id) return Promise.resolve(true);
-		return new Promise((resolve) => {
-			const wait = { id, done: (opened: boolean) => { clearTimeout(timer); this.tableWaits.delete(wait); resolve(opened); } };
-			const timer = setTimeout(() => wait.done(false), TABLE_OPEN_WAIT);
-			this.tableWaits.add(wait);
-		});
-	}
-
-	/** The table the chat is about: the one Casey has open beside it, else the thread's own table. */
-	private table(): string | undefined {
-		return this.canvas()?.state?.page?.table ?? this.meta('table');
-	}
-
-	/** Ask Casey's table page for a change. A page that doesn't answer is told to drop it, and the next open page of the same table is tried once. */
-	private async tableOp(op: TableOp): Promise<unknown> {
-		const [first, ...rest] = this.canvases();
-		if (!first) throw new Error('Casey doesn’t have this table open, so it can’t be changed right now. Ask Casey to open it.');
-		const table = first.state?.page?.table;
-		const next = rest.find((connection) => connection.state?.page?.table === table);
-		let hidden = false;
-		for (const connection of next ? [first, next] : [first]) {
-			const answer = await this.tableOpOn(connection, op);
-			if (answer.answered) {
-				const page = connection.state?.page;
-				if (page?.table && !TABLE_READS.has(op.op)) this.visit({ path: page.path, title: page.title, table: page.table, edited: true });
-				return answer.result;
-			}
-			hidden ||= !!connection.state?.page?.hidden;
-		}
-		throw new Error(unansweredTable(hidden));
-	}
-
-	/** One page's go at a change: its answer (an error it reports is thrown), or `answered: false` when it stayed silent. */
-	private tableOpOn(connection: Connection<ConnectionState>, op: TableOp): Promise<{ answered: true; result: unknown } | { answered: false }> {
-		const id = randomToken(8);
-		const hidden = !!connection.state?.page?.hidden;
-		return new Promise((resolve, reject) => {
-			const timer = setTimeout(() => {
-				this.tableOps.delete(id);
-				console.warn(JSON.stringify({ event: 'chat_table_op_timeout', op: op.op, table: connection.state?.page?.table, hidden }));
-				// That page isn't answering: it must not make the change late, and gets no more until it says where it is again.
-				try { connection.send(JSON.stringify({ type: 'table:cancel', id } satisfies TableCancelEvent)); } catch { /* already gone */ }
-				if (connection.state) connection.setState({ ...connection.state, canvas: false });
-				resolve({ answered: false });
-			}, tableOpTimeout(op.op, hidden));
-			this.tableOps.set(id, { resolve: (result) => resolve({ answered: true, result }), reject, timer });
-			connection.send(JSON.stringify({ type: 'table:op', id, ...op }));
-		});
-	}
-
-	private tableReply(reply: TableOpReply) {
-		const waiting = this.tableOps.get(reply.id);
-		if (!waiting) return;
-		this.tableOps.delete(reply.id);
-		clearTimeout(waiting.timer);
-		if (reply.ok) waiting.resolve(reply.result);
-		else waiting.reject(new Error(String(reply.error).slice(0, 300)));
-	}
-
-	// ------------------------------------------------------------------ the table view inside Claude
-
-	/**
-	 * This thread's table open as a canvas inside Claude (an MCP App, `remote-canvas.ts`). It can't
-	 * hold a socket here, so it asks for its changes. Only `/mcp` calls these, behind its token.
-	 */
-	private remote = new RemoteCanvas();
-
-	async viewAttach(view: string): Promise<void> { this.remote.attach(view); }
-	async viewNext(view: string, wait?: number): Promise<ViewTurn> { return this.remote.next(view, wait); }
-	async viewDone(view: string, reply: TableOpReply): Promise<void> { this.remote.done(view, reply); }
-	async viewOpen(): Promise<boolean> { return this.remote.open(); }
-	async viewOp(op: TableOp): Promise<unknown> {
-		const result = await this.remote.perform(op);
-		const table = this.meta('table');
-		if (table && !TABLE_READS.has(op.op)) this.visit({ path: `/tables/${table}`, table, edited: true });
-		return result;
-	}
-	async viewExpect(): Promise<void> { this.remote.expect(); }
-	async viewReady(): Promise<boolean> { return this.remote.ready(); }
-	async viewHolds(view: string): Promise<boolean> { return this.remote.holds(view); }
-	async viewRelease(): Promise<void> { this.remote.release(); }
-
-	/**
-	 * A table's thread, made the first time its page asks: named for the table, at the id
-	 * `tableThreadId` gives. Returns the thread, or null for an id that isn't the table's.
-	 */
-	async openTable(tableId: string, origin: string, name: string): Promise<ChatSnapshot | null> {
-		this.setup();
-		if (!validId(tableId)) return null;
-		const id = tableThreadId(tableId);
-		if (!this.meta('id')) {
-			this.setMeta('id', id);
-			this.setMeta('origin', origin);
-			this.setMeta('created', String(Date.now()));
-			this.setMeta('title', chatTitle(name || 'Table'));
-			this.setMeta('table', tableId);
-		}
-		if (this.meta('id') !== id || this.meta('table') !== tableId) return null;
-		return this.snapshot();
-	}
-
 	/** Tables first, whichever way the object woke: a WebSocket, RPC from a page, or Pi's alarm. */
 	protected setup() {
 		if (this.ready) return;
 		this.sql`CREATE TABLE IF NOT EXISTS chat_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`;
 		this.sql`CREATE TABLE IF NOT EXISTS chat_said (id TEXT PRIMARY KEY, author_id TEXT NOT NULL, author TEXT NOT NULL, created_at INTEGER NOT NULL)`;
-		// A voice note's passages: said aloud on a table, never part of the assistant's transcript.
+		// Passages of the voice notes once taken on tables (now at sandtable.place): kept so those chats still read as they did.
 		this.sql`CREATE TABLE IF NOT EXISTS chat_voice (id TEXT PRIMARY KEY, at INTEGER NOT NULL, turn TEXT NOT NULL)`;
 		this.ready = true;
 	}
@@ -565,20 +407,18 @@ export class ChatThread extends Agent<ChatAgentEnv & Cloudflare.Env> {
 		try { return chatVisits(JSON.parse(this.meta('visits') ?? '[]')); } catch { return []; }
 	}
 
-	/** The chat was written from a page, took Casey to one, or changed a table: kept for its own page and for the table's list of chats. */
+	/** The chat was written from a page or took Casey to one: kept for its own page. */
 	private visit(visit: Omit<ChatVisit, 'at'>) {
 		const before = this.visits();
 		const next = addVisit(before, visit);
 		this.setMeta('visits', JSON.stringify(next));
-		// A page's place in the order moving isn't news; a new page, a new title or a first change to a table is.
-		const key = (list: ChatVisit[]) => JSON.stringify(list.map((one) => [one.path, one.title, one.edited]));
+		// A page's place in the order moving isn't news; a new page or a new title is.
+		const key = (list: ChatVisit[]) => JSON.stringify(list.map((one) => [one.path, one.title]));
 		if (key(before) === key(next)) return;
 		this.send({ type: 'chat:visits', visits: next });
-		// A table lists the chats that changed it from their summaries; an answer under way writes its summary when it ends.
-		if (visit.edited && !before.some((one) => one.table === visit.table && one.edited) && !this.watch) this.ctx.waitUntil(this.index());
 	}
 
-	// ------------------------------------------------------------------ voice notes kept as chats
+	// ------------------------------------------------------------------ voice notes kept as chats (read only)
 
 	private voiceTurns(after = 0): VoiceTurn[] {
 		return this.sql<{ turn: string }>`SELECT turn FROM chat_voice WHERE at > ${after} ORDER BY at, rowid`.flatMap((row) => { try { return [JSON.parse(row.turn) as VoiceTurn]; } catch { return []; } });
@@ -588,50 +428,6 @@ export class ChatThread extends Agent<ChatAgentEnv & Cloudflare.Env> {
 		try { return JSON.parse(this.meta('voice_author') ?? '') as ChatAuthor; } catch { return { id: 'owner', name: 'Casey', via: 'owner' }; }
 	}
 
-	/**
-	 * Passages of a voice note Casey is taking on a table, as its page reports them. The first makes
-	 * the thread; `end` says the note is over, and the thread is named for what was said. The
-	 * assistant isn't asked anything: it reads an account of the note when Casey next writes here (`say`).
-	 */
-	async voice(id: string, origin: string, viewer: ChatViewer, table: { id: string; name?: string }, sent: unknown, end = false): Promise<{ ok: true } | { error: string }> {
-		this.setup();
-		if (!viewer.owner || !validId(table.id)) return { error: 'Only Casey’s voice notes are kept.' };
-		const turns = cleanVoiceTurns(sent);
-		if (!this.meta('id')) {
-			if (!turns.length) return { error: 'Nothing was said.' };
-			this.setMeta('id', id);
-			this.setMeta('origin', origin);
-			this.setMeta('created', String(turns[0].at));
-			this.setMeta('title', voiceTitle(table.name));
-			this.setMeta('table', table.id);
-			this.setMeta('voice', '1');
-		}
-		if (this.meta('id') !== id || !this.meta('voice') || this.meta('table') !== table.id) return { error: 'That isn’t this voice note’s chat.' };
-		const author = chatAuthor(viewer);
-		this.setMeta('voice_author', JSON.stringify(author));
-		// Casey is its only author, which is what offers Casey's tools when the chat is taken up.
-		this.sql`INSERT OR IGNORE INTO chat_said (id, author_id, author, created_at) VALUES ('voice', ${author.id}, ${JSON.stringify(author)}, ${Date.now()})`;
-		const kept = this.sql<{ n: number }>`SELECT COUNT(*) AS n FROM chat_voice`[0]?.n ?? 0;
-		const fresh: VoiceTurn[] = [];
-		for (const turn of turns.slice(0, Math.max(0, VOICE_TURNS_MAX - kept))) {
-			if (this.sql<{ n: number }>`SELECT COUNT(*) AS n FROM chat_voice WHERE id = ${turn.id}`[0]?.n) continue;
-			this.sql`INSERT INTO chat_voice (id, at, turn) VALUES (${turn.id}, ${turn.at}, ${JSON.stringify(turn)})`;
-			fresh.push(turn);
-		}
-		if (fresh.length) {
-			this.setMeta('updated', String(Date.now()));
-			this.visit({ path: `/tables/${table.id}`, title: table.name, table: table.id, edited: true });
-			if (this.watch) await this.publish(false).catch(() => undefined);
-			else for (const message of fresh.flatMap((turn) => voiceMessages(turn, author))) this.send({ type: 'chat:message', message });
-		}
-		if (end && !this.meta('titled')) {
-			this.setMeta('titled', '1');
-			this.ctx.waitUntil(this.nameThread());
-		}
-		if (fresh.length) await this.index();
-		return { ok: true };
-	}
-
 	/** The passages said since the assistant was last told of them, as an account to read before Casey's message. */
 	private voiceNews(): string {
 		if (!this.meta('voice')) return '';
@@ -639,8 +435,7 @@ export class ChatThread extends Agent<ChatAgentEnv & Cloudflare.Env> {
 		const turns = this.voiceTurns(told);
 		if (!turns.length) return '';
 		this.setMeta('voice_told', String(turns.at(-1)!.at));
-		const table = this.meta('table');
-		return voiceBrief(turns, table ? new URL(`/tables/${table}`, this.origin()).href : undefined);
+		return voiceBrief(turns);
 	}
 
 	private summary(messages: ChatMessage[]): ChatThreadSummary {
@@ -705,14 +500,14 @@ export class ChatThread extends Agent<ChatAgentEnv & Cloudflare.Env> {
 	}
 
 	/** Start the thread with its first message. */
-	async start(id: string, origin: string, viewer: ChatViewer, text: string, page?: ChatPage, selection?: unknown, sayId?: unknown): Promise<{ ok: true } | { error: string }> {
+	async start(id: string, origin: string, viewer: ChatViewer, text: string, page?: ChatPage, sayId?: unknown): Promise<{ ok: true } | { error: string }> {
 		this.setup();
 		if (this.meta('id')) return { error: 'This thread already exists.' };
 		this.setMeta('id', id);
 		this.setMeta('origin', origin);
 		this.setMeta('created', String(Date.now()));
 		this.setMeta('title', chatTitle(text));
-		return this.say(viewer, text, page, selection, { id: sayId });
+		return this.say(viewer, text, page, { id: sayId });
 	}
 
 	/** Add a message from a signed-in viewer (the form fallback and the WebSocket both end here). */
@@ -720,7 +515,7 @@ export class ChatThread extends Agent<ChatAgentEnv & Cloudflare.Env> {
 	 * While an answer is being written, the message joins it at its next step (it steers); with
 	 * `queue` it waits and is answered after. `id` is the name the browser already shows it under.
 	 */
-	async say(viewer: ChatViewer | null, value: unknown, where?: unknown, selected?: unknown, options: { id?: unknown; queue?: unknown } = {}): Promise<{ ok: true } | { error: string }> {
+	async say(viewer: ChatViewer | null, value: unknown, where?: unknown, options: { id?: unknown; queue?: unknown } = {}): Promise<{ ok: true } | { error: string }> {
 		this.setup();
 		if (!this.meta('id')) return { error: 'This thread doesn’t exist.' };
 		if (!viewer) return { error: 'Sign in to take part.' };
@@ -746,24 +541,21 @@ export class ChatThread extends Agent<ChatAgentEnv & Cloudflare.Env> {
 		const id = given ?? randomToken(9), at = Date.now();
 		// Where they were, so “this page” means something: the chat follows Casey around the site.
 		const page = chatPage(where);
-		// What Casey had selected on that table, so “these” means something. Only Casey's table page can act on it.
-		const selection = owner && page?.table ? chatSelection(selected) : null;
 		// `/name` anywhere in Casey's message brings that skill's instructions along with it, so using one costs no extra step.
 		const skill = owner ? await invokedSkills(this.env.PUBLISHING_STATE, text).catch(() => null) : null;
-		const data: SayData = { id, author, owner, at, text, ...(selection ? { selection: { count: selection.count, items: selection.items.slice(0, SELECTION_LISTED) } } : {}), ...(skill ? { skills: skill.names } : {}) };
-		// The model reads who wrote each message, where, and what was selected; the page shows only what they wrote.
+		const data: SayData = { id, author, owner, at, text, ...(skill ? { skills: skill.names } : {}) };
+		// The model reads who wrote each message and where; the page shows only what they wrote.
 		const who = `${author.name}${owner ? ' (Casey, the site’s owner)' : author.url ? ` (${author.url})` : ''}`;
 		// Recorded before the run starts: who has written here decides whether Casey's tools are offered.
 		this.sql`INSERT INTO chat_said (id, author_id, author, created_at) VALUES (${id}, ${author.id}, ${JSON.stringify(author)}, ${at})`;
 		await this.syncMcp().catch(() => undefined);
 		await this.follow();
 		await this.applyModel().catch((error) => console.warn(JSON.stringify({ event: 'chat_model_apply_failed', detail: String(error).slice(0, 200) })));
-		this.setMeta('selection', JSON.stringify(selection?.items.map((item) => item.id) ?? []));
-		if (page) this.visit({ path: page.path, title: page.title, table: page.table });
+		if (page) this.visit({ path: page.path, title: page.title });
 		// A voice note taken here since the assistant last heard of it: it reads what was said and done first.
 		const told = this.meta('voice_told');
 		const news = this.voiceNews();
-		await this.harness.submit(`${news ? `${news}\n\n` : ''}${sayPrefix(who, this.origin(), page, selection)}\n\n${text}${skill ? `\n\n${skill.text}` : ''}`, { operationId: id, whenBusy: options.queue === true ? 'followUp' : 'steer', entry: { kind: SAY_KIND, data: data as never } }).catch((error) => {
+		await this.harness.submit(`${news ? `${news}\n\n` : ''}${sayPrefix(who, this.origin(), page)}\n\n${text}${skill ? `\n\n${skill.text}` : ''}`, { operationId: id, whenBusy: options.queue === true ? 'followUp' : 'steer', entry: { kind: SAY_KIND, data: data as never } }).catch((error) => {
 			this.sql`DELETE FROM chat_said WHERE id = ${id}`;
 			if (news) this.setMeta('voice_told', told ?? '0');
 			throw error;
@@ -913,8 +705,7 @@ export class ChatThread extends Agent<ChatAgentEnv & Cloudflare.Env> {
 	}
 
 	async onMessage(connection: Connection<ConnectionState>, raw: WSMessage) {
-		// Casey's table page answers `look` with a picture, so it may send more than a message.
-		if (typeof raw !== 'string' || raw.length > (connection.state?.canvas ? TABLE_RESULT_MAX : CHAT_MAX_MESSAGE * 2)) return;
+		if (typeof raw !== 'string' || raw.length > CHAT_MAX_MESSAGE * 2) return;
 		let event: ChatClientEvent;
 		try { event = JSON.parse(raw); } catch { return; }
 		// Writing is something Casey did there; a page saying where it is counts only when it's in front (a
@@ -923,16 +714,10 @@ export class ChatThread extends Agent<ChatAgentEnv & Cloudflare.Env> {
 		if (connection.state && acted) connection.setState({ ...connection.state, active: Date.now() });
 		const state = connection.state;
 		const viewer = state?.viewer && (!state.viewer.owner || Date.now() - state.at < OWNER_CONNECTION_TTL) ? state.viewer : state?.viewer ? { ...state.viewer, owner: false } : null;
-		// Casey's table page says it's there to take edits, and answers them.
-		if (event?.type === 'table:ready') {
-			if (viewer?.owner && this.meta('table')) connection.setState({ ...state!, canvas: true });
-			return;
-		}
-		// Casey moved to another page; a page with a table can take the assistant's edits.
+		// Casey moved to another page.
 		if (event?.type === 'page:here') {
 			const page = chatPage(event.page) ?? undefined;
-			connection.setState({ ...state!, page, canvas: !!(viewer?.owner && page?.table) });
-			if (viewer?.owner && page?.table) for (const wait of [...this.tableWaits]) if (wait.id === page.table) wait.done(true);
+			connection.setState({ ...state!, page });
 			connection.send(JSON.stringify({ type: 'chat:abilities', tools: this.toolNames(!!viewer?.owner) } satisfies ChatServerEvent));
 			return;
 		}
@@ -946,12 +731,8 @@ export class ChatThread extends Agent<ChatAgentEnv & Cloudflare.Env> {
 			if (viewer?.owner) await this.setModel(event.model);
 			return;
 		}
-		if (event?.type === 'table:result') {
-			if (state?.canvas && typeof event.id === 'string') this.tableReply(event);
-			return;
-		}
 		if (event?.type !== 'chat:say') return;
-		const result = await this.say(viewer, event.text, state?.page, event.selection, { id: event.id, queue: event.queue }).catch((error) => {
+		const result = await this.say(viewer, event.text, state?.page, { id: event.id, queue: event.queue }).catch((error) => {
 			console.warn(JSON.stringify({ event: 'chat_say_failed', detail: String(error).slice(0, 300) }));
 			return { error: 'That didn’t send. Try again.' };
 		});
@@ -966,7 +747,6 @@ export class ChatThread extends Agent<ChatAgentEnv & Cloudflare.Env> {
 	}
 
 	private toolNames(owner: boolean): string[] {
-		const table = this.table();
-		return ['search_site', 'fetch_page', 'show_page', 'view_image', ...(table ? ['table_read'] : []), ...(owner && table ? ['table'] : []), ...(owner && publishingConfig(this.env) ? ['micropub'] : []), ...(owner ? ['skills'] : [])];
+		return ['search_site', 'fetch_page', 'show_page', 'view_image', ...(owner && publishingConfig(this.env) ? ['micropub'] : []), ...(owner ? ['skills'] : [])];
 	}
 }

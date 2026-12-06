@@ -1,6 +1,6 @@
 /**
  * The groups of tools a chat's assistant has, for the composer's Tools menu: the site's own
- * (search, navigation, saves, tables, publishing) and one per connected MCP server. Casey turns
+ * (search, navigation, saves, publishing) and one per connected MCP server. Casey turns
  * a group, or one tool in it, off for one chat; the choice is kept with the thread.
  */
 export interface ChatToolChoice {

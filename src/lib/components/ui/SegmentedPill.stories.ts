@@ -125,7 +125,7 @@ export const IconOnlySegment: Story = {
 		]
 	}
 };
-/** `compact: 'always'` shows emoji alone at every width, for a narrow panel such as the tables Add menu; hovering shows each label. */
+/** `compact: 'always'` shows emoji alone at every width, for a narrow panel; hovering shows each label. */
 export const CompactAlways: Story = {
 	args: {
 		size: 'sm',

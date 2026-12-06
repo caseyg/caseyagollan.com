@@ -2,20 +2,17 @@
  * A /chat thread in the browser: the server-rendered snapshot, kept live over the
  * thread agent's WebSocket (`/agents/chat-thread/<id>`), reconnecting with backoff.
  */
-import { CHAT_AGENT, CHAT_ID, chatAuthor, chatTitle, SELECTION_LISTED, type ChatClientEvent, type ChatPage, type ChatMessage, type ChatSelectionItem, type ChatServerEvent, type ChatSnapshot, type ChatThreadSummary, type ChatViewer } from '$lib/chat';
-import type { TableCancelEvent, TableOpEvent, TableOpResult } from '$lib/table-agent';
+import { CHAT_AGENT, CHAT_ID, chatAuthor, chatTitle, type ChatClientEvent, type ChatPage, type ChatMessage, type ChatServerEvent, type ChatSnapshot, type ChatThreadSummary, type ChatViewer } from '$lib/chat';
 
 export interface LiveThreadOptions {
 	/** The assistant is taking this person to a page of the site. */
 	onnavigate?: (path: string) => void;
-	/** On Casey's table page: make a change the assistant asked for, and say how it went. */
-	ontableop?: (event: TableOpEvent) => Promise<TableOpResult>;
 	/** A message already shown was refused: it's gone from the thread, and this is its text to put back in the box. */
 	onreturn?: (text: string) => void;
 }
 
 /** A message this browser shows before the thread has it. */
-interface Unsent { text: string; selection?: ChatSelectionItem[]; queue: boolean }
+interface Unsent { text: string; queue: boolean }
 
 const sayId = () => {
 	const bytes = crypto.getRandomValues(new Uint8Array(12));
@@ -72,8 +69,6 @@ export class LiveThread {
 	#unsent = new Map<string, Unsent>();
 
 	#page?: ChatPage;
-	/** Changes the thread gave up waiting for before this page got to them. */
-	#cancelled = new Set<string>();
 	#onchange?: () => void;
 	#options: LiveThreadOptions;
 
@@ -140,14 +135,13 @@ export class LiveThread {
 			this.#retry = 0;
 			this.status = 'live';
 			if (this.#page) this.#send({ type: 'page:here', page: this.#page });
-			else if (this.#options.ontableop) this.#send({ type: 'table:ready' });
 		};
 		socket.onmessage = (event) => { if (typeof event.data === 'string') this.#receive(event.data); };
 		socket.onclose = () => {
 			if (this.#socket !== socket || this.#closed) return;
 			this.status = 'offline';
-			// A background tab that isn't showing a table has nothing to do here: it comes back when Casey does.
-			if (typeof document !== 'undefined' && document.hidden && !this.#page?.table) {
+			// A background tab has nothing to do here: it comes back when Casey does.
+			if (typeof document !== 'undefined' && document.hidden) {
 				this.#whenShown = () => { if (!document.hidden) { this.#forgetShown(); this.connect(); } };
 				document.addEventListener('visibilitychange', this.#whenShown);
 				return;
@@ -175,14 +169,13 @@ export class LiveThread {
 	 * Send over the socket; false when it isn't open, so the page can fall back to the form.
 	 * The message shows at once, before the thread has it. While the assistant is answering it joins
 	 * that answer at its next step; with `queue` it waits and is answered after.
-	 * `selection`: what Casey has selected on the open table, so the assistant knows what “these” are.
 	 */
-	say(text: string, selection?: ChatSelectionItem[], queue = false): boolean {
+	say(text: string, queue = false): boolean {
 		if (this.#socket?.readyState !== WebSocket.OPEN || !this.viewer) return false;
 		this.error = '';
 		const id = sayId();
-		this.#unsent.set(id, { text, selection, queue });
-		this.snapshot.messages.push({ id, role: 'user', content: text, author: chatAuthor(this.viewer), status: 'done', createdAt: Date.now(), ...(selection?.length ? { selection: { count: selection.length, items: selection.slice(0, SELECTION_LISTED) } } : {}) });
+		this.#unsent.set(id, { text, queue });
+		this.snapshot.messages.push({ id, role: 'user', content: text, author: chatAuthor(this.viewer), status: 'done', createdAt: Date.now()});
 		this.#post(id);
 		this.#onchange?.();
 		return true;
@@ -190,10 +183,10 @@ export class LiveThread {
 
 	#post(id: string) {
 		const unsent = this.#unsent.get(id);
-		if (unsent) this.#send({ type: 'chat:say', id, text: unsent.text, ...(unsent.selection?.length ? { selection: unsent.selection } : {}), ...(unsent.queue ? { queue: true } : {}) });
+		if (unsent) this.#send({ type: 'chat:say', id, text: unsent.text, ...(unsent.queue ? { queue: true } : {}) });
 	}
 
-	/** Tell the thread which page this browser is on now (and its table), so the assistant knows what “this page” is. */
+	/** Tell the thread which page this browser is on now so the assistant knows what “this page” is. */
 	here(page: ChatPage) {
 		this.#page = page;
 		this.#send({ type: 'page:here', page });
@@ -213,19 +206,6 @@ export class LiveThread {
 
 	#send(event: ChatClientEvent) {
 		if (this.#socket?.readyState === WebSocket.OPEN) this.#socket.send(JSON.stringify(event));
-	}
-
-	async #tableOp(event: TableOpEvent) {
-		const handle = this.#options.ontableop;
-		if (!handle) return;
-		// A tab the browser froze wakes to everything it missed at once: the change, then word that the
-		// thread stopped waiting, or the socket's close. Let those arrive first, so a change nobody is
-		// waiting for isn't made late (the assistant has moved on, and would make it twice).
-		const socket = this.#socket;
-		await new Promise((resolve) => setTimeout(resolve, 0));
-		if (this.#cancelled.delete(event.id) || socket !== this.#socket || socket?.readyState !== WebSocket.OPEN) return;
-		const result = await handle(event).catch((error): TableOpResult => ({ ok: false, error: String(error?.message ?? error).slice(0, 300) }));
-		this.#send({ type: 'table:result', id: event.id, ...result });
 	}
 
 	/** No answer is coming after all. */
@@ -248,7 +228,7 @@ export class LiveThread {
 	};
 
 	#receive(data: string) {
-		let event: ChatServerEvent | TableOpEvent | TableCancelEvent;
+		let event: ChatServerEvent;
 		try { event = JSON.parse(data); } catch { return; }
 		// A reply arrives a few characters a message, far more often than the screen draws. Gather them
 		// and update once a frame, so the page renders the reply once a frame rather than once a message.
@@ -260,8 +240,6 @@ export class LiveThread {
 		// Anything else may replace or finish a message, so it lands after the text before it.
 		if (this.#pending.size) this.#flush();
 		switch (event.type) {
-			case 'table:op': void this.#tableOp(event); break;
-			case 'table:cancel': if (typeof event.id === 'string') { this.#cancelled.add(event.id); if (this.#cancelled.size > 50) this.#cancelled.clear(); } break;
 			case 'chat:navigate': if (typeof event.path === 'string' && event.path.startsWith('/') && !event.path.startsWith('//')) this.#options.onnavigate?.(event.path); break;
 			case 'chat:snapshot': {
 				// After a reconnect: what was shown here and never arrived stays on screen and is sent again.

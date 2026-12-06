@@ -12,7 +12,6 @@
  * Without the `AI` binding none of this runs, and the rest of the cache works as before.
  */
 import { viewImage } from '../chat/view-image';
-import { LIKE_SEEDS_MAX, type LikeSeed } from '../../table-feed';
 import { READ_MARK, pictureKey, type SourceHit, type SourceIndex } from './index';
 import { FETCH_AT_ONCE, PictureGone, fetchPictureBytes, inTurn, keepPicture, type PictureBucket, type PictureEnv } from './pictures';
 
@@ -47,10 +46,6 @@ export interface EmbedEnv {
 /** Reads the words in a picture: small, made for it, and keeps nothing it is sent. */
 export const READ_MODEL = '@cf/moondream/moondream3.1-9B-A2B';
 const READ_PROMPT = 'Transcribe the text that can be clearly read in this image, exactly as written, in reading order. Leave out any text that is too small or too blurred to read for certain, and never guess at words. Reply with the text alone. If the image has no readable text, reply with the single word NONE.';
-/** Pictures read for the first time in one question: each is a call to the model. */
-const READ_AT_ONCE = 4;
-/** Fewer words than this in a picture say too little to find anything by. */
-const READ_WORTH = 12;
 
 /** Vectors for the inputs, and the tokens the model counted for them (0 when it didn't say). */
 async function counted(env: EmbedEnv, input: Omit<EmbedInput, 'dimensions'>): Promise<{ vectors: number[][]; tokens: number }> {
@@ -408,68 +403,3 @@ export async function similar(index: SourceIndex, env: EmbedEnv, options: Simila
 		.slice(0, limit)
 		.map((hit) => ({ ...hit, score: Math.round((scores.get(hit.key) ?? 0) * 1000) / 1000 }));
 }
-
-export interface AlikeOptions { owner: boolean; seeds: LikeSeed[]; limit?: number }
-
-/**
- * What is like several things at once. Each thing is asked about in the way that suits it (a
- * picture by how it looks and by the words read in it, a saved document by its own vector,
- * anything else by its words), and the answers are put together by rank, so what is near several
- * of them comes first. The things themselves are left out.
- */
-export async function alike(index: SourceIndex, env: EmbedEnv, options: AlikeOptions, onpart?: AlikePart): Promise<(SourceHit & { score: number })[]> {
-	const limit = Math.min(Math.max(options.limit ?? 24, 1), 50);
-	const seeds = options.seeds.filter((seed) => seed.url || seed.words?.trim() || seed.picture).slice(0, LIKE_SEEDS_MAX);
-	const { owner } = options;
-	const ask = (asked: Omit<SimilarOptions, 'owner' | 'limit'>) => similar(index, env, { ...asked, owner, limit }).catch(() => []);
-	const own = new Set(seeds.flatMap((seed) => (seed.url ? [seed.url, index.get(seed.url, { owner, limit: 1 })?.key ?? ''] : [])).filter(Boolean));
-	const fuse = (lists: SourceHit[][]) => {
-		const fused = new Map<string, { hit: SourceHit; score: number }>();
-		for (const list of lists) {
-			list.forEach((hit, rank) => {
-				if (own.has(hit.key) || own.has(hit.url) || (hit.openUrl && own.has(hit.openUrl))) return;
-				const had = fused.get(hit.key);
-				const score = 1 / (FUSE + rank);
-				if (had) had.score += score;
-				else fused.set(hit.key, { hit, score });
-			});
-		}
-		return [...fused.values()].sort((a, b) => b.score - a.score).slice(0, limit).map(({ hit, score }) => ({ ...hit, score: Math.round(score * 1000) / 1000 }));
-	};
-	// Each answer is passed on as it comes, put together with those before it. The last isn't: it is what is returned.
-	const sofar: SourceHit[][] = [];
-	let open = seeds.length;
-	const part = <T extends SourceHit[]>(list: T, last = true): T => {
-		if (last) open--;
-		if (!list.length) return list;
-		sofar.push(list);
-		if (onpart && open > 0) void Promise.resolve().then(() => onpart(fuse(sofar))).catch(() => {});
-		return list;
-	};
-	let reads = 0;
-	const lists = (await Promise.all(seeds.map(async (seed) => {
-		if (seed.picture) {
-			let looks = seed.url ? await ask({ like: seed.url, what: 'image' }) : [];
-			if (!looks.length) looks = await ask({ image: seed.picture, what: 'image' });
-			// What looks like it doesn't wait for the words in it, which may have to be read first.
-			part(looks, false);
-			// Only so many pictures are read for the first time in one go; the rest answer from what was kept.
-			const fresh = !index.imageDescribed(seed.picture) && reads++ < READ_AT_ONCE;
-			const seen = await imageWords(index, env, seed.picture, { fresh }).catch(() => undefined);
-			const readsLike = seen && seen.length >= READ_WORTH ? await ask({ query: seen, what: 'text' }) : [];
-			if (looks.length || readsLike.length) return [looks, part(readsLike)];
-		}
-		if (seed.url) {
-			const near = await ask({ like: seed.url });
-			if (near.length) return [part(near)];
-		}
-		return [part(seed.words?.trim() ? await ask({ query: seed.words }) : [])];
-	}))).flat();
-	return fuse(lists);
-}
-
-/** Told what has been found so far, best first, each time more is: every time but the last, which `alike` returns. */
-export type AlikePart = (hits: (SourceHit & { score: number })[]) => void | Promise<void>;
-
-/** How much a list's order counts when lists are put together (reciprocal rank fusion): smaller favours the top of each. */
-const FUSE = 10;

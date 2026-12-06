@@ -11,15 +11,9 @@
 		current?: string;
 		/** One line per chat: title and when it last moved, no people or counts. */
 		compact?: boolean;
-		/** Chats to do with where the list is opened, such as the ones that changed the table beside it: set apart at the top, and left out of the rest. */
-		here?: ChatThreadSummary[];
-		/** What sets them apart, such as “This table”. */
-		hereLabel?: string;
 	}
 
-	let { threads, now = Date.now(), onselect, current, compact = false, here = [], hereLabel = 'Here' }: Props = $props();
-
-	const rest = $derived(here.length ? threads.filter((thread) => !here.some((one) => one.id === thread.id)) : threads);
+	let { threads, now = Date.now(), onselect, current, compact = false }: Props = $props();
 
 	function select(event: MouseEvent, id: string) {
 		if (!onselect || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
@@ -52,15 +46,9 @@
 	</ul>
 {/snippet}
 
-{#if here.length}
-	<section class="here" aria-label={hereLabel}>
-		<h3>{hereLabel}</h3>
-		{@render list(here)}
-	</section>
-{/if}
-{#if rest.length}
-	{@render list(rest)}
-{:else if !here.length}
+{#if threads.length}
+	{@render list(threads)}
+{:else}
 	<p class="empty">No chats yet.</p>
 {/if}
 
@@ -107,22 +95,6 @@
 
 	.words {
 		min-width: 0;
-	}
-
-	/* The chats to do with this place, set apart in gray: blue stays the navigation's. */
-	.here {
-		margin-bottom: var(--space-3);
-		padding: var(--space-2) var(--space-3);
-		border-radius: var(--radius-md);
-		background: var(--surface-sunken);
-	}
-
-	.here h3 {
-		margin: 0;
-		padding-bottom: var(--space-1);
-		color: var(--text-muted);
-		font-size: var(--fs-xs);
-		font-weight: var(--fw-regular);
 	}
 
 	.meta {

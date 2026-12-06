@@ -6,9 +6,8 @@ import { describe, expect, test } from 'bun:test';
 import { readdir, readFile } from 'node:fs/promises';
 import { isOwnerTool } from '../src/lib/server/chat/tools';
 import { isPrivateTool } from '../src/lib/server/chat/projection';
-import { localBackend, sourceBackend, sourceBlock, sourcesFor } from '../src/lib/server/sources/access';
+import { localBackend, sourceBackend, sourcesFor } from '../src/lib/server/sources/access';
 import { GET, POST } from '../src/routes/api/sources/+server';
-import { POST as ALIKE } from '../src/routes/api/sources/alike/+server';
 import { rawKey } from '../src/lib/server/sources/sync';
 import { document, memoryIndex } from './helpers/sources';
 
@@ -80,7 +79,7 @@ describe('the source cache is for the owner', () => {
 		let touched = 0;
 		const env = { SOURCES: { idFromName: () => { touched++; return 'id'; }, get: () => { touched++; return {}; } } };
 		const event = (method: string, path: string, body?: string) => ({ request: new Request(`https://caseyagollan.com${path}`, { method, body }), url: new URL(`https://caseyagollan.com${path}`), platform: { env } }) as never;
-		for (const response of [await GET(event('GET', '/api/sources')), await GET(event('GET', '/api/sources?q=kettles')), await GET(event('GET', '/api/sources?since=2026-11-01T00:00:00Z')), await GET(event('GET', '/api/sources?picture=https%3A%2F%2Fimages.example%2Fkettle.jpg')), await ALIKE(event('POST', '/api/sources/alike', JSON.stringify({ seeds: [{ url: 'arena:1', words: 'kettle' }] }))), await POST(event('POST', '/api/sources'))]) {
+		for (const response of [await GET(event('GET', '/api/sources')), await GET(event('GET', '/api/sources?picture=https%3A%2F%2Fimages.example%2Fkettle.jpg')), await POST(event('POST', '/api/sources'))]) {
 			expect(response.status).toBe(401);
 			expect(response.headers.get('cache-control')).toContain('no-store');
 			expect(await response.text()).not.toContain('kettle');
@@ -96,8 +95,8 @@ describe('the source cache is for the owner', () => {
 			const source = await readFile(file, 'utf8');
 			if (/server\/sources\/|private\/sources\/|env\.SOURCES|platform\?\.env\?\.SOURCES/.test(source)) reaching.push(file);
 		}
-		// The owner-only endpoint and its likeness question, the Add menu's pieces (read as whoever asks, so only Casey is given what is private), and the two local tools (a sync for trying things out, the chat replay). Adding to this list needs the same care.
-		expect(reaching.sort()).toEqual(['src/routes/api/sources/+server.ts', 'src/routes/api/sources/alike/+server.ts', 'src/routes/api/tables/pieces/+server.ts', 'utils/chat-eval/run.ts', 'utils/sources/try.ts'].sort());
+		// The owner-only endpoint and the two local tools (a sync for trying things out, the chat replay). Adding to this list needs the same care.
+		expect(reaching.sort()).toEqual(['src/routes/api/sources/+server.ts', 'utils/chat-eval/run.ts', 'utils/sources/try.ts'].sort());
 		// Raw records sit under `private/`, which nothing serves.
 		expect(rawKey('readwise', '01abc')).toBe('private/sources/readwise/01abc.json');
 		expect(rawKey('arena', '../../tables/x')).not.toContain('..');
@@ -107,34 +106,5 @@ describe('the source cache is for the owner', () => {
 		expect(sourceBackend(undefined)).toBeNull();
 		expect(sourceBackend({})).toBeNull();
 		expect(sourcesFor(null, { owner: true })).toBeNull();
-	});
-});
-
-describe('what a table or a post gets from the cache', () => {
-	test('a block is a copy of what its card shows, and nothing else of the document', async () => {
-		const owner = sourcesFor(localBackend(filled()), { owner: true })!;
-		const [hit] = (await owner.search({ query: 'private article' })).hits;
-		const block = sourceBlock(hit);
-		expect(Object.keys(block).sort()).toEqual(['excerpt', 'icon', 'kind', 'meta', 'ref', 'title', 'url']);
-		expect(block.title).toBe('A private article about kettles');
-		expect(block.url).toBe('https://example.com/article');
-		expect(block.excerpt!.length).toBeLessThanOrEqual(300);
-		const published = JSON.stringify(block);
-		// Not the note, the highlight's note, the tags, where it is kept, or a key into the cache.
-		for (const hidden of ['My own note', 'private thought', 'secret-tag', 'Inbox', 'readwise:article']) expect(published).not.toContain(hidden);
-	});
-
-	test('a long text never rides along: the excerpt is cut', async () => {
-		const index = memoryIndex();
-		index.upsert([document({ id: 'long', title: 'Long', summary: 'word '.repeat(400) })]);
-		const [hit] = index.search({ owner: true }).hits;
-		expect(sourceBlock(hit).excerpt!.length).toBeLessThanOrEqual(300);
-	});
-
-	test('a private Are.na item’s card says it is private', async () => {
-		const owner = sourcesFor(localBackend(filled()), { owner: true })!;
-		const hit = (await owner.get('arena:2'))!;
-		expect(sourceBlock(hit).meta).toStartWith('Private');
-		expect(sourceBlock((await owner.get('arena:1'))!).meta).not.toContain('Private');
 	});
 });

@@ -1,10 +1,9 @@
 /**
  * Listening, wherever the words end up: a microphone that is switched on and off, the first source
  * that can hear (`voice-source.ts`), how loud it is, and why it stopped. What is done with the
- * words is the subclass's: a table writes them into text blocks (`voice-session.svelte.ts`), the
- * chat into its message box (`voice-dictation.svelte.ts`).
+ * words is the subclass's: the chat writes them into its message box (`voice-dictation.svelte.ts`).
  */
-import type { VoiceEvent } from './voice-notes';
+import type { VoiceEvent } from './voice';
 import { VoiceError, listen, type VoiceSource } from './voice-source';
 
 /** Listening that hears nothing for this long switches itself off. */
@@ -33,8 +32,6 @@ export abstract class VoiceListening {
 	/** Which source is listening. */
 	via = $state('');
 
-	/** Whether hearing nothing for a while switches listening off. Off for a session that another one keeps (a guest's on a call). */
-	protected idles = true;
 	#sources: () => VoiceSource[];
 	#stop: (() => void) | undefined;
 	#idle: ReturnType<typeof setTimeout> | undefined;
@@ -99,14 +96,8 @@ export abstract class VoiceListening {
 		this.heard({ type: 'break' }, true);
 	}
 
-	/** Something was heard elsewhere that this listening is part of (someone else on the call spoke): it stays on. */
-	awake() {
-		if (this.status === 'listening') this.#rest();
-	}
-
 	#rest() {
 		clearTimeout(this.#idle);
-		if (!this.idles) return;
 		this.#idle = setTimeout(() => this.stop('Switched off after three quiet minutes.'), IDLE_MS);
 	}
 }

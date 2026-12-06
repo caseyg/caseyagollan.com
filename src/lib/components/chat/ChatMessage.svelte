@@ -3,7 +3,6 @@
 	import { messageParts, PROVIDER_LABELS } from '$lib/chat';
 	import { modelName } from '$lib/chat-models';
 	import { Avatar, Chip, Icon } from '$lib/components/ui';
-	import ChatSelection from './ChatSelection.svelte';
 	import ChatSteps from './ChatSteps.svelte';
 	import ChatText from './ChatText.svelte';
 
@@ -56,7 +55,6 @@
 				<ChatSteps steps={part.steps} />
 			{/if}
 		{/each}
-		{#if message.selection?.count}<ChatSelection items={message.selection.items} count={message.selection.count} />{/if}
 		{#if streaming && !working}
 			<span class="typing" aria-label="Writing">
 				<span></span><span></span><span></span>

@@ -10,11 +10,6 @@
 		"bindings": [
 			{ "name": "AUTH_STORE", "class_name": "IndieAuthStore" },
 			{ "name": "ChatThread", "class_name": "ChatThread" },
-			// Who is on a table's page and what they see of it, one object per table (src/lib/server/presence/room.ts; named for the live cursors it once held). It also holds the table's call's signalling (docs/tables/calls.md);
-			// calls reach more networks with the secrets TURN_KEY_ID and TURN_KEY_API_TOKEN (a Cloudflare Realtime TURN key), and work without them.
-			{ "name": "CURSORS", "class_name": "CursorRoom" },
-			// A table changed by several people at once, during a call (tldraw sync, src/lib/server/tables/sync-room.ts). Held in memory; the owner's page saves.
-			{ "name": "TABLE_SYNC", "class_name": "TableRoom" },
 			// The site's own copy of Casey's Readwise, Raindrop and Are.na, with full-text search (src/lib/server/sources/store.ts).
 			{ "name": "SOURCES", "class_name": "SourceStore" }
 		]
@@ -30,7 +25,9 @@
 		{ "tag": "v2-chat", "new_sqlite_classes": ["ChatThread"] },
 		{ "tag": "v3-cursors", "new_sqlite_classes": ["CursorRoom"] },
 		{ "tag": "v4-sources", "new_sqlite_classes": ["SourceStore"] },
-		{ "tag": "v5-table-sync", "new_sqlite_classes": ["TableRoom"] }
+		{ "tag": "v5-table-sync", "new_sqlite_classes": ["TableRoom"] },
+		/** Tables moved to sandtable.place. Both classes only held who was on a table and its call while it was open; the tables themselves are in R2 and stay there. */
+		{ "tag": "v6-tables-removed", "deleted_classes": ["CursorRoom", "TableRoom"] }
 	],
 	"compatibility_date": "2025-01-19",
 	"compatibility_flags": [
@@ -118,9 +115,9 @@
 	 * Publishing and syndication tokens must never be added to Previews Base.
 	 */
 	"previews": {
-		"durable_objects": { "bindings": [{ "name": "AUTH_STORE", "class_name": "IndieAuthStore" }, { "name": "ChatThread", "class_name": "ChatThread" }, { "name": "CURSORS", "class_name": "CursorRoom" }, { "name": "TABLE_SYNC", "class_name": "TableRoom" }, { "name": "SOURCES", "class_name": "SourceStore" }] },
+		"durable_objects": { "bindings": [{ "name": "AUTH_STORE", "class_name": "IndieAuthStore" }, { "name": "ChatThread", "class_name": "ChatThread" }, { "name": "SOURCES", "class_name": "SourceStore" }] },
 		"ai": { "binding": "AI" },
-		/** Makes the lighter copies of whole-page screenshots, so tables open in a preview as they do on the site. */
+		/** Shrinks pictures the chat looks at and the source cache embeds, as on the site. */
 		"images": { "binding": "IMAGES" },
 		/** AUTH_ISSUER is production itself: a preview redeems sign-in codes through it, since fetching caseyagollan.com from this script never reaches it. */
 		"services": [{ "binding": "STORYBOOK", "service": "caseyagollan-storybook" }, { "binding": "AUTH_ISSUER", "service": "caseyagollan" }],

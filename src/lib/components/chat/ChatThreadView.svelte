@@ -56,7 +56,7 @@
 	// A chat that is still being made has no address yet.
 	const href = $derived(thread.id ? chatHref(thread.id) : undefined);
 
-	const send = (value: string, { queue }: ChatSendOptions) => live.say(value, undefined, queue);
+	const send = (value: string, { queue }: ChatSendOptions) => live.say(value, queue);
 </script>
 
 <!-- A chat, full screen: its title in the trail, the conversation scrolling by itself, and the composer held at the bottom. -->

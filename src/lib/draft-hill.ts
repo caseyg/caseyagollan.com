@@ -155,7 +155,7 @@ export function stackLevels(xs: number[], near = 4): number[] {
 export const demoHillItems = (): HillItem[] => [
 	{ key: 'c:demo-1', title: 'Notes on keeping a wiki in public', href: '/new/article/', x: 22, hidden: false },
 	{ key: 'p:/2026/11/28/changelog/', title: '2026-11-28 Changelog', href: '/new/', x: 71, hidden: false },
-	{ key: 'c:demo-2', title: 'What tables are for', href: '/new/note/', x: 46, hidden: false },
+	{ key: 'c:demo-2', title: 'What wikis are for', href: '/new/note/', x: 46, hidden: false },
 	{ key: 'c:demo-3', title: 'A reply about feeds', href: '/new/reply/', x: 90, hidden: false },
 	{ key: 'c:demo-4', title: 'Untitled note', href: '/new/note/', x: 0, hidden: true }
 ];
