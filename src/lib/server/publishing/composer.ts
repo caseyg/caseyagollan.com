@@ -217,7 +217,8 @@ export function entryFromFields(kind: ComposerKind, fields: ComposerFields, time
 	}
 	if (!['event', 'checkin', 'venue'].includes(kind)) set('location', location(fields.location));
 	// The post's AI Attribution statement, when one was written in the options.
-	if (attributionParts(text(fields['ai-attribution']))) set('ai-attribution', text(fields['ai-attribution']).replace(/\s+/g, ' '));
+	const stated = typeof fields['ai-attribution'] === 'string' ? fields['ai-attribution'].trim().replace(/\s+/g, ' ') : '';
+	if (attributionParts(stated)) set('ai-attribution', stated);
 	const category = tags(fields.category);
 	if (category.length) properties.category = category;
 	const photos = list(fields.photo), alts = list(fields['photo-alt']);
