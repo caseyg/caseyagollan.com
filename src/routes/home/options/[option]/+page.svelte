@@ -1,14 +1,12 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import Nav from '$lib/components/Nav.svelte';
-	import SkillsGraph from '$lib/components/SkillsGraph.svelte';
-	import PersistentDocument from '$lib/components/PersistentDocument.svelte';
-	import HomeAboutLive from '$lib/components/home/HomeAboutLive.svelte';
-	import HomeTextLive from '$lib/components/home/HomeTextLive.svelte';
-	import LatestPosts from '$lib/components/home/LatestPosts.svelte';
 	import GraphHero from '$lib/components/home/GraphHero.svelte';
-	import { PostCard, PostFeed } from '$lib/components/posts';
+	import HomeAbout from '$lib/components/home/HomeAbout.svelte';
+	import HomeTextLive from '$lib/components/home/HomeTextLive.svelte';
+	import { PostCard } from '$lib/components/posts';
 	import { Button, Corner, Divider, SegmentedPill } from '$lib/components/ui';
-	import { HOME_BIO } from '$lib/home-insights';
+	import { liveHomeAbout } from '$lib/home-about-client.svelte';
 	import { HOME_OPTIONS } from '$lib/home-options';
 	import type { PageData } from './$types';
 
@@ -17,96 +15,31 @@
 	const option = $derived(data.option);
 	const current = $derived(HOME_OPTIONS.find(({ value }) => value === option) ?? HOME_OPTIONS[0]);
 	const menu = HOME_OPTIONS.map((item) => ({ ...item, href: `/home/options/${item.value}` }));
-	const about = '/home/options/about';
-	let graphFocus: string | null = $state('Casey');
+	// Casey's own words on this page, with their pencils for the signed-in owner.
+	const home = liveHomeAbout(() => data.about, () => data.aboutHtml);
+	onMount(() => void home.load());
 </script>
 
 <svelte:head>
-	<title>{current.label} - Homepage options</title>
+	<title>{current.label} - Casey Gollan</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
 <Nav currentPage="home" />
-<Corner as="nav" side="start" aria-label="Homepage options">
+<Corner as="nav" side="start" aria-label="On this page">
 	<SegmentedPill size="md" tone="quiet" compact segments={[{ label: current.label, href: `/home/options/${option}`, icon: current.icon, current: true, menu, menuActive: option }]} />
 </Corner>
 
-{#snippet hello()}
-	<div class="hello"><HomeTextLive source={data.homeText} /></div>
-{/snippet}
-
-{#snippet heading(title: string, href = '/posts/', more = 'All posts')}
+{#snippet heading(title: string, href: string, more: string)}
 	<header class="heading">
 		<h2>{title}</h2>
 		<Button size="sm" variant="quiet" {href}>{more}</Button>
 	</header>
 {/snippet}
 
-{#snippet graph()}
-	<SkillsGraph bind:focusNodeId={graphFocus} />
-{/snippet}
-
-{#snippet card()}
-	<div class="about"><HomeAboutLive about={data.about} html={data.aboutHtml} parts={['card']} /></div>
-{/snippet}
-
-{#snippet now(brief = false)}
-	<div class="about"><HomeAboutLive about={data.about} html={data.aboutHtml} parts={brief ? ['currently'] : ['currently', 'exploring']} titles={{ currently: 'Now' }} {brief} moreHref="/home/options/now" /></div>
-{/snippet}
-
-{#if option === 'strip'}
-	<!-- 1. The page as it is, the graph a little shorter, and a row of the latest posts under it. -->
-	<section class="hero hero--short">
-		<div class="pane-graph">{@render graph()}</div>
-		<div class="pane-side"><PersistentDocument content={HOME_BIO} /></div>
-	</section>
-	<section class="band band--tight">
-		{@render heading('Latest')}
-		<LatestPosts variant="cards" posts={data.latest.slice(0, 4)} />
-	</section>
-	<section class="band">{@render hello()}</section>
-	<section class="band">{@render now()}</section>
-	<section class="band band--tight">{@render card()}</section>
-{:else if option === 'pane'}
-	<!-- 2. The graph keeps the first screen; the pane beside it lists the latest posts instead of the bio. -->
-	<section class="hero">
-		<div class="pane-graph">{@render graph()}</div>
-		<div class="pane-side">
-			{@render heading('Latest')}
-			<LatestPosts wrap posts={data.latest.slice(0, 6)} />
-		</div>
-	</section>
-	<section class="band">{@render hello()}</section>
-	<section class="band">{@render now()}</section>
-	<section class="band band--tight">{@render card()}</section>
-{:else if option === 'feed'}
-	<!-- 3. A hello, then the posts themselves. The graph and the longer bio live on the about page. -->
-	<section class="band band--top band--reading">
-		{@render hello()}
-		<p class="actions"><Button size="sm" href={about}>About</Button></p>
-	</section>
-	<section class="band band--reading band--tight">
-		<PostFeed posts={data.feed} />
-		<p class="actions actions--center"><Button href="/posts/">All posts</Button></p>
-	</section>
-	<section class="band band--reading band--tight">{@render card()}</section>
-{:else if option === 'columns'}
-	<!-- 4. Who, on the left and staying put; what's new, on the right and scrolling. -->
-	<div class="columns band band--top">
-		<aside class="who">
-			{@render hello()}
-			{@render now(true)}
-			<p class="actions"><Button size="sm" href={about}>About</Button></p>
-			{@render card()}
-		</aside>
-		<main class="what">
-			<PostFeed posts={data.feed} />
-			<p class="actions actions--center"><Button href="/posts/">All posts</Button></p>
-		</main>
-	</div>
-{:else if option === 'front'}
-	<!-- 5. A front page: the newest article large with other recent ones beside it, notes in one row, the graph with the bio that rewrites itself, then Now. -->
-	<section class="band band--top">{@render hello()}</section>
+{#if option === 'front'}
+	<!-- A front page: the newest article large with other recent ones beside it, notes in one row, the graph with the bio that rewrites itself, then Now and the h-card. -->
+	<section class="band band--top"><div class="hello"><HomeTextLive source={data.homeText} /></div></section>
 	<section class="band band--tight">
 		{@render heading('Articles', '/type/articles/', 'All articles')}
 		<div class="front">
@@ -125,42 +58,15 @@
 			{#each data.noteCards as post (post.filePath)}<PostCard {post} compact showType={false} />{/each}
 		</div>
 	</section>
-	<GraphHero size="band" />
-	<section class="band band--tight">
-		{@render now(true)}
-		{@render card()}
+	<GraphHero size="band" intro={home.about.intro} editable={home.editable} onsave={(text) => home.save({ intro: text })} />
+	<section class="band band--tight about">
+		<HomeAbout about={home.about} html={home.html} editable={home.editable} save={home.save} parts={['currently', 'card']} titles={{ currently: 'Now' }} brief moreHref="/home/options/now" />
 	</section>
-{:else if option === 'index'}
-	<!-- 6. A contents page: a hello and three plain lists. -->
-	<section class="band band--top">{@render hello()}</section>
-	<section class="band band--tight index">
-		<div>
-			{@render heading('Articles', '/type/articles/', 'All')}
-			<LatestPosts posts={data.articles} />
-		</div>
-		<div>
-			{@render heading('Notes', '/type/notes/', 'All')}
-			<LatestPosts posts={data.notes} />
-		</div>
-		<div>
-			{@render now(true)}
-			{@render card()}
-		</div>
-	</section>
-{:else if option === 'now'}
-	<!-- /now: what Currently becomes, a page of its own that the homepage gives the first lines of. -->
-	<section class="band band--top band--reading">{@render now()}</section>
-	<section class="band band--reading band--tight">{@render card()}</section>
 {:else}
-	<!-- The about page the shorter homepages point to: the graph, the bio, Currently and Exploring. -->
-	<section class="hero">
-		<div class="pane-graph">{@render graph()}</div>
-		<div class="pane-side"><PersistentDocument content={HOME_BIO} /></div>
+	<!-- Now: what Currently becomes, a page of its own that the front page gives the first lines of. -->
+	<section class="band band--top band--reading about">
+		<HomeAbout about={home.about} html={home.html} editable={home.editable} save={home.save} titles={{ currently: 'Now' }} />
 	</section>
-	<section class="band">{@render hello()}</section>
-	<section class="band">{@render now()}</section>
-	<section class="band band--tight">{@render card()}</section>
-	<img src="/sisu.gif" alt="Monument to Finnish Sisu. Rocks are arranged into a large mound at the edge of a grassy plateau, overlooking fields, forests, and lakes, under a bright cloudy sky." class="sisu" />
 {/if}
 
 <style>
@@ -192,11 +98,6 @@
 		letter-spacing: var(--tracking-tight);
 	}
 
-	.band--reading .hello,
-	.who .hello {
-		font-size: clamp(2rem, 4vw, 3rem);
-	}
-
 	.heading {
 		display: flex;
 		align-items: center;
@@ -213,75 +114,11 @@
 		letter-spacing: var(--tracking-tight);
 	}
 
-	.actions {
-		display: flex;
-		gap: var(--space-2);
-		margin: var(--space-5) 0 0;
-	}
-
-	.actions--center {
-		justify-content: center;
-		margin-top: var(--space-6);
-	}
-
 	.about {
 		font-size: var(--fs-md);
 		font-weight: var(--fw-light);
 		line-height: 1.6;
 		text-wrap: pretty;
-	}
-
-	/* The graph beside a pane, as the homepage has it. */
-	.hero {
-		display: grid;
-		grid-template-columns: 2fr 1fr;
-		height: 100dvh;
-		min-height: 500px;
-		border-bottom: 1px solid var(--border);
-	}
-
-	.hero--short {
-		height: 62dvh;
-		min-height: 420px;
-	}
-
-	.pane-graph {
-		min-width: 0;
-		min-height: 0;
-		overflow: hidden;
-		border-right: 1px solid var(--border);
-	}
-
-	.pane-side {
-		padding: var(--spacing-md);
-		padding-top: calc(var(--nav-lane) + var(--space-4));
-		overflow-y: auto;
-		font-size: var(--fs-base);
-	}
-
-
-	/* Two columns */
-	.columns {
-		display: grid;
-		grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-		gap: var(--spacing-lg);
-		align-items: start;
-	}
-
-	.who {
-		position: sticky;
-		top: calc(var(--nav-lane) + var(--space-7));
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-5);
-	}
-
-	.who .actions {
-		margin: 0;
-	}
-
-	.what {
-		max-width: var(--measure);
 	}
 
 	/* Front page */
@@ -309,51 +146,9 @@
 		scroll-snap-align: start;
 	}
 
-	/* Index */
-	.index {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: var(--spacing-lg);
-		align-items: start;
-	}
-
-	.sisu {
-		display: block;
-		width: 50vw;
-		max-width: var(--content-max-width);
-		margin: var(--spacing-lg) auto;
-		padding: 0 var(--spacing-md);
-	}
-
 	@media (max-width: 900px) {
-		.hero,
-		.hero--short {
+		.front {
 			grid-template-columns: 1fr;
-			height: auto;
-		}
-
-		.pane-graph {
-			height: 55dvh;
-			border-right: 0;
-			border-bottom: 1px solid var(--border);
-		}
-
-		.pane-side {
-			padding-top: var(--spacing-md);
-		}
-
-		.columns,
-		.front,
-		.index {
-			grid-template-columns: 1fr;
-		}
-
-		.who {
-			position: static;
-		}
-
-		.sisu {
-			width: 100%;
 		}
 	}
 </style>

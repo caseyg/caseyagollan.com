@@ -3,5 +3,5 @@ import { redirect } from '@sveltejs/kit';
 export const prerender = false;
 
 export function load() {
-	redirect(307, '/home/options/strip');
+	redirect(307, '/home/options/front');
 }

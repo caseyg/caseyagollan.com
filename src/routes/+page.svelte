@@ -1,8 +1,9 @@
 <script lang="ts">
-    import { onMount } from "svelte";
+    import { onMount, untrack } from "svelte";
     import { browser } from "$app/environment";
     import Nav from "$lib/components/Nav.svelte";
-    import HomeAboutLive from "$lib/components/home/HomeAboutLive.svelte";
+    import HomeAbout from "$lib/components/home/HomeAbout.svelte";
+    import { liveHomeAbout } from "$lib/home-about-client.svelte";
     import { homeJsonLd, jsonLdScript } from "$lib/json-ld";
     import { Button, Corner, SegmentedPill } from "$lib/components/ui";
     import TelescopicText from "$lib/components/ui/TelescopicText.svelte";
@@ -25,7 +26,7 @@
     import { goto } from "$app/navigation";
 
     import type { InsightResponse, InsightSource } from "$lib/insight-types";
-    import { cleanSources, HOME_BIO } from "$lib/home-insights";
+    import { cleanSources } from "$lib/home-insights";
     import { usePageCommands } from "$lib/page-commands.svelte";
 
 
@@ -80,7 +81,31 @@
     let { data }: { data: PageData } = $props();
     /** The telescopic text: as the build had it, then as saved since, if that differs. */
     let homeText = $state(data.homeText);
-    let documentContent: string = $state(HOME_BIO);
+    // Casey's own words on this page: the bio's starting text, the sections under the fold and the h-card.
+    const home = liveHomeAbout(() => data.about, () => data.aboutHtml);
+    let documentContent: string = $state(untrack(() => data.about.intro));
+    // A starting text saved since the build takes over until a topic has rewritten the bio.
+    let shownIntro = untrack(() => data.about.intro);
+    $effect(() => {
+        const intro = home.about.intro;
+        if (intro === shownIntro) return;
+        if (untrack(() => documentContent === shownIntro)) documentContent = intro;
+        shownIntro = intro;
+    });
+
+    /** The owner's new starting text: saved, and the bio starts over from it. */
+    async function saveIntro(text: string) {
+        const before = home.about.intro;
+        try {
+            await home.save({ intro: text });
+        } finally {
+            if (home.about.intro !== before) {
+                shownIntro = home.about.intro;
+                documentContent = shownIntro;
+                clickedTopics = new Set();
+            }
+        }
+    }
     let isDocumentUpdating: boolean = $state(false);
     let isDocumentAnimating: boolean = $state(false);
     let currentEditEvent: { old_text: string; new_text: string } | undefined =
@@ -394,6 +419,7 @@
     onMount(() => {
         if (browser) {
             void loadCuration();
+            void home.load();
             void loadGraph();
             loadAnalyticsWhenIdle();
             void loadHomeText();
@@ -632,6 +658,9 @@
                 isUpdating={isDocumentUpdating}
                 editEvent={currentEditEvent}
                 onAnimationStateChange={handleAnimationStateChange}
+                editable={home.editable}
+                start={home.about.intro}
+                onsave={saveIntro}
             />
         </div>
     </div>
@@ -672,7 +701,7 @@
 
 <!-- Info sections below the fold -->
 <div class="info-sections">
-    <HomeAboutLive about={data.about} html={data.aboutHtml} />
+    <HomeAbout about={home.about} html={home.html} editable={home.editable} save={home.save} />
 </div>
 
 <img

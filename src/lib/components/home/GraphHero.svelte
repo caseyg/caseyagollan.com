@@ -5,7 +5,7 @@
      * `src/routes/+page.svelte`, the owner's graph menu included, made to try homepage layouts;
      * the layout that is chosen should move the homepage onto this component instead of keeping both.
      */
-    import { onMount } from "svelte";
+    import { onMount, untrack } from "svelte";
     import { browser } from "$app/environment";
     import SkillsGraph from "$lib/components/SkillsGraph.svelte";
     import PersistentDocument from "$lib/components/PersistentDocument.svelte";
@@ -25,9 +25,15 @@
     interface Props {
         /** `screen` fills the window, as the homepage's first screen does; `band` is a shorter strip further down a page. */
         size?: "screen" | "band";
+        /** The text the bio starts from, before topics rewrite it. */
+        intro?: string;
+        /** Shows the bio's pencil. */
+        editable?: boolean;
+        /** Keeps a new starting text. Throws with what to tell the owner when it couldn't. */
+        onsave?: (text: string) => Promise<void>;
     }
 
-    let { size = "screen" }: Props = $props();
+    let { size = "screen", intro = HOME_BIO, editable = false, onsave }: Props = $props();
     let root: HTMLElement | undefined = $state();
 
     interface Insight {
@@ -40,7 +46,29 @@
         recommendedTopics?: string[];
     }
 
-    let documentContent: string = $state(HOME_BIO);
+    let documentContent: string = $state(untrack(() => intro));
+    // A starting text saved since the build takes over until a topic has rewritten the bio.
+    let shownIntro = untrack(() => intro);
+    $effect(() => {
+        const next = intro;
+        if (next === shownIntro) return;
+        if (untrack(() => documentContent === shownIntro)) documentContent = next;
+        shownIntro = next;
+    });
+
+    /** The owner's new starting text: saved, and the bio starts over from it. */
+    async function saveIntro(text: string) {
+        const before = intro;
+        try {
+            await onsave?.(text);
+        } finally {
+            if (intro !== before) {
+                shownIntro = intro;
+                documentContent = shownIntro;
+                clickedTopics = new Set();
+            }
+        }
+    }
     let isDocumentUpdating: boolean = $state(false);
     let isDocumentAnimating: boolean = $state(false);
     let currentEditEvent: { old_text: string; new_text: string } | undefined =
@@ -513,7 +541,7 @@
             <GraphNodeMenu bind:this={graphMenu} {...graphMenuHandlers} note={curationMode === "demo" ? "Preview only: not saved." : undefined} />
         {/if}
         <div class="pane-bio" class:updating={isDocumentUpdating}>
-            <PersistentDocument content={documentContent} isUpdating={isDocumentUpdating} editEvent={currentEditEvent} onAnimationStateChange={handleAnimationStateChange} />
+            <PersistentDocument content={documentContent} isUpdating={isDocumentUpdating} editEvent={currentEditEvent} onAnimationStateChange={handleAnimationStateChange} {editable} start={intro} onsave={saveIntro} />
         </div>
     </div>
     {#if insights.length > 0}

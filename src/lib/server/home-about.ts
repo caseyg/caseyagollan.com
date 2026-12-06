@@ -44,7 +44,7 @@ export async function commitHomeAbout(config: Parameters<typeof createGitHubStor
 	}
 }
 
-const NAMES: Record<keyof HomeAbout, string> = { currently: 'Currently', exploring: 'Exploring', bio: 'bio', links: 'links' };
+const NAMES: Record<keyof HomeAbout, string> = { intro: 'About Casey', currently: 'Currently', exploring: 'Exploring', bio: 'bio', links: 'links' };
 
 /** A commit message naming what a save changed: "Update the homepage's Currently and bio". */
 export function commitMessage(before: HomeAbout, after: HomeAbout): string {

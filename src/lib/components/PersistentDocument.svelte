@@ -1,13 +1,24 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { fade } from 'svelte/transition';
+	import { ABOUT_LIMITS } from '$lib/home-about';
+	import { InlineEdit, TextField } from '$lib/components/ui';
 
 	let {
 		content = 'Casey leads research operations at IBM, building AI productivity tools and serving on the ResearchOps Community board.\n\nPreviously, they co-founded the School for Poetic Computation and led operations at NYU AI Now Institute.',
 		isUpdating = false,
 		editEvent = undefined,
-		onAnimationStateChange = undefined
+		onAnimationStateChange = undefined,
+		editable = false,
+		start = undefined,
+		onsave = undefined
 	}: {
+		/** Shows a pencil that edits the text the bio starts from. */
+		editable?: boolean;
+		/** The text the bio starts from, which the pencil edits; `content` when not given. */
+		start?: string;
+		/** Keeps the starting text. Throws with what to tell the owner when it couldn't. */
+		onsave?: (text: string) => Promise<void>;
 		content?: string;
 		isUpdating?: boolean;
 		editEvent?: { old_text: string; new_text: string } | undefined;
@@ -19,6 +30,31 @@
 	let highlightedSection = $state('');
 	let highlightStart = $state(-1);
 	let highlightEnd = $state(-1);
+
+	// A new text given from outside (a saved one, or the owner's edit) shows at once, unless a rewrite is being drawn.
+	$effect(() => {
+		const next = content;
+		if (!isAnimating && !isProcessingQueue) displayContent = next;
+	});
+
+	let editing = $state(false);
+	let draft = $state('');
+	let busy = $state(false);
+	let failure = $state('');
+
+	async function keep() {
+		if (!onsave) return;
+		busy = true;
+		failure = '';
+		try {
+			await onsave(draft);
+			editing = false;
+		} catch (cause) {
+			failure = cause instanceof Error ? cause.message : 'That wasn’t saved. Try again in a moment.';
+		} finally {
+			busy = false;
+		}
+	}
 
 	// Edit queue for handling multiple rapid edit events
 	let editQueue: Array<{ old_text: string; new_text: string }> = [];
@@ -173,36 +209,45 @@
 </script>
 
 <div class="bio" class:updating={isUpdating}>
-	<div class="header-label">
-		{#if isUpdating}
-			<span class="rewriting-label" in:fade={{ duration: 200 }} out:fade={{ duration: 200 }}>
-				<span class="loading-shapes">
-					<svg width="10" height="10" viewBox="-6 -6 12 12">
-						<circle r="4" fill="white" class="shape shape-circle" />
-						<polygon points="0,-5 1.2,-1.6 5,-1.6 2,0.8 3.2,5 0,2.4 -3.2,5 -2,0.8 -5,-1.6 -1.2,-1.6" fill="white" class="shape shape-star" />
-						<polygon points="0,-5 5,4 -5,4" fill="white" class="shape shape-triangle" />
-						<rect x="-3" y="-3" width="6" height="6" transform="rotate(45)" fill="white" class="shape shape-square" />
-					</svg>
+	<InlineEdit label="About Casey" editable={editable && !isUpdating && !isAnimating} bind:editing {busy} error={failure} canSave={!!draft.trim()} onedit={() => { draft = start ?? content; failure = ''; }} onsave={keep}>
+		<div class="header-label">
+			{#if isUpdating}
+				<span class="rewriting-label" in:fade={{ duration: 200 }} out:fade={{ duration: 200 }}>
+					<span class="loading-shapes">
+						<svg width="10" height="10" viewBox="-6 -6 12 12">
+							<circle r="4" fill="white" class="shape shape-circle" />
+							<polygon points="0,-5 1.2,-1.6 5,-1.6 2,0.8 3.2,5 0,2.4 -3.2,5 -2,0.8 -5,-1.6 -1.2,-1.6" fill="white" class="shape shape-star" />
+							<polygon points="0,-5 5,4 -5,4" fill="white" class="shape shape-triangle" />
+							<rect x="-3" y="-3" width="6" height="6" transform="rotate(45)" fill="white" class="shape shape-square" />
+						</svg>
+					</span>
+					<span class="shimmer-text">
+						<span class="shimmer-letter" style="animation-delay: 0s">R</span><span class="shimmer-letter" style="animation-delay: 0.08s">e</span><span class="shimmer-letter" style="animation-delay: 0.16s">w</span><span class="shimmer-letter" style="animation-delay: 0.24s">r</span><span class="shimmer-letter" style="animation-delay: 0.32s">i</span><span class="shimmer-letter" style="animation-delay: 0.4s">t</span><span class="shimmer-letter" style="animation-delay: 0.48s">i</span><span class="shimmer-letter" style="animation-delay: 0.56s">n</span><span class="shimmer-letter" style="animation-delay: 0.64s">g</span>
+					</span>
 				</span>
-				<span class="shimmer-text">
-					<span class="shimmer-letter" style="animation-delay: 0s">R</span><span class="shimmer-letter" style="animation-delay: 0.08s">e</span><span class="shimmer-letter" style="animation-delay: 0.16s">w</span><span class="shimmer-letter" style="animation-delay: 0.24s">r</span><span class="shimmer-letter" style="animation-delay: 0.32s">i</span><span class="shimmer-letter" style="animation-delay: 0.4s">t</span><span class="shimmer-letter" style="animation-delay: 0.48s">i</span><span class="shimmer-letter" style="animation-delay: 0.56s">n</span><span class="shimmer-letter" style="animation-delay: 0.64s">g</span>
-				</span>
-			</span>
-		{:else}
-			<span class="about-label" in:fade={{ duration: 200 }} out:fade={{ duration: 200 }}>About Casey</span>
-		{/if}
-	</div>
-	<div class="content">
-		{#if highlightStart >= 0 && highlightEnd >= 0}
-			<span>{displayContent.substring(0, highlightStart)}</span><span class="highlight">{displayContent.substring(highlightStart, highlightEnd)}</span><span>{displayContent.substring(highlightEnd)}</span>
-		{:else}
-			{displayContent}
-		{/if}
-	</div>
+			{:else}
+				<span class="about-label" in:fade={{ duration: 200 }} out:fade={{ duration: 200 }}>About Casey</span>
+			{/if}
+		</div>
+		<div class="content">
+			{#if highlightStart >= 0 && highlightEnd >= 0}
+				<span>{displayContent.substring(0, highlightStart)}</span><span class="highlight">{displayContent.substring(highlightStart, highlightEnd)}</span><span>{displayContent.substring(highlightEnd)}</span>
+			{:else}
+				{displayContent}
+			{/if}
+		</div>
+		{#snippet editor()}
+			<div class="header-label"><span class="about-label">About Casey</span></div>
+			<TextField label="About Casey" hideLabel multiline maxlength={ABOUT_LIMITS.intro} bind:value={draft} />
+		{/snippet}
+	</InlineEdit>
 </div>
 
 <style>
 	.bio {
+		/* The pane sets a display size for the graph's labels; the bio, its pencil and its field are text. */
+		font-size: 0.95rem;
+		line-height: 1.6;
 		overflow-y: auto;
 		border-radius: 4px;
 		transition: all 0.3s ease;
