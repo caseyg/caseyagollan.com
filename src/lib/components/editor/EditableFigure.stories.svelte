@@ -17,6 +17,7 @@
 	let photo = $state<Figure>({ src: image, alt: '', caption: '', align: 'full' });
 	const update = (figure: Figure, changes: Partial<Figure>) => Object.assign(figure, changes);
 	let main = $state(true);
+	let written = $state<Figure>({ src: image, alt: "Casey's avatar", caption: '[The sculpture](https://example.com/) in *2019*', align: 'full' });
 </script>
 
 {#snippet text()}
@@ -51,4 +52,9 @@
 <!-- A picture dropped into the text, still on its way to the site: nothing to edit yet. -->
 <Story asChild name="Uploading">
 	<Prose><EditableFigure figure={markdownImage} variant="image" uploading /></Prose>
+</Story>
+
+<!-- A caption written in Markdown: leaving it turns the link and the emphasis into what they stand for. -->
+<Story asChild name="Caption in Markdown">
+	<Prose><EditableFigure figure={written} selected onchange={changes => update(written, changes)} /></Prose>
 </Story>

@@ -4,6 +4,7 @@ import { toHtml } from 'hast-util-to-html';
 import type { Element, Root, RootContent } from 'hast';
 import { sanitizePublishingHtml } from './sanitizeHtml';
 import { discloseAi } from '../authorship';
+import { captionMarkdown } from '../caption-markdown';
 import { SITE_FEEDS, SITE_URL } from '$lib/feeds';
 
 // Configure Markdown formatting; the final HTML is sanitized below.
@@ -124,6 +125,8 @@ function enhanceMarkdown(node: Root | Element): void {
     const embedded = embedLink(child);
     if (embedded) return embedded;
    }
+   // A caption is HTML inside the Markdown, where Markdown isn't read: its links and emphasis are read here.
+   if (child.tagName === 'figcaption') child.children = fromHtml(captionMarkdown(toHtml(child.children)), { fragment: true }).children as Element['children'];
    enhanceMarkdown(child);
   } else if (child.type === 'text') {
    const escaped = escapeText(child.value);

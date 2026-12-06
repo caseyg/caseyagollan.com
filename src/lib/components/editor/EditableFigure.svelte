@@ -3,6 +3,7 @@
 	import { onHold } from '$lib/hold';
 	import { portal } from '$lib/portal';
 	import { sanitizeCaption, type Figure, type FigureAlign } from '$lib/markdown-figure';
+	import { captionMarkdown } from '$lib/caption-markdown';
 
 	interface Props {
 		figure: Figure;
@@ -89,6 +90,16 @@
 		if (next !== stored) onchange?.(photo ? { alt: next } : { caption: next });
 	}
 
+	/** Leaving the caption: Markdown written in it (a link, emphasis, code) becomes what it stands for. */
+	function captionBlur() {
+		if (!caption || photo) return;
+		const written = read(caption);
+		const holder = document.createElement('div');
+		holder.innerHTML = captionMarkdown(written);
+		const next = sanitizeCaption(holder);
+		if (next !== written) onchange?.({ caption: next });
+	}
+
 	function captionKeydown(event: KeyboardEvent) {
 		// A caption is one line; keep keys from reaching the surrounding editor.
 		event.stopPropagation();
@@ -137,6 +148,7 @@
 			aria-label={photo ? 'Alt text' : 'Caption'}
 			data-placeholder={photo ? 'Add alt text' : 'Add a caption'}
 			oninput={captionInput}
+			onblur={captionBlur}
 			onkeydown={captionKeydown}
 			onpaste={captionPaste}
 		></figcaption>
