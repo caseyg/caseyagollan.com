@@ -29,6 +29,11 @@
 	<div style="max-width: 32rem; font-size: var(--fs-xl); font-weight: 100;"><TelescopicText source={tea} unfolded /></div>
 </Story>
 
+<!-- A link to a page that is also on this site opens here: a cag.wiki page in the wiki browser. -->
+<Story asChild name="A link that opens on this site">
+	<div style="max-width: 32rem; font-size: var(--fs-xl); font-weight: 100;"><TelescopicText source={'- Notes are kept in [the wiki](https://cag.wiki/Design).'} localHref={(href) => (href.startsWith('https://cag.wiki/') ? '/wiki/design' : null)} /></div>
+</Story>
+
 <!-- An address that isn't the web's, or a picture from somewhere odd, stays as it was written. -->
 <Story asChild name="Addresses that aren't allowed">
 	<div style="max-width: 32rem; font-size: var(--fs-xl); font-weight: 100;"><TelescopicText source={'- A [link](javascript:alert(1)) and a ![picture](data:image/png;base64,AAAA) left as words.'} /></div>

@@ -30,7 +30,7 @@
 	);
 </script>
 
-<!-- The posts as numbers: figures over three spans of time, months as bars, and what the posts are of, about and answering. -->
+<!-- Casey's own posts as numbers: figures over three spans of time, months as bars, kinds, tags and words. Likes and reposts of other people's posts are in the charts and counted apart at the foot. -->
 <div class="post-stats">
 	<div class="lead">
 		<section aria-labelledby="stats-figures">
@@ -43,7 +43,7 @@
 		<section aria-labelledby="stats-charts">
 			<Heading id="stats-charts">Charts</Heading>
 			<div class="charts">
-				<BarChart title="Posts a month" series={['Written', 'Likes and reposts']} buckets={stats.months} />
+				<BarChart title="Posts a month" series={['My posts', 'Likes and reposts']} buckets={stats.months} />
 				<BarChart title="Words a month" buckets={stats.wordMonths} />
 			</div>
 		</section>
@@ -53,12 +53,6 @@
 			<Heading id="stats-types">Types</Heading>
 			<ActivityTable label="Type" rows={stats.types} />
 		</section>
-		{#if stats.people.length}
-			<section aria-labelledby="stats-people">
-				<Heading id="stats-people">People</Heading>
-				<ActivityTable label="Person" rows={stats.people.slice(0, PEOPLE)} external />
-			</section>
-		{/if}
 		{#if stats.tags.length}
 			<section aria-labelledby="stats-tags">
 				<Heading id="stats-tags">Tags</Heading>
@@ -76,6 +70,23 @@
 			</section>
 		{/if}
 	</div>
+	<!-- Other people's posts brought back to the site, apart from Casey's own above. -->
+	{#if stats.saved.length || stats.people.length}
+		<div class="tables others">
+			{#if stats.saved.length}
+				<section aria-labelledby="stats-saved">
+					<Heading id="stats-saved">Likes and reposts</Heading>
+					<ActivityTable label="Type" rows={stats.saved} />
+				</section>
+			{/if}
+			{#if stats.people.length}
+				<section aria-labelledby="stats-people">
+					<Heading id="stats-people">People</Heading>
+					<ActivityTable label="Person" rows={stats.people.slice(0, PEOPLE)} external />
+				</section>
+			{/if}
+		</div>
+	{/if}
 </div>
 
 <style>
@@ -92,6 +103,11 @@
 
 	.tables {
 		grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+	}
+
+	.others {
+		padding-top: var(--space-6);
+		border-top: 1px solid var(--border);
 	}
 
 	section {

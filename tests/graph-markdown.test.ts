@@ -148,7 +148,7 @@ describe('saved graph', () => {
 		};
 		const config = { owner: 'caseyg', repo: 'caseyagollan-content', branch: 'main', token: 'x' };
 		expect(await commitGraph(config, SMALL, fetcher)).toBe('commit1');
-		expect(calls.at(-1)).toMatchObject({ method: 'PUT', url: 'https://api.github.com/repos/caseyg/caseyagollan-content/contents/site/home/graph.md' });
+		expect(calls.at(-1)).toMatchObject({ method: 'PUT', url: 'https://api.github.com/repos/caseyg/caseyagollan-content/contents/pages/home/graph.md' });
 		expect(calls.at(-1)!.body!.sha).toBeUndefined();
 		expect(await commitGraph(config, SMALL, fetcher)).toBeNull();
 		await commitGraph(config, `${SMALL}- Art\n`, fetcher);

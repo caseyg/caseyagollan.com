@@ -4,12 +4,12 @@
 
 	const { Story } = defineMeta({ title: 'Primitives/StatTable', component: StatTable, tags: ['!autodocs'] });
 	const rows = [
-		{ label: 'Posts', values: ['38', '512', '1,370'] },
-		{ label: 'Written', indent: true, values: ['9', '74', '216'] },
-		{ label: 'Likes and reposts', indent: true, values: ['29', '438', '1,154'] },
+		{ label: 'Posts', values: ['9', '74', '216'] },
+		{ label: 'In reply', indent: true, values: ['3', '21', '74'] },
 		{ label: 'Words', gap: true, values: ['1,204', '9,880', '21,405'] },
 		{ label: 'Words per post', values: ['134', '134', '99'] },
-		{ label: 'With pictures ÷ written', gap: true, values: ['22%', '31%', '27%'] }
+		{ label: 'With pictures ÷ posts', gap: true, values: ['22%', '31%', '27%'] },
+		{ label: 'Likes', gap: true, values: ['29', '438', '981'] }
 	];
 </script>
 

@@ -7,7 +7,7 @@ const KEY = 'graph/graph.json';
 const MAX_REPLACED = 200;
 
 /** Where the file lives in the content repository. */
-export const GRAPH_CONTENT_PATH = 'site/home/graph.md';
+export const GRAPH_CONTENT_PATH = 'pages/home/graph.md';
 
 export async function readGraph(bucket: R2Bucket | undefined): Promise<SavedGraph | null> {
 	if (!bucket) return null;

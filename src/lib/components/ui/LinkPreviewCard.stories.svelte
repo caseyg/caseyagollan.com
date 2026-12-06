@@ -21,7 +21,7 @@
 	<LinkPreviewCard {href} {title} {excerpt} image={{ src: shot }} interactive={false} />
 </Story>
 
-<!-- A cag.wiki page shows its cag.wiki address, and opens in the wiki browser in this tab. -->
+<!-- A cag.wiki page shows its address in the wiki browser, and opens there in this tab. -->
 <Story asChild name="Opens on this site">
 	<LinkPreviewCard {href} {title} {excerpt} image={{ src: shot }} localHref="/wiki/art-under-risk-reading-list" />
 </Story>

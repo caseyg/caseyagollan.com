@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { addHomePicture, deleteHomePicture, mediaObject, readHomePictures } from '../src/lib/server/home-text';
+import { HOME_TEXT_PATH, addHomePicture, commitHomeText, deleteHomePicture, mediaObject, readHomePictures } from '../src/lib/server/home-text';
 
 /** Enough of an R2 bucket for these: text in, text out, delete. */
 function bucket() {
@@ -36,5 +36,44 @@ describe('pictures of the homepage text', () => {
 		expect(await deleteHomePicture(state as unknown as R2Bucket, media as unknown as R2Bucket, url)).toEqual([]);
 		expect(media.kept.has(`publishing/2026/12/${id}.png`)).toBe(false);
 		expect(await readHomePictures(state as unknown as R2Bucket)).toEqual([]);
+	});
+});
+
+describe('the homepage text in the content repository', () => {
+	const config = { owner: 'caseyg', repo: 'caseyagollan-content', branch: 'main', token: 'x' };
+	const encode = (text: string) => Buffer.from(text, 'utf8').toString('base64');
+
+	function github(start: string | null) {
+		let content = start;
+		const puts: { message: string; sha?: string }[] = [];
+		const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
+			const url = String(input);
+			if (!url.includes('/contents/pages/home/text.md')) return new Response('nope', { status: 500 });
+			if (init?.method === 'PUT') {
+				const body = JSON.parse(String(init.body)) as { message: string; sha?: string; content: string };
+				puts.push({ message: body.message, sha: body.sha });
+				content = Buffer.from(body.content, 'base64').toString('utf8');
+				return Response.json({ content: { sha: 'new' }, commit: { sha: 'c1' } });
+			}
+			if (content === null) return new Response('{}', { status: 404 });
+			return Response.json({ type: 'file', path: HOME_TEXT_PATH, sha: 'old', encoding: 'base64', content: encode(content) });
+		}) as typeof fetch;
+		return { fetcher, puts, read: () => content };
+	}
+
+	test('a save is committed, the first time and over an older copy', async () => {
+		const fresh = github(null);
+		expect(await commitHomeText(config, '- hello\n', fresh.fetcher)).toBe('committed');
+		expect(fresh.read()).toBe('- hello\n');
+		expect(fresh.puts[0].sha).toBeUndefined();
+		const older = github('- hi\n');
+		expect(await commitHomeText(config, '- hello\n', older.fetcher)).toBe('committed');
+		expect(older.puts).toEqual([{ message: 'Update the homepage text', sha: 'old' }]);
+	});
+
+	test('the same words make no commit', async () => {
+		const same = github('- hello\n');
+		expect(await commitHomeText(config, '- hello\n', same.fetcher)).toBe('unchanged');
+		expect(same.puts).toEqual([]);
 	});
 });

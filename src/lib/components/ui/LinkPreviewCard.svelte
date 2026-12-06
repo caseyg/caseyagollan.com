@@ -23,6 +23,8 @@
 </script>
 
 <script lang="ts">
+	import { SITE_IDENTITY } from '$lib/identity';
+
 	interface Props {
 		/** The page the card previews; the whole card links to it. */
 		href: string;
@@ -48,8 +50,10 @@
 
 	let { href, title, image, excerpt, localHref, interactive = true, onopen, class: className = '', style, element = $bindable() }: Props = $props();
 
-	const site = $derived(displayUrl(href));
-	const favicon = $derived(faviconUrl(href));
+	// A page that opens on this site shows this site's address for it.
+	const shown = $derived(localHref ? new URL(localHref, SITE_IDENTITY.url).href : href);
+	const site = $derived(displayUrl(shown));
+	const favicon = $derived(faviconUrl(shown));
 </script>
 
 <a
