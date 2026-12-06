@@ -269,3 +269,18 @@ test('the stats everyone gets say nothing of whose posts they answer', async () 
 	expect(bare.entries[2].h).toBe('/2026/01/03/x/');
 	expect(bare.tagNames).toEqual({ a: 'A' });
 });
+
+test('rows of people carry what they stand for, so a renamed one is still found', () => {
+	const data: StatsData = {
+		entries: [
+			{ d: '2026-01-01', t: 'like', w: 0, s: 1, a: '@a.bsky.social' },
+			{ d: '2026-01-02', t: 'like', w: 0, s: 1, a: '@a@mastodon.social' },
+			{ d: '2026-01-03', t: 'like', w: 0, s: 1, a: '@b.bsky.social' }
+		],
+		tagNames: {},
+		people: {}
+	};
+	const map = mergeMembers({ people: [] }, ['@a.bsky.social', '@a@mastodon.social'], 'A');
+	const rows = peopleStats(data, map, new Date('2026-02-01')).people;
+	expect(rows.map((row) => row.id)).toEqual([`person:${map.people[0].id}`, '@b.bsky.social']);
+});

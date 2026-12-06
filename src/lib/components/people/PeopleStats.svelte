@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { BarChart, BarList, Button, Heading, StatTable } from '$lib/components/ui';
-	import { EMPTY_PEOPLE, type PeopleMap } from '$lib/people';
+	import { EMPTY_PEOPLE, mergeMembers, renamePerson, type Identity, type PeopleMap } from '$lib/people';
 	import { peopleStats } from '$lib/people-stats';
-	import type { StatsData } from '$lib/post-stats';
+	import type { ActivityRow, StatsData } from '$lib/post-stats';
 	import ActivityTable from '../posts/ActivityTable.svelte';
+	import PersonRowEdit from './PersonRowEdit.svelte';
 
 	interface Props {
 		/** One small entry per public post; every figure is worked out from these. */
@@ -14,13 +15,34 @@
 		now?: Date;
 		/** Where the owner groups people. Leave out for visitors. */
 		editHref?: string;
+		/** Given, each row of People gets a pencil to name the person and a plus to add an account to them; called with the groups as changed. */
+		onchange?: (people: PeopleMap) => void;
+		/** Accounts and sites the plus offers as it is typed in. */
+		known?: Identity[];
 	}
 
-	let { data, people = EMPTY_PEOPLE, now = new Date(), editHref }: Props = $props();
+	let { data, people = EMPTY_PEOPLE, now = new Date(), editHref, onchange, known = [] }: Props = $props();
 
 	const TOP = 10;
 	const LISTED = 40;
 	const stats = $derived(peopleStats(data, people, now));
+
+	/** The row being changed in place, and how. */
+	let editing = $state<{ id: string; mode: 'rename' | 'add' } | undefined>();
+	const personOf = (row: ActivityRow) => (row.id?.startsWith('person:') ? row.id.slice(7) : undefined);
+
+	/** A person takes the name; an account standing alone becomes a person of that name. */
+	function rename(row: ActivityRow, name: string) {
+		const person = personOf(row);
+		onchange?.(person ? renamePerson(people, person, name) : mergeMembers(people, [row.id!], name));
+	}
+
+	/** The account joins the person; added to an account standing alone, the two become a person named as the first is. */
+	function add(row: ActivityRow, member: string) {
+		const person = personOf(row);
+		if (member === row.id || (person && people.people.find(({ id }) => id === person)?.members.includes(member))) return false;
+		onchange?.(person ? mergeMembers(people, [member], '', person) : mergeMembers(people, [row.id!, member], data.names?.[row.label] ?? row.label));
+	}
 </script>
 
 <!--
@@ -47,7 +69,21 @@
 			<Heading id="people-everyone">People</Heading>
 			{#if editHref}<Button size="sm" icon="pencil" href={editHref}>Edit</Button>{/if}
 		</div>
-		<ActivityTable label="Person" rows={stats.people} limit={LISTED} external />
+		{#if onchange}
+			<ActivityTable label="Person" rows={stats.people} limit={LISTED} external editing={editing?.id}>
+				{#snippet tools(row)}
+					{#if row.id}
+						<Button variant="icon" size="sm" icon="pencil" label="Rename {row.label}" onclick={() => (editing = { id: row.id!, mode: 'rename' })} />
+						<Button variant="icon" size="sm" icon="plus" label="Add a handle or URL to {row.label}" onclick={() => (editing = { id: row.id!, mode: 'add' })} />
+					{/if}
+				{/snippet}
+				{#snippet editor(row)}
+					<PersonRowEdit mode={editing!.mode} name={row.label} {known} onrename={(name) => rename(row, name)} onadd={(member) => add(row, member)} onclose={() => (editing = undefined)} />
+				{/snippet}
+			</ActivityTable>
+		{:else}
+			<ActivityTable label="Person" rows={stats.people} limit={LISTED} external />
+		{/if}
 	</section>
 	<div class="tables">
 		{#if stats.places.length}

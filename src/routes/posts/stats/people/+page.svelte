@@ -20,7 +20,7 @@
 <PostsLayout width="full">
 	{#if data.signedIn}
 		<PageHeader trail={[postsCrumb('stats'), STATS_CRUMB, { ...PEOPLE_CRUMB, current: true }]} title="People" />
-		<PeopleStatsLive data={data.stats} built={data.built} people={data.people} />
+		<PeopleStatsLive data={data.stats} built={data.built} people={data.people} csrf={data.csrf} linked={data.linked} />
 	{:else}
 		<PageHeader trail={[postsCrumb('stats'), STATS_CRUMB, { ...PEOPLE_CRUMB, current: true }]} />
 		<OwnerSignIn title="Sign in to see people" />

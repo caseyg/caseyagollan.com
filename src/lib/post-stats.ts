@@ -67,6 +67,8 @@ export interface ChartBucket {
 
 export interface ActivityRow {
 	label: string;
+	/** What the row stands for where a label can change: a person (`person:<id>`) or an account. */
+	id?: string;
 	href?: string;
 	icon?: string;
 	count: number;
