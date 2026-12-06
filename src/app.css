@@ -113,6 +113,79 @@
 	font-display: swap;
 }
 
+/* Anthropic and OpenAI web fonts served from the site’s R2 media bucket. */
+@font-face {
+	font-family: 'Anthropic Serif';
+	src: url('https://files.caseyagollan.com/fonts/AnthropicSerif_Roman_Web-s.p.0twp0vwi-lncj.woff2') format('woff2');
+	font-weight: 300 800;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'Anthropic Serif';
+	src: url('https://files.caseyagollan.com/fonts/AnthropicSerif_Italic_Web-s.p.1fjksu1uimpf3.woff2') format('woff2');
+	font-weight: 300 800;
+	font-style: italic;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'Anthropic Sans';
+	src: url('https://files.caseyagollan.com/fonts/AnthropicSans_Roman_Web-s.p.1e3n6bt4oqimz.woff2') format('woff2');
+	font-weight: 300 800;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'Anthropic Sans';
+	src: url('https://files.caseyagollan.com/fonts/AnthropicSans_Italic_Web-s.p.212cqpul8-axk.woff2') format('woff2');
+	font-weight: 300 800;
+	font-style: italic;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'Anthropic Mono';
+	src: url('https://files.caseyagollan.com/fonts/AnthropicMono_Roman_Web-s.p.16xhthj2n-pap.woff2') format('woff2');
+	font-weight: 300 800;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'Anthropic Mono';
+	src: url('https://files.caseyagollan.com/fonts/AnthropicMono_Italic_Web-s.p.0x1wr-4z1xgw3.woff2') format('woff2');
+	font-weight: 300 800;
+	font-style: italic;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'OpenAI Sans';
+	src: url('https://files.caseyagollan.com/fonts/OpenAISans-Regular.b55d597a01.woff2') format('woff2');
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'OpenAI Sans';
+	src: url('https://files.caseyagollan.com/fonts/OpenAISans-Medium.bb7acdf308.woff2') format('woff2');
+	font-weight: 500;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'OpenAI Sans';
+	src: url('https://files.caseyagollan.com/fonts/OpenAISans-Semibold.ba1cdafb47.woff2') format('woff2');
+	font-weight: 600;
+	font-style: normal;
+	font-display: swap;
+}
+
 :root {
 	/* Color: gray ground, white ink, blue for actions and selection. */
 	--bg-primary: gray;
@@ -136,10 +209,9 @@
 	--text-ai: rgb(255 255 255 / 0.62);
 	/*
 	 * A model the mark names (<ai by="Claude">) has its maker's face and colour; the list is AI_MODELS
-	 * in src/lib/authorship.ts. A maker's own face that isn't openly licensed (Anthropic Serif, OpenAI
-	 * Sans) is named first and used where the reader has it installed; the site serves only the open
-	 * face after it. --brand-ai-* is the maker's colour as given; where that colour can't be read on
-	 * the gray ground, the words take a tint of it.
+	 * in src/lib/authorship.ts. Claude and ChatGPT use web fonts from R2 with bundled fallbacks.
+	 * --brand-ai-* is the maker's colour as given; where it can't be read on the gray ground,
+	 * the words take a tint of it.
 	 */
 	--font-ai-claude: 'Anthropic Serif', 'Source Serif 4', Georgia, serif;
 	--brand-ai-claude: #d97757;
@@ -291,12 +363,14 @@ ai {
 
 ai:is([by*='claude' i], [by*='anthropic' i]) {
 	font-family: var(--font-ai-claude);
+	font-size-adjust: from-font;
 	font-size: 1em;
 	color: var(--text-ai-claude);
 }
 
 ai:is([by*='gpt' i], [by*='openai' i]) {
 	font-family: var(--font-ai-chatgpt);
+	font-size-adjust: from-font;
 	font-size: 0.95em;
 	color: var(--text-ai-chatgpt);
 }

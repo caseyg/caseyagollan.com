@@ -21,9 +21,8 @@ export interface Authorship {
  * "Anthropic's Claude"). The selectors under `ai` in src/app.css say the same and must be kept in
  * step; any other `by`, or none, gets the general face (iA Writer Duo, light gray).
  *
- * `face` is what the site serves, always openly licensed. `own` is the maker's own face where
- * that one isn't: it is named first in the font stack, so a reader who has it installed sees
- * it, and its files are never copied to or linked from this site.
+ * `face` is bundled with the site. When `own` is set, the CSS loads that face from R2
+ * first and uses the bundled face as a fallback.
  */
 export interface AiModel {
 	id: string;
