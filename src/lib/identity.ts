@@ -1,8 +1,11 @@
 /**
  * Who the site belongs to, listed once. The representative h-card on the homepage,
  * the author h-card on every post, the `rel=me` head links and social cards all read it,
- * so a new profile only needs adding here.
+ * so a new profile only needs adding once: Casey edits the bio and profiles on the homepage, and
+ * a build takes them from the content repository's copy (`DEFAULT_HOME_ABOUT`).
  */
+
+import { DEFAULT_HOME_ABOUT } from './home-about';
 
 export interface SiteProfile {
 	/** Shown as the link text. */
@@ -26,14 +29,10 @@ export const SITE_IDENTITY: SiteIdentity = {
 	name: 'Casey Gollan',
 	url: 'https://caseyagollan.com/',
 	photo: 'https://caseyagollan.com/author-avatar.webp',
-	note: 'Senior Manager of Engineering at IBM, building AI productivity platforms. Previously co-founded the School for Poetic Computation.',
+	// The bio and profiles are edited on the homepage; see home-about.ts.
+	note: DEFAULT_HOME_ABOUT.bio,
 	locality: 'New York City',
-	profiles: [
-		{ label: 'Mastodon', href: 'https://social.coop/@caseyg' },
-		{ label: 'Bluesky', href: 'https://bsky.app/profile/caseyagollan.com' },
-		{ label: 'GitHub', href: 'https://github.com/caseyg' },
-		{ label: 'Wiki', href: 'https://cag.wiki/' }
-	]
+	profiles: DEFAULT_HOME_ABOUT.links
 };
 
 /**

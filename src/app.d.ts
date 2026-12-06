@@ -9,6 +9,8 @@ declare global {
 	/** The tldraw key for branch previews; empty in production builds. See src/lib/tldraw-license.ts. */
 	const __TLDRAW_PREVIEW_LICENSE_KEY__: string;
 	const __INDIEAUTH_ISSUER__: string;
+	/** The content repository's pages/home/about.md as the build read it, or null. See src/lib/home-about.ts. */
+	const __HOME_ABOUT__: unknown;
 	namespace App {
 		// interface Error {}
 		// interface Locals {}
