@@ -9,8 +9,8 @@
 	 * it, whether it was reviewed. How much is drawn as the site's own
 	 * four-step sign (`AiLevelIcon`) in place of the toolkit's.
 	 */
-	let { statement }: { statement: string } = $props();
-	const codes = $derived(attributionCodes(attributionParts(statement) ?? { contributions: [], initiatives: [] }).filter((code) => ATTRIBUTION_ICONS[code]));
+	let { statement, level: sign = true }: { statement: string; /** Whether the row opens with the level sign; off where an `AiLabel` already shows it. */ level?: boolean } = $props();
+	const codes = $derived(attributionCodes(attributionParts(statement) ?? { contributions: [], initiatives: [] }).filter((code) => ATTRIBUTION_ICONS[code] && (sign || !aiLevel(code))));
 </script>
 
 {#if codes.length}

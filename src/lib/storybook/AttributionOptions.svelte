@@ -2,8 +2,8 @@
 	import PostOptions from '$lib/components/composer/PostOptions.svelte';
 	import AttributionIcons from '$lib/components/posts/AttributionIcons.svelte';
 	import { Chip } from '$lib/components/ui';
-	import { AI_ATTRIBUTION_URL, aiLevel, attributionTag, statedAttribution } from '$lib/authorship';
-	import AiLevelIcon from '$lib/components/posts/AiLevelIcon.svelte';
+	import { AI_ATTRIBUTION_URL, attributionTag, statedAttribution } from '$lib/authorship';
+	import AiLabel from '$lib/components/posts/AiLabel.svelte';
 
 	/**
 	 * The post options with what the AI attribution rows write, shown as they change: the line
@@ -14,7 +14,6 @@
 	// svelte-ignore state_referenced_locally
 	let attribution = $state(statement);
 	const said = $derived(statedAttribution(attribution));
-	const level = $derived(aiLevel(attribution));
 </script>
 
 <div class="story">
@@ -22,18 +21,25 @@
 	<dl>
 		<dt>YAML</dt>
 		<dd><pre>{attribution ? `ai-attribution: ${attribution}` : ' '}</pre></dd>
-		<dt>Level</dt>
-		<dd>{#if level}<AiLevelIcon {level} label />{/if}</dd>
+		<dt>Label</dt>
+		<dd><AiLabel statement={attribution} /></dd>
 		<dt>Icons</dt>
 		<dd><AttributionIcons statement={attribution} /></dd>
 		<dt>Tag</dt>
 		<dd>{attributionTag(attribution)}</dd>
 		<dt>On the post</dt>
-		<dd>{#if said}<Chip href={AI_ATTRIBUTION_URL} title={said.full} target="_blank" rel="noopener"><AttributionIcons statement={said.short} /> {said.short}</Chip>{/if}</dd>
+		<dd class="post">{#if said}<AiLabel statement={said.short} /><Chip href={AI_ATTRIBUTION_URL} title={said.full} target="_blank" rel="noopener"><AttributionIcons statement={said.short} level={false} /> {said.short}</Chip>{/if}</dd>
 	</dl>
 </div>
 
 <style>
+	.post {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2) var(--space-3);
+	}
+
 	.story {
 		display: grid;
 		gap: var(--space-5);

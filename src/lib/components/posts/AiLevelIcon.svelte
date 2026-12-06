@@ -1,19 +1,14 @@
 <script module lang="ts">
-	const round = (n: number) => Math.round(n * 100) / 100;
-	/** "AI" as one stroked path, centred on (cx, cy) and h tall: the same letters on every sign. */
-	function letters(cx: number, cy: number, h: number): string {
-		const w = h * 0.84, gap = h * 0.42, x = cx - (w + gap) / 2, top = cy - h / 2, base = cy + h / 2, bar = base - h * 0.3;
-		const at = (y: number) => ((base - y) / h) * (w / 2);
-		return `M${round(x)} ${round(base)} ${round(x + w / 2)} ${round(top)} ${round(x + w)} ${round(base)}M${round(x + at(bar))} ${round(bar)}H${round(x + w - at(bar))}M${round(x + w + gap)} ${round(top)}V${round(base)}`;
-	}
 	// Shapes and colours follow safety signs (ISO 3864, ANSI Z535): a green square for a safe
 	// condition, the yellow warning triangle with its black band, an orange diamond for the next
 	// step up (ANSI's "warning" orange on a hazard diamond), and red with white for danger.
+	// All four are drawn on one 24-unit grid with the same "AI", set in the site's own type at
+	// one size; `y` is its baseline, which only the triangle sets lower.
 	const SIGNS = {
-		none: { shape: 'M3 3h18v18H3Z', ai: letters(12, 12, 7.4) },
-		some: { shape: 'M12 3.4 21.6 20H2.4Z', ai: letters(12, 15.2, 5) },
-		mostly: { shape: 'M12 2.6 21.4 12 12 21.4 2.6 12Z', ai: letters(12, 12, 5.6) },
-		slop: { shape: 'M8.1 2.6h7.8l5.5 5.5v7.8l-5.5 5.5H8.1l-5.5-5.5V8.1Z', ai: letters(12, 12, 7) }
+		none: { shape: 'M2.5 2.5h19v19h-19Z', y: 15 },
+		some: { shape: 'M12 2.4 22.4 20.6H1.6Z', y: 18.4 },
+		mostly: { shape: 'M12 1.4 22.6 12 12 22.6 1.4 12Z', y: 15 },
+		slop: { shape: 'M7.6 1.5h8.8l6.1 6.1v8.8l-6.1 6.1H7.6l-6.1-6.1V7.6Z', y: 15 }
 	} as const;
 </script>
 
@@ -23,21 +18,22 @@
 	/**
 	 * How much of a post is an AI's, as a sign drawn the way safety signs are (ISO 3864 shapes,
 	 * ANSI Z535 colours): each a shape that says "AI", in green, yellow, orange, red, with the
-	 * letters struck through on the first. With `label`, the step's name follows as a signal
-	 * word panel in the same colour. Colours are the `--level-ai-*` tokens.
+	 * letters struck through on the first. With `label` it is a signal word panel: the name on
+	 * the sign's colour, the sign in the panel's ink before it. Colours are the `--level-ai-*`
+	 * tokens.
 	 */
-	let { level, label = false }: { level: AiLevel; /** The step's name beside the sign. */ label?: boolean } = $props();
+	let { level, label = false }: { level: AiLevel; /** The step's name with the sign, as a panel. */ label?: boolean } = $props();
 	const name = $derived(AI_LEVELS[level].name);
 	const sign = $derived(SIGNS[level]);
 </script>
 
-<span class="ai-level ai-level--{level}" role="img" aria-label={name} title={label ? undefined : name}>
+<span class="ai-level ai-level--{level}" class:panel={label} role="img" aria-label={name} title={label ? undefined : name}>
 	<svg viewBox="0 0 24 24" aria-hidden="true">
 		<path class="shape" d={sign.shape} />
-		<path class="ai" d={sign.ai} />
+		<text x="12" y={sign.y} text-anchor="middle">AI</text>
 		{#if level === 'none'}
-			<path class="gap" d="M6.2 17.8 17.8 6.2" />
-			<path class="strike" d="M6.2 17.8 17.8 6.2" />
+			<path class="gap" d="M4 20 20 4" />
+			<path class="strike" d="M4 20 20 4" />
 		{/if}
 	</svg>
 	{#if label}<span class="word">{name}</span>{/if}
@@ -47,52 +43,78 @@
 	.ai-level {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.4em;
+		vertical-align: -0.2em;
 	}
 
 	svg {
 		flex: none;
-		width: 1.25em;
-		height: 1.25em;
-		fill: none;
-		stroke-linecap: round;
-		stroke-linejoin: round;
+		width: 1.15em;
+		height: 1.15em;
 	}
 
 	/* Green and red carry white, yellow and orange black, as the standards set them. */
-	.ai-level--none { --sign: var(--level-ai-none); --ink: white; --band: var(--level-ai-none); }
+	.ai-level--none { --sign: var(--level-ai-none); --ink: white; }
 	.ai-level--some { --sign: var(--level-ai-some); --ink: var(--level-ai-cut); --band: var(--level-ai-cut); }
 	.ai-level--mostly { --sign: var(--level-ai-mostly); --ink: var(--level-ai-cut); --band: var(--level-ai-cut); }
-	.ai-level--slop { --sign: var(--level-ai-slop); --ink: white; --band: var(--level-ai-slop); }
+	.ai-level--slop { --sign: var(--level-ai-slop); --ink: white; }
 
-	/* The band rounds the corners; on the warning signs it is the black border. */
 	.shape {
 		fill: var(--sign);
-		stroke: var(--band);
-		stroke-width: 1.6;
+		stroke: var(--band, var(--sign));
+		stroke-width: 1.4;
+		stroke-linejoin: miter;
 	}
 
-	.ai,
+	text {
+		fill: var(--ink);
+		font-family: var(--font-sans);
+		font-size: 8.6px;
+		font-weight: 700;
+		letter-spacing: 0.02em;
+	}
+
 	.strike {
 		stroke: var(--ink);
-		stroke-width: 1.5;
+		stroke-width: 1.2;
 	}
 
 	.gap {
 		stroke: var(--sign);
-		stroke-width: 3.1;
-		stroke-linecap: butt;
+		stroke-width: 2.1;
 	}
 
-	/* The name as a signal word: bold capitals on the sign's colour. */
-	.word {
-		padding: 0.1em 0.45em;
-		border-radius: var(--radius-sm);
+	/* A signal word panel: the name on the sign's colour, the sign before it in the panel's ink. */
+	.panel {
+		gap: 0.4em;
+		padding: 0.15em 0.5em 0.15em 0.4em;
+		border-radius: 2px;
 		background: var(--sign);
 		color: var(--ink);
+		vertical-align: baseline;
+	}
+
+	.panel .shape {
+		fill: var(--ink);
+		stroke: var(--ink);
+	}
+
+	.panel text {
+		fill: var(--sign);
+	}
+
+	.panel .strike {
+		stroke: var(--sign);
+	}
+
+	.panel .gap {
+		stroke: var(--ink);
+	}
+
+	.word {
 		font-size: 0.8em;
 		font-weight: 700;
-		letter-spacing: 0.04em;
+		letter-spacing: 0.05em;
+		line-height: 1.2;
 		text-transform: uppercase;
 	}
 </style>
