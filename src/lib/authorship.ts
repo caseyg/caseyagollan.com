@@ -100,6 +100,24 @@ export const AI_ATTRIBUTION_URL = 'https://aiattribution.github.io/interpret-att
 const VERSION = 'v1.0';
 const PROPORTIONS: [code: string, name: string][] = [['EAI', 'Entirely AI'], ['PAI', 'Primarily AI'], ['HAb', 'Human-AI blend'], ['Ph', 'Primarily human'], ['Eh', 'Entirely human']];
 
+/**
+ * How much of a post is an AI's, in four plain steps (Casey, 2026-12-06), from the toolkit's
+ * five proportions: a blend counts as some, the way it reads.
+ */
+export const AI_LEVELS = {
+	none: { name: 'No AI', codes: ['Eh'] },
+	some: { name: 'Some AI', codes: ['Ph', 'HAb'] },
+	mostly: { name: 'Mostly AI', codes: ['PAI'] },
+	slop: { name: 'AI Slop', codes: ['EAI'] }
+} as const;
+export type AiLevel = keyof typeof AI_LEVELS;
+
+/** The step a statement, or a proportion's abbreviation, falls on; nothing when it states no proportion. */
+export function aiLevel(value: unknown): AiLevel | undefined {
+	const code = typeof value === 'string' && !value.trim().startsWith('AIA') ? value : attributionParts(value)?.proportion;
+	return (Object.keys(AI_LEVELS) as AiLevel[]).find((level) => (AI_LEVELS[level].codes as readonly string[]).includes(code ?? ''));
+}
+
 export interface Attribution {
 	/** The abbreviated statement, e.g. "AIA Ph Nc Hin R Claude v1.0". */
 	short: string;

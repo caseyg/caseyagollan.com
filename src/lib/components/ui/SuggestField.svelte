@@ -3,6 +3,10 @@
 		/** Heading over the group's suggestions. */
 		name: string;
 		items: string[];
+		/** The group's mark as SVG markup, drawn before each of its suggestions. */
+		icon?: string;
+		/** The mark's colour (a CSS colour); the text's own when left out. */
+		color?: string;
 	}
 </script>
 
@@ -29,7 +33,7 @@
 	// A name two groups share is offered once, where it comes first.
 	const shown = $derived.by(() => {
 		const seen = new Set<string>();
-		return groups.map((group) => ({ name: group.name, items: group.items.filter((item) => !seen.has(item) && seen.add(item)) })).filter((group) => group.items.length);
+		return groups.map((group) => ({ ...group, items: group.items.filter((item) => !seen.has(item) && seen.add(item)) })).filter((group) => group.items.length);
 	});
 </script>
 
@@ -43,7 +47,11 @@
 			{#each shown as group (group.name)}
 				<AutocompleteGroup>
 					<AutocompleteGroupLabel class="choice-menu-group">{group.name}</AutocompleteGroupLabel>
-					{#each group.items as item (item)}<AutocompleteItem class="choice-menu-item" value={item}>{item}</AutocompleteItem>{/each}
+					{#each group.items as item (item)}<AutocompleteItem class="choice-menu-item suggest-field-item" value={item} label={item}>
+							{#if group.icon}<span class="suggest-field-icon" style:color={group.color} aria-hidden="true">{@html group.icon}</span>{/if}
+							<span class="suggest-field-text">{item}</span>
+							<span class="suggest-field-group">{group.name}</span>
+						</AutocompleteItem>{/each}
 				</AutocompleteGroup>
 			{/each}
 		</AutocompleteList>
@@ -59,6 +67,28 @@
 
 	:global(.suggest-field-menu) {
 		max-height: min(var(--available-height), 20rem);
+	}
+
+	:global(.suggest-field-icon) {
+		display: inline-flex;
+		flex: none;
+	}
+
+	:global(.suggest-field-icon svg) {
+		width: 1em;
+		height: 1em;
+		fill: currentColor;
+	}
+
+	:global(.suggest-field-text) {
+		flex: 1;
+		min-width: 0;
+	}
+
+	:global(.suggest-field-group) {
+		flex: none;
+		color: var(--text-muted);
+		font-size: var(--fs-xs);
 	}
 
 	/* Nothing matches what was typed: no empty box under the field. */

@@ -164,3 +164,11 @@ describe('models with a look of their own', () => {
 		}
 	});
 });
+
+test('a statement falls on one of four plain steps', async () => {
+	const { aiLevel } = await import('../src/lib/authorship');
+	expect(['Eh', 'Ph', 'HAb', 'PAI', 'EAI'].map((code) => aiLevel(code))).toEqual(['none', 'some', 'some', 'mostly', 'slop']);
+	expect(aiLevel('AIA Ph SeCe Hin R Claude v1.0')).toBe('some');
+	expect(aiLevel('AIA Nc Hin v1.0')).toBeUndefined();
+	expect(aiLevel('Se')).toBeUndefined();
+});

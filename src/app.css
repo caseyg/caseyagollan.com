@@ -145,6 +145,12 @@
 	--brand-ai-claude: #d97757;
 	--text-ai-claude: color-mix(in oklab, var(--brand-ai-claude) 38%, white);
 	--font-ai-chatgpt: 'OpenAI Sans', 'Inter', system-ui, sans-serif;
+	/* How much of a post is an AI's (posts/AiLevelIcon): none, some, mostly, all. */
+	--level-ai-none: #3fb950;
+	--level-ai-some: #f2c230;
+	--level-ai-mostly: #f5852a;
+	--level-ai-slop: #e5484d;
+	--level-ai-cut: #1b1b1b;
 	--brand-ai-chatgpt: #10a37f;
 	--text-ai-chatgpt: color-mix(in oklab, var(--brand-ai-chatgpt) 38%, white);
 	--font-ai-gemini: 'Google Sans Flex', system-ui, sans-serif;
