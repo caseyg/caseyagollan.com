@@ -7,8 +7,8 @@
 	interface Props {
 		figure: Figure;
 		/**
-		 * `figure` is a captioned figure block with a placement. `image` is a Markdown
-		 * image: alt text only, no caption. `photo` is a photo attached to the post,
+		 * `figure` is a figure block with a caption or a placement beside the text. `image` is a Markdown
+		 * image: full width and no caption, until it is given either, which makes it a figure. `photo` is a photo attached to the post,
 		 * whose alt text shows beneath it as it does on the post, and is edited there.
 		 */
 		variant?: 'figure' | 'image' | 'photo';
@@ -86,7 +86,7 @@
 <figure class="editable-figure {variant}" class:align-right={variant === 'figure' && figure.align !== 'full'} class:narrow={variant === 'figure' && figure.align === 'narrow'} class:selected>
 	{#if selected && !photo}
 		<div class="controls" role="toolbar" aria-label={variant === 'image' ? 'Image' : 'Figure'}>
-			{#if variant === 'figure'}<SegmentedPill size="sm" label="Placement" {segments} value={figure.align} onValueChange={(align) => onchange?.({ align: align as FigureAlign })} />{/if}
+			{#if !photo}<SegmentedPill size="sm" label="Placement" {segments} value={figure.align} onValueChange={(align) => onchange?.({ align: align as FigureAlign })} />{/if}
 			<Button size="sm" variant="quiet" aria-pressed={editingAlt} onclick={() => (editingAlt = !editingAlt)}>Alt text</Button>
 			{#if onmain}<Button size="sm" variant="quiet" aria-pressed={main} onclick={() => onmain?.(!main)}>Main image</Button>{/if}
 			<Button size="sm" variant="quiet" onclick={() => onremove?.()}>Remove</Button>
@@ -107,8 +107,7 @@
 			<TextField label="Alt text" multiline rows={3} value={figure.alt} oninput={(event: Event) => onchange?.({ alt: (event.currentTarget as HTMLTextAreaElement).value })} onkeydown={(event: KeyboardEvent) => event.stopPropagation()} />
 		</div>
 	{/if}
-	{#if variant !== 'image'}
-		<figcaption
+	<figcaption
 			bind:this={caption}
 			contenteditable={photo ? 'plaintext-only' : 'true'}
 			role={photo ? 'textbox' : undefined}
@@ -118,7 +117,6 @@
 			onkeydown={captionKeydown}
 			onpaste={captionPaste}
 		></figcaption>
-	{/if}
 </figure>
 
 <style>
@@ -226,7 +224,7 @@
 		color: var(--text-muted);
 	}
 
-	.editable-figure.figure:not(.selected) figcaption:empty:not(:focus) {
+	.editable-figure:not(.photo):not(.selected) figcaption:empty:not(:focus) {
 		display: none;
 	}
 

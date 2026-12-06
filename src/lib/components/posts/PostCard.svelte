@@ -108,7 +108,7 @@
 		top: calc(-1 * (var(--nav-lane) + var(--space-3)));
 	}
 
-	/* An article's main image is a thumbnail to the left of everything else on the card. */
+	/* An article's main image is a thumbnail to the left of its title and text. */
 	.has-thumb {
 		display: grid;
 		grid-template-columns: 6rem minmax(0, 1fr);
@@ -120,10 +120,16 @@
 		grid-column: 2;
 	}
 
+	/* The metadata bar runs the card's whole width; the thumbnail sits under it, beside the title and text. */
+	.has-thumb > :global(.post-meta) {
+		grid-column: 1 / -1;
+		grid-row: 1;
+	}
+
 	.has-thumb > .thumb {
 		display: block;
 		grid-column: 1;
-		grid-row: 1 / span 12;
+		grid-row: 2 / span 12;
 	}
 
 	.has-thumb :global(.read-more) {
