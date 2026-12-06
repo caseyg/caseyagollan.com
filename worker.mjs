@@ -6,6 +6,7 @@ import { processPesos } from './src/lib/server/publishing/pesos/importer.ts';
 import { syncWebmentions } from './src/lib/server/webmentions.ts';
 import { publishFeedUpdates } from './src/lib/server/websub.ts';
 import { syncBackfeed } from './src/lib/server/backfeed.ts';
+import { syncFollows } from './src/lib/server/people-follows.ts';
 
 import { routeAgentRequest } from 'agents';
 import { chatViewer, withViewer } from './src/lib/server/chat/identity.ts';
@@ -93,6 +94,16 @@ export default {
         if (!result.skipped) console.log(JSON.stringify({ event: 'backfeed_sync', ...result }));
       } catch {
         console.error(JSON.stringify({ event: 'backfeed_sync_failed' }));
+        failed = true;
+      }
+    }
+    // Who Casey follows on Mastodon and Bluesky, for the people editor: looked at once an hour, read again once a day.
+    if (Math.floor(event.scheduledTime / 60_000) % 60 === 35) {
+      try {
+        const result = await syncFollows(env);
+        if (!result.skipped) console.log(JSON.stringify({ event: 'follows_sync', mastodon: result.mastodon, bluesky: result.bluesky, failed: result.failed }));
+      } catch {
+        console.error(JSON.stringify({ event: 'follows_sync_failed' }));
         failed = true;
       }
     }

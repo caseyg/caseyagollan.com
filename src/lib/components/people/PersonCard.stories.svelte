@@ -14,7 +14,7 @@
 
 <!-- One person: a name, and their accounts and sites as chips. -->
 <Story name="Person" asChild>
-	<PersonCard bind:name {members} onremove={() => {}} onadd={() => {}} options={[{ id: 'ada.example.com', label: 'ada.example.com' }]}>
+	<PersonCard bind:name {members} onremove={() => {}} onadd={() => {}} options={[{ id: 'ada.example.com', label: 'ada.example.com', count: 0, links: 4 }]}>
 		{#snippet actions()}<Button variant="icon" size="sm" icon="ungroup" label="Ungroup Ada Okafor" />{/snippet}
 	</PersonCard>
 </Story>

@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { cleanMember, cleanPeopleMap, dismissSuggestion, memberStem, mergeMembers, publicPeople, removeMember, removePerson, siteOf, suggestMerges, type Identity, type PeopleMap } from '../src/lib/people';
+import { cleanMember, cleanPeopleMap, dismissSuggestion, joinIdentities, memberStem, offerMembers, mergeMembers, publicPeople, removeMember, removePerson, siteOf, suggestMerges, type Identity, type PeopleMap } from '../src/lib/people';
 import { identities, peopleStats } from '../src/lib/people-stats';
 import type { StatEntry, StatsData } from '../src/lib/post-stats';
 import { commitPeople, PEOPLE_PATH } from '../src/lib/server/people';
-import { statsData } from '../src/lib/server/post-stats';
+import { linkedSites, statsData } from '../src/lib/server/post-stats';
+import { allFollows, syncFollows } from '../src/lib/server/people-follows';
 import type { Post } from '../src/lib/posts-types';
 
 const who = (id: string, count = 1, name?: string): Identity => ({ id, label: id, count, name });
@@ -156,4 +157,97 @@ test('committing writes only the groups, and nothing when the repository has the
 	expect(writes[0]).not.toContain('secret');
 	expect(JSON.parse(writes[0])).toEqual({ people: map.people });
 	expect(await commitPeople(config, map, fetcher)).toBe('unchanged');
+});
+
+describe('what the fields offer', () => {
+	const known: Identity[] = [
+		{ id: '@kissane@mstdn.social', label: '@kissane@mstdn.social', name: 'Erin Kissane', count: 20 },
+		{ id: 'kissane.example', label: 'kissane.example', count: 0, links: 9 },
+		{ id: 'wreckage.example', label: 'wreckage.example', count: 0, links: 30 },
+		{ id: '@erin.example', label: '@erin.example', name: 'Erin Kissane', count: 0 },
+		{ id: '@zed@a.example', label: '@zed@a.example', count: 0 }
+	];
+
+	test('what fits the words typed: answered accounts, then sites by links, then the rest', () => {
+		expect(offerMembers(known, '').map(({ id }) => id)).toEqual(['@kissane@mstdn.social', 'wreckage.example', 'kissane.example', '@erin.example', '@zed@a.example']);
+		expect(offerMembers(known, 'kiss').map(({ id }) => id)).toEqual(['@kissane@mstdn.social', 'kissane.example', '@erin.example']);
+		expect(offerMembers(known, 'https://www.wreck').map(({ id }) => id)).toEqual(['wreckage.example']);
+		expect(offerMembers(known, '', 2)).toHaveLength(2);
+	});
+
+	test('lists join with each account once, keeping its posts and taking a name', () => {
+		const joined = joinIdentities([{ id: '@a@x.example', label: '@A@x.example', count: 3 }], [{ id: '@a@x.example', label: '@a@x.example', name: 'A', count: 0 }, { id: 'b.example', label: 'b.example', count: 0, links: 2 }]);
+		expect(joined).toEqual([{ id: '@a@x.example', label: '@A@x.example', count: 3, name: 'A', links: undefined }, { id: 'b.example', label: 'b.example', count: 0, links: 2 }]);
+	});
+
+	test('accounts only followed join a suggestion but never make one alone', () => {
+		const followed = [who('@mika@a.example', 0, 'Mika Tanaka'), who('@mika.example', 0, 'Mika Tanaka')];
+		expect(suggestMerges(followed, { people: [] })).toEqual([]);
+		expect(suggestMerges([...followed, who('@mika@b.example', 2)], { people: [] })[0].members).toEqual(['@mika@b.example', '@mika.example', '@mika@a.example']);
+	});
+});
+
+test('linkedSites counts a post once per site it links to, and leaves out own sites and social posts', () => {
+	const post = (more: Partial<Post>): Post => ({ slug: 's', type: 'note', date: '2026-12-01T10:00:00-05:00', content: '', filePath: 'content/notes/s.md', ...more });
+	const sites = linkedSites([
+		post({ content: 'See [this](https://www.example.com/a) and https://example.com/b. Also <a href="https://github.com/Ada/thing">that</a>.' }),
+		post({ content: 'More at https://example.com/c, https://caseyagollan.com/x, https://files.caseyagollan.com/y.png and https://mastodon.social/@someone/123' }),
+		post({ type: 'bookmark', bookmarkOf: 'https://paper.example.org/story', content: '' })
+	]);
+	expect(sites.map(({ id, links, count }) => [id, links, count])).toEqual([['example.com', 2, 0], ['github.com/ada', 1, 0], ['paper.example.org', 1, 0]]);
+});
+
+describe('follows', () => {
+	const site = { name: 'C', url: 'https://c.example/', photo: '', note: '', locality: '', profiles: [{ label: 'Mastodon', href: 'https://social.example/@casey' }, { label: 'Bluesky', href: 'https://bsky.app/profile/c.example' }] };
+	const bucket = () => {
+		const kept = new Map<string, string>();
+		return { kept, get: async (key: string) => (kept.has(key) ? { json: async () => JSON.parse(kept.get(key)!) } : null), put: async (key: string, value: string) => void kept.set(key, value) } as unknown as R2Bucket & { kept: Map<string, string> };
+	};
+	const network = (down: string[] = []) => {
+		const asked: string[] = [];
+		const fetcher = (async (input: RequestInfo | URL) => {
+			const url = String(input);
+			asked.push(url);
+			if (down.some((host) => url.includes(host))) return new Response('no', { status: 500 });
+			if (url.includes('/accounts/lookup')) return Response.json({ id: '7' });
+			if (url.endsWith('/accounts/7/following?limit=80')) return Response.json([{ acct: 'Local', display_name: 'Local One', url: 'https://social.example/@Local' }, { acct: 'far@other.example', display_name: '' }], { headers: { link: '<https://social.example/api/v1/accounts/7/following?limit=80&max_id=5>; rel="next"' } });
+			if (url.includes('/accounts/7/following?limit=80&max_id=5')) return Response.json([{ acct: 'last@other.example', display_name: 'Last' }], { headers: { link: '<https://evil.example/next>; rel="next"' } });
+			if (url.includes('getFollows') && !url.includes('cursor')) return Response.json({ follows: [{ handle: 'ada.example', displayName: 'Ada' }, { handle: 'handle.invalid' }], cursor: 'c2' });
+			if (url.includes('getFollows')) return Response.json({ follows: [{ handle: 'bo.bsky.social' }] });
+			return new Response('?', { status: 404 });
+		}) as typeof fetch;
+		return { asked, fetcher };
+	};
+
+	test('reads every page of both networks into members, and only once a day', async () => {
+		const state = bucket();
+		const { asked, fetcher } = network();
+		const first = await syncFollows({ PUBLISHING_STATE: state }, { fetcher, now: Date.parse('2026-12-06T00:00:00Z'), site });
+		expect(first.failed).toEqual([]);
+		expect(allFollows(first.file).map(({ id, label, name, href }) => [id, label, name, href])).toEqual([
+			['@local@social.example', '@Local@social.example', 'Local One', 'https://social.example/@Local'],
+			['@far@other.example', '@far@other.example', undefined, 'https://social.example/@far@other.example'],
+			['@last@other.example', '@last@other.example', 'Last', 'https://social.example/@last@other.example'],
+			['@ada.example', '@ada.example', 'Ada', 'https://bsky.app/profile/ada.example'],
+			['@bo.bsky.social', '@bo.bsky.social', undefined, 'https://bsky.app/profile/bo.bsky.social']
+		]);
+		expect(asked.some((url) => url.includes('evil.example'))).toBe(false);
+		const again = await syncFollows({ PUBLISHING_STATE: state }, { fetcher, now: Date.parse('2026-12-06T12:00:00Z'), site });
+		expect(again.skipped).toBe('fresh');
+		expect(allFollows(again.file)).toHaveLength(5);
+		expect((await syncFollows({ PUBLISHING_STATE: state }, { fetcher, now: Date.parse('2026-12-07T00:00:01Z'), site })).skipped).toBeUndefined();
+		expect((await syncFollows({}, { fetcher, site })).skipped).toBe('no-bucket');
+	});
+
+	test('a network that is down keeps its list, and is not asked again at once', async () => {
+		const state = bucket();
+		await syncFollows({ PUBLISHING_STATE: state }, { fetcher: network().fetcher, now: Date.parse('2026-12-06T00:00:00Z'), site });
+		const later = Date.parse('2026-12-07T01:00:00Z');
+		const down = await syncFollows({ PUBLISHING_STATE: state }, { fetcher: network(['social.example']).fetcher, now: later, site });
+		expect(down.failed).toEqual(['mastodon']);
+		expect(down.mastodon).toBe(3);
+		expect(down.file!.fetchedAt).toBe('2026-12-06T00:00:00.000Z');
+		expect((await syncFollows({ PUBLISHING_STATE: state }, { fetcher: network().fetcher, now: later + 60_000, site })).skipped).toBe('tried');
+		expect((await syncFollows({ PUBLISHING_STATE: state }, { fetcher: network().fetcher, now: later + 16 * 60_000, site })).failed).toEqual([]);
+	});
 });

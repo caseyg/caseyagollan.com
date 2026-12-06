@@ -10,10 +10,11 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { cleanMember } from '$lib/people';
+	import type { Identity } from '$lib/people';
 	import Chip from '../ui/Chip.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import TextField from '../ui/TextField.svelte';
+	import MemberField from './MemberField.svelte';
 
 	interface Props {
 		/** The person's name. Supports bind:name. */
@@ -22,9 +23,9 @@
 		/** Takes an account or site off the card. */
 		onremove?: (id: string) => void;
 		/** Adds one typed in: a handle, a domain or an address. Leave out for a card nothing is typed into. */
-		onadd?: (member: string) => void;
+		onadd?: (member: string) => boolean | void;
 		/** Accounts and sites offered as the field is typed in. */
-		options?: CardMember[];
+		options?: Identity[];
 		/** A quiet word before the buttons, such as what a suggestion's members share. */
 		note?: string;
 		/** The card's buttons, at its end. */
@@ -32,19 +33,6 @@
 	}
 
 	let { name = $bindable(), members, onremove, onadd, options = [], note = '', actions }: Props = $props();
-
-	const uid = $props.id();
-	let typed = $state('');
-	let refused = $state(false);
-
-	function add(event: SubmitEvent) {
-		event.preventDefault();
-		const member = cleanMember(typed);
-		refused = !member && !!typed.trim();
-		if (!member) return;
-		typed = '';
-		onadd?.(member);
-	}
 </script>
 
 <!--
@@ -75,11 +63,7 @@
 			</li>
 		{/each}
 		{#if onadd}
-			<li class="add">
-				<form onsubmit={add}>
-					<TextField label="Add an account or domain" hideLabel bind:value={typed} placeholder="Add an account or domain" autocomplete="off" autocapitalize="off" spellcheck="false" list="{uid}-options" enterkeyhint="done" aria-invalid={refused || undefined} oninput={() => (refused = false)} />
-					<datalist id="{uid}-options">{#each options.slice(0, 300) as option (option.id)}<option value={option.label}></option>{/each}</datalist>
-				</form>
+			<li class="add"><MemberField label="Add a handle or URL" {onadd} known={options} />
 			</li>
 		{/if}
 	</ul>
@@ -151,9 +135,5 @@
 
 	.add {
 		flex: 1 1 14rem;
-	}
-
-	.add form {
-		width: 100%;
 	}
 </style>

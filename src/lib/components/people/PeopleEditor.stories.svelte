@@ -2,13 +2,14 @@
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import type { PeopleMap } from '$lib/people';
 	import { identities } from '$lib/people-stats';
-	import { samplePeople, sampleStats } from '$lib/storybook/post-stats';
+	import { sampleMore, samplePeople, sampleStats } from '$lib/storybook/post-stats';
 	import PeopleEditor from './PeopleEditor.svelte';
 
 	const { Story } = defineMeta({ title: 'People/PeopleEditor', component: PeopleEditor, tags: ['!autodocs'] });
 	const accounts = identities(sampleStats());
 	let fresh = $state<PeopleMap>({ people: [] });
 	let grouped = $state<PeopleMap>(samplePeople());
+	let offering = $state<PeopleMap>(samplePeople());
 	let narrow = $state<PeopleMap>(samplePeople());
 </script>
 
@@ -16,6 +17,8 @@
 <Story name="Suggestions" asChild><PeopleEditor identities={accounts} bind:value={fresh} /></Story>
 <!-- One person grouped; a suggestion offers to add to them only when it touches them. -->
 <Story name="With people" asChild><PeopleEditor identities={accounts} bind:value={grouped} /></Story>
+<!-- The fields also offer who the owner follows and the sites the posts link to: type "mika" or "paper" at the top. -->
+<Story name="With follows and linked sites" asChild><PeopleEditor identities={accounts} more={sampleMore()} bind:value={offering} /></Story>
 <Story name="No accounts" asChild><PeopleEditor identities={[]} value={{ people: [] }} /></Story>
 <Story name="Phone width" asChild>
 	<div style="width:22rem"><PeopleEditor identities={accounts} bind:value={narrow} /></div>

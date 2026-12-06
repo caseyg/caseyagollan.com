@@ -1,4 +1,4 @@
-import type { PeopleMap } from '$lib/people';
+import type { Identity, PeopleMap } from '$lib/people';
 import type { StatEntry, StatsData } from '$lib/post-stats';
 
 /** The day the sample is counted back from, so stories never change with the calendar. */
@@ -55,3 +55,13 @@ export function sampleStats(): StatsData {
 
 /** The sample's people as an owner might have grouped them: Ada's two accounts and her GitHub as one person. */
 export const samplePeople = (): PeopleMap => ({ people: [{ id: 'ada-okafor', name: 'Ada Okafor', members: ['@ada@example.social', '@ada.bsky.social', 'github.com/ada'] }] });
+
+/** What the editor offers beyond the accounts the posts answer: sites the sample links to, most first, and accounts followed. */
+export const sampleMore = (): Identity[] => [
+	{ id: 'paper.example.org', label: 'paper.example.org', href: 'https://paper.example.org', count: 0, links: 31 },
+	{ id: 'lin.example.com', label: 'lin.example.com', href: 'https://lin.example.com', count: 0, links: 12 },
+	{ id: 'github.com/noor', label: 'github.com/noor', href: 'https://github.com/noor', count: 0, links: 3 },
+	{ id: '@noor@example.town', label: '@noor@example.town', name: 'Noor', href: 'https://example.town/@noor', count: 0 },
+	{ id: '@mika.example.dev', label: '@mika.example.dev', name: 'Mika Tanaka', href: 'https://bsky.app/profile/mika.example.dev', count: 0 },
+	{ id: '@mika@example.social', label: '@mika@example.social', name: 'Mika Tanaka', href: 'https://example.social/@mika', count: 0 }
+];

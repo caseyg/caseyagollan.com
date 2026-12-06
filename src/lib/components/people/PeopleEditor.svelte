@@ -1,32 +1,36 @@
 <script lang="ts">
 	import { SvelteSet } from 'svelte/reactivity';
-	import { cleanMember, dismissSuggestion, mergeMembers, personIndex, removeMember, removePerson, renamePerson, suggestMerges, type Identity, type PeopleMap, type Suggestion, type SuggestionReason } from '$lib/people';
+	import { cleanMember, dismissSuggestion, joinIdentities, mergeMembers, personIndex, removeMember, removePerson, renamePerson, suggestMerges, type Identity, type PeopleMap, type Suggestion, type SuggestionReason } from '$lib/people';
 	import Button from '../ui/Button.svelte';
 	import Checkbox from '../ui/Checkbox.svelte';
 	import Count from '../ui/Count.svelte';
 	import Heading from '../ui/Heading.svelte';
 	import TextField from '../ui/TextField.svelte';
+	import MemberField from './MemberField.svelte';
 	import PersonCard, { type CardMember } from './PersonCard.svelte';
 
 	interface Props {
 		/** Every account and site the posts answer, most posts first. */
 		identities: Identity[];
+		/** More to offer as a field is typed in: who the owner follows, and the sites the posts link to. */
+		more?: Identity[];
 		/** The people as grouped. Supports bind:value; nothing is saved here. */
 		value: PeopleMap;
 	}
 
-	let { identities, value = $bindable() }: Props = $props();
+	let { identities, more = [], value = $bindable() }: Props = $props();
 
 	const SHOWN = 6;
 	const LISTED = 40;
 	const SHARED: Record<SuggestionReason, string> = { handle: 'Same handle', name: 'Same name', domain: 'Same domain' };
 
-	const known = $derived(new Map(identities.map((identity) => [identity.id, identity])));
+	const everyone = $derived(joinIdentities(identities, more));
+	const known = $derived(new Map(everyone.map((identity) => [identity.id, identity])));
 	const index = $derived(personIndex(value));
 	const card = (id: string): CardMember => ({ id, label: known.get(id)?.label ?? id, count: known.get(id)?.count, href: known.get(id)?.href });
 
 	/* Suggested merges. A name typed over a suggestion, and members left out of it, are kept by its key until it is merged or turned down. */
-	const suggestions = $derived(suggestMerges(identities, value));
+	const suggestions = $derived(suggestMerges(everyone, value));
 	let allSuggestions = $state(false);
 	let names = $state<Record<string, string>>({});
 	let left = $state<Record<string, string[]>>({});
@@ -40,7 +44,13 @@
 	const total = (members: string[]) => members.reduce((sum, member) => sum + (known.get(member)?.count ?? 0), 0);
 	const people = $derived(value.people.toSorted((a, b) => total(b.members) - total(a.members) || a.id.localeCompare(b.id)));
 	const loose = $derived(identities.filter((identity) => !index.has(identity.id)));
-	const options = $derived(loose.map(({ id, label, count }) => ({ id, label, count })));
+	const options = $derived(everyone.filter((identity) => !index.has(identity.id)));
+
+	/** A handle or address typed at the top starts a person of its own, named as the account is. */
+	function start(member: string) {
+		if (index.has(member)) return false;
+		value = mergeMembers(value, [member], known.get(member)?.name ?? known.get(member)?.label ?? member);
+	}
 
 	/* Everyone not in a group: found by typing, ticked, and grouped. */
 	let query = $state('');
@@ -48,7 +58,8 @@
 	const picked = new SvelteSet<string>();
 	const found = $derived.by(() => {
 		const words = query.trim().toLowerCase();
-		const list = words ? loose.filter((identity) => identity.id.includes(words) || identity.name?.toLowerCase().includes(words)) : loose;
+		// Typing also finds accounts only followed and sites only linked to.
+		const list = words ? options.filter((identity) => identity.id.includes(words) || identity.name?.toLowerCase().includes(words)) : loose;
 		// A handle or domain typed in full that no post answers yet can still be someone's.
 		const typed = cleanMember(words);
 		return typed && !known.has(typed) && !index.has(typed) ? [{ id: typed, label: typed, count: 0 }, ...list] : list;
@@ -64,11 +75,12 @@
 </script>
 
 <!--
-	Groups the accounts and sites the posts answer into people. Likely merges come first, each one
-	press; then the people as grouped, renamed and added to in place; then everyone else, to find
+	Groups the accounts and sites the posts answer into people. A field at the top takes any handle
+	or address and starts a person with it. Likely merges come next, each one press; then the people as grouped, renamed and added to in place; then everyone else, to find
 	and group by hand. It changes `value` only: the page around it saves.
 -->
 <div class="people-editor">
+	<MemberField label="Add a handle or URL" button="Add" onadd={start} known={options} />
 	{#if suggestions.length}
 		<section aria-labelledby="people-suggested">
 			<Heading id="people-suggested" size="section">Suggested <Count value={suggestions.length} /></Heading>
@@ -102,7 +114,7 @@
 						bind:name={() => person.name, (name) => (value = renamePerson(value, person.id, name))}
 						members={person.members.map(card)}
 						onremove={(id) => (value = removeMember(value, id))}
-						onadd={(member) => (value = mergeMembers(value, [member], person.name, person.id))}
+						onadd={(member) => void (value = mergeMembers(value, [member], person.name, person.id))}
 						{options}
 					>
 						{#snippet actions()}

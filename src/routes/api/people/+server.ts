@@ -9,12 +9,12 @@ export const prerender = false;
 
 const PRIVATE = { 'cache-control': 'no-store' };
 
-/** The people as grouped, for everyone: the stats pages count each group as one person. */
+/** The people as grouped, for everyone: the stats pages count each group as one person. Never cached, so a saved change shows on the next load. */
 export const GET: RequestHandler = async ({ platform }) =>
-	Response.json(publicPeople((await readPeople(platform?.env?.PUBLISHING_STATE)) ?? EMPTY_PEOPLE), { headers: { 'cache-control': 'public, max-age=60' } });
+	Response.json(publicPeople((await readPeople(platform?.env?.PUBLISHING_STATE)) ?? EMPTY_PEOPLE), { headers: PRIVATE });
 
 /** Saves the groups, and commits them to the content repository where publishing is on. Owner only, with the session's CSRF token. */
-export const POST: RequestHandler = async ({ request, platform }) => {
+export const POST: RequestHandler = async ({ request, platform, url }) => {
 	const env = platform?.env;
 	const session = await editorSession(request, env ?? {}).catch(() => null);
 	if (!session) return Response.json({ error: 'Sign in to change the people.' }, { status: 401, headers: PRIVATE });
@@ -37,7 +37,8 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 	// is off (a preview) nothing is committed, and `committed` is null.
 	const config = publishingConfig(env);
 	let committed: boolean | null = null;
-	if (config) {
+	// The editor saves every change and asks for the commit (`?commit=later` until then) once they pause.
+	if (config && url.searchParams.get('commit') !== 'later') {
 		try {
 			await commitPeople(config, map);
 			committed = true;
