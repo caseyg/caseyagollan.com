@@ -32,17 +32,14 @@
 	<SegmentedPill size="md" tone="quiet" compact segments={[{ label: menu[0].label, href: '#top', icon: menu[0].icon, current: true, menu, menuActive: 'top' }]} />
 </Corner>
 
-{#snippet heading(title: string, href: string, more: string)}
-	<header class="heading">
-		<h2>{title}</h2>
-		<Button size="sm" variant="quiet" {href}>{more}</Button>
-	</header>
+{#snippet more(title: string, href: string)}
+	<p class="more"><Button size="sm" variant="quiet" {href}>{title} <span aria-hidden="true">↗</span></Button></p>
 {/snippet}
 
 	<!-- A front page: the newest article large with other recent ones beside it, notes in one row, the graph with the bio that rewrites itself, then Currently and Exploring side by side and the h-card. -->
 	<section class="band band--top" id="top"><div class="hello"><HomeTextLive source={data.homeText} /></div></section>
 	<section class="band band--tight">
-		{@render heading('Writing', '/type/articles/', 'All writing')}
+		{@render more('Writing', '/type/articles/')}
 		<div class="front">
 			<div>{#each data.articleCards.slice(0, 1) as post (post.filePath)}<PostCard {post} featured showType={false} />{/each}</div>
 			<div>
@@ -54,7 +51,7 @@
 		</div>
 	</section>
 	<section class="band band--tight">
-		{@render heading('Notes', '/type/notes/', 'All notes')}
+		{@render more('Notes', '/type/notes/')}
 		<div class="note-row">
 			{#each data.noteCards as post (post.filePath)}<NoteCard {post} thumbs counts />{/each}
 		</div>
@@ -90,20 +87,10 @@
 		letter-spacing: var(--tracking-tight);
 	}
 
-	.heading {
+	.more {
 		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-3);
-		margin-bottom: var(--space-3);
-	}
-
-	.heading h2 {
-		margin: 0;
-		font-size: var(--fs-2xl);
-		font-weight: var(--fw-regular);
-		line-height: 1.3;
-		letter-spacing: var(--tracking-tight);
+		justify-content: flex-end;
+		margin: 0 0 var(--space-2);
 	}
 
 	.about {
