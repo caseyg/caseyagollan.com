@@ -2,7 +2,9 @@ import { building } from '$app/environment';
 import type { PageServerLoad } from './$types';
 import { DEFAULT_HOME_TEXT } from '$lib/home-text';
 import { cleanTelescope } from '$lib/telescope';
-import { getAllPosts } from '$lib/posts';
+import { getAllPosts, getPostPermalink } from '$lib/posts';
+
+const OWN_TYPES = new Set(['note', 'article', 'photo', 'video']);
 import { loadHomeAbout } from '$lib/server/home-about';
 
 const SAVED = 'https://caseyagollan.com/api/home/text';
@@ -25,6 +27,8 @@ async function latest() {
 		.filter((post) => (post.type === 'note' || post.type === 'article') && !post.draft && !post.deleted && post.visibility !== 'private')
 		.sort((a, b) => b.date.localeCompare(a.date));
 	return {
+		// The graph links this site's post pages only when the post is Casey's own.
+		ownPosts: (await getAllPosts()).filter((post) => OWN_TYPES.has(post.type) && !post.draft && !post.deleted && post.visibility !== 'private').map(getPostPermalink),
 		noteCards: own.filter((post) => post.type === 'note').slice(0, 3),
 		// A card shows a summary or the first words, so the rest of an article needn't travel with the page.
 		articleCards: own.filter((post) => post.type === 'article').slice(0, 4).map((post) => ({ ...post, content: post.content.slice(0, 600) }))

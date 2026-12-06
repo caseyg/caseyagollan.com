@@ -12,6 +12,7 @@
 	import { usePageCommands } from '$lib/page-commands.svelte';
 	import { goto } from '$app/navigation';
 	import { wikiHref } from '$lib/wiki/links';
+	import { SITE_IDENTITY } from '$lib/identity';
 	import LinkPreviewCard, { faviconUrl, type LinkPreviewImage } from '$lib/components/ui/LinkPreviewCard.svelte';
 	import { cue } from '$lib/sound.svelte';
 	import { onHold } from '$lib/hold';
@@ -233,7 +234,10 @@
 		screenshotCache.set(url, 'loading');
 
 		try {
-			const response = await fetch(`/api/screenshot?url=${encodeURIComponent(url)}`);
+			// One of Casey's wiki pages is pictured as this site shows it.
+			const local = wikiHref(url);
+			const pictured = local ? new URL(local, SITE_IDENTITY.url).href : url;
+			const response = await fetch(`/api/screenshot?url=${encodeURIComponent(pictured)}`);
 			if (response.ok) {
 				const blob = await response.blob();
 				const dataUrl = URL.createObjectURL(blob);

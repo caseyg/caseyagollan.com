@@ -35,8 +35,10 @@
 		onRemoveTopic: (topic: string) => { log = [`remove ${topic}`, ...log]; },
 		onConnect: (topic: string) => { log = [`connect from ${topic}`, ...log]; },
 		onDisconnect: (source: string, target: string) => { log = [`disconnect ${source} and ${target}`, ...log]; },
+		onMoveLink: (from: string, url: string, to: string) => { log = [`move ${url} from ${from} to ${to}`, ...log]; },
 		onRemoveLink: (topic: string, url: string) => { log = [`remove ${url} from ${topic}`, ...log]; },
-		onKeepTopic: (parent: string, name: string) => { log = [`keep ${name} under ${parent}`, ...log]; }
+		onKeepTopic: (parent: string, name: string) => { log = [`keep ${name} under ${parent}`, ...log]; },
+		onHideTopic: (name: string) => { log = [`never suggest ${name}`, ...log]; }
 	};
 	let editMenu: GraphNodeMenu | undefined = $state();
 
@@ -80,14 +82,14 @@
 	<ol class="log">{#each log as line, i (i)}<li>{line}</li>{/each}</ol>
 </Story>
 
-<!-- With the handlers that change the graph itself: a topic (add text or a link, connect, rename, remove), Casey in the middle, a suggested topic (keep), a link the graph file holds (remove) and a connection (remove). Adding “Research” shows the error. -->
+<!-- With the handlers that change the graph itself: a topic (add text or a link, connect, rename, remove), Casey in the middle, a suggested topic (keep), a link the graph file holds (move to another topic, picked from the graph's topics as it is typed, or remove) and a connection (remove). Adding “Research” shows the error. -->
 <Story asChild name="Editing the graph">
 	<button class="node" oncontextmenu={(event) => { event.preventDefault(); editMenu?.open({ kind: 'topic', topic: 'Research' }, at(event)); }}>Topic</button>
 	<button class="node" oncontextmenu={(event) => { event.preventDefault(); editMenu?.open({ kind: 'topic', topic: 'Casey', center: true }, at(event)); }}>Casey</button>
 	<button class="node" oncontextmenu={(event) => { event.preventDefault(); editMenu?.open({ kind: 'topic', topic: 'Field research', suggestedUnder: 'Research' }, at(event)); }}>Suggested topic</button>
 	<button class="node" oncontextmenu={(event) => { event.preventDefault(); editMenu?.open({ kind: 'url', topic: 'Research', url: 'https://obsidian.md/', pinned: false, inFile: true }, at(event)); }}>Link in the graph file</button>
 	<button class="node" oncontextmenu={(event) => { event.preventDefault(); editMenu?.open({ kind: 'edge', source: 'Research', target: 'Knowledge management' }, at(event)); }}>Connection</button>
-	<GraphNodeMenu bind:this={editMenu} {...logged} {...editing} />
+	<GraphNodeMenu bind:this={editMenu} {...logged} {...editing} topics={['Casey', 'Art', 'Design', 'Research', 'Knowledge management']} />
 	<ol class="log">{#each log as line, i (i)}<li>{line}</li>{/each}</ol>
 </Story>
 
