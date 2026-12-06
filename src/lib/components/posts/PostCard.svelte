@@ -16,9 +16,11 @@
 		post: Post;
 		showType?: boolean;
 		activeTag?: string;
+		/** For a short list beside other things, such as the homepage's: pictures are thumbnails and an article's summary is three lines. */
+		compact?: boolean;
 	}
 
-	let { post, showType = true, activeTag }: Props = $props();
+	let { post, showType = true, activeTag, compact = false }: Props = $props();
 
 	function getPreview(content: string, maxLength: number = 280): string {
 		// Strip HTML tags
@@ -44,11 +46,11 @@
 	const lead = $derived(articleLead(post));
 </script>
 
-<article class="{post.microformatType ?? 'h-entry'} post">
+<article class="{post.microformatType ?? 'h-entry'} post" class:compact>
 	{#each anchors as id (id)}<span {id} class="anchor" aria-hidden="true"></span>{/each}
 	<HCard variant="author" />
 
-	{#if lead.length}<a href={permalink} class="lead" tabindex="-1" aria-hidden="true"><PostMedia photos={lead.slice(0, 1)} lead /></a>{/if}
+	{#if lead.length}<a href={permalink} class="lead" tabindex="-1" aria-hidden="true"><PostMedia photos={lead.slice(0, 1)} lead thumb={compact} /></a>{/if}
 
 	<PostMeta
 		type={post.type}
@@ -82,9 +84,9 @@
 		</p>
 		<Button href={permalink} size="sm" class="read-more">Read more <span aria-hidden="true">→</span></Button>
 	{:else if post.type === 'note' || post.type === 'reply'}
-		<NoteCard {post} />
+		<NoteCard {post} thumbs={compact} />
 	{:else}
-		<PostMedia photos={post.photo} videos={post.video} audio={post.audio} />
+		<PostMedia photos={post.photo} videos={post.video} audio={post.audio} thumb={compact} />
 		<PostContent content={post.content} format={post.contentFormat} />
 	{/if}
 </article>
@@ -103,6 +105,26 @@
 
 	.lead {
 		display: block;
+	}
+
+	/* Compact: an article's picture is a thumbnail beside its words. */
+	.compact .lead {
+		float: right;
+		margin: 0 0 var(--space-2) var(--space-3);
+	}
+
+	.compact::after {
+		content: '';
+		display: block;
+		clear: both;
+	}
+
+	.compact .preview {
+		display: -webkit-box;
+		overflow: hidden;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 3;
+		line-clamp: 3;
 	}
 
 	.activity-sources {

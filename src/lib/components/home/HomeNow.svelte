@@ -1,15 +1,15 @@
 <script lang="ts">
 	interface Props {
-		/** `both` sets Currently beside Exploring; `currently` is the first paragraph alone. */
-		show?: 'both' | 'currently';
+		/** `both` sets Now beside Exploring; `now` is the first paragraph alone. */
+		show?: 'both' | 'now';
 	}
 
 	let { show = 'both' }: Props = $props();
 </script>
 
 <div class="about" class:both={show === 'both'}>
-	<section id="currently">
-		<h2>Currently</h2>
+	<section id="now">
+		<h2>Now</h2>
 		<p>
 			I'm a Senior Manager of Engineering in IBM's Product Excellence Office, leading a team that builds AI productivity
 			platforms for hundreds of product teams across one of the largest and oldest technology companies.{#if show === 'both'}

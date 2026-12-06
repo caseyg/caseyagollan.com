@@ -60,6 +60,9 @@ export const load: PageServerLoad = async ({ params, fetch }) => {
 		option: params.option as HomeOption,
 		homeText,
 		feed: own.slice(0, 6),
+		noteCards: own.filter((post) => post.type === 'note').slice(0, 4),
+		// A card shows a summary or the first words, so the rest of an article needn't travel with the page.
+		articleCards: own.filter((post) => post.type === 'article').slice(0, 3).map((post) => ({ ...post, content: post.content.slice(0, 600) })),
 		latest: own.slice(0, 8).map(line),
 		// The newest article that isn't a changelog, for a layout that shows one large.
 		lead: own.filter((post) => post.type === 'article' && !/changelog$/i.test(post.title ?? '')).slice(0, 1).map(line),

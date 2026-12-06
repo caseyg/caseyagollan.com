@@ -3,10 +3,11 @@
 	import HCard from '$lib/components/HCard.svelte';
 	import SkillsGraph from '$lib/components/SkillsGraph.svelte';
 	import PersistentDocument from '$lib/components/PersistentDocument.svelte';
-	import HomeAbout from '$lib/components/home/HomeAbout.svelte';
+	import HomeNow from '$lib/components/home/HomeNow.svelte';
 	import LatestPosts from '$lib/components/home/LatestPosts.svelte';
-	import { PostFeed } from '$lib/components/posts';
-	import { Button, Corner, SegmentedPill } from '$lib/components/ui';
+	import GraphHero from '$lib/components/home/GraphHero.svelte';
+	import { PostCard, PostFeed } from '$lib/components/posts';
+	import { Button, Corner, Divider, SegmentedPill } from '$lib/components/ui';
 	import TelescopicText from '$lib/components/ui/TelescopicText.svelte';
 	import { HOME_BIO } from '$lib/home-insights';
 	import { HOME_OPTIONS } from '$lib/home-options';
@@ -61,7 +62,7 @@
 		<LatestPosts variant="cards" posts={data.latest.slice(0, 4)} />
 	</section>
 	<section class="band">{@render hello()}</section>
-	<section class="band"><HomeAbout /></section>
+	<section class="band"><HomeNow /></section>
 	<section class="band band--tight">{@render card()}</section>
 {:else if option === 'pane'}
 	<!-- 2. The graph keeps the first screen; the pane beside it lists the latest posts instead of the bio. -->
@@ -73,7 +74,7 @@
 		</div>
 	</section>
 	<section class="band">{@render hello()}</section>
-	<section class="band"><HomeAbout /></section>
+	<section class="band"><HomeNow /></section>
 	<section class="band band--tight">{@render card()}</section>
 {:else if option === 'feed'}
 	<!-- 3. A hello, then the posts themselves. The graph and the longer bio live on the about page. -->
@@ -91,7 +92,7 @@
 	<div class="columns band band--top">
 		<aside class="who">
 			{@render hello()}
-			<HomeAbout show="currently" />
+			<HomeNow show="now" />
 			<p class="actions"><Button size="sm" href={about}>About</Button></p>
 			{@render card()}
 		</aside>
@@ -101,23 +102,27 @@
 		</main>
 	</div>
 {:else if option === 'front'}
-	<!-- 5. A front page: the newest article large, notes beside it, earlier articles under, the graph as a band below. -->
+	<!-- 5. A front page: notes in cards, articles beside them, then the graph with the bio that rewrites itself, then Now. -->
 	<section class="band band--top">{@render hello()}</section>
 	<section class="band band--tight front">
-		<div class="front-lead"><LatestPosts variant="lead" posts={data.lead} /></div>
-		<div class="front-notes">
+		<div>
 			{@render heading('Notes', '/type/notes/', 'All notes')}
-			<LatestPosts wrap posts={data.notes.slice(0, 4)} />
+			<div class="note-cards">
+				{#each data.noteCards as post (post.filePath)}<PostCard {post} compact showType={false} />{/each}
+			</div>
+		</div>
+		<div>
+			{@render heading('Articles', '/type/articles/', 'All articles')}
+			{#each data.articleCards as post, i (post.filePath)}
+				{#if i > 0}<Divider />{/if}
+				<PostCard {post} compact showType={false} />
+			{/each}
 		</div>
 	</section>
+	<GraphHero size="band" />
 	<section class="band band--tight">
-		{@render heading('Articles', '/type/articles/', 'All articles')}
-		<LatestPosts variant="cards" posts={data.articles.filter((post) => post.href !== data.lead[0]?.href).slice(0, 3)} />
-	</section>
-	<section class="graph-band">{@render graph()}</section>
-	<section class="band band--tight">
-		<HomeAbout show="currently" />
-		<p class="actions"><Button size="sm" href={about}>About</Button></p>
+		{@render heading('Now', '/home/options/now', 'More')}
+		<div class="index-now"><HomeNow show="now" /></div>
 	</section>
 	<section class="band band--tight">{@render card()}</section>
 {:else if option === 'index'}
@@ -133,11 +138,15 @@
 			<LatestPosts posts={data.notes} />
 		</div>
 		<div>
-			{@render heading('Currently', about, 'About')}
-			<div class="index-now"><HomeAbout show="currently" /></div>
+			{@render heading('Now', '/home/options/now', 'More')}
+			<div class="index-now"><HomeNow show="now" /></div>
 			{@render card()}
 		</div>
 	</section>
+{:else if option === 'now'}
+	<!-- /now: what Currently becomes, a page of its own that the homepage gives the first lines of. -->
+	<section class="band band--top band--reading"><HomeNow /></section>
+	<section class="band band--reading band--tight">{@render card()}</section>
 {:else}
 	<!-- The about page the shorter homepages point to: the graph, the bio, Currently and Exploring. -->
 	<section class="hero">
@@ -145,7 +154,7 @@
 		<div class="pane-side"><PersistentDocument content={HOME_BIO} /></div>
 	</section>
 	<section class="band">{@render hello()}</section>
-	<section class="band"><HomeAbout /></section>
+	<section class="band"><HomeNow /></section>
 	<section class="band band--tight">{@render card()}</section>
 	<img src="/sisu.gif" alt="Monument to Finnish Sisu. Rocks are arranged into a large mound at the edge of a grassy plateau, overlooking fields, forests, and lakes, under a bright cloudy sky." class="sisu" />
 {/if}
@@ -244,12 +253,6 @@
 		font-size: var(--fs-base);
 	}
 
-	.graph-band {
-		height: 70dvh;
-		min-height: 420px;
-		border-block: 1px solid var(--border);
-		overflow: hidden;
-	}
 
 	/* Two columns */
 	.columns {
@@ -280,6 +283,13 @@
 		display: grid;
 		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 		gap: var(--spacing-lg);
+		align-items: start;
+	}
+
+	.note-cards {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+		gap: var(--space-5) var(--space-4);
 		align-items: start;
 	}
 

@@ -14,3 +14,7 @@ export const Repost: Story = { args: { post: repost } };
 export const LikeWithoutSavedPost: Story = { args: { post: unsavedLike } };
 /** An article with a picture in its metadata leads with it, linked to the article. */
 export const ArticleWithAPicture: Story = { name: 'Article with a picture', args: { post: { ...article, photo: [{ url: '/sisu.gif', alt: 'An animated illustration of Sisu' }] } } };
+/** In a short list beside other things, as on the homepage: the picture is a thumbnail beside the words and the summary is three lines. */
+export const CompactArticle: Story = { name: 'Compact article with a picture', args: { compact: true, post: { ...article, photo: [{ url: '/sisu.gif', alt: 'An animated illustration of Sisu' }] } } };
+/** A compact note's pictures are thumbnails in a row. */
+export const CompactNote: Story = { name: 'Compact note with pictures', args: { compact: true, post: { ...note, photo: [{ url: '/sisu.gif', alt: 'Sisu' }, { url: '/author-avatar.webp', alt: 'Casey Gollan' }] } } };

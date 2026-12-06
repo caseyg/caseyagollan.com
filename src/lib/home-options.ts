@@ -9,7 +9,8 @@ export const HOME_OPTIONS = [
 	{ value: 'columns', label: 'Two columns', icon: '4️⃣' },
 	{ value: 'front', label: 'Front page', icon: '5️⃣' },
 	{ value: 'index', label: 'Index', icon: '6️⃣' },
-	{ value: 'about', label: 'About page', icon: '👋' }
+	{ value: 'about', label: 'About page', icon: '👋' },
+	{ value: 'now', label: 'Now page', icon: '📍' }
 ] as const;
 
 export type HomeOption = (typeof HOME_OPTIONS)[number]['value'];
