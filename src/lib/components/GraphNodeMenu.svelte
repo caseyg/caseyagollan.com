@@ -26,6 +26,10 @@
 		onRemoveLink?: (topic: string, url: string) => unknown;
 		/** Shows a link under another topic in place of this one. Rejects with a message to show beside the field. */
 		onMoveLink?: (from: string, url: string, to: string) => Promise<unknown> | unknown;
+		/** Joins a topic to another named in the field, as drawing a line between them would. Rejects with a message to show beside the field. */
+		onConnectTo?: (topic: string, to: string) => Promise<unknown> | unknown;
+		/** Shows a link under another topic as well. Rejects with a message to show beside the field. */
+		onConnectLink?: (from: string, url: string, to: string) => Promise<unknown> | unknown;
 		/** Nests a topic, with all that hangs off it, under another. Rejects with a message to show beside the field. */
 		onMoveTopic?: (topic: string, to: string) => Promise<unknown> | unknown;
 		/** Writes a suggested topic into the graph under the topic it was suggested for. */
@@ -51,13 +55,15 @@
 		topics?: string[];
 	}
 
-	let { onPin, onUnpin, onBlockUrl, onBlockDomain, onAttach, onAddTopic, onRename, onRemoveTopic, onConnect, onDisconnect, onRemoveLink, onMoveLink, onMoveTopic, onKeepTopic, onHideTopic, note, topics = [] }: Props = $props();
+	let { onPin, onUnpin, onBlockUrl, onBlockDomain, onAttach, onAddTopic, onRename, onRemoveTopic, onConnect, onDisconnect, onRemoveLink, onMoveLink, onMoveTopic, onConnectTo, onConnectLink, onKeepTopic, onHideTopic, note, topics = [] }: Props = $props();
 
 	let menu: ContextMenu;
 	let target = $state<GraphMenuTarget | null>(null);
 	let point = $state<ContextMenuPoint | null>(null);
 	/** The one field a menu item asks for: a link's address, a new topic's name, or a topic's new name. */
-	let form = $state<'link' | 'text' | 'rename' | 'move'>('link');
+	let form = $state<'link' | 'text' | 'rename' | 'move' | 'connect'>('link');
+	/** The forms that ask for one of the graph's topics. */
+	const picking = $derived(form === 'move' || form === 'connect');
 	const uid = $props.id();
 	// Only what fits the words so far is in the page.
 	const offered = $derived.by(() => {
@@ -100,12 +106,14 @@
 			const topic: ContextMenuItem[] = [{ value: 'link', label: 'Add link…', icon: 'link' }];
 			if (onAddTopic) topic.unshift({ value: 'text', label: 'Add text…', icon: 'type' });
 			if (onConnect) topic.push({ value: 'connect', label: 'Connect', icon: 'line' });
+			if (onConnectTo) topic.push({ value: 'connect-to', label: 'Connect to…', icon: 'line' });
 			if (onMoveTopic && !target.center) topic.push({ value: 'move', label: 'Move to…', icon: 'arrow', group: 'topic' });
 			if (onRename && !target.center) topic.push({ value: 'rename', label: 'Rename…', icon: 'pencil', group: 'topic' });
 			if (onRemoveTopic && !target.center) topic.push({ value: 'remove', label: 'Remove', icon: 'trash', destructive: true, group: 'topic' });
 			return topic;
 		}
 		const move: ContextMenuItem[] = onMoveLink ? [{ value: 'move', label: 'Move to…', icon: 'arrow' }] : [];
+		if (onConnectLink) move.unshift({ value: 'connect-to', label: 'Connect to…', icon: 'line' });
 		if (target.inFile) return [...move, ...(onRemoveLink ? [{ value: 'remove-link', label: 'Remove', icon: 'trash' as const, destructive: true }] : [])];
 		const domain = domainOf(target.url) ?? target.url;
 		return [
@@ -148,6 +156,7 @@
 			if (value === 'move') return ask('move');
 			if (value === 'rename') return ask('rename', current.topic);
 			if (value === 'connect') return onConnect?.(current.topic);
+			if (value === 'connect-to') return ask('connect');
 			if (value === 'remove') return onRemoveTopic?.(current.topic);
 			if (value === 'hide-topic') return onHideTopic?.(current.topic);
 			if (value === 'keep' && current.suggestedUnder) return onKeepTopic?.(current.suggestedUnder, current.topic);
@@ -155,6 +164,7 @@
 		}
 		const domain = domainOf(current.url) ?? current.url;
 		if (value === 'move') return ask('move');
+		if (value === 'connect-to') return ask('connect');
 		if (value === 'remove-link') return onRemoveLink?.(current.topic, current.url);
 		if (value === 'pin') return run(`Always showing this link under ${current.topic}.`, () => onPin(current.topic, current.url));
 		if (value === 'unpin') return run(`No longer always showing this link.`, () => onUnpin(current.topic, current.url));
@@ -166,13 +176,14 @@
 		event.preventDefault();
 		if (!target || target.kind === 'edge' || busy) return;
 		const raw = formValue.trim();
-		if (target.kind === 'url' || form === 'move') {
+		if (picking) {
 			const to = topics.find((topic) => topic === raw) ?? topics.find((topic) => topic.toLowerCase() === raw.toLowerCase());
 			if (!to || to === target.topic) { formError = raw ? `There is no other topic named ${raw}.` : 'Enter a topic.'; return; }
 			busy = true;
 			formError = '';
 			try {
-				await (target.kind === 'url' ? onMoveLink?.(target.topic, target.url, to) : onMoveTopic?.(target.topic, to));
+				if (target.kind === 'url') await (form === 'connect' ? onConnectLink : onMoveLink)?.(target.topic, target.url, to);
+				else await (form === 'connect' ? onConnectTo : onMoveTopic)?.(target.topic, to);
 				formOpen = false;
 			} catch (cause) {
 				formError = cause instanceof Error ? cause.message : 'That change couldn’t be made.';
@@ -203,9 +214,9 @@
 
 <ContextMenu bind:this={menu} {items} {title} {onAction} />
 
-<Popover bind:open={formOpen} anchor={point} label={form === 'link' ? 'Add link' : form === 'rename' ? 'Rename' : form === 'move' ? 'Move to' : 'Add text'} hideTitle={false} panelClass="graph-attach">
+<Popover bind:open={formOpen} anchor={point} label={form === 'link' ? 'Add link' : form === 'rename' ? 'Rename' : form === 'move' ? 'Move to' : form === 'connect' ? 'Connect to' : 'Add text'} hideTitle={false} panelClass="graph-attach">
 	<form onsubmit={submit} novalidate>
-		{#if form === 'move'}
+		{#if picking}
 			<TextField label="Topic" hideLabel bind:value={formValue} placeholder="Topic" autocomplete="off" list="{uid}-topics" enterkeyhint="done" required />
 			<datalist id="{uid}-topics">{#each offered as topic (topic)}<option value={topic}></option>{/each}</datalist>
 		{:else if form === 'link'}
@@ -216,7 +227,7 @@
 		{#if formError}<Notice tone="error">{formError}</Notice>{/if}
 		<div class="graph-attach-actions">
 			<Button variant="quiet" size="sm" onclick={() => (formOpen = false)}>Cancel</Button>
-			<Button variant="primary" size="sm" type="submit" disabled={busy}>{form === 'link' ? (busy ? 'Fetching…' : 'Add') : form === 'rename' ? 'Rename' : form === 'move' ? 'Move' : 'Add'}</Button>
+			<Button variant="primary" size="sm" type="submit" disabled={busy}>{form === 'link' ? (busy ? 'Fetching…' : 'Add') : form === 'rename' ? 'Rename' : form === 'move' ? 'Move' : form === 'connect' ? 'Connect' : 'Add'}</Button>
 		</div>
 	</form>
 </Popover>

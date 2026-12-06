@@ -657,7 +657,10 @@
 			hitSelection.on('contextmenu', function (event: MouseEvent, d: any) {
 				event.preventDefault();
 				event.stopPropagation();
-				openLinkMenu(d, event);
+				// A line ends under its topics: a press right by one is for the topic.
+				const node = nodeNear(event.clientX, event.clientY, 10);
+				if (node) openNodeMenu(select(node).datum() as Node, event);
+				else openLinkMenu(d, event);
 			});
 		}
 
@@ -964,6 +967,18 @@
 	const linkKey = (d: any) => `${endpoint(d.source)}-${endpoint(d.target)}`;
 
 	// A held finger and the browser's own contextmenu can both report one press: the browser's, coming after, is dropped.
+	/** The drawn topic or link nearest a point of the window, within `reach` pixels of its dot and name. */
+	function nodeNear(x: number, y: number, reach: number): Element | null {
+		let found: Element | null = null;
+		for (const one of graphContainer.querySelectorAll('g.node')) {
+			const box = one.getBoundingClientRect();
+			if (!box.width || getComputedStyle(one).opacity === '0') continue;
+			const away = Math.hypot(Math.max(box.left - x, 0, x - box.right), Math.max(box.top - y, 0, y - box.bottom));
+			if (away < reach) { reach = away; found = one; }
+		}
+		return found;
+	}
+
 	let heldAt = 0;
 	function openNodeMenu(d: Node, at: MenuPoint, held = false) {
 		if (!onNodeContextMenu || d.type === 'loading') return;
@@ -1109,16 +1124,7 @@
 			const under = document.elementFromPoint(point.x, point.y);
 			const at = { clientX: point.x, clientY: point.y };
 			// A finger covers more than a dot: the nearest topic or link within reach is the one meant, ahead of a line that runs under it.
-			let node: Element | null | undefined = under?.closest('g.node');
-			if (!node) {
-				let nearest = 36;
-				for (const one of graphContainer.querySelectorAll('g.node')) {
-					const box = one.getBoundingClientRect();
-					if (!box.width || getComputedStyle(one).opacity === '0') continue;
-					const away = Math.hypot(Math.max(box.left - point.x, 0, point.x - box.right), Math.max(box.top - point.y, 0, point.y - box.bottom));
-					if (away < nearest) { nearest = away; node = one; }
-				}
-			}
+			const node = under?.closest('g.node') ?? nodeNear(point.x, point.y, 36);
 			if (node) return openNodeMenu(select(node).datum() as Node, at, true);
 			if (under?.classList.contains('link-hit')) openLinkMenu(select(under).datum(), at, true);
 		});
