@@ -114,7 +114,9 @@ function inline(children: ElementContent[]): string {
 		// Words an AI wrote keep their mark, which Markdown carries as the same tag.
 		if (name === 'ai') {
 			const by = typeof child.properties.by === 'string' && !/["<>]/.test(child.properties.by) ? ` by="${child.properties.by}"` : '';
-			out += `<ai${by}>${inline(child.children)}</ai>`;
+			// Only a run nobody read says so; reviewed is what a mark means unsaid.
+			const unread = child.properties['ai-disclosure'] === 'ai-autonomous' ? ' ai-disclosure="ai-autonomous"' : '';
+			out += `<ai${by}${unread}>${inline(child.children)}</ai>`;
 			continue;
 		}
 		if (unwrap(child)) { out += inline(child.children); continue; }

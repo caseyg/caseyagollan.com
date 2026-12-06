@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { fromHtml } from 'hast-util-from-html';
-import { AI_MODELS, aiLabel, aiModel, aiWarning, attributionParts, attributionStatement, attribution, authorship, postAttribution, statedAttribution } from '../src/lib/authorship';
+import { AI_MODELS, aiDisclosure, aiDisclosureValue, aiLabel, aiModel, aiWarning, attributionParts, attributionStatement, attribution, authorship, postAttribution, statedAttribution } from '../src/lib/authorship';
 import { renderContent } from '../src/lib/utils/renderContent';
 import { htmlToMarkdown } from '../src/lib/utils/htmlToMarkdown';
 import { readableText } from '../src/lib/server/publishing/readable-text';
@@ -11,18 +11,18 @@ import { entryFromFields } from '../src/lib/server/publishing/composer';
 
 describe('the <ai> mark', () => {
 	test('wraps words in a line, with the Markdown inside still read', () => {
-		expect(renderContent('Mine. <ai>Its **own** words.</ai>').trim()).toBe('<p>Mine. <ai>Its <strong>own</strong> words.</ai></p>');
-		expect(renderContent('<ai by="Claude">All of it.</ai>').trim()).toBe('<p><ai by="Claude">All of it.</ai></p>');
+		expect(renderContent('Mine. <ai>Its **own** words.</ai>').trim()).toBe('<p>Mine. <ai ai-disclosure="ai-assisted">Its <strong>own</strong> words.</ai></p>');
+		expect(renderContent('<ai by="Claude">All of it.</ai>').trim()).toBe('<p><ai by="Claude" ai-disclosure="ai-assisted" ai-model="Claude" ai-provider="Anthropic">All of it.</ai></p>');
 	});
 
 	test('wraps whole paragraphs and lists', () => {
 		const html = renderContent('<ai>\n\nOne paragraph.\n\n- and\n- a list\n\n</ai>\n\nMine.');
-		expect(html.replace(/\n/g, '')).toBe('<ai><p>One paragraph.</p><ul><li>and</li><li>a list</li></ul></ai><p>Mine.</p>');
+		expect(html.replace(/\n/g, '')).toBe('<ai ai-disclosure="ai-assisted"><p>One paragraph.</p><ul><li>and</li><li>a list</li></ul></ai><p>Mine.</p>');
 	});
 
 	test('keeps nothing but which AI', () => {
-		expect(renderContent('<ai by="Claude" onclick="x()" style="color:red">words</ai>').trim()).toBe('<p><ai by="Claude">words</ai></p>');
-		expect(renderContent('<ai>words</ai>', 'html')).toBe('<ai>words</ai>');
+		expect(renderContent('<ai by="Claude" onclick="x()" style="color:red">words</ai>').trim()).toBe('<p><ai by="Claude" ai-disclosure="ai-assisted" ai-model="Claude" ai-provider="Anthropic">words</ai></p>');
+		expect(renderContent('<ai>words</ai>', 'html')).toBe('<ai ai-disclosure="ai-assisted">words</ai>');
 	});
 
 	test('survives HTML turned into Markdown', () => {
@@ -183,4 +183,34 @@ test('every step of AI use has a sign in the safety colours', async () => {
 	}
 	expect(signInk('yellow')).toBe('black');
 	expect(signInk('green')).toBe('white');
+});
+
+describe('W3C AI content disclosure', () => {
+	test('a post discloses by AI involvement and review, not by how much', () => {
+		expect(aiDisclosure('<p>Mine.</p>')).toBeUndefined();
+		expect(aiDisclosure('<p>Mine. <ai by="Claude Fable 5.2">Not mine.</ai></p>')).toEqual({ value: 'ai-assisted', model: 'Claude Fable 5.2', provider: 'Anthropic' });
+		expect(aiDisclosure('<p>Mine.</p>', 'AIA Eh v1.0')).toEqual({ value: 'human-only' });
+		expect(aiDisclosure('<p>Mine.</p>', 'AIA Ph Se Hin R gpt-5 v1.0')).toEqual({ value: 'ai-assisted', model: 'gpt-5', provider: 'OpenAI' });
+		expect(aiDisclosure('<p><ai>All of it.</ai></p>', 'AIA EAI Nc Ain Nr v1.0')).toEqual({ value: 'ai-autonomous' });
+		// Both AI values assert review one way or the other, so a statement that leaves it unsaid discloses nothing.
+		expect(aiDisclosure('<p>Mine.</p>', 'AIA Ph Se v1.0')).toBeUndefined();
+		// Two models: neither is the page's one model.
+		expect(aiDisclosure('<p><ai by="Claude">One.</ai> <ai by="gpt-5">Two.</ai></p>')).toEqual({ value: 'ai-assisted' });
+	});
+
+	test('values are read whole, whatever their case', () => {
+		expect(aiDisclosureValue('AI-Assisted')).toBe('ai-assisted');
+		expect(aiDisclosureValue(' ai-assisted')).toBeUndefined();
+		expect(aiDisclosureValue('mixed')).toBeUndefined();
+	});
+
+	test('rendered runs carry the attributes', () => {
+		expect(renderContent('Mine. <ai by="Claude Fable 5.2">Not mine.</ai>')).toContain('<ai by="Claude Fable 5.2" ai-disclosure="ai-assisted" ai-model="Claude Fable 5.2" ai-provider="Anthropic">');
+		expect(renderContent('<ai>Not mine.</ai>')).toContain('<ai ai-disclosure="ai-assisted">');
+		expect(renderContent('<ai by="Llama">Not mine.</ai>', 'markdown', 'ai-autonomous')).toContain('<ai by="Llama" ai-disclosure="ai-autonomous" ai-model="Llama">');
+		// A run can say for itself that nobody read it; nothing else written on a mark is kept.
+		expect(renderContent('<ai ai-disclosure="ai-autonomous" ai-model="x" onclick="y">Unread.</ai>')).toContain('<ai ai-disclosure="ai-autonomous">');
+		expect(renderContent('<ai ai-disclosure="human-only">No.</ai>')).toContain('<ai ai-disclosure="ai-assisted">');
+		expect(renderContent('No marks.')).not.toContain('ai-disclosure');
+	});
 });

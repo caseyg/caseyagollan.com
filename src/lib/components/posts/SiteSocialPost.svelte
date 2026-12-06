@@ -24,7 +24,7 @@
  <div class="social-card-scope">
   {#if post.summary}<p class="p-summary">{post.summary}</p>{/if}
   <PostMedia photos={post.photo} videos={post.video} audio={post.audio} thumb={thumbs} />
-  <PostContent content={post.content} format={post.contentFormat} />
+  <PostContent content={post.content} format={post.contentFormat} stated={post.properties?.['ai-attribution']} />
   {#if cards}{@html localizeLinks(cards)}{/if}
   {#if quotes}<div class="social-quoted-post">{@html localizeLinks(quotes)}</div>{/if}
  </div>

@@ -1,4 +1,5 @@
 import { fromHtml } from 'hast-util-from-html';
+import { toHtml } from 'hast-util-to-html';
 import type { Nodes } from 'hast';
 
 /**
@@ -235,4 +236,70 @@ export function aiWarning(html: string): string | undefined {
 /** A post's statement: the one written on it, else the one its marks give. */
 export function postAttribution(html: string, stated?: unknown): Attribution | undefined {
 	return statedAttribution(stated) ?? attribution(authorship(html));
+}
+
+/**
+ * The W3C AI Content Disclosure report's vocabulary
+ * (https://www.w3.org/community/reports/ai-content-disclosure/CG-FINAL-ai-content-disclosure-20261009/):
+ * `human-only` says no generative AI took part, `ai-assisted` that one did and a person read the
+ * result before it was published, `ai-autonomous` that one did and nobody read it.
+ */
+export const AI_DISCLOSURE_URL = 'https://www.w3.org/community/reports/ai-content-disclosure/CG-FINAL-ai-content-disclosure-20261009/';
+export const AI_DISCLOSURES = ['human-only', 'ai-assisted', 'ai-autonomous'] as const;
+export type AiDisclosure = (typeof AI_DISCLOSURES)[number];
+export interface Disclosure {
+	value: AiDisclosure;
+	/** `ai-model` and `ai-provider`, when the text names one model. */
+	model?: string;
+	provider?: string;
+}
+
+/** A value as the report reads it: the whole of it, whatever its case; nothing for any other. */
+export function aiDisclosureValue(value: unknown): AiDisclosure | undefined {
+	return typeof value === 'string' ? AI_DISCLOSURES.find((known) => known === value.toLowerCase()) : undefined;
+}
+
+/**
+ * What a post discloses in the report's terms, from its statement, else from its marks. The
+ * report asks two things: was an AI involved, and did a person read the result. So "Entirely
+ * human" is `human-only`, a reviewed statement `ai-assisted` and an unreviewed one
+ * `ai-autonomous`, however much of the text is an AI's. Marks alone are `ai-assisted`: Casey
+ * reads what he posts. Nothing for a post with neither, and nothing for a statement that
+ * leaves review unsaid, since both AI values assert it one way or the other.
+ */
+export function aiDisclosure(html: string, stated?: unknown): Disclosure | undefined {
+	const parts = attributionParts(stated);
+	const found = authorship(html);
+	const named = (models: string[]): Pick<Disclosure, 'model' | 'provider'> =>
+		models.length === 1 ? { model: models[0], ...(aiModel(models[0]) && { provider: aiModel(models[0])!.maker }) } : {};
+	if (parts) {
+		if (parts.proportion === 'Eh') return { value: 'human-only' };
+		if (!parts.review) return undefined;
+		return { value: parts.review === 'Nr' ? 'ai-autonomous' : 'ai-assisted', ...named(parts.model ? [parts.model] : found.by) };
+	}
+	return found.aiWords ? { value: 'ai-assisted', ...named(found.by) } : undefined;
+}
+
+/**
+ * Rendered HTML with each `<ai>` run saying so in the report's attributes: `ai-disclosure`
+ * (the run's own when it is written on the mark, else `value`), `ai-model` from `by`, and
+ * `ai-provider` for a maker the site knows.
+ */
+export function discloseAi(html: string, value: Exclude<AiDisclosure, 'human-only'> = 'ai-assisted'): string {
+	if (!html.includes('<ai')) return html;
+	const tree = fromHtml(html, { fragment: true });
+	(function walk(node: Nodes) {
+		if (node.type === 'element' && node.tagName === 'ai') {
+			const own = aiDisclosureValue(node.properties['ai-disclosure']);
+			node.properties['ai-disclosure'] = own && own !== 'human-only' ? own : value;
+			const by = typeof node.properties.by === 'string' ? node.properties.by.trim() : '';
+			if (by) {
+				node.properties['ai-model'] = by;
+				const maker = aiModel(by)?.maker;
+				if (maker) node.properties['ai-provider'] = maker;
+			}
+		}
+		if ('children' in node) for (const child of node.children) walk(child);
+	})(tree);
+	return toHtml(tree);
 }

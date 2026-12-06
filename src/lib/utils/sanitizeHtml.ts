@@ -13,8 +13,8 @@ const schema = {
   a: [...(defaultSchema.attributes?.a ?? []).filter(attribute => !(Array.isArray(attribute) && attribute[0] === 'className')), 'className', 'rel'],
   // Lists keep any class, not only task-list ones, so microformats such as p-ingredient survive.
   ...Object.fromEntries(['ul', 'ol', 'li'].map(tag => [tag, [...(defaultSchema.attributes?.[tag] ?? []).filter(attribute => !(Array.isArray(attribute) && attribute[0] === 'className')), 'className']])),
-  // Text an AI wrote, and optionally which one.
-  ai: ['by'],
+  // Text an AI wrote, optionally which one, and whether a person read it (W3C AI Content Disclosure).
+  ai: ['by', ['ai-disclosure', 'ai-assisted', 'ai-autonomous'] as [string, ...string[]]],
   time: ['dateTime', 'className'],
   data: ['value', 'className'],
   video: ['src', 'poster', 'controls', 'preload', 'width', 'height', 'autoPlay', 'loop', 'muted', 'playsInline', 'ariaLabel'],
