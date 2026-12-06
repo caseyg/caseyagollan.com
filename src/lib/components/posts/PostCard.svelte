@@ -3,6 +3,7 @@
 	import NoteCard from './NoteCard.svelte';
 	import PostDetails from './PostDetails.svelte';
 	import PostMeta from './PostMeta.svelte';
+	import PostInteractions from './PostInteractions.svelte';
 	import PostTitle from './PostTitle.svelte';
 	import { Button } from '$lib/components/ui';
 	import PostContent from './PostContent.svelte';
@@ -46,6 +47,8 @@
 	const isArticle = $derived(post.type === 'article');
 	const anchors = $derived(postAnchors(post));
 	const lead = $derived(articleLead(post));
+	// On a page that sets posts side by side, a post's links out and counts sit in its own footer, not at the right edge of its meta line.
+	const footed = $derived(compact || featured);
 </script>
 
 <article class="{post.microformatType ?? 'h-entry'} post" class:compact class:featured>
@@ -64,7 +67,7 @@
 		{activeTag}
 		indexActivities={post.indexActivities}
 		action={getPostAction(post)}
-		packed={featured}
+		showInteractions={!footed}
 	/>
 
 	<PostTitle {post} href={isArticle ? permalink : undefined} size={featured ? 'display' : 'subtitle'} />
@@ -86,8 +89,9 @@
 			{post.summary || getPreview(post.content, featured ? 420 : 280)}
 		</p>
 		<Button href={permalink} size="sm" class="read-more">Read more <span aria-hidden="true">→</span></Button>
+		{#if footed}<footer class="interactions"><PostInteractions url={permalink} syndication={post.syndication} /></footer>{/if}
 	{:else if post.type === 'note' || post.type === 'reply'}
-		<NoteCard {post} thumbs={compact} />
+		<NoteCard {post} thumbs={compact} counts={footed} />
 	{:else}
 		<PostMedia photos={post.photo} videos={post.video} audio={post.audio} thumb={compact} />
 		<PostContent content={post.content} format={post.contentFormat} />
@@ -128,6 +132,26 @@
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 3;
 		line-clamp: 3;
+	}
+
+	/* The footer: links out and counts under a line. */
+	.interactions {
+		display: flex;
+		clear: both;
+		margin-top: var(--space-4);
+		padding-top: var(--space-2);
+		border-top: 1px solid var(--border-subtle);
+		color: var(--text-muted);
+		font-size: var(--fs-xs);
+	}
+
+	.interactions > :global(:first-child) {
+		margin-left: calc(-1 * var(--space-2));
+	}
+
+	/* A post with no copies elsewhere and no responses has nothing to show there. */
+	.interactions:not(:has(*)) {
+		display: none;
 	}
 
 	.activity-sources {

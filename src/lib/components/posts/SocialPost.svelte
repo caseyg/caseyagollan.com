@@ -29,7 +29,7 @@
 		byline?: boolean;
 		/** More chips beside the links out, such as the post's response counts. */
 		actions?: Snippet;
-		/** A row under the post's content, inside the card, such as its response counts where they would crowd the meta line. */
+		/** A row across the foot of the post, under a line, such as its links out and response counts where they would crowd the meta line. */
 		footer?: Snippet;
 		children: Snippet;
 	}
@@ -73,8 +73,8 @@
 		{/if}
 		{#if context && byline}<div class="context">{@render context()}</div>{/if}
 		<div class="body">{@render children()}</div>
-		{#if footer}<div class="footer">{@render footer()}</div>{/if}
 	</div>
+	{#if footer}<footer class="footer">{@render footer()}</footer>{/if}
 </article>
 
 <style>
@@ -205,10 +205,16 @@
 
 	.footer {
 		display: flex;
-		margin-top: var(--space-2);
-		margin-left: calc(-1 * var(--space-2));
+		grid-column: 1 / -1;
+		margin-top: var(--space-3);
+		padding-top: var(--space-2);
+		border-top: 1px solid var(--border-subtle);
 		color: var(--text-muted);
-		font-size: var(--fs-sm);
+		font-size: var(--fs-xs);
+	}
+
+	.footer > :global(:first-child) {
+		margin-left: calc(-1 * var(--space-2));
 	}
 
 	/* A post nobody has answered yet has nothing to show there. */
@@ -248,7 +254,6 @@
 		}
 
 		.context,
-		.footer,
 		.body {
 			grid-column: 1 / -1;
 		}

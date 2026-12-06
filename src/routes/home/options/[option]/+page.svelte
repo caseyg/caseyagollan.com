@@ -4,8 +4,7 @@
 	import GraphHero from '$lib/components/home/GraphHero.svelte';
 	import HomeAbout from '$lib/components/home/HomeAbout.svelte';
 	import HomeTextLive from '$lib/components/home/HomeTextLive.svelte';
-	import { PostCard } from '$lib/components/posts';
-	import NoteCard from '$lib/components/posts/NoteCard.svelte';
+	import { NoteCard, PostCard } from '$lib/components/posts';
 	import { Button, Corner, Divider, SegmentedPill } from '$lib/components/ui';
 	import { liveHomeAbout } from '$lib/home-about-client.svelte';
 	import type { PageData } from './$types';
