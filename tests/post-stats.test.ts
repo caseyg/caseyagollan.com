@@ -32,10 +32,11 @@ describe('postStats', () => {
 		people: { '@ada@example.social': 'https://example.social/@ada' },
 		entries: [
 			entry('2026-12-04', 'note', { w: 40, n: ['mastodon', 'bluesky'], g: ['indieweb'], h: '/2026/12/04/a/', l: 'A' }),
-			entry('2026-12-04', 'like', { n: ['mastodon'], a: '@ada@example.social' }),
+			entry('2026-12-04', 'like', { s: 1, n: ['mastodon'], a: '@ada@example.social' }),
 			entry('2026-06-01', 'photo', { w: 10, p: 1, h: '/2026/06/01/b/', l: 'B' }),
 			entry('2024-01-15', 'article', { w: 900, h: '/2024/01/15/c/', l: 'C' }),
-			entry('2024-01-20', 'repost', { n: ['bluesky'], a: '@ada@example.social' })
+			entry('2024-01-20', 'repost', { s: 1, n: ['bluesky'], a: '@ada@example.social' }),
+			entry('2024-01-21', 'note', { w: 6, q: 1, h: '/2024/01/21/d/', l: 'D' })
 		] satisfies StatEntry[]
 	};
 	const stats = postStats(data, NOW);
@@ -43,35 +44,39 @@ describe('postStats', () => {
 
 	test('figures for 30 days, a year and all time', () => {
 		expect(stats.columns).toEqual(['30 days', '1 year', 'All time']);
-		expect(row('Posts')).toEqual(['2', '3', '5']);
-		expect(row('Written')).toEqual(['1', '2', '3']);
-		expect(row('Likes and reposts')).toEqual(['1', '1', '2']);
+		// Casey's own posts only; a quote is one of them.
+		expect(row('Posts')).toEqual(['1', '2', '4']);
 		expect(row('Days with a post')).toEqual(['1', '2', '4']);
-		expect(row('Words')).toEqual(['40', '50', '950']);
-		expect(row('Words per post')).toEqual(['40', '25', '317']);
-		expect(row('With pictures ÷ written')).toEqual(['0%', '50%', '33%']);
-		expect(row('On Mastodon ÷ all')).toEqual(['100%', '67%', '40%']);
+		expect(row('Words')).toEqual(['40', '50', '956']);
+		expect(row('Words per post')).toEqual(['40', '25', '239']);
+		expect(row('With pictures ÷ posts')).toEqual(['0%', '50%', '25%']);
+		expect(row('On Mastodon ÷ posts')).toEqual(['100%', '50%', '25%']);
+		// Other people's posts are counted apart.
+		expect(row('Likes')).toEqual(['1', '1', '1']);
+		expect(row('Reposts')).toEqual(['0', '0', '1']);
 	});
 
 	test('a month per bucket from the first post to this month', () => {
 		expect(stats.months).toHaveLength(36);
-		expect(stats.months[0]).toEqual({ label: 'January 2024', tick: '2024', values: [1, 1] });
+		expect(stats.months[0]).toEqual({ label: 'January 2024', tick: '2024', values: [2, 1] });
 		expect(stats.months.at(-1)).toEqual({ label: 'December 2026', values: [1, 1] });
 		expect(stats.months.filter((m) => m.tick).map((m) => m.tick)).toEqual(['2024', '2025', '2026']);
-		expect(stats.wordMonths[0].values).toEqual([900]);
+		expect(stats.wordMonths[0].values).toEqual([906]);
 	});
 
 	test('types, tags and people with their last day and months', () => {
-		expect(stats.types.map((t) => t.label)).toEqual(['Likes', 'Notes', 'Photos', 'Reposts', 'Articles']);
-		expect(stats.types[0]).toMatchObject({ href: '/type/likes/', count: 1, ago: 1 });
+		expect(stats.types.map((t) => t.label)).toEqual(['Notes', 'Photos', 'Quotes', 'Articles']);
+		expect(stats.types[0]).toMatchObject({ href: '/type/notes/', count: 1, ago: 1 });
+		expect(stats.types[2].href).toBeUndefined();
+		expect(stats.saved.map((t) => [t.label, t.count])).toEqual([['Likes', 1], ['Reposts', 1]]);
 		expect(stats.tags).toMatchObject([{ label: '#IndieWeb', href: '/tags/indieweb/', count: 1 }]);
 		expect(stats.people).toMatchObject([{ label: '@ada@example.social', href: 'https://example.social/@ada', count: 2, ago: 1 }]);
 		expect(stats.people[0].months[0]).toBe(1);
 	});
 
 	test('writing, latest first and longest first', () => {
-		expect(stats.recent.map((r) => r.label)).toEqual(['A', 'B', 'C']);
-		expect(stats.longest.map((r) => r.words)).toEqual([900, 40, 10]);
+		expect(stats.recent.map((r) => r.label)).toEqual(['A', 'B', 'D', 'C']);
+		expect(stats.longest.map((r) => r.words)).toEqual([900, 40, 10, 6]);
 	});
 
 	test('no posts, no rows', () => {
@@ -90,8 +95,17 @@ describe('statsData', () => {
 
 	test('a like counts no words and names whose post it was', () => {
 		const { entries, people } = statsData([post({ type: 'like', content: 'ignored', socialSnapshots: [snapshot] })]);
-		expect(entries[0]).toEqual({ d: '2026-12-01', t: 'like', w: 0, n: ['mastodon'], a: '@ada@example.social' });
+		expect(entries[0]).toEqual({ d: '2026-12-01', t: 'like', w: 0, s: 1, n: ['mastodon'], a: '@ada@example.social' });
 		expect(people).toEqual({ '@ada@example.social': 'https://example.social/@ada' });
+	});
+
+	test('a repost with nothing added is someone else’s; with words, or a note that quotes, it is a quote of Casey’s own', () => {
+		const { entries } = statsData([
+			post({ type: 'repost', socialSnapshots: [snapshot] }),
+			post({ type: 'repost', content: 'Three words added', socialSnapshots: [snapshot] }),
+			post({ content: 'Quoting this', properties: { 'quotation-of': ['https://example.social/@ada/1'] } })
+		]);
+		expect(entries.map(({ s, q, w }) => [s, q, w])).toEqual([[1, undefined, 0], [undefined, 1, 3], [undefined, 1, 2]]);
 	});
 
 	test('nothing of a post’s text beyond a short name leaves the server', () => {

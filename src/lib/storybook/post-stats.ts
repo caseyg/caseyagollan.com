@@ -18,8 +18,8 @@ export function sampleStats(): StatsData {
 		if (day > 700 && day < 860) continue;
 		const roll = random();
 		const network = random() < 0.6 ? 'mastodon' : 'bluesky';
-		if (roll < 0.62) entries.push({ d, t: 'like', w: 0, n: [network], a: handles[Math.floor(random() ** 2 * handles.length)] });
-		else if (roll < 0.74) entries.push({ d, t: 'repost', w: 0, n: [network], a: handles[Math.floor(random() * handles.length)] });
+		if (roll < 0.62) entries.push({ d, t: 'like', w: 0, s: 1, n: [network], a: handles[Math.floor(random() ** 2 * handles.length)] });
+		else if (roll < 0.74) entries.push({ d, t: 'repost', w: 0, s: 1, n: [network], a: handles[Math.floor(random() * handles.length)] });
 		else {
 			const type = roll < 0.86 ? 'note' : roll < 0.93 ? 'reply' : roll < 0.97 ? 'photo' : roll < 0.99 ? 'bookmark' : 'article';
 			const words = type === 'article' ? 600 + Math.floor(random() * 1400) : 8 + Math.floor(random() ** 2 * 180);
@@ -32,6 +32,7 @@ export function sampleStats(): StatsData {
 				l: type === 'article' ? `An article about ${tags[entries.length % tags.length]}` : `A ${type} that begins with a few of its own words and runs on`,
 				...(type === 'photo' || random() < 0.15 ? { p: 1 as const } : {}),
 				...(random() < 0.2 ? { g: [tags[Math.floor(random() * tags.length)]] } : {}),
+				...(type === 'note' && random() < 0.08 ? { q: 1 as const } : {}),
 				...(type === 'reply' ? { a: handles[Math.floor(random() * handles.length)] } : {})
 			});
 		}
