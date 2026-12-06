@@ -321,14 +321,15 @@ ai:has(> :is(p, ul, ol, blockquote, pre, h1, h2, h3, h4, table, figure)) {
  */
 ai {
 	--logo-ai: url('/logos/ai/ai.svg');
-	--logo-ai-color: currentColor;
+	--logo-ai-color: var(--text-ai);
+	--ink-ai: var(--text-ai);
 }
 
-ai:is([by*='claude' i], [by*='anthropic' i]) { --logo-ai: url('/logos/ai/claude.svg'); --logo-ai-color: var(--brand-ai-claude); }
-ai:is([by*='gpt' i], [by*='openai' i]) { --logo-ai: url('/logos/ai/chatgpt.svg'); --logo-ai-color: var(--brand-ai-chatgpt); }
-ai:is([by*='gemini' i], [by*='google' i]) { --logo-ai: url('/logos/ai/gemini.svg'); --logo-ai-color: var(--brand-ai-gemini); }
-ai:is([by*='glm' i], [by*='z.ai' i], [by*='zhipu' i]) { --logo-ai: url('/logos/ai/glm.svg'); --logo-ai-color: var(--brand-ai-glm); }
-ai:is([by*='deepseek' i]) { --logo-ai: url('/logos/ai/deepseek.svg'); --logo-ai-color: var(--brand-ai-deepseek); }
+ai:is([by*='claude' i], [by*='anthropic' i]) { --logo-ai: url('/logos/ai/claude.svg'); --logo-ai-color: var(--brand-ai-claude); --ink-ai: var(--text-ai-claude); }
+ai:is([by*='gpt' i], [by*='openai' i]) { --logo-ai: url('/logos/ai/chatgpt.svg'); --logo-ai-color: var(--brand-ai-chatgpt); --ink-ai: var(--text-ai-chatgpt); }
+ai:is([by*='gemini' i], [by*='google' i]) { --logo-ai: url('/logos/ai/gemini.svg'); --logo-ai-color: var(--brand-ai-gemini); --ink-ai: var(--text-ai-gemini); }
+ai:is([by*='glm' i], [by*='z.ai' i], [by*='zhipu' i]) { --logo-ai: url('/logos/ai/glm.svg'); --logo-ai-color: var(--brand-ai-glm); --ink-ai: var(--text-ai-glm); }
+ai:is([by*='deepseek' i]) { --logo-ai: url('/logos/ai/deepseek.svg'); --logo-ai-color: var(--brand-ai-deepseek); --ink-ai: var(--text-ai-deepseek); }
 
 ai:not(:has(> :is(p, ul, ol, blockquote, pre, h1, h2, h3, h4, table, figure)))::before,
 ai:has(> :is(p, ul, ol, blockquote, pre, h1, h2, h3, h4, table, figure)) > :is(p, h1, h2, h3, h4, blockquote):first-child::before {
@@ -352,25 +353,18 @@ ai ai::before {
  * editor too, where the run the caret is in is sharp (editor/AiPlugin sets data-shown). Not for a
  * reader who asks for more contrast.
  */
-ai {
-	filter: blur(0.03em);
-	transition: filter var(--duration) var(--ease);
-}
+/* The blur is a soft shadow of the words in place of their ink, so the maker's mark stays sharp. */
+@media not (prefers-contrast: more) {
+	@media screen {
+		ai {
+			transition: color var(--duration) var(--ease), text-shadow var(--duration) var(--ease);
+		}
 
-ai:is(:hover, :focus-within, [data-shown]),
-ai ai {
-	filter: none;
-}
-
-@media (prefers-contrast: more) {
-	ai {
-		filter: none;
-	}
-}
-
-@media print {
-	ai {
-		filter: none;
+		ai:not(:hover, :focus-within, [data-shown]) {
+			color: transparent;
+			text-shadow: 0 0 0.06em var(--ink-ai);
+			caret-color: var(--text-primary);
+		}
 	}
 }
 
