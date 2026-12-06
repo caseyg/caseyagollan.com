@@ -300,7 +300,7 @@ test('on the people page a bar and a mark name whose post was answered and how i
 		EMPTY_PEOPLE,
 		new Date(2026, 11, 5)
 	);
-	expect(stats.months[0]).toMatchObject({ label: 'November 2026', href: '/2026/11/', tip: { items: [{ icon: '🔁', text: '@ada@example.social' }, { icon: '♥', text: '@ada@example.social: Grilled lettuce' }], more: 0 } });
+	expect(stats.months[0]).toMatchObject({ label: 'November 2026', href: '/2026/11/', tips: [{ items: [{ icon: '🔁', text: '@ada@example.social' }, { icon: '♥', text: '@ada@example.social: Grilled lettuce' }], more: 0 }, { items: [], more: 0 }] });
 	expect(stats.people[0].marks![0]).toMatchObject({ href: '/2026/11/' });
 	expect(stats.people[0].marks![1]).toBeUndefined();
 });

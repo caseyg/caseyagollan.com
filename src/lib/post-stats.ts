@@ -86,8 +86,8 @@ export interface ChartBucket {
 	values: number[];
 	/** The month's page in the posts archive, opened by pressing the bar. */
 	href?: string;
-	/** The posts counted, named in the tooltip. */
-	tip?: BucketTip;
+	/** The posts counted, named in the tooltip: one list per figure in `values`, under that figure. */
+	tips?: BucketTip[];
 }
 
 export interface ActivityRow {
@@ -184,20 +184,27 @@ const monthIndex = (day: string) => +day.slice(0, 4) * 12 + (+day.slice(5, 7) - 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 const TIP_ITEMS = 5;
+/** How many each list names where a tooltip holds several. */
+const TIP_ITEMS_EACH = 3;
 const iconOf = (entry: StatEntry) => POST_TYPE_EMOJI[kindOf(entry) as keyof typeof POST_TYPE_EMOJI];
 
 /**
  * The posts behind a bar or mark, for its tooltip: the newest few that can be named, and a count
  * of the rest. `say` words an entry differently, such as with whose post it answers.
  */
-export function bucketTip(list: StatEntry[], say: (entry: StatEntry) => string | undefined = (entry) => entry.l): BucketTip {
+export function bucketTip(list: StatEntry[], say: (entry: StatEntry) => string | undefined = (entry) => entry.l, most = TIP_ITEMS): BucketTip {
 	const items: TipItem[] = [];
 	for (const entry of list.toSorted((a, b) => b.d.localeCompare(a.d))) {
 		const text = say(entry);
 		if (text) items.push({ icon: iconOf(entry), text });
-		if (items.length === TIP_ITEMS) break;
+		if (items.length === most) break;
 	}
 	return { items, more: list.length - items.length };
+}
+
+/** The tooltip lists of a bar: `behind` holds the posts behind each of its figures, in order. */
+export function bucketTips(behind: StatEntry[][], say?: (entry: StatEntry) => string | undefined): BucketTip[] {
+	return behind.map((list) => bucketTip(list, say, behind.length > 1 ? TIP_ITEMS_EACH : TIP_ITEMS));
 }
 
 /** A month by its count from year 0: its name, and its page in the posts archive. */
@@ -282,9 +289,9 @@ export function postStats(data: StatsData, now: Date = new Date()): PostStats {
 	const bucketOf = (entry: StatEntry) => monthIndex(entry.d) - first;
 	const inMonth = Array.from({ length: span }, () => [] as typeof entries);
 	for (const entry of entries) inMonth[bucketOf(entry)].push(entry);
-	const bucket = (index: number, values: number[], behind: StatEntry[]): ChartBucket => {
+	const bucket = (index: number, values: number[], behind: StatEntry[][]): ChartBucket => {
 		const { label, href } = monthPlace(first + index);
-		return { label, values, ...((first + index) % 12 === 0 || index === 0 ? { tick: label.slice(-4) } : {}), ...(behind.length ? { href, tip: bucketTip(behind) } : {}) };
+		return { label, values, ...((first + index) % 12 === 0 || index === 0 ? { tick: label.slice(-4) } : {}), ...(behind.some((list) => list.length) ? { href, tips: bucketTips(behind) } : {}) };
 	};
 	const postCounts = inMonth.map((list) => [own(list).length, list.length - own(list).length]);
 	const wordCounts = inMonth.map((list) => [words(list)]);
@@ -319,8 +326,8 @@ export function postStats(data: StatsData, now: Date = new Date()): PostStats {
 	return {
 		columns: empty.columns,
 		rows,
-		months: postCounts.map((values, index) => bucket(index, values, inMonth[index])),
-		wordMonths: wordCounts.map((values, index) => bucket(index, values, own(inMonth[index]))),
+		months: postCounts.map((values, index) => bucket(index, values, [own(inMonth[index]), inMonth[index].filter((entry) => !isOwn(entry))])),
+		wordMonths: wordCounts.map((values, index) => bucket(index, values, [own(inMonth[index])])),
 		types,
 		saved,
 		tags,
