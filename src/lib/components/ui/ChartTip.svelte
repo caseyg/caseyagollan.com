@@ -2,17 +2,28 @@
 	/** Room kept clear at the top of the window, where the pinned nav sits. */
 	const HEAD = 72;
 
+	/** Room kept between a tip and the sides of the window. */
+	const EDGE = 8;
+
 	/**
-	 * For the element a chart hangs its tip in: the tip sits above what it names, and goes
-	 * `below` (a class the chart styles) when there is no room above. `at` is what it names.
+	 * For the element a chart hangs its tip in, to keep the tip inside the page: it sits above what
+	 * it names and goes `below` (a class the chart styles) when there is no room above, and it is
+	 * moved sideways by as much as it would otherwise pass a side of the window. `at` is what it names.
 	 */
 	export function roomAbove(node: HTMLElement, _at?: unknown) {
 		const fit = () => {
 			node.classList.remove('below');
-			node.classList.toggle('below', node.getBoundingClientRect().top < HEAD);
+			node.style.translate = '';
+			const box = node.getBoundingClientRect();
+			node.classList.toggle('below', box.top < HEAD);
+			const width = document.documentElement.clientWidth;
+			const over = Math.max(0, box.right - (width - EDGE));
+			const by = box.left - over < EDGE ? EDGE - box.left : -over;
+			if (by) node.style.translate = `${by}px 0`;
 		};
 		fit();
-		return { update: fit };
+		window.addEventListener('resize', fit);
+		return { update: fit, destroy: () => window.removeEventListener('resize', fit) };
 	}
 </script>
 
