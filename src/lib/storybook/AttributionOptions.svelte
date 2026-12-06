@@ -22,13 +22,13 @@
 		<dt>YAML</dt>
 		<dd><pre>{attribution ? `ai-attribution: ${attribution}` : ' '}</pre></dd>
 		<dt>Label</dt>
-		<dd><AiLabel statement={attribution} /></dd>
+		<dd><AiLabel statement={attribution} look="beside" /></dd>
 		<dt>Icons</dt>
 		<dd><AttributionIcons statement={attribution} /></dd>
 		<dt>Tag</dt>
 		<dd>{attributionTag(attribution)}</dd>
 		<dt>On the post</dt>
-		<dd class="post">{#if said}<AiLabel statement={said.short} /><Chip href={AI_ATTRIBUTION_URL} title={said.full} target="_blank" rel="noopener"><AttributionIcons statement={said.short} level={false} /> {said.short}</Chip>{/if}</dd>
+		<dd class="post">{#if said}<AiLabel statement={said.short} look="beside" /><Chip href={AI_ATTRIBUTION_URL} title={said.full} target="_blank" rel="noopener"><AttributionIcons statement={said.short} level={false} /> {said.short}</Chip>{/if}</dd>
 	</dl>
 </div>
 

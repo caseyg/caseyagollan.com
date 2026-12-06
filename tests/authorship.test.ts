@@ -172,3 +172,15 @@ test('a statement falls on one of four plain steps', async () => {
 	expect(aiLevel('AIA Nc Hin v1.0')).toBeUndefined();
 	expect(aiLevel('Se')).toBeUndefined();
 });
+
+test('every step of AI use has a sign in the safety colours', async () => {
+	const { AI_SIGNS, SIGN_COLORS, signInk } = await import('../src/lib/ai-signs');
+	const { AI_LEVELS } = await import('../src/lib/authorship');
+	for (const level of Object.keys(AI_LEVELS)) {
+		const sign = AI_SIGNS[level as keyof typeof AI_SIGNS];
+		for (const part of [sign.frame, sign.plate, sign.letters, sign.body]) expect(SIGN_COLORS[part]).toBeDefined();
+		expect(sign.letters).not.toBe(sign.plate);
+	}
+	expect(signInk('yellow')).toBe('black');
+	expect(signInk('green')).toBe('white');
+});

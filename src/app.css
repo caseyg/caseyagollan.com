@@ -152,6 +152,9 @@
 	--level-ai-mostly: #ff7900;
 	--level-ai-slop: #c8102e;
 	--level-ai-cut: #111;
+	/* The other two safety colours, for signs composed by hand (ui/SignLabel). */
+	--sign-blue: #0061a8;
+	--sign-purple: #6f2c91;
 	--brand-ai-chatgpt: #10a37f;
 	--text-ai-chatgpt: color-mix(in oklab, var(--brand-ai-chatgpt) 38%, white);
 	--font-ai-gemini: 'Google Sans Flex', system-ui, sans-serif;

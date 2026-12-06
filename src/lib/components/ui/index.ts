@@ -51,6 +51,7 @@ export { default as Row } from './Row.svelte';
 export { default as RowList } from './RowList.svelte';
 export { default as Section } from './Section.svelte';
 export { default as SidePanel } from './SidePanel.svelte';
+export { default as SignLabel } from './SignLabel.svelte';
 export { default as SegmentedPill } from './SegmentedPill.svelte';
 export { default as SelectMenu } from './SelectMenu.svelte';
 export { default as Spinner } from './Spinner.svelte';

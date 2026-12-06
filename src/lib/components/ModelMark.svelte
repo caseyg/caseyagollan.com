@@ -12,12 +12,12 @@
 	 * same marks an AI's words open with (static/logos/ai), a sparkle for a model the list
 	 * doesn't know.
 	 */
-	let { by }: { /** A model or maker as a mark names it: "Claude Fable 5.2", "OpenAI". */ by: string } = $props();
+	let { by, plain = false }: { /** A model or maker as a mark names it: "Claude Fable 5.2", "OpenAI". */ by: string; /** In the text's colour, for a coloured ground the maker's colour wouldn't read on. */ plain?: boolean } = $props();
 	const MARKS: Record<string, string> = { claude, chatgpt, gemini, glm, deepseek };
 	const known = $derived(aiModel(by));
 </script>
 
-<span class="model-mark" style:color={known ? `var(--brand-ai-${known.id})` : undefined} aria-hidden="true">{@html known ? MARKS[known.id] : other}</span>
+<span class="model-mark" style:color={known && !plain ? `var(--brand-ai-${known.id})` : undefined} aria-hidden="true">{@html known ? MARKS[known.id] : other}</span>
 
 <style>
 	.model-mark {

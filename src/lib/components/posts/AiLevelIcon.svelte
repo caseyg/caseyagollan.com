@@ -14,6 +14,8 @@
 
 <script lang="ts">
 	import { AI_LEVELS, type AiLevel } from '$lib/authorship';
+	import { AI_SIGNS } from '$lib/ai-signs';
+	import { SignLabel } from '$lib/components/ui';
 	import generic from '../../../../static/logos/ai/ai.svg?raw';
 	import chatgpt from '../../../../static/logos/ai/chatgpt.svg?raw';
 	import claude from '../../../../static/logos/ai/claude.svg?raw';
@@ -28,8 +30,7 @@
 	 * prohibition ring over makers' marks that take turns. With `label` it is a signal word panel: the name on
 	 * the sign's colour, the sign in the panel's ink before it, or (`'apart'`) the sign as
 	 * drawn, standing before the highlighted name, or (`'header'`) the name alone drawn as the header
-	 * of a classic OSHA sign: white on green, yellow on a black panel, orange on a black
-	 * lozenge, white in a red oval on black. Colours are the `--level-ai-*`
+	 * of a classic OSHA sign (`ui/SignLabel`, `AI_SIGNS`). Colours are the `--level-ai-*`
 	 * tokens.
 	 */
 	let { level, label = false }: { level: AiLevel; /** The step's name with the sign: `true` sets both in one panel, `'apart'` stands the sign beside the highlighted name, `'header'` is the name alone as a classic sign header. */ label?: boolean | 'apart' | 'header' } = $props();
@@ -37,8 +38,10 @@
 	const sign = $derived(SIGNS[level]);
 </script>
 
-<span class="ai-level ai-level--{level}" class:panel={label === true} class:apart={label === 'apart'} class:header={label === 'header'} role="img" aria-label={name} title={label ? undefined : name}>
-	{#if label !== 'header'}
+{#if label === 'header'}
+	<SignLabel sign={AI_SIGNS[level]} role="img" aria-label={name} />
+{:else}
+<span class="ai-level ai-level--{level}" class:panel={label === true} class:apart={label === 'apart'} role="img" aria-label={name} title={label ? undefined : name}>
 	<svg viewBox="0 0 24 24" aria-hidden="true">
 		{#if level === 'none'}
 			<!-- The prohibition sign: makers' marks take turns under the ring and its bar. -->
@@ -52,9 +55,9 @@
 			<text x="12" y={sign.y} text-anchor="middle">AI</text>
 		{/if}
 	</svg>
-	{/if}
 	{#if label}<span class="word">{name}</span>{/if}
 </span>
+{/if}
 
 <style>
 	.ai-level {
@@ -181,38 +184,6 @@
 		border-radius: 2px;
 		background: var(--sign);
 		color: var(--ink);
-	}
-
-	/* Classic sign headers: a frame in one colour, the name on a panel set inside it. */
-	.header {
-		padding: 0.14em;
-		border-radius: 2px;
-		background: var(--frame);
-		vertical-align: baseline;
-	}
-
-	.header .word {
-		padding: 0.12em 0.6em;
-		background: var(--plate);
-		color: var(--letters);
-	}
-
-	.header.ai-level--none { --frame: var(--level-ai-none); --plate: var(--level-ai-none); --letters: white; }
-	.header.ai-level--some { --frame: var(--level-ai-some); --plate: var(--level-ai-cut); --letters: var(--level-ai-some); }
-	.header.ai-level--mostly { --frame: var(--level-ai-mostly); --plate: var(--level-ai-cut); --letters: var(--level-ai-mostly); }
-	.header.ai-level--slop { --frame: var(--level-ai-cut); --plate: var(--level-ai-slop); --letters: white; }
-
-	/* Warning's black lozenge, pointed at both ends. */
-	.header.ai-level--mostly .word {
-		padding-inline: 0.9em;
-		clip-path: polygon(0.55em 0, calc(100% - 0.55em) 0, 100% 50%, calc(100% - 0.55em) 100%, 0.55em 100%, 0 50%);
-	}
-
-	/* Danger's red oval, ringed in white. */
-	.header.ai-level--slop .word {
-		padding-inline: 0.9em;
-		border-radius: 50%;
-		box-shadow: inset 0 0 0 1px white;
 	}
 
 	.word {

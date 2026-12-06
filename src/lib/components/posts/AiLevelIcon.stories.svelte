@@ -3,6 +3,7 @@
 	import AiLevelIcon from './AiLevelIcon.svelte';
 	import AttributionIcons from './AttributionIcons.svelte';
 	import AiLabel from './AiLabel.svelte';
+	import SignComposer from '$lib/storybook/SignComposer.svelte';
 	import { Chip } from '$lib/components/ui';
 
 	const { Story } = defineMeta({ title: 'Posts/AiLevelIcon', component: AiLevelIcon, tags: ['!autodocs'] });
@@ -55,6 +56,25 @@
 	<div style="display: grid; gap: var(--space-3); justify-items: start">
 		{#each [...statements, 'AIA Ph Nc Hin R Claude Fable 5.2, Gemini 4 Neon v1.0', 'AIA PAI Nc Hin R Mistral Large v1.0'] as statement (statement)}<AiLabel {statement} look="header" />{/each}
 	</div>
+</Story>
+
+<!-- The whole sign: the header, with the makers and models in its body beside it. -->
+<Story asChild name="Signs, model beside">
+	<div style="display: grid; gap: var(--space-3); justify-items: start">
+		{#each [...statements, 'AIA Ph Nc Hin R Claude Fable 5.2, Gemini 4 Neon v1.0', 'AIA PAI Nc Hin R Mistral Large v1.0'] as statement (statement)}<AiLabel {statement} look="beside" />{/each}
+	</div>
+</Story>
+
+<!-- The same with the body under the header, as the signs themselves are laid out. -->
+<Story asChild name="Signs, model below">
+	<div style="display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: start">
+		{#each [...statements, 'AIA Ph Nc Hin R Claude Fable 5.2, Gemini 4 Neon v1.0', 'AIA PAI Nc Hin R Mistral Large v1.0'] as statement (statement)}<AiLabel {statement} look="below" />{/each}
+	</div>
+</Story>
+
+<!-- A bench for composing the signs by hand: words, colours, plate, layout; the settings to copy are under it. -->
+<Story asChild name="Compose">
+	<SignComposer />
 </Story>
 
 <!-- On a post the label comes first, the toolkit's statement after it. -->
