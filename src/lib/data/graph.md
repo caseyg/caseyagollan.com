@@ -67,6 +67,9 @@
   - Teaching
     - Projects: The Cooper Union
   - Activism
+    - Cooper Union occupation
+    - Free education movement
+    - Free as air and water
   - Institutions
     - Cooper Union
     - Whitney Museum
@@ -74,9 +77,6 @@
 - Education
   - Alternative Education
   - Activism
-    - Cooper Union occupation
-    - Free education movement
-    - Free as air and water
   - Governance
     - Platform cooperatives
     - Democratic management
@@ -86,16 +86,16 @@
 
 ## Cross-links
 <!-- Format: source -> target -->
+- ResearchOps Community Board -> ResearchOps Community
+- Obsidian -> Knowledge Management
+- DesignOps -> ResearchOps Community
 - AI Agents for Product Teams -> AI Agents
 - Product Strategy Dashboard -> Knowledge Graphs
-- ResearchOps Community Board -> ResearchOps Community
 - Sr. Engineering Manager -> Engineering Management
 - Knowledge Graphs -> Linked Data
 - AI Agents -> Algorithmic Accountability
 - Knowledge Graphs -> Knowledge Management
-- Obsidian -> Knowledge Management
 - Operations as Design -> Systems Design
-- DesignOps -> ResearchOps Community
 - AI Now Institute -> Cooper Union Occupation
 - Platform Studies -> Platform Cooperatives
 - School for Poetic Computation -> Alternative Pedagogy

@@ -14,6 +14,7 @@
 	import { contentDraftKey } from '$lib/draft-hill';
 	import Button from '$lib/components/ui/Button.svelte';
 	import ComposerToolbar from '$lib/components/composer/ComposerToolbar.svelte';
+	import PostOptions from '$lib/components/composer/PostOptions.svelte';
 	import FrontmatterProperties from '$lib/components/editor/FrontmatterProperties.svelte';
 	import AttachedPhotos from '$lib/components/editor/AttachedPhotos.svelte';
 	import { Notice } from '$lib/components/ui';
@@ -33,12 +34,14 @@
 		base: string;
 		/** Set when the last save moved the post here from another slug. */
 		moved?: boolean;
+		/** Set when the post was just restored after being deleted. */
+		restored?: boolean;
 		/** The pull request the last Publish merged. */
 		merged?: number;
 		/** Set when the post-type menu just changed the post's type. */
 		retyped?: boolean;
 	}
-	let { editor, csrf, form, base, moved = false, merged, retyped = false }: Props = $props();
+	let { editor, csrf, form, base, moved = false, merged, retyped = false, restored = false }: Props = $props();
 	// A stored draft, or any post still on a pull request, is published from here.
 	const unpublished = $derived(editor.fields.status === 'draft' || !!editor.pull);
 	const savedSlug = $derived(decodeURIComponent(base.split('/')[4] ?? ''));
@@ -68,8 +71,6 @@
 	// The textarea stays the form field; the rich editor is a view over it, loaded in the browser only.
 	let Editor = $state<typeof import('$lib/components/MarkdownEditor.svelte').default>();
 	let source = $state(false);
-	// Set when the rich editor would rewrite Markdown it cannot represent exactly.
-	let lossy = $state(false);
 	const rich = $derived(!!Editor && format === 'markdown' && !source);
 	let saving = $state(false);
 	// Behind the bar's ⋯: the file on GitHub and the syndicate page.
@@ -94,6 +95,8 @@
 	}
 
 	/** Posts the form as it stands with the new type; the page that answers is the editor for the changed post. */
+	// Unpublish saves what is in the form, as a draft.
+	const unpublish = () => postEntries([...formEntries('editor').filter(([key]) => key !== 'intent'), ['intent', 'unpublish']]);
 	const retype = (to: ComposerKind) => postEntries([...formEntries('editor').filter(([key]) => key !== 'intent'), ['intent', 'retype'], ['to', to]]);
 
 	const snapshot = (): EditorFields => ({ name, content, format, status, properties: $state.snapshot(properties), photoAlts: photos.map(photo => photo.alt), slug });
@@ -118,8 +121,8 @@
 			if (form?.fields && !form.saved) keep.touch();
 		});
 		void Promise.all([import('$lib/components/MarkdownEditor.svelte'), import('$lib/markdown-editor')]).then(([module, markdown]) => {
-			lossy = format === 'markdown' && !!content && !markdown.roundTrips(content);
-			source = lossy;
+			// Markdown the rich editor can't hold as written opens as source.
+			source = format === 'markdown' && !!content && !markdown.roundTrips(content);
 			Editor = module.default;
 		}).catch(() => { /* The Markdown textarea remains usable. */ });
 	});
@@ -134,7 +137,7 @@
 	{#if editor.retype}<PostTypeMenu kind={editor.retype.kind} verb="Edit" notes={typeNotes} onchange={retype} />{/if}
 	{#snippet tools()}
 		{#if unpublished}<HillMenu currentKey={contentDraftKey(base)} fresh={!!form?.saved} />{/if}
-		<ComposerMore {links} draft={unpublished ? { title: draftTitle } : undefined} remove={{ fields: { csrf, revision: editor.revision, intent: 'delete' } }} />
+		<ComposerMore {links} draft={unpublished ? { title: draftTitle } : undefined} post={unpublished ? undefined : { title: draftTitle }} onunpublish={unpublished ? undefined : unpublish} remove={{ fields: { csrf, revision: editor.revision, intent: 'delete' } }} />
 	{/snippet}
 	{#snippet actions()}
 		{#if unpublished}
@@ -149,6 +152,7 @@
 {:else if merged}<Notice tone="info">Published. Pull request #{merged} was merged, and the public page appears after the site rebuilds, usually within a few minutes.</Notice>
 {:else if editor.pull}<Notice tone="info">This draft is on <a href={editor.pull.url} target="_blank" rel="noopener noreferrer">pull request #{editor.pull.number}</a> in the content repository. Save draft commits to its branch. Publish also merges it.</Notice>
 {:else if retyped}<Notice tone="info">Changed to {kindLabel === 'rsvp' ? 'RSVP' : kindLabel}.{#if !unpublished} The public page updates after the site rebuilds, usually within a few minutes.{/if}</Notice>
+{:else if restored}<Notice tone="info">Restored. The public page returns after the site rebuilds, usually within a few minutes.</Notice>
 {:else if moved}<Notice tone="info">Saved at this new address. The old one redirects here once the site rebuilds, usually within a few minutes.</Notice>{/if}
 <form id="editor" class="composer" method="POST" onsubmit={event => { keep.flush(); intent = (event.submitter as HTMLButtonElement | null)?.value ?? ''; saving = true; }}>
 	{#if intent}<input type="hidden" name="intent" value={intent} />{/if}
@@ -167,10 +171,8 @@
 	</div>
 	{#if editor.convertedFromHtml}<p class="hint">This post was stored as HTML. It opens as Markdown, and saving stores it as Markdown.</p>
 	{:else if format === 'html'}<p class="hint">This post uses HTML that has no Markdown equivalent, so it stays HTML.</p>{/if}
-	{#if lossy && Editor && format === 'markdown'}<p class="hint">This post uses Markdown the rich text editor would rewrite, so it opened as source.</p>{/if}
-	<div class="panel options" hidden={!showOptions}>
-		<label class="mini">Format<select name="format" bind:value={format}><option value="text">Plain text</option><option value="markdown">Markdown</option><option value="html">HTML</option></select></label>
-		{#if Editor && format === 'markdown'}<label class="check"><input type="checkbox" bind:checked={source} /> Edit Markdown source</label>{/if}
+	<div hidden={!showOptions}>
+		<PostOptions bind:format bind:source={() => (Editor ? source : undefined), next => { source = !!next; }} />
 	</div>
 	<ComposerToolbar label="Post options">
 		<Button variant="icon" icon="sliders" label="Format" pressed={showOptions} onclick={() => { showOptions = !showOptions; }} />
@@ -187,7 +189,7 @@
 	[hidden] { display: none !important; }
 	a { color: inherit; text-decoration-thickness: from-font; text-underline-offset: var(--underline-offset); }
 	.composer { display: flex; flex-direction: column; gap: var(--space-2); }
-	input, select, textarea { font: inherit; color: var(--text-primary); }
+	input, textarea { font: inherit; color: var(--text-primary); }
 	input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 1; }
 	.title, .body { width: 100%; box-sizing: border-box; padding: 0; border: 0; background: transparent; outline: none; }
 	.title { font-size: var(--fs-2xl); font-weight: var(--fw-semibold); line-height: var(--lh-tight); letter-spacing: var(--tracking-tight); }
@@ -195,10 +197,6 @@
 	.body { min-height: 6rem; resize: none; font-size: var(--fs-lg); line-height: var(--lh-normal); field-sizing: content; }
 	.body.mono { font-family: var(--font-mono); font-size: var(--fs-base); }
 	.rich { margin: var(--space-1) 0; }
-	.panel.options { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); align-items: end; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); }
-	.mini { display: flex; flex-direction: column; gap: var(--space-1); color: var(--text-muted); font-size: var(--fs-xs); }
-	.mini select { box-sizing: border-box; width: 100%; padding: 0.4rem 0.55rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-sunken); font-size: var(--fs-sm); }
-	.check { display: flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); font-size: var(--fs-sm); }
 	.count { min-width: 2.5rem; color: var(--text-muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; text-align: right; }
 	.hint { margin: var(--space-1) 0; color: var(--text-muted); font-size: var(--fs-sm); line-height: var(--lh-normal); }
 	.footer { margin-top: var(--space-4); font-size: var(--fs-xs); }

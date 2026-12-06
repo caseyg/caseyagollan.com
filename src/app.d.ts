@@ -9,10 +9,8 @@ declare global {
 	/** The tldraw key for branch previews; empty in production builds. See src/lib/tldraw-license.ts. */
 	const __TLDRAW_PREVIEW_LICENSE_KEY__: string;
 	const __INDIEAUTH_ISSUER__: string;
-	interface Window {
-		telescopicText?: { createTelescopicTextFromBulletedList: (content: string) => HTMLElement };
-		createTelescopicTextFromBulletedList: (content: string) => HTMLElement;
-	}
+	/** The content repository's pages/home/about.md as the build read it, or null. See src/lib/home-about.ts. */
+	const __HOME_ABOUT__: unknown;
 	namespace App {
 		// interface Error {}
 		// interface Locals {}
@@ -33,7 +31,7 @@ declare global {
 				CLOUDFLARE_API_TOKEN?: string;
 				GITHUB_CONTENT_TOKEN?: string;
 				INFERENCE_COOP_API_KEY: string;
-				/** Live cursors and, on a table's page, its call: one room per page (`src/lib/server/cursors/room.ts`). */
+				/** Who is on a table's page, and its call: one room per table (`src/lib/server/presence/room.ts`). */
 				CURSORS?: DurableObjectNamespace;
 				/** A table changed by several people at once (`src/lib/server/tables/sync-room.ts`). */
 				TABLE_SYNC?: DurableObjectNamespace;

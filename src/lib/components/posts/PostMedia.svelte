@@ -6,17 +6,19 @@
 		videos?: MediaItem[];
 		/** Audio files play inline; `alt` names the recording. */
 		audio?: MediaItem[];
+		/** An article's pictures above its title: featured, with no caption under them. */
+		lead?: boolean;
 	}
 
-	let { photos, videos, audio }: Props = $props();
+	let { photos, videos, audio, lead = false }: Props = $props();
 </script>
 
 {#if photos && photos.length > 0}
-	<div class="media">
+	<div class="media" class:lead>
 		{#each photos as img (img.url)}
 			<figure>
-				<img src={img.url} alt={img.alt ?? 'Photo'} class="u-photo" loading="lazy" />
-				{#if img.alt}
+				<img src={img.url} alt={img.alt ?? 'Photo'} class={lead ? 'u-featured' : 'u-photo'} loading={lead ? 'eager' : 'lazy'} />
+				{#if img.alt && !lead}
 					<figcaption>{img.alt}</figcaption>
 				{/if}
 			</figure>
@@ -69,7 +71,12 @@
 		margin-bottom: 0;
 	}
 
+	.lead {
+		margin: 0 0 var(--space-4);
+	}
+
 	.u-photo,
+	.u-featured,
 	.u-video {
 		display: block;
 		max-width: 100%;

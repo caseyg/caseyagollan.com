@@ -1,7 +1,7 @@
 <script module lang="ts">
 	/** What was right-clicked in the homepage graph. */
 	export type GraphMenuTarget =
-		| { kind: 'url'; topic: string; url: string; title?: string; cited_text?: string | null; pinned: boolean }
+		| { kind: 'url'; topic: string; url: string; title?: string; cited_text?: string | null; pinned: boolean; /** Set under its topic by the graph file itself, so there is nothing to pin. */ inFile?: boolean }
 		| { kind: 'topic'; topic: string };
 
 	export interface GraphMenuHandlers {
@@ -11,6 +11,8 @@
 		onBlockDomain: (url: string) => Promise<unknown> | unknown;
 		/** Rejects with a message to show beside the field. */
 		onAttach: (topic: string, url: string) => Promise<unknown>;
+		/** Opens the graph's editor at a topic. */
+		onEdit?: (topic: string) => unknown;
 	}
 </script>
 
@@ -28,7 +30,7 @@
 		note?: string;
 	}
 
-	let { onPin, onUnpin, onBlockUrl, onBlockDomain, onAttach, note }: Props = $props();
+	let { onPin, onUnpin, onBlockUrl, onBlockDomain, onAttach, onEdit, note }: Props = $props();
 
 	let menu: ContextMenu;
 	let target = $state<GraphMenuTarget | null>(null);
@@ -57,12 +59,16 @@
 
 	const items = $derived.by<ContextMenuItem[]>(() => {
 		if (!target) return [];
-		if (target.kind === 'topic') return [{ value: 'attach', label: 'Attach a link…', hint: 'Fetched now and always shown here' }];
+		const edit: ContextMenuItem[] = onEdit ? [{ value: 'edit', label: 'Edit graph', icon: 'pencil', group: 'graph' }] : [];
+		if (target.kind === 'topic') return [{ value: 'attach', label: 'Attach a link…', icon: 'link' }, ...edit];
 		const domain = domainOf(target.url) ?? target.url;
 		return [
-			target.pinned
-				? { value: 'unpin', label: 'Stop always showing', hint: `Under ${target.topic}` }
-				: { value: 'pin', label: 'Always show', hint: `Keep under ${target.topic}` },
+			...(target.inFile
+				? []
+				: [target.pinned
+					? { value: 'unpin', label: 'Stop always showing', hint: `Under ${target.topic}` }
+					: { value: 'pin', label: 'Always show', hint: `Keep under ${target.topic}` }]),
+			...edit,
 			{ value: 'block-url', label: 'Never show this link', destructive: true },
 			{ value: 'block-domain', label: `Never show ${domain}`, hint: 'Hides every link from this site', destructive: true }
 		];
@@ -81,6 +87,7 @@
 	async function onAction(value: string) {
 		const current = target;
 		if (!current) return;
+		if (value === 'edit') return onEdit?.(current.topic);
 		if (current.kind === 'topic') {
 			if (value === 'attach') {
 				attachUrl = '';

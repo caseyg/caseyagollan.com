@@ -1,12 +1,13 @@
-import { COMPOSER_KINDS, LEG_KEYS, isCiteKind, isComposerKind, type ComposerFields, type ComposerKind, type LegFields } from '../../composer-kinds';
+import { LEG_KEYS, isCiteKind, type ComposerFields, type ComposerKind, type LegFields } from '../../composer-kinds';
 export { fieldsFromForm } from '../../composer-kinds';
 import { ProtocolError } from './auth';
+import { draftFileId, draftFromLegacyJson, draftFromMarkdown, draftTitle, draftToMarkdown, type Draft } from './draft-file';
+export { draftTitle, type Draft } from './draft-file';
 import type { Json, Properties } from './document';
 import type { PublishingConfig } from './micropub';
 import { ownerMicropub } from './post-editor';
 
 export interface MicropubEntry { type: string[]; properties: Properties; 'mp-slug'?: string[]; 'mp-syndicate-to'?: string[] }
-export interface Draft { version: 1; id: string; kind: ComposerKind; created: string; updated: string; title: string; fields: ComposerFields; entry?: MicropubEntry }
 export interface DraftSummary { id: string; kind: ComposerKind; title: string; updated: string }
 interface Dependencies { fetcher?: (url: string, init: RequestInit) => Promise<Response>; now?: () => Date; id?: () => string }
 
@@ -299,13 +300,6 @@ export function fieldsFromProperties(kind: ComposerKind, properties: Properties)
 	return fields;
 }
 
-/** A short label for the drafts list. */
-export function draftTitle(kind: ComposerKind, fields: ComposerFields): string {
-	const first = [fields.name, fields['item-name'], fields['food-name'], fields['cite-name'], fields['venue-name'], fields.quote, fields.activity, fields.content, fields['bookmark-of'], fields['in-reply-to'], fields['like-of'], fields['repost-of'], fields.legs?.[0] && `${fields.legs[0].origin} → ${fields.legs[0].destination}`]
-		.map(value => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '').find(Boolean);
-	return first ? (first.length > 80 ? `${first.slice(0, 79)}…` : first) : `Untitled ${COMPOSER_KINDS[kind].label.toLowerCase()}`;
-}
-
 /** Publish through the site's own Micropub endpoint as the signed-in owner. */
 export async function publishEntry(config: PublishingConfig, entry: MicropubEntry, dependencies: Dependencies = {}): Promise<string> {
 	const micropub = ownerMicropub(config, dependencies, 'create');
@@ -313,17 +307,28 @@ export async function publishEntry(config: PublishingConfig, entry: MicropubEntr
 	return response.headers.get('Location') ?? config.me;
 }
 
-export interface DraftStoreConfig { owner: string; repo: string; branch: string; token: string }
+export interface DraftStoreConfig { owner: string; repo: string; branch: string; token: string; timeZone?: string }
+export interface StoredDraft { draft: Draft; sha: string; /** The file's name in the drafts folder. */ file: string }
 
-/** Drafts live as JSON files in a private GitHub repository, outside the public content repo. */
+const DRAFT_FILE = /^[a-z0-9][a-z0-9-]{7,99}\.(?:md|json)$/;
+/** How drafts were named while they were JSON files: the UTC day, run together, and eight random characters. */
+const LEGACY_ID = /^\d{8}-([a-z0-9]{8})$/;
+
+/**
+ * Drafts live as Markdown files with YAML front matter (`draft-file.ts`) in a private GitHub
+ * repository, outside the public content repository. A draft's id is its file name without
+ * `.md`; new ones start with the day they were made. Files other apps keep there are listed and
+ * opened too, except pending edits to a published post (`edits`), which the composer would
+ * publish as a second post. JSON drafts from before are still read, and become Markdown when saved.
+ */
 export function createDraftStore(config: DraftStoreConfig, dependencies: Dependencies = {}) {
 	for (const value of [config.owner, config.repo]) if (!/^[\w.-]+$/.test(value) || value === '.' || value === '..') throw new Error('Invalid drafts repository');
 	const fetcher = dependencies.fetcher ?? fetch;
 	const endpoint = `https://api.github.com/repos/${config.owner}/${config.repo}/contents/drafts`;
 	const headers = { Authorization: `Bearer ${config.token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'caseyagollan-publishing' };
-	const path = (id: string) => {
-		if (!/^[a-z0-9][a-z0-9-]{7,63}$/.test(id)) throw new ProtocolError(404, 'invalid_request', 'Draft not found.');
-		return `${endpoint}/${id}.json`;
+	const checked = (id: string) => {
+		if (!DRAFT_FILE.test(`${id}.md`)) throw new ProtocolError(404, 'invalid_request', 'Draft not found.');
+		return id;
 	};
 	const call = async (target: string, init: RequestInit = {}) => {
 		try { return await fetcher(target, { ...init, headers, cache: 'no-store', signal: AbortSignal.timeout(8000) }); }
@@ -335,46 +340,68 @@ export function createDraftStore(config: DraftStoreConfig, dependencies: Depende
 	const encode = (content: string) => btoa(Array.from(new TextEncoder().encode(content), byte => String.fromCharCode(byte)).join(''));
 	const ref = `?ref=${encodeURIComponent(config.branch)}`;
 
-	async function read(id: string): Promise<{ draft: Draft; sha: string } | null> {
-		const response = await call(path(id) + ref);
+	async function readFile(file: string): Promise<StoredDraft | null> {
+		const response = await call(`${endpoint}/${file}${ref}`);
 		if (response.status === 404) return null;
 		if (!response.ok) throw unavailable(response);
-		const file = await response.json() as { sha?: string; content?: string; encoding?: string };
-		if (typeof file.sha !== 'string' || typeof file.content !== 'string' || file.encoding !== 'base64') throw unavailable(response);
-		const draft = JSON.parse(decode(file.content)) as Draft;
-		if (draft?.version !== 1 || draft.id !== id || !isComposerKind(draft.kind) || !draft.fields || typeof draft.fields !== 'object') throw new ProtocolError(422, 'invalid_request', 'This draft file is not in a format the composer can open.');
-		return { draft, sha: file.sha };
+		const stored = await response.json() as { sha?: string; content?: string; encoding?: string };
+		if (typeof stored.sha !== 'string' || typeof stored.content !== 'string' || stored.encoding !== 'base64') throw unavailable(response);
+		const id = file.replace(/\.(?:md|json)$/, '');
+		try { return { draft: file.endsWith('.json') ? draftFromLegacyJson(id, decode(stored.content)) : draftFromMarkdown(id, decode(stored.content)), sha: stored.sha, file }; }
+		catch { throw new ProtocolError(422, 'invalid_request', 'This draft file is not in a format the composer can open.'); }
+	}
+
+	async function names(): Promise<string[]> {
+		const response = await call(endpoint + ref);
+		if (response.status === 404) {
+			// An empty repository has no drafts folder; a missing repository is an error.
+			const repo = await call(`https://api.github.com/repos/${config.owner}/${config.repo}`);
+			if (repo.ok) return [];
+			throw unavailable(repo);
+		}
+		if (!response.ok) throw unavailable(response);
+		return (await response.json() as { name?: string; type?: string }[]).flatMap(entry => entry.type === 'file' && DRAFT_FILE.test(entry.name ?? '') ? [entry.name!] : []);
+	}
+
+	async function read(id: string): Promise<StoredDraft | null> {
+		const found = await readFile(`${checked(id)}.md`);
+		const legacy = found ? null : id.match(LEGACY_ID);
+		if (!legacy) return found;
+		// An address or an open page from before: the JSON file, or the Markdown file it became.
+		const moved = (await names()).find(name => name.endsWith(`-${legacy[1]}.md`));
+		return moved ? readFile(moved) : readFile(`${id}.json`);
+	}
+
+	async function removeFile(file: string, sha: string, message: string): Promise<void> {
+		const response = await call(`${endpoint}/${file}`, { method: 'DELETE', body: JSON.stringify({ message, branch: config.branch, sha }) });
+		if (!response.ok && response.status !== 404) throw unavailable(response);
 	}
 
 	return {
 		read,
 		async list(): Promise<DraftSummary[]> {
-			const response = await call(endpoint + ref);
-			if (response.status === 404) {
-				// An empty repository has no drafts folder; a missing repository is an error.
-				const repo = await call(`https://api.github.com/repos/${config.owner}/${config.repo}`);
-				if (repo.ok) return [];
-				throw unavailable(repo);
-			}
-			if (!response.ok) throw unavailable(response);
-			const entries = (await response.json() as { name?: string; type?: string }[]).filter(entry => entry.type === 'file' && /^[a-z0-9][a-z0-9-]{7,63}\.json$/.test(entry.name ?? '')).slice(0, 100);
-			const drafts = await Promise.all(entries.map(entry => read(entry.name!.slice(0, -5)).catch(() => null)));
-			return drafts.flatMap(item => item ? [{ id: item.draft.id, kind: item.draft.kind, title: item.draft.title, updated: item.draft.updated }] : []).sort((a, b) => b.updated.localeCompare(a.updated));
+			const drafts = await Promise.all((await names()).slice(0, 100).map(name => readFile(name).catch(() => null)));
+			return drafts.flatMap(item => item && !item.draft.extra?.edits ? [{ id: item.draft.id, kind: item.draft.kind, title: item.draft.title, updated: item.draft.updated }] : []).sort((a, b) => b.updated.localeCompare(a.updated));
 		},
-		async save(kind: ComposerKind, fields: ComposerFields, existing?: { id: string; sha: string; created: string }, entry?: MicropubEntry): Promise<{ id: string; sha: string }> {
-			const now = (dependencies.now?.() ?? new Date()).toISOString();
-			const id = existing?.id ?? `${now.slice(0, 10).replaceAll('-', '')}-${dependencies.id?.() ?? crypto.randomUUID().slice(0, 8)}`;
-			const draft: Draft = { version: 1, id, kind, created: existing?.created ?? now, updated: now, title: draftTitle(kind, fields), fields, ...(entry ? { entry } : {}) };
-			const body = `${JSON.stringify(draft, null, '\t')}\n`;
+		/** `existing` is the draft as it was read, so its file is replaced and what the form has no field for is kept. */
+		async save(kind: ComposerKind, fields: ComposerFields, existing?: StoredDraft): Promise<{ id: string; sha: string }> {
+			const now = dependencies.now?.() ?? new Date();
+			const legacy = existing?.file.endsWith('.json');
+			const created = existing ? existing.draft.created : now.toISOString();
+			const made = new Date(created);
+			const id = existing && !legacy ? existing.draft.id
+				: draftFileId(kind, fields, created && !Number.isNaN(made.getTime()) ? made : now, config.timeZone ?? 'America/New_York', existing?.draft.id.match(LEGACY_ID)?.[1] ?? dependencies.id?.() ?? crypto.randomUUID().slice(0, 8));
+			const draft: Draft = { id, kind, created, updated: now.toISOString(), title: draftTitle(kind, fields), fields, ...(existing?.draft.extra ? { extra: existing.draft.extra } : {}) };
+			const body = draftToMarkdown(draft);
 			if (new TextEncoder().encode(body).length > 512 * 1024) invalid('The draft is too large to save.');
-			const response = await call(path(id), { method: 'PUT', body: JSON.stringify({ message: `${existing ? 'Update' : 'Save'} draft: ${draft.title}`, branch: config.branch, content: encode(body), ...(existing ? { sha: existing.sha } : {}) }) });
+			const response = await call(`${endpoint}/${checked(id)}.md`, { method: 'PUT', body: JSON.stringify({ message: `${existing ? 'Update' : 'Save'} draft: ${draft.title}`, branch: config.branch, content: encode(body), ...(existing && !legacy ? { sha: existing.sha } : {}) }) });
 			if (!response.ok) throw unavailable(response);
 			const result = await response.json() as { content?: { sha?: string } };
+			if (existing && legacy) await removeFile(existing.file, existing.sha, `Remove draft saved as Markdown: ${draft.title}`);
 			return { id, sha: result.content?.sha ?? '' };
 		},
-		async remove(id: string, sha: string, title: string): Promise<void> {
-			const response = await call(path(id), { method: 'DELETE', body: JSON.stringify({ message: `Remove draft: ${title}`, branch: config.branch, sha }) });
-			if (!response.ok && response.status !== 404) throw unavailable(response);
+		async remove(stored: StoredDraft): Promise<void> {
+			await removeFile(stored.file, stored.sha, `Remove draft: ${stored.draft.title}`);
 		}
 	};
 }

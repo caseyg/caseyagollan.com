@@ -8,7 +8,7 @@ import { isPublicPost } from './parse-post';
  * and tag listings. Wiki pages are left to cag.wiki's own sitemap, since that is their home, and
  * filtered, date and paged listings are left out because they repeat what these already list.
  */
-const SECTIONS = ['/', '/posts/', '/tags/', '/library/', '/wiki/', '/subscribe/'];
+const SECTIONS = ['/', '/posts/', '/posts/stats/', '/tags/', '/library/', '/wiki/', '/subscribe/'];
 
 function xml(value: string): string {
 	return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Notice, Section, TextField } from '$lib/components/ui';
+	import { Button, Gate, Notice, TextField } from '$lib/components/ui';
 	import { issuerName, previewSignInHref } from '$lib/passkey-login';
 
 	interface Props {
@@ -32,26 +32,23 @@
 </script>
 
 <!-- The whole page for a signed-out owner: one way in. -->
-<Section title="Owner sign-in" variant="card">
+<Gate title="Sign in" level={2}>
 	{#if reason}<p>{reason}</p>{/if}
 	{#if signInWith}
-		<p>This is a preview of the site. Sign in with your passkey on {issuerName(signInWith)} and you’ll come back here signed in. Publishing stays off on previews.</p>
 		<Button variant="primary" href={previewSignInHref(returnTo)} data-sveltekit-reload>Sign in with {issuerName(signInWith)}</Button>
 	{:else}
 		{#if !passkeysSupported}<Notice tone="error">This browser does not support passkeys. Open this page in a browser with passkey support to sign in or add a passkey.</Notice>{/if}
 		{#if hasPasskey}
-			<p>Use your passkey to manage this site’s connections, newsletter and access.</p>
 			<Button variant="primary" disabled={busy || !passkeysSupported} onclick={onlogin}>{busy ? 'Signing in…' : 'Sign in with passkey'}</Button>
 		{/if}
 		{#if setupAvailable}
 			<form class="setup" class:first={!hasPasskey} onsubmit={setup}>
-				<p>{hasPasskey ? 'Or enter' : 'Enter'} the setup token provided by your site operator, then create your first passkey.</p>
 				<TextField label="Setup token" id="setup-token" type="password" autocomplete="off" bind:value={setupToken} required disabled={busy} />
 				<Button type="submit" variant={hasPasskey ? 'secondary' : 'primary'} disabled={busy || !setupToken || !passkeysSupported}>Create first passkey</Button>
 			</form>
 		{/if}
 	{/if}
-</Section>
+</Gate>
 
 <style>
 	.setup:not(.first) {
@@ -60,7 +57,11 @@
 		border-top: 1px solid var(--border-subtle);
 	}
 
-	.setup p {
-		margin: 0;
+	.setup {
+		display: flex;
+		flex-direction: column;
+		align-items: stretch;
+		gap: var(--space-4);
+		text-align: start;
 	}
 </style>
