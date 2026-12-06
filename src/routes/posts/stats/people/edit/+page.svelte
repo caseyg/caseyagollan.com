@@ -20,8 +20,6 @@
 	let follows = $state<Identity[]>([]);
 	let saving = $state(false);
 	let failure = $state('');
-	/** The last save reached the site but not the content repository yet. */
-	let uncommitted = $state(false);
 
 	const open = $derived(data.signedIn || demo);
 	const changed = $derived(!samePeople(map, saved));
@@ -37,12 +35,8 @@
 			.catch(() => {});
 	});
 
-	/** Groups waiting for a save, and a save sent to the site but not yet to the content repository. */
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	let commitTimer: ReturnType<typeof setTimeout> | undefined;
 	const SAVE_AFTER = 600;
-	/** The content repository gets one commit once the changes pause, not one per change: each commit is a build. */
-	const COMMIT_AFTER = 20_000;
 
 	// Every change saves itself: nothing waits on a button.
 	$effect(() => {
@@ -54,11 +48,11 @@
 		return () => clearTimeout(timer);
 	});
 
-	function send(clean: PeopleMap, commit: boolean, keepalive = false) {
-		return fetch(commit ? PEOPLE_API : `${PEOPLE_API}?commit=later`, { method: 'POST', credentials: 'same-origin', keepalive, headers: { 'content-type': 'application/json', 'x-csrf-token': data.csrf ?? '' }, body: JSON.stringify(clean) });
+	function send(clean: PeopleMap, keepalive = false) {
+		return fetch(PEOPLE_API, { method: 'POST', credentials: 'same-origin', keepalive, headers: { 'content-type': 'application/json', 'x-csrf-token': data.csrf ?? '' }, body: JSON.stringify(clean) });
 	}
 
-	async function save(commit = false) {
+	async function save() {
 		if (saving) return;
 		clearTimeout(timer);
 		failure = '';
@@ -71,15 +65,11 @@
 		if (!data.signedIn) return;
 		saving = true;
 		try {
-			const response = await send(clean, commit);
-			const answer = (await response.json().catch(() => ({}))) as { error?: string; committed?: boolean | null };
+			const response = await send(clean);
+			const answer = (await response.json().catch(() => ({}))) as { error?: string };
 			if (!response.ok) throw new Error(answer.error ?? 'The people weren’t saved. Try again in a moment.');
 			// `map` may have moved on while this was sent: the effect above saves it again.
 			saved = clean;
-			clearTimeout(commitTimer);
-			uncommitted = !commit || answer.committed === false;
-			if (answer.committed === false) failure = 'Saved to the site, but not to GitHub.';
-			else if (!commit) commitTimer = setTimeout(() => void save(true), COMMIT_AFTER);
 		} catch (cause) {
 			failure = cause instanceof Error ? cause.message : 'The people weren’t saved. Try again in a moment.';
 		} finally {
@@ -87,22 +77,18 @@
 		}
 	}
 
-	/** Leaving with a change or a commit still waiting: send it on the way out. */
+	/** Leaving with a change still waiting: send it on the way out. */
 	function onpagehide() {
-		if (demo) {
-			if (changed) writeDemoPeople(cleanPeopleMap(map));
-			return;
-		}
-		if (!data.signedIn || !(changed || uncommitted)) return;
+		if (!changed) return;
 		clearTimeout(timer);
-		clearTimeout(commitTimer);
-		void send(cleanPeopleMap(map), true, true).catch(() => {});
+		if (demo) writeDemoPeople(cleanPeopleMap(map));
+		else if (data.signedIn) void send(cleanPeopleMap(map), true).catch(() => {});
 	}
 
 	function onkeydown(event: KeyboardEvent) {
 		if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
 			event.preventDefault();
-			void save(true);
+			void save();
 		}
 	}
 </script>
@@ -117,7 +103,7 @@
 	{:else}
 		<ComposerBar close={{ href: back, label: 'Close' }} title="People" icon="group">
 			{#snippet actions()}
-				<Button variant="primary" disabled={saving || !(changed || failure)} onclick={() => save(true)}>{saving ? 'Saving…' : failure ? 'Save' : changed ? 'Saving…' : 'Saved'}</Button>
+				<Button variant="primary" disabled={saving || !(changed || failure)} onclick={() => save()}>{saving ? 'Saving…' : failure ? 'Save' : changed ? 'Saving…' : 'Saved'}</Button>
 			{/snippet}
 		</ComposerBar>
 		{#if failure}<Notice tone="error">{failure}</Notice>{/if}
