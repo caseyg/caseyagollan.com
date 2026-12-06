@@ -2,7 +2,7 @@
     import { onMount } from "svelte";
     import { browser } from "$app/environment";
     import Nav from "$lib/components/Nav.svelte";
-    import HCard from "$lib/components/HCard.svelte";
+    import HomeAboutLive from "$lib/components/home/HomeAboutLive.svelte";
     import { homeJsonLd, jsonLdScript } from "$lib/json-ld";
     import { Button, Corner, SegmentedPill } from "$lib/components/ui";
     import TelescopicText from "$lib/components/ui/TelescopicText.svelte";
@@ -16,10 +16,13 @@
     import GraphNodeMenu from "$lib/components/GraphNodeMenu.svelte";
     import SoundToggle from "$lib/components/SoundToggle.svelte";
     import { cue } from "$lib/sound.svelte";
-    import { applyAction, curateInsights, emptyCuration, isPinned, parseCuration, type CurationAction, type GraphCuration } from "$lib/graph-curation";
+    import { applyAction, curateInsights, emptyCuration, isPinned, parseCuration, urlKey, type CurationAction, type GraphCuration } from "$lib/graph-curation";
     import { ownerHint } from "$lib/owner";
     import { wikiSourcesFor } from "$lib/wiki-sources";
-    import type { Node as GraphNode } from "$lib/data/graph-data";
+    import { GRAPH_MARKDOWN, type Node as GraphNode } from "$lib/data/graph-data";
+    import { currentGraph, graphView, parseGraph, type SavedGraph } from "$lib/graph-markdown";
+    import { HOME_GRAPH_API, HOME_GRAPH_EDIT, readDemoGraph } from "$lib/home-graph";
+    import { goto } from "$app/navigation";
 
     import type { InsightResponse, InsightSource } from "$lib/insight-types";
     import { cleanSources, HOME_BIO } from "$lib/home-insights";
@@ -110,7 +113,30 @@
     let graphMenu: GraphNodeMenu | undefined = $state();
     // Casey's own wiki pages that the site search finds for a topic always show, ahead of web results.
     let wikiByTopic: Map<string, InsightSource[]> = $state(new Map());
-    let graphInsights = $derived(curateInsights(insightsByTopic, curation, wikiByTopic));
+    // The graph itself: the build's file, or one saved at /home/graph since.
+    let graphMarkdown: string = $state(GRAPH_MARKDOWN);
+    const graph = $derived(graphView(parseGraph(graphMarkdown)));
+    /** Pages the graph file sets under a topic count as always shown, ahead of the menu's own pins. */
+    const shown: GraphCuration = $derived({
+        ...curation,
+        pinned: Object.fromEntries([...new Set([...Object.keys(graph.sources), ...Object.keys(curation.pinned)])].map((topic) => [topic, [...(graph.sources[topic] ?? []), ...(curation.pinned[topic] ?? [])]])),
+    });
+    let graphInsights = $derived(curateInsights(insightsByTopic, shown, wikiByTopic));
+
+    async function loadGraph() {
+        if (location.hostname !== "caseyagollan.com" && new URLSearchParams(location.search).get("owner") === "demo") {
+            const demo = readDemoGraph();
+            if (demo) graphMarkdown = demo;
+            return;
+        }
+        try {
+            const response = await fetch(ownerHint() ? `${HOME_GRAPH_API}?owner` : HOME_GRAPH_API);
+            if (!response.ok) return;
+            const next = currentGraph(GRAPH_MARKDOWN, ((await response.json()) as { graph?: SavedGraph | null }).graph);
+            if (next !== graphMarkdown) graphMarkdown = next;
+        } catch { /* The graph from the build stays. */ }
+    }
+    const editGraphHref = (topic: string) => `${HOME_GRAPH_EDIT}?${(curationMode as string) === "demo" ? "owner=demo&" : ""}focus=${encodeURIComponent(topic)}`;
 
     $effect(() => {
         const topic = graphFocusNodeId;
@@ -184,7 +210,8 @@
     function handleNodeContextMenu(node: GraphNode, event: MouseEvent) {
         const at = { x: event.clientX, y: event.clientY };
         if (node.type === "citation" && node.url && node.parent) {
-            graphMenu?.open({ kind: "url", topic: node.parent, url: node.url, title: node.title, pinned: isPinned(node.parent, node.url, curation) }, at);
+            const inFile = (graph.sources[node.parent] ?? []).some((source) => urlKey(source.url) === urlKey(node.url!));
+            graphMenu?.open({ kind: "url", topic: node.parent, url: node.url, title: node.title, pinned: isPinned(node.parent, node.url, curation), inFile }, at);
         } else if (node.type !== "loading" && node.type !== "citation") {
             graphMenu?.open({ kind: "topic", topic: node.id }, at);
         }
@@ -199,6 +226,7 @@
         onUnpin: (topic: string, url: string) => curate({ action: "unpin", topic, url }),
         onBlockUrl: (url: string) => curate({ action: "block-url", url }),
         onBlockDomain: (url: string) => curate({ action: "block-domain", url }),
+        onEdit: (topic: string) => goto(editGraphHref(topic)),
         onAttach: async (topic: string, url: string) => {
             await curate({ action: "attach", topic, url });
             if (graphFocusNodeId !== topic) {
@@ -366,6 +394,7 @@
     onMount(() => {
         if (browser) {
             void loadCuration();
+            void loadGraph();
             loadAnalyticsWhenIdle();
             void loadHomeText();
         }
@@ -587,6 +616,7 @@
                 onTopicClick={handleTopicClick}
                 bind:focusNodeId={graphFocusNodeId}
                 insightsData={graphInsights}
+                graph={graphMarkdown === GRAPH_MARKDOWN ? undefined : graph}
                 {loadingTopics}
                 onNodeContextMenu={curationMode === "off" ? undefined : handleNodeContextMenu}
             />
@@ -642,67 +672,7 @@
 
 <!-- Info sections below the fold -->
 <div class="info-sections">
-    <div class="two-column-section">
-        <section class="info-section" id="currently">
-            <h2>Currently</h2>
-            <p>
-                I'm a Senior Manager of Engineering in IBM's Product Excellence
-                Office, leading a team that builds AI productivity platforms for
-                hundreds of product teams across one of the largest and oldest
-                technology companies. Our focus: helping PMs and designers
-                spend less time on synthesis work and more time on strategy.
-                Recently shipped: agents for product teams, a dashboard tracking
-                70+ product strategy metrics, and a research library connecting
-                1,000+ UX insights to roadmaps.
-            </p>
-            <p>
-                I serve on the board of the global ResearchOps Community
-                (18,000+ practitioners) and am a member of ChaCha Club. Before
-                IBM, I co-founded the School for Poetic Computation and led
-                operations at NYU's AI Now Institute.
-            </p>
-            <p>
-                Outside work: knowledge gardening in Obsidian, writing personal
-                software, reading about alternative organizing and technology
-                critique.
-            </p>
-        </section>
-
-        <section class="info-section" id="exploring">
-            <h2>Exploring</h2>
-            <ul>
-                <li>
-                    <strong>Enterprise-scale AI design and deployment</strong> —
-                    Shipping agents, dashboards, and integrations within IBM. Building
-                    a deeper understanding of the unique affordances, possibilities,
-                    and limitations of applied AI with each release.
-                </li>
-                <li>
-                    <strong>Open platforms</strong> — Writing and speaking about
-                    the need for interoperable systems in enterprise product development.
-                    Keeping an eye on platforms that prioritize data ownership, integration,
-                    and extensibility over vendor lock-in.
-                </li>
-                <li>
-                    <strong>Local-first, decentralized, and indieweb software</strong> —
-                    Using Obsidian for local-first knowledge mangement and IndieKit
-                    for social publishing and catchement. Prototyping Otso, a set
-                    of tools for greater data ownership and agency. Always interested
-                    in trying opinionated new software.
-                </li>
-                <li>
-                    <strong>Operations as design</strong> — Advocating for the (often)
-                    invisible "work behind the work": building the systems, culture,
-                    and practices that set teams up for success at scale. Researching
-                    organizational design and politics across large and old institutions.
-                </li>
-            </ul>
-        </section>
-    </div>
-    <!-- The representative h-card: who this site belongs to, and the profiles that link back (rel=me). -->
-    <div class="profile-card">
-        <HCard />
-    </div>
+    <HomeAboutLive about={data.about} html={data.aboutHtml} />
 </div>
 
 <img
@@ -869,53 +839,6 @@
         text-wrap: pretty;
     }
 
-    .two-column-section {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: var(--spacing-lg);
-    }
-
-    /* Clear of the pinned navigation when jumped to from the menu. */
-    .info-section {
-        scroll-margin-top: calc(var(--nav-lane) + var(--space-4));
-    }
-
-    .info-section h2 {
-        font-size: var(--fs-2xl);
-        font-weight: var(--fw-regular);
-        margin-bottom: 1rem;
-        color: var(--text-primary);
-        line-height: 1.3;
-        letter-spacing: var(--tracking-tight);
-    }
-
-    .info-section p {
-        margin-bottom: 1rem;
-    }
-
-    .info-section ul {
-        list-style: none;
-        padding: 0;
-        margin: 0;
-    }
-
-    .info-section li {
-        margin-bottom: 0.5rem;
-    }
-
-    .info-section li strong {
-        font-variant: small-caps;
-        text-transform: lowercase;
-        font-weight: var(--fw-semibold);
-        letter-spacing: 0.02em;
-    }
-
-    .profile-card {
-        margin-top: var(--spacing-lg);
-        padding-top: var(--spacing-md);
-        border-top: 1px solid var(--border-subtle);
-    }
-
     /* Sisu image */
     .sisu-image {
         width: 50vw;
@@ -931,10 +854,6 @@
     @media (max-width: 1024px) {
         .three-pane {
             grid-template-columns: 1fr 1fr;
-        }
-
-        .two-column-section {
-            gap: var(--spacing-md);
         }
     }
 
@@ -968,17 +887,9 @@
             display: none;
         }
 
-        .two-column-section {
-            grid-template-columns: 1fr;
-        }
-
         .info-sections {
             font-size: 1rem;
             padding: var(--spacing-md);
-        }
-
-        .info-section h2 {
-            font-size: 1.5rem;
         }
     }
 

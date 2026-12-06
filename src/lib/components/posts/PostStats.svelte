@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { BarChart, BarList, Heading, StatTable } from '$lib/components/ui';
+	import { EMPTY_PEOPLE, PEOPLE_STATS, type PeopleMap } from '$lib/people';
+	import { peopleStats } from '$lib/people-stats';
 	import { postStats, type StatsData, type WritingRow } from '$lib/post-stats';
 	import ActivityTable from './ActivityTable.svelte';
 
@@ -10,13 +12,16 @@
 		now?: Date;
 		/** The owner's own figures, shown to nobody else. Leave out for visitors. */
 		unpublished?: { drafts: number; onHill: number; queued?: number };
+		/** Accounts and sites grouped into people: each group is one row of People, opening to its accounts. */
+		people?: PeopleMap;
 	}
 
-	let { data, now = new Date(), unpublished }: Props = $props();
+	let { data, now = new Date(), unpublished, people = EMPTY_PEOPLE }: Props = $props();
 
 	const PEOPLE = 12;
 	const WRITING = 10;
 	const stats = $derived(postStats(data, now));
+	const persons = $derived(peopleStats(data, people, now).people);
 	const bars = (rows: WritingRow[]) => rows.slice(0, WRITING).map(({ label, href, icon, date, words }) => ({ label, href, icon, note: date, value: words }));
 	const figure = (value: number) => value.toLocaleString('en-US');
 	const ownRows = $derived(
@@ -71,7 +76,7 @@
 		{/if}
 	</div>
 	<!-- Other people's posts brought back to the site, apart from Casey's own above. -->
-	{#if stats.saved.length || stats.people.length}
+	{#if stats.saved.length || persons.length}
 		<div class="tables others">
 			{#if stats.saved.length}
 				<section aria-labelledby="stats-saved">
@@ -79,10 +84,10 @@
 					<ActivityTable label="Type" rows={stats.saved} />
 				</section>
 			{/if}
-			{#if stats.people.length}
+			{#if persons.length}
 				<section aria-labelledby="stats-people">
-					<Heading id="stats-people">People</Heading>
-					<ActivityTable label="Person" rows={stats.people.slice(0, PEOPLE)} external />
+					<Heading id="stats-people"><a class="more" href={PEOPLE_STATS}>People</a></Heading>
+					<ActivityTable label="Person" rows={persons.slice(0, PEOPLE)} external />
 				</section>
 			{/if}
 		</div>
@@ -116,6 +121,21 @@
 
 	section > :global(.heading) {
 		margin-bottom: var(--space-4);
+	}
+
+	.more {
+		color: inherit;
+		text-decoration: none;
+	}
+
+	.more::after {
+		content: ' →';
+		color: var(--text-muted);
+	}
+
+	.more:hover {
+		text-decoration: underline;
+		text-underline-offset: var(--underline-offset);
 	}
 
 	.charts {

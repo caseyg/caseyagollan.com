@@ -12,6 +12,9 @@ export const TAGS_CRUMB: Segment = { label: 'Tags', href: '/tags/', icon: '🏷�
 /** The posts as numbers. */
 export const STATS_CRUMB: Segment = { label: 'Stats', href: '/posts/stats/', icon: '📊' };
 
+/** Whose posts the posts answer. */
+export const PEOPLE_CRUMB: Segment = { label: 'People', href: '/posts/stats/people/', icon: '👥' };
+
 /** The page with every way to follow the posts: email and the feeds. */
 export const SUBSCRIBE_CRUMB: Segment = { label: 'Subscribe', href: '/subscribe/', icon: '✉️' };
 

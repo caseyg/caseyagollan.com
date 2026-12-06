@@ -14,6 +14,8 @@ export type CurationAction =
 	| { action: 'unpin'; topic: string; url: string }
 	| { action: 'block-url'; url: string }
 	| { action: 'block-domain'; url: string }
+	| { action: 'unblock-url'; url: string }
+	| { action: 'unblock-domain'; domain: string }
 	| { action: 'attach'; topic: string; url: string };
 
 export const emptyCuration = (): GraphCuration => ({ pinned: {}, blockedUrls: [], blockedDomains: [] });
@@ -171,6 +173,14 @@ export function applyAction(curation: GraphCuration, action: Exclude<CurationAct
 			if (domain) unpinEverywhere(next, (url) => { const host = domainOf(url); return !!host && (host === domain || host.endsWith(`.${domain}`)); });
 			break;
 		}
+		case 'unblock-url': {
+			const key = urlKey(action.url);
+			next.blockedUrls = next.blockedUrls.filter((url) => urlKey(url) !== key);
+			break;
+		}
+		case 'unblock-domain':
+			next.blockedDomains = next.blockedDomains.filter((domain) => domain !== action.domain.toLowerCase());
+			break;
 	}
 	return next;
 }

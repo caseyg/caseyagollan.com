@@ -26,6 +26,8 @@ export interface StatEntry {
 	g?: string[];
 	/** Whose post a like, repost or reply answers: a handle. */
 	a?: string;
+	/** Whose site a like, repost, reply or bookmark answers, when no account is known: `example.com`, `github.com/name`. */
+	o?: string;
 	/** Address and a few words naming it, for posts Casey wrote. */
 	h?: string;
 	l?: string;
@@ -37,6 +39,8 @@ export interface StatsData {
 	tagNames: Record<string, string>;
 	/** Profile addresses by handle. */
 	people: Record<string, string>;
+	/** The names people go by, by handle. */
+	names?: Record<string, string>;
 }
 
 export interface StatRow {
@@ -65,6 +69,8 @@ export interface ActivityRow {
 	ago: number;
 	/** One count per month, oldest first. */
 	months: number[];
+	/** What the row is the sum of, shown when it is opened: a person's accounts and sites. */
+	parts?: ActivityRow[];
 }
 
 export interface WritingRow {
