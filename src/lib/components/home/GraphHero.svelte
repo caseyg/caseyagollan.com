@@ -5,12 +5,14 @@
      */
     import { onMount, untrack } from "svelte";
     import { browser } from "$app/environment";
+    import { replaceState } from "$app/navigation";
+    import { page } from "$app/state";
     import SkillsGraph from "$lib/components/SkillsGraph.svelte";
     import PersistentDocument from "$lib/components/PersistentDocument.svelte";
     import InsightCard from "$lib/components/InsightCard.svelte";
     import { cue } from "$lib/sound.svelte";
     import GraphNodeMenu from "$lib/components/GraphNodeMenu.svelte";
-    import { applyAction, curateInsights, emptyCuration, isPinned, parseCuration, urlKey, type CurationAction, type GraphCuration } from "$lib/graph-curation";
+    import { applyAction, withoutOthersPosts, curateInsights, emptyCuration, isPinned, parseCuration, urlKey, type CurationAction, type GraphCuration } from "$lib/graph-curation";
     import { ownerHint } from "$lib/owner";
     import { GRAPH_MARKDOWN, type Node as GraphNode } from "$lib/data/graph-data";
     import { CENTER, cleanGraph, currentGraph, editGraph, graphHash, graphView, parseGraph, topicName, type GraphEdit, type SavedGraph } from "$lib/graph-markdown";
@@ -30,9 +32,11 @@
         editable?: boolean;
         /** Keeps a new starting text. Throws with what to tell the owner when it couldn't. */
         onsave?: (text: string) => Promise<void>;
+        /** Paths of Casey's own posts: the only post pages of this site that search results may link. */
+        ownPosts?: string[];
     }
 
-    let { size = "screen", intro = HOME_BIO, editable = false, onsave }: Props = $props();
+    let { size = "screen", intro = HOME_BIO, editable = false, onsave, ownPosts = [] }: Props = $props();
     let root: HTMLElement | undefined = $state();
 
     interface Insight {
@@ -212,6 +216,33 @@
 
     // Unfolded, the graph shows every topic at once; folded, only what is around the focused one.
     let showAll = $state(false);
+
+    // The address names the topic in focus and whether everything is unfolded, so coming back finds the graph as it was left.
+    let addressRead = $state(false);
+    function readAddress() {
+        const params = new URL(location.href).searchParams;
+        const topic = params.get("topic");
+        showAll = params.has("unfolded");
+        if (topic && topic !== CENTER && graph.nodes.some((node) => node.id === topic)) {
+            graphFocusNodeId = topic;
+            void handleTopicClick(topic);
+        }
+        addressRead = true;
+    }
+    $effect(() => {
+        if (!addressRead) return;
+        const topic = graphFocusNodeId;
+        const unfolded = showAll;
+        untrack(() => {
+            const address = new URL(location.href);
+            if (topic && topic !== CENTER) address.searchParams.set("topic", topic);
+            else address.searchParams.delete("topic");
+            if (unfolded) address.searchParams.set("unfolded", "");
+            else address.searchParams.delete("unfolded");
+            const next = address.href.replace(/=(?=&|$)/g, "");
+            if (next !== location.href) try { replaceState(next, page.state); } catch { /* The router isn't up yet: the next change writes it. */ }
+        });
+    });
     function foldAll() {
         showAll = false;
         if (graphFocusNodeId !== CENTER) {
@@ -238,7 +269,7 @@
         else if (key === "s" && changed) { event.preventDefault(); void saveGraph(); }
     }
 
-    const hiddenCount = $derived(curation.blockedUrls.length + curation.blockedDomains.length);
+    const hiddenCount = $derived(curation.blockedUrls.length + curation.blockedDomains.length + curation.blockedTopics.length);
 
     $effect(() => {
         const topic = graphFocusNodeId;
@@ -250,7 +281,7 @@
     });
 
     onMount(() => {
-        void Promise.all([loadGraph(), loadCuration()]).then(restoreDraft);
+        void Promise.all([loadGraph().then(readAddress), loadCuration()]).then(restoreDraft);
     });
 
     async function loadCuration() {
@@ -343,8 +374,21 @@
         onRemoveTopic: (topic: string) => { change({ edit: "remove-topic", id: topic }); },
         onConnect: (topic: string) => { connecting = topic; },
         onDisconnect: (source: string, target: string) => { change({ edit: "disconnect", source, target }); },
+        // A link shown under another topic: written into the graph there, and taken from where it was kept.
+        onMoveLink: async (from: string, url: string, to: string) => {
+            const kept = (graph.sources[from] ?? []).find((source) => urlKey(source.url) === urlKey(url));
+            const found = kept ?? sourceFor(from, url);
+            const source: InsightSource = { url, title: found?.title || new URL(url).hostname, page_age: found?.page_age ?? null, cited_text: found?.cited_text ?? null };
+            if (!change({ edit: "add-source", topic: to, source }, { edit: "remove-source", topic: from, url })) throw new Error(`${to} already has that link.`);
+            if (isPinned(from, url, curation)) await curate({ action: "unpin", topic: from, url });
+            if (graphFocusNodeId !== to) {
+                graphFocusNodeId = to;
+                void handleTopicClick(to);
+            }
+        },
         onRemoveLink: (topic: string, url: string) => { change({ edit: "remove-source", topic, url }); },
         onKeepTopic: (parent: string, name: string) => { change({ edit: "add-topic", name, parent }); },
+        onHideTopic: (name: string) => curate({ action: "block-topic", topic: name }),
     };
 
     // Derive loading topics from insights that are currently streaming
@@ -593,7 +637,7 @@
                 currentInsight.isThinking = false;
                 currentInsight.insight = data.insight || "";
                 // Web addresses only: these become links and open in a new tab.
-                currentInsight.sources = cleanSources(data.sources);
+                currentInsight.sources = withoutOthersPosts(cleanSources(data.sources), ownPosts);
                 currentInsight.recommendedTopics = data.recommendedTopics || [];
 
                 // Update the insight in the array to trigger reactivity
@@ -693,6 +737,11 @@
                             <Popover label="Never shown" hideTitle={false} panelClass="graph-hidden">
                                 {#snippet trigger()}<Icon name="eye-off" size={16} />{/snippet}
                                 <RowList flush>
+                                    {#each curation.blockedTopics as topic (topic)}
+                                        <Row title={topic}>
+                                            {#snippet action()}<Button variant="icon" size="sm" icon="close" label="Show {topic} again" onclick={() => curate({ action: "unblock-topic", topic }).catch((cause) => (failure = cause instanceof Error ? cause.message : "That change wasn’t saved."))} />{/snippet}
+                                        </Row>
+                                    {/each}
                                     {#each curation.blockedDomains as domain (domain)}
                                         <Row title={domain}>
                                             {#snippet action()}<Button variant="icon" size="sm" icon="close" label="Show {domain} again" onclick={() => curate({ action: "unblock-domain", domain }).catch((cause) => (failure = cause instanceof Error ? cause.message : "That change wasn’t saved."))} />{/snippet}
@@ -717,7 +766,7 @@
             {/if}
         </div>
         {#if curationMode !== "off"}
-            <GraphNodeMenu bind:this={graphMenu} {...graphMenuHandlers} note={curationMode === "demo" ? "Preview only: not saved." : undefined} />
+            <GraphNodeMenu bind:this={graphMenu} {...graphMenuHandlers} topics={[CENTER, ...doc.topics]} note={curationMode === "demo" ? "Preview only: not saved." : undefined} />
         {/if}
         <div class="pane-bio" class:updating={isDocumentUpdating}>
             <PersistentDocument content={documentContent} isUpdating={isDocumentUpdating} editEvent={currentEditEvent} onAnimationStateChange={handleAnimationStateChange} {editable} start={intro} onsave={saveIntro} />

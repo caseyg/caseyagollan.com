@@ -35,6 +35,9 @@ function parseAction(body: unknown): CurationAction | null {
 			return url ? { action: raw.action, url } : null;
 		case 'unblock-url':
 			return url ? { action: 'unblock-url', url } : null;
+		case 'block-topic':
+		case 'unblock-topic':
+			return topic ? { action: raw.action, topic } : null;
 		case 'unblock-domain':
 			return typeof raw.domain === 'string' && /^[a-z0-9.-]{1,253}$/i.test(raw.domain) ? { action: 'unblock-domain', domain: raw.domain } : null;
 		case 'attach':

@@ -124,7 +124,7 @@
 		{#each data.noteCards as post (post.filePath)}<NoteCard {post} thumbs counts />{/each}
 	</div>
 </section>
-<GraphHero size="band" intro={home.about.intro} editable={home.editable} onsave={(text) => home.save({ intro: text })} />
+<GraphHero size="band" ownPosts={data.ownPosts} intro={home.about.intro} editable={home.editable} onsave={(text) => home.save({ intro: text })} />
 <section class="band band--tight about">
 	<HomeAbout about={home.about} html={home.html} editable={home.editable} save={home.save} />
 </section>

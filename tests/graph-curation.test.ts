@@ -127,3 +127,34 @@ describe('/api/graph-curation', () => {
 		expect(isBlocked('https://spam.example/', curation)).toBe(false);
 	});
 });
+
+import { withoutOthersPosts } from '../src/lib/graph-curation';
+
+describe('withoutOthersPosts', () => {
+	const own = ['/2026/11/14/a-note/'];
+	const urls = (list: string[]) => withoutOthersPosts(list.map((url) => ({ url })), own).map((source) => source.url);
+
+	test('keeps Casey\'s own posts, other pages of the site and other sites', () => {
+		const kept = ['https://caseyagollan.com/2026/11/14/a-note', 'https://caseyagollan.com/2026/11/14/a-note/', 'https://caseyagollan.com/wiki/Design', 'https://example.com/2020/01/01/like/'];
+		expect(urls(kept)).toEqual(kept);
+	});
+
+	test('drops the site\'s pages for other people\'s posts', () => {
+		expect(urls(['https://caseyagollan.com/2018/02/23/99576928562657742/', 'https://www.caseyagollan.com/2020/07/20/a-reply'])).toEqual([]);
+	});
+
+	test('drops the site\'s lists of posts by date', () => {
+		expect(urls(['https://caseyagollan.com/2026/', 'https://caseyagollan.com/2025', 'https://caseyagollan.com/2025/11/', 'https://caseyagollan.com/2025/11/14/'])).toEqual([]);
+	});
+});
+
+describe('removed suggestions', () => {
+	test('a removed topic is no longer suggested, until it is shown again', () => {
+		const insights = new Map([['AI', { sources: [], recommendedTopics: ['watsonx.ai', 'Agents'] }]]);
+		const removed = applyAction(emptyCuration(), { action: 'block-topic', topic: 'Watsonx.ai' });
+		expect((curateInsights(insights, removed).get('AI') as { recommendedTopics: string[] }).recommendedTopics).toEqual(['Agents']);
+		expect(parseCuration(JSON.parse(JSON.stringify(removed))).blockedTopics).toEqual(['Watsonx.ai']);
+		const back = applyAction(removed, { action: 'unblock-topic', topic: 'watsonx.ai' });
+		expect((curateInsights(insights, back).get('AI') as { recommendedTopics: string[] }).recommendedTopics).toEqual(['watsonx.ai', 'Agents']);
+	});
+});

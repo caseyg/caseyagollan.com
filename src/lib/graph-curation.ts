@@ -7,6 +7,8 @@ export interface GraphCuration {
 	blockedUrls: string[];
 	/** Hostnames without `www.`; subdomains are blocked too. */
 	blockedDomains: string[];
+	/** Topics a search may suggest that the graph never draws, as the search named them. */
+	blockedTopics: string[];
 }
 
 export type CurationAction =
@@ -16,9 +18,11 @@ export type CurationAction =
 	| { action: 'block-domain'; url: string }
 	| { action: 'unblock-url'; url: string }
 	| { action: 'unblock-domain'; domain: string }
+	| { action: 'block-topic'; topic: string }
+	| { action: 'unblock-topic'; topic: string }
 	| { action: 'attach'; topic: string; url: string };
 
-export const emptyCuration = (): GraphCuration => ({ pinned: {}, blockedUrls: [], blockedDomains: [] });
+export const emptyCuration = (): GraphCuration => ({ pinned: {}, blockedUrls: [], blockedDomains: [], blockedTopics: [] });
 
 const MAX_TOPIC = 200;
 const MAX_TEXT = 500;
@@ -54,6 +58,13 @@ export function isBlocked(url: string, curation: GraphCuration): boolean {
 	return !!host && curation.blockedDomains.some((domain) => host === domain || host.endsWith(`.${domain}`));
 }
 
+const topicKey = (topic: string) => topic.trim().toLowerCase();
+
+/** A suggested topic the owner removed. */
+export function isBlockedTopic(topic: string, curation: GraphCuration): boolean {
+	return curation.blockedTopics.some((blocked) => topicKey(blocked) === topicKey(topic));
+}
+
 export function isPinned(topic: string, url: string, curation: GraphCuration): boolean {
 	const key = urlKey(url);
 	return (curation.pinned[topic] ?? []).some((source) => urlKey(source.url) === key);
@@ -75,16 +86,19 @@ export function curateSources(topic: string, sources: InsightSource[] = [], cura
 
 /**
  * Every topic's sources as the graph shows them: pinned, then `leading` (such as Casey's own wiki
- * pages), then the topic's search results. Includes topics that only have pinned or leading sources.
+ * pages), then the topic's search results, and its suggested topics without those removed. Includes topics that only have pinned or leading sources.
  */
-export function curateInsights<T extends { sources?: InsightSource[] }>(
+export function curateInsights<T extends { sources?: InsightSource[]; recommendedTopics?: string[] }>(
 	insights: Map<string, T>,
 	curation: GraphCuration,
 	leading: Map<string, InsightSource[]> = new Map()
 ): Map<string, T | { sources: InsightSource[] }> {
 	const result = new Map<string, T | { sources: InsightSource[] }>();
 	const sources = (topic: string, rest: InsightSource[] = []) => curateSources(topic, [...(leading.get(topic) ?? []), ...rest], curation);
-	for (const [topic, insight] of insights) result.set(topic, { ...insight, sources: sources(topic, insight.sources) });
+	for (const [topic, insight] of insights) {
+		const suggested = insight.recommendedTopics?.filter((name) => !isBlockedTopic(name, curation));
+		result.set(topic, { ...insight, sources: sources(topic, insight.sources), ...(suggested ? { recommendedTopics: suggested } : {}) });
+	}
 	for (const topic of [...Object.keys(curation.pinned), ...leading.keys()]) {
 		if (!result.has(topic)) {
 			const list = sources(topic);
@@ -135,6 +149,7 @@ export function parseCuration(value: unknown): GraphCuration {
 			.map((domain) => domain.toLowerCase().replace(/^www\./, ''))
 			.slice(0, MAX_BLOCKED);
 	}
+	if (Array.isArray(raw.blockedTopics)) curation.blockedTopics = raw.blockedTopics.filter((topic): topic is string => !!validTopic(topic)).slice(0, MAX_BLOCKED);
 	return curation;
 }
 
@@ -144,7 +159,7 @@ export function validTopic(value: unknown): string | null {
 
 /** Applies one owner action. `attach` takes the fetched source as a `pin`. Returns a new object. */
 export function applyAction(curation: GraphCuration, action: Exclude<CurationAction, { action: 'attach' }>): GraphCuration {
-	const next: GraphCuration = { pinned: { ...curation.pinned }, blockedUrls: [...curation.blockedUrls], blockedDomains: [...curation.blockedDomains] };
+	const next: GraphCuration = { pinned: { ...curation.pinned }, blockedUrls: [...curation.blockedUrls], blockedDomains: [...curation.blockedDomains], blockedTopics: [...curation.blockedTopics] };
 	switch (action.action) {
 		case 'pin': {
 			const key = urlKey(action.source.url);
@@ -178,6 +193,12 @@ export function applyAction(curation: GraphCuration, action: Exclude<CurationAct
 			next.blockedUrls = next.blockedUrls.filter((url) => urlKey(url) !== key);
 			break;
 		}
+		case 'block-topic':
+			if (!isBlockedTopic(action.topic, next)) next.blockedTopics.push(action.topic);
+			break;
+		case 'unblock-topic':
+			next.blockedTopics = next.blockedTopics.filter((topic) => topicKey(topic) !== topicKey(action.topic));
+			break;
 		case 'unblock-domain':
 			next.blockedDomains = next.blockedDomains.filter((domain) => domain !== action.domain.toLowerCase());
 			break;
@@ -218,4 +239,27 @@ export function pageSummary(html: string, url: string): InsightSource {
 	const title = meta('og:title') ?? (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ? decode(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)![1]) : null);
 	const description = meta('og:description') ?? meta('description');
 	return { url, title: (title || domainOf(url) || url).slice(0, MAX_TEXT), page_age: null, cited_text: description ? description.slice(0, MAX_TEXT) : null };
+}
+
+/** A year's, month's or day's list of posts. */
+const DATE_PATH = /^\/\d{4}(\/\d{2}){0,2}\/?$/;
+const POST_PATH = /^\/\d{4}\/\d{2}\/\d{2}\/[^/]+\/?$/;
+
+/**
+ * Search results without this site's pages for other people's posts (a like, a repost, a reply,
+ * a bookmark) and its lists of posts by date: of the site's post pages, only those listed as Casey's own stay.
+ */
+export function withoutOthersPosts<T extends { url: string }>(sources: T[], ownPosts: Iterable<string>, site = 'caseyagollan.com'): T[] {
+	const own = new Set([...ownPosts].map((path) => path.replace(/\/$/, '')));
+	return sources.filter((source) => {
+		try {
+			const { hostname, pathname } = new URL(source.url);
+			if (hostname.replace(/^www\./, '') !== site) return true;
+			if (DATE_PATH.test(pathname)) return false;
+			if (!POST_PATH.test(pathname)) return true;
+			return own.has(decodeURIComponent(pathname).replace(/\/$/, ''));
+		} catch {
+			return true;
+		}
+	});
 }
