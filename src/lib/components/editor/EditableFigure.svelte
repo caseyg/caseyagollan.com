@@ -4,6 +4,7 @@
 	import { portal } from '$lib/portal';
 	import { sanitizeCaption, type Figure, type FigureAlign } from '$lib/markdown-figure';
 	import { captionMarkdown } from '$lib/caption-markdown';
+	import { pastedAddress } from '$lib/outline-edit';
 
 	interface Props {
 		figure: Figure;
@@ -112,6 +113,10 @@
 	function captionPaste(event: ClipboardEvent) {
 		event.preventDefault();
 		event.stopPropagation();
+		// An address pasted over selected words of a caption links them.
+		const address = photo ? null : pastedAddress(event.clipboardData?.getData('text/plain') ?? '');
+		const words = window.getSelection()?.toString() ?? '';
+		if (address && words.trim() && !pastedAddress(words)) { document.execCommand('createLink', false, address); captionInput(); return; }
 		document.execCommand('insertText', false, event.clipboardData?.getData('text/plain').replace(/\s+/g, ' ') ?? '');
 	}
 </script>
