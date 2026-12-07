@@ -6,8 +6,9 @@
 	import HomeAbout from '$lib/components/home/HomeAbout.svelte';
 	import HomeTextLive from '$lib/components/home/HomeTextLive.svelte';
 	import HomeTile from '$lib/components/home/HomeTile.svelte';
+	import PinBoard, { type Pin } from '$lib/components/home/PinBoard.svelte';
 	import { NoteCard, PostCard } from '$lib/components/posts';
-	import { Corner, MasonryGrid, SegmentedPill } from '$lib/components/ui';
+	import { Corner, Divider, MasonryGrid, SegmentedPill } from '$lib/components/ui';
 	import { liveHomeAbout } from '$lib/home-about-client.svelte';
 	import type { Post } from '$lib/posts-types';
 	import type { PageData } from './$types';
@@ -15,9 +16,11 @@
 	let { data }: { data: PageData } = $props();
 
 	const layouts = [
-		{ value: 'bento', label: 'Bento', href: '/home/options/bento/', icon: '🍱' },
 		{ value: 'paper', label: 'Paper', href: '/home/options/paper/', icon: '📰' },
-		{ value: 'board', label: 'Board', href: '/home/options/board/', icon: '📌' }
+		{ value: 'board', label: 'Board', href: '/home/options/board/', icon: '📌' },
+		{ value: 'broadsheet', label: 'Broadsheet', href: '/home/options/broadsheet/', icon: '🗞️' },
+		{ value: 'scatter', label: 'Scatter', href: '/home/options/scatter/', icon: '🃏' },
+		{ value: 'margins', label: 'Margins', href: '/home/options/margins/', icon: '✏️' }
 	];
 	const layout = $derived(layouts.find((item) => item.value === data.variant) ?? layouts[0]);
 
@@ -25,7 +28,7 @@
 	onMount(() => void home.load());
 
 	const lead = $derived(data.articleCards[0]);
-	const others = $derived(data.articleCards.slice(1));
+	const others = $derived(data.articleCards.slice(1, 4));
 
 	// The board: everything on one wall, writing and the rest shuffled together in a fixed order.
 	type Piece = { key: string; kind: 'article' | 'note' | 'graph' | 'currently' | 'exploring' | 'card' | 'photo'; post?: Post; lead?: boolean };
@@ -40,6 +43,34 @@
 		];
 		return order.filter((piece): piece is Piece => !!piece);
 	});
+	// Scatter: each piece pinned in one of three loose lanes, staggered so they overlap a little.
+	const scatter = $derived.by(() => {
+		const a = data.articleCards;
+		const n = data.noteCards;
+		const at = (key: string, value: Piece | undefined, x: number, y: number, w: number, tilt: number): Pin<Piece> | undefined => (value ? { key, value, x, y, w, tilt } : undefined);
+		const article = (i: number): Piece | undefined => (a[i] ? { key: a[i].filePath, kind: 'article', post: a[i], lead: i === 0 } : undefined);
+		const note = (i: number): Piece | undefined => (n[i] ? { key: n[i].filePath, kind: 'note', post: n[i] } : undefined);
+		return [
+			at('a0', article(0), 0, 0, 34, -1.2),
+			at('card', { key: 'card', kind: 'card' }, 0.62, 3, 24, 2.2),
+			at('n0', note(0), 1, 0, 22, -2.4),
+			at('graph', { key: 'graph', kind: 'graph' }, 0.52, 16, 30, 0.8),
+			at('n1', note(1), 1, 21, 22, 1.6),
+			at('now', { key: 'currently', kind: 'currently' }, 0.02, 35, 26, 1.8),
+			at('a1', article(1), 0.98, 43, 24, -1),
+			at('photo', { key: 'photo', kind: 'photo' }, 0.46, 50, 24, -2.6),
+			at('a2', article(2), 0, 56, 26, -1.6),
+			at('n2', note(2), 1, 62, 22, 2.4),
+			at('exp', { key: 'exploring', kind: 'exploring' }, 0.5, 69, 30, 1.2),
+			at('n3', note(3), 0.03, 76, 24, 1),
+			at('a3', article(3), 0.97, 83, 24, -2),
+			at('n4', note(4), 0.02, 98, 24, -1.4),
+			at('n5', note(5), 0.55, 102, 22, 2)
+		].filter((pin): pin is Pin<Piece> => !!pin);
+	});
+
+	const today = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+
 	// Small leans that never repeat next to each other, the same on every visit.
 	const TILTS = [-1.4, 0.9, -0.4, 1.6, -1, 0.5, 1.2, -0.7, 0.3, -1.6, 1, -0.3, 0.7, -1.1, 1.4];
 </script>
@@ -61,25 +92,25 @@
 {#snippet about(show: ('currently' | 'exploring' | 'card')[], stacked = true)}<div class="about"><HomeAbout about={home.about} html={home.html} editable={home.editable} save={home.save} {show} {stacked} /></div>{/snippet}
 {#snippet sisu()}<img src="/sisu.gif" alt="Monument to Finnish Sisu. Rocks are arranged into a large mound at the edge of a grassy plateau, overlooking fields, forests, and lakes, under a bright cloudy sky." class="sisu" />{/snippet}
 
-{#if data.variant === 'bento'}
-	<!-- Every piece in one grid of tiles: the hello and the h-card on top, writing beside the graph, notes in a row, then Currently, Exploring and the picture. -->
-	<main class="page bento">
-		<div class="b-hello">{@render hello()}</div>
-		<HomeTile area="card" tone="blue">{@render about(['card'])}</HomeTile>
-		{#if lead}<HomeTile area="lead" more={{ label: 'Writing', href: '/type/articles/' }}><PostCard post={lead} featured showType={false} /></HomeTile>{/if}
-		<HomeTile area="list" class="b-list">
-			{#each others as post (post.filePath)}<PostCard {post} compact showType={false} />{/each}
-		</HomeTile>
-		<HomeTile area="graph" flush class="b-graph">{@render graph()}</HomeTile>
-		<div class="b-notes">
-			{#each data.noteCards as post (post.filePath)}<NoteCard {post} fill thumbs counts label />{/each}
-			<a class="b-notes-more" href="/type/notes/">Notes <span aria-hidden="true">↗</span></a>
-		</div>
-		<HomeTile area="now" id="currently">{@render about(['currently'])}</HomeTile>
-		<HomeTile area="exp" id="exploring">{@render about(['exploring'])}</HomeTile>
-		<HomeTile area="photo" flush>{@render sisu()}</HomeTile>
-	</main>
-{:else if data.variant === 'paper'}
+{#snippet piece(p: Piece, tilt: number)}
+	{#if p.kind === 'article' && p.post}
+		<HomeTile {tilt} more={p.lead ? { label: 'Writing', href: '/type/articles/' } : undefined}><PostCard post={p.post} compact={!p.lead} showType={false} /></HomeTile>
+	{:else if p.kind === 'note' && p.post}
+		<HomeTile {tilt} tone="bare" capped><NoteCard post={p.post} fill thumbs counts label /></HomeTile>
+	{:else if p.kind === 'graph'}
+		<HomeTile {tilt} flush class="w-graph">{@render graph()}</HomeTile>
+	{:else if p.kind === 'card'}
+		<HomeTile {tilt} tone="blue">{@render about(['card'])}</HomeTile>
+	{:else if p.kind === 'currently'}
+		<HomeTile {tilt} id="currently">{@render about(['currently'])}</HomeTile>
+	{:else if p.kind === 'exploring'}
+		<HomeTile {tilt} id="exploring" tone="blue">{@render about(['exploring'])}</HomeTile>
+	{:else if p.kind === 'photo'}
+		<HomeTile {tilt} flush>{@render sisu()}</HomeTile>
+	{/if}
+{/snippet}
+
+{#if data.variant === 'paper'}
 	<!-- A front page: the hello across the top, writing and notes down the main column, who Casey is down the side. -->
 	<main class="page paper">
 		<header class="p-hello">{@render hello()}</header>
@@ -105,27 +136,68 @@
 	<main class="page board">
 		<div class="w-hello">{@render hello()}</div>
 		<MasonryGrid items={pieces} key={(piece) => piece.key} minColumnWidth="19rem" minColumnWidthNarrow="100%" label="Casey’s wall">
-			{#snippet item(piece, i)}
+			{#snippet item(p, i)}
 				{@const tilt = TILTS[i % TILTS.length]}
-				<div class="w-piece">
-					{#if piece.kind === 'article' && piece.post}
-						<HomeTile {tilt} more={piece.lead ? { label: 'Writing', href: '/type/articles/' } : undefined}><PostCard post={piece.post} compact={!piece.lead} showType={false} /></HomeTile>
-					{:else if piece.kind === 'note' && piece.post}
-						<HomeTile {tilt} tone="bare" capped><NoteCard post={piece.post} fill thumbs counts label /></HomeTile>
-					{:else if piece.kind === 'graph'}
-						<HomeTile {tilt} flush class="w-graph">{@render graph()}</HomeTile>
-					{:else if piece.kind === 'card'}
-						<HomeTile {tilt} tone="blue">{@render about(['card'])}</HomeTile>
-					{:else if piece.kind === 'currently'}
-						<HomeTile {tilt} id="currently">{@render about(['currently'])}</HomeTile>
-					{:else if piece.kind === 'exploring'}
-						<HomeTile {tilt} id="exploring" tone="blue">{@render about(['exploring'])}</HomeTile>
-					{:else if piece.kind === 'photo'}
-						<HomeTile {tilt} flush>{@render sisu()}</HomeTile>
-					{/if}
-				</div>
+				<div class="w-piece">{@render piece(p, tilt)}</div>
 			{/snippet}
 		</MasonryGrid>
+	</main>
+{:else if data.variant === 'broadsheet'}
+	<!-- A newspaper: the hello as the masthead, a dateline, then columns of writing, notes as briefs, and who Casey is, with rules between. -->
+	<main class="page sheet">
+		<header class="s-mast">
+			{@render hello()}
+			<p class="s-dateline"><span>{today}</span><span>New York City</span><a href="/posts/">Posts ↗</a></p>
+		</header>
+		<div class="s-col s-lead">
+			{#if lead}<PostCard post={lead} featured showType={false} />{/if}
+			<div class="s-graph">{@render graph()}</div>
+		</div>
+		<div class="s-col">
+			{#each others as post, i (post.filePath)}
+				{#if i > 0}<Divider />{/if}
+				<PostCard {post} compact showType={false} />
+			{/each}
+			<Divider />
+			{@render about(['currently'])}
+		</div>
+		<div class="s-col s-briefs">
+			{#each data.noteCards as post (post.filePath)}<HomeTile tone="bare" capped><NoteCard {post} fill byline={false} counts label /></HomeTile>{/each}
+		</div>
+		<div class="s-col">
+			{@render about(['card'])}
+			{@render sisu()}
+			{@render about(['exploring'])}
+		</div>
+	</main>
+{:else if data.variant === 'scatter'}
+	<!-- Everything dropped on a table, overlapping, to be pushed around. -->
+	<main class="page scatter">
+		<div class="w-hello">{@render hello()}</div>
+		<PinBoard pins={scatter} height={132} label="Casey’s table">
+			{#snippet item(p, pin)}{@render piece(p, 0)}{/snippet}
+		</PinBoard>
+	</main>
+{:else}
+	<!-- One reading column down the middle, with notes and who Casey is pinned into the margins on either side. -->
+	<main class="page margins">
+		<header class="m-hello">{@render hello()}</header>
+		<aside class="m-left">
+			{#each data.noteCards as post, i (post.filePath)}
+				<div class="m-pin" style:--nudge="{i % 2 ? 2 : -1}rem"><HomeTile tilt={TILTS[i]} tone="bare" capped><NoteCard {post} fill thumbs counts label /></HomeTile></div>
+			{/each}
+		</aside>
+		<div class="m-column">
+			{#if lead}<PostCard post={lead} featured showType={false} />{/if}
+			{#each others as post (post.filePath)}<Divider /><PostCard {post} compact showType={false} />{/each}
+			<Divider />
+			{@render about(['currently', 'exploring'])}
+		</div>
+		<aside class="m-right">
+			<div class="m-pin" style:--nudge="-2rem"><HomeTile tilt={2} tone="blue">{@render about(['card'])}</HomeTile></div>
+			<div class="m-pin m-graph" style:--nudge="1rem"><HomeTile tilt={-1.4} flush>{@render graph()}</HomeTile></div>
+			<div class="m-pin" style:--nudge="-1rem"><HomeTile tilt={2.6} flush>{@render sisu()}</HomeTile></div>
+		</aside>
 	</main>
 {/if}
 
@@ -157,103 +229,6 @@
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
-	}
-
-	/* Bento */
-	.bento {
-		display: grid;
-		grid-template-columns: repeat(12, minmax(0, 1fr));
-		grid-template-areas:
-			'hello hello hello hello hello hello hello hello card card card card'
-			'lead lead lead lead lead lead lead graph graph graph graph graph'
-			'list list list list list list list list list list list list'
-			'notes notes notes notes notes notes notes notes notes notes notes notes'
-			'now now now now exp exp exp exp exp photo photo photo';
-		gap: var(--space-4);
-		align-items: stretch;
-	}
-
-	/* The graph takes the lead article's height rather than setting it. */
-	.bento :global(.b-graph) {
-		height: 0;
-		min-height: 100%;
-	}
-
-	.bento :global(.b-list) {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: var(--space-5);
-	}
-
-	.b-hello {
-		grid-area: hello;
-		align-self: center;
-		padding-right: var(--space-5);
-	}
-
-	.b-notes {
-		grid-area: notes;
-		position: relative;
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: var(--space-4);
-		height: 16rem;
-	}
-
-	.b-notes-more {
-		position: absolute;
-		right: var(--space-3);
-		bottom: calc(100% + 2px);
-		font-size: var(--fs-xs);
-		line-height: 1;
-		color: var(--text-secondary);
-		text-decoration: none;
-	}
-
-	.bento .about,
-	.board .about {
-		font-size: var(--fs-sm);
-	}
-
-	@media (max-width: 1100px) {
-		.bento {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-			grid-template-areas: 'hello hello' 'card card' 'lead lead' 'list list' 'graph graph' 'notes notes' 'now exp' 'photo photo';
-		}
-
-		.b-notes {
-			height: auto;
-			grid-auto-flow: column;
-			grid-template-columns: none;
-			grid-auto-columns: minmax(17rem, 1fr);
-			overflow-x: auto;
-		}
-
-		.b-notes > :global(*) {
-			height: 16rem;
-		}
-
-		.bento :global(.b-graph) {
-			height: 32rem;
-			min-height: 0;
-		}
-	}
-
-	@media (max-width: 700px) {
-		/* The graph takes the lead article's height rather than setting it. */
-	.bento :global(.b-graph) {
-		height: 0;
-		min-height: 100%;
-	}
-
-	.bento :global(.b-list) {
-			grid-template-columns: minmax(0, 1fr);
-		}
-
-		.bento {
-			grid-template-columns: minmax(0, 1fr);
-			grid-template-areas: 'hello' 'lead' 'list' 'notes' 'graph' 'now' 'exp' 'card' 'photo';
-		}
 	}
 
 	/* Paper */
@@ -371,5 +346,189 @@
 
 	.board :global(.w-graph) {
 		height: 36rem;
+	}
+	.board .about,
+	.scatter .about,
+	.m-right .about {
+		font-size: var(--fs-sm);
+	}
+
+	.scatter :global(.w-graph) {
+		height: 30rem;
+	}
+
+	/* Broadsheet */
+	.sheet {
+		display: grid;
+		grid-template-columns: minmax(0, 1.8fr) minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr);
+		align-items: start;
+	}
+
+	.s-mast {
+		grid-column: 1 / -1;
+		margin-bottom: var(--space-5);
+		padding-block: var(--space-4) 0;
+		border-top: 4px double var(--border-strong);
+		text-align: center;
+	}
+
+	.s-mast .hello {
+		font-size: clamp(2.5rem, 7vw, 6.5rem);
+	}
+
+	.s-dateline {
+		display: flex;
+		justify-content: space-between;
+		margin: var(--space-4) 0 0;
+		padding-block: var(--space-2);
+		border-block: 1px solid var(--border-strong);
+		font-size: var(--fs-xs);
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+	}
+
+	.s-dateline a {
+		color: inherit;
+		text-decoration: none;
+	}
+
+	.s-col {
+		display: grid;
+		gap: var(--space-4);
+		min-width: 0;
+		padding-inline: var(--space-5);
+		border-left: 1px solid var(--border);
+	}
+
+	.s-col .about {
+		font-size: var(--fs-sm);
+	}
+
+	.s-lead {
+		padding-left: 0;
+		border-left: 0;
+	}
+
+	.s-graph {
+		height: 36rem;
+		border-block: 1px solid var(--border);
+	}
+
+	.s-briefs :global(.social-card) {
+		border-width: 0 0 1px;
+		border-radius: 0;
+		padding-inline: 0;
+	}
+
+	.s-col :global(.sisu) {
+		filter: grayscale(1) contrast(1.1);
+	}
+
+	@media (max-width: 1100px) {
+		.sheet {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+
+		.s-lead {
+			grid-column: 1 / -1;
+		}
+
+		.s-col:nth-child(3) {
+			padding-left: 0;
+			border-left: 0;
+		}
+	}
+
+	@media (max-width: 700px) {
+		.sheet {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.s-col {
+			padding-inline: 0;
+			border-left: 0;
+		}
+
+		.s-dateline span:nth-child(2) {
+			display: none;
+		}
+	}
+
+	/* Margins */
+	.margins {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 40rem) minmax(0, 1fr);
+		grid-template-areas: 'left hello right' 'left column right';
+		column-gap: var(--space-6);
+		align-items: start;
+	}
+
+	.m-hello {
+		grid-area: hello;
+		margin-bottom: var(--space-6);
+		text-align: center;
+	}
+
+	.m-column {
+		grid-area: column;
+		display: grid;
+		gap: var(--space-5);
+		min-width: 0;
+	}
+
+	.m-left {
+		grid-area: left;
+	}
+
+	.m-right {
+		grid-area: right;
+	}
+
+	.m-left,
+	.m-right {
+		display: grid;
+		gap: var(--space-6);
+		min-width: 0;
+		padding-top: var(--space-7);
+	}
+
+	.m-pin {
+		translate: var(--nudge) 0;
+	}
+
+	.m-graph {
+		height: 30rem;
+	}
+
+	.m-graph > :global(.home-tile) {
+		height: 100%;
+	}
+
+	@media (max-width: 1100px) {
+		.margins {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+			grid-template-areas: 'hello hello' 'column column' 'left right';
+		}
+
+		.m-pin {
+			translate: none;
+		}
+	}
+
+	@media (max-width: 700px) {
+		.margins {
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-areas: 'hello' 'column' 'right' 'left';
+		}
+	}
+	/* The graph sets its own height where it stacks over the bio. */
+	@media (max-width: 900px) {
+		.s-graph,
+		.p-graph,
+		.m-graph,
+		.board :global(.w-graph),
+		.scatter :global(.w-graph) {
+			height: auto;
+		}
 	}
 </style>
