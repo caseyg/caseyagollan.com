@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { byYear, composerDraftItem, contentDraftItem, filterIndex, kindCounts, kindLabel, mergeDrafts, type IndexItem } from '../src/lib/post-index';
+import { byYear, editLinks, composerDraftItem, contentDraftItem, filterIndex, kindCounts, kindLabel, mergeDrafts, type IndexItem } from '../src/lib/post-index';
 
 const items: IndexItem[] = [
 	{ key: 'a', href: '/a/', kind: 'note', title: 'Café hours on Sunday', date: '2026-12-06', tags: ['food'] },
@@ -35,5 +35,10 @@ describe('post index', () => {
 		expect(merged.map((item) => item.title)).toEqual(['Saved', 'Changelog', 'From Otso']);
 		expect(merged[1]).toMatchObject({ href: '/2026/12/06/changelog/edit/?pr=25', kind: 'article', note: 'Pull request #25' });
 		expect(merged[0]).toMatchObject({ href: '/new/note/?draft=x-1', draftId: 'x-1' });
+	});
+
+	test('the owner’s lines lead to each post’s editor', () => {
+		expect(editLinks([{ key: 'a', href: '/2026/12/06/slug/', kind: 'note', title: 'A', date: '2026-12-06' }, { key: 'b', href: '/2026/12/05/other', kind: 'note', title: 'B', date: '2026-12-05' }]).map((item) => item.href))
+			.toEqual(['/2026/12/06/slug/edit/', '/2026/12/05/other/edit/']);
 	});
 });
