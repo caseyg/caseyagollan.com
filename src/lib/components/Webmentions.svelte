@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import WebmentionList from './WebmentionList.svelte';
 	import { applyModeration, emptyModeration, type ModerationAction } from '$lib/webmentions';
 	import { loadMentions, remark, type MentionsSession, type ShownMention } from '$lib/webmentions-client';
@@ -28,8 +28,21 @@
 				moderation = loaded.moderation;
 			})
 			.catch((cause) => console.error('Webmentions error:', cause))
-			.finally(() => (loading = false));
+			.finally(async () => {
+				loading = false;
+				await tick();
+				revealIfLinked();
+			});
 	});
+
+	/**
+	 * The section only exists once mentions arrive, after the browser has already
+	 * tried (and failed) to jump to #webmentions, so the jump is made here instead.
+	 */
+	function revealIfLinked() {
+		if (location.hash !== '#webmentions') return;
+		document.getElementById('webmentions')?.scrollIntoView({ block: 'start' });
+	}
 
 	/** Shows the change at once and puts it back if it wasn't saved. */
 	async function moderate(change: ModerationAction) {
