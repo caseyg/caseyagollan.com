@@ -202,7 +202,35 @@ export function replyKey(url: string): string {
 
 /** What makes two copies of one response the same: a reply's address, or who liked or reposted. */
 export function responseKey(mention: Pick<StoredMention, 'kind' | 'url' | 'author' | 'source'>): string {
-	return mention.kind === 'like' || mention.kind === 'repost' ? `${mention.kind}|${authorKey(mention)}` : `post|${replyKey(mention.url)}`;
+	return mention.kind === 'like' || mention.kind === 'repost' ? `${mention.kind}|${reactedPost(mention)}|${authorKey(mention)}` : `post|${replyKey(mention.url)}`;
+}
+
+/**
+ * The post a like or repost was given to, by `replyKey`: its address before the `#`, which is how
+ * Bridgy and the direct read both write it (`…/post/3abc#liked_by_did:…`). For a thread, which of
+ * its posts.
+ */
+export function reactedPost(mention: Pick<StoredMention, 'url'>): string {
+	return replyKey(mention.url.split('#')[0]);
+}
+
+export interface Person<T extends StoredMention = StoredMention> {
+	/** The first of their mentions, for their name and picture. */
+	mention: T;
+	/** Every like or repost they gave, such as one on each post of a thread. */
+	all: T[];
+}
+
+/** Mentions grouped by who sent them, in the order each person first appears. */
+export function byPerson<T extends StoredMention>(mentions: T[]): Person<T>[] {
+	const people = new Map<string, Person<T>>();
+	for (const mention of mentions) {
+		const key = authorKey(mention);
+		const person = people.get(key);
+		if (person) person.all.push(mention);
+		else people.set(key, { mention, all: [mention] });
+	}
+	return [...people.values()];
 }
 
 /**
@@ -289,7 +317,8 @@ export function groupMentions<T extends StoredMention>(mentions: T[]): MentionGr
 
 export function countMentions(mentions: StoredMention[]): MentionCounts {
 	const { likes, reposts, replies, links } = groupMentions(mentions);
-	return { like: likes.length, repost: reposts.length, reply: replies.length + links.length };
+	// Someone who liked several posts of a thread is one favorite.
+	return { like: byPerson(likes).length, repost: byPerson(reposts).length, reply: replies.length + links.length };
 }
 
 type Network = 'bluesky' | 'mastodon';
