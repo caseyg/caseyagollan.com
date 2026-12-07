@@ -14,6 +14,8 @@
 	 * `mentions` each copy's mentions become that network's handles. Type @ for mention suggestions.
 	 * With `photos`, every post shows the photos on it: drag one to any post of either thread, or
 	 * use a post's image button. A shared text carries one placement for both networks.
+	 * With `upload`, a post also takes pictures from the device: drop one on it, paste one into
+	 * it, or add one from its image button. They are the copies' alone.
 	 * With `warnings`, each post of a network that has content warnings (Mastodon) gets a button that
 	 * opens its own warning over its text; the warning counts toward that post's characters.
 	 */
@@ -53,6 +55,11 @@
 	let warned = $state({ bluesky: ['Some AI\n\nNotes from the IndieWeb meetup, tidied up.', 'The slides are on the site.'], mastodon: ['Notes from the IndieWeb meetup, tidied up.', 'The slides are on the site.', 'Thanks to everyone who came.'] });
 	let warnedLinked = $state(false);
 	let warnedWarnings = $state({ mastodon: ['Some AI', '', 'Some AI'] });
+	let shots = $state({ bluesky: ['What the new settings look like.', 'And where to find them.'], mastodon: ['What the new settings look like.', 'And where to find them.'] });
+	let shotsLinked = $state(false);
+	let shotPhotos = $state(startPhotos(SAMPLE_PHOTOS.slice(0, 1).map(photo => ({ ...photo, on: {} }))));
+	// Stands in for the site's media host: the picture is read back as a data URL after a moment.
+	const upload = (file: File) => new Promise<string>((resolve) => { const reader = new FileReader(); reader.onload = () => setTimeout(() => resolve(String(reader.result)), 600); reader.readAsDataURL(file); });
 	let unwarned = $state({ bluesky: [note], mastodon: [note] });
 	let unwarnedLinked = $state(true);
 	let unwarnedWarnings = $state({ mastodon: [''] });
@@ -101,6 +108,10 @@
 
 <Story asChild name="Mentions become each network's own">
 	<form class="wide"><SocialCopies networks={both} bind:threads={swap} bind:linked={swapLinked} {accounts} mentions={pairs} /></form>
+</Story>
+
+<Story asChild name="Adding your own pictures">
+	<form class="wide"><SocialCopies networks={both} bind:threads={shots} bind:linked={shotsLinked} bind:photos={shotPhotos} {upload} altLimit={1500} {accounts} /></form>
 </Story>
 
 <Story asChild name="Mastodon content warning">

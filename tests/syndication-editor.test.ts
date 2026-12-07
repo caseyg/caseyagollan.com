@@ -427,3 +427,21 @@ test('automatic delivery sends the post’s own Mastodon warnings, and Bluesky k
  await syndicate('mastodon', { url: 'https://example.com/a/', text: 'x', published: '2026-11-06', idempotencyKey: 'k', thread: ['1', '2', '3'], warning: 'Some AI', postWarnings: ['', 'Spoilers'] }, { mastodon: { instance: 'https://social.coop', token: 't' } }, async (_url, init) => { sent.push(new URLSearchParams(String(init?.body))); return Response.json({ id: String(sent.length), url: `https://social.coop/@caseyg/${sent.length}` }); });
  expect(sent.map(body => body.get('spoiler_text'))).toEqual([null, 'Spoilers', 'Spoilers']);
 });
+
+test('a picture uploaded for the copies alone is placed, kept with them, and offered again', async () => {
+ const { saveEditorThread, ownMedia } = await import('../src/lib/server/publishing/syndication-editor');
+ const app = setup(), publication = await publicationForPost(post, app.config.me);
+ const config = { ...app.config, mediaBaseUrl: 'https://files.example.com/publishing/' };
+ const shot = 'https://files.example.com/publishing/2026/12/shot.png';
+ expect(ownMedia(config)(shot)).toBe(true);
+ for (const other of ['https://elsewhere.example/shot.png', 'https://files.example.com/other/shot.png', 'http://files.example.com/publishing/shot.png', `${shot}?x=1`]) expect(ownMedia(config)(other)).toBe(false);
+ await saveEditorThread(config, post, publication.revision, { bluesky: ['A', 'B'], mastodon: ['A', 'B'] }, [{ url: shot, alt: 'The settings screen', on: { bluesky: 1, mastodon: 1 } }], app.gitFetch);
+ const properties = readDocument(app.content()).properties;
+ expect(properties['syndication-photo']).toEqual([{ value: shot, alt: 'The settings screen' }]);
+ expect(properties['syndication-photo-post']).toEqual([1]);
+ expect(properties.photo).toBeUndefined();
+ const saved = await publicationForPost(parsePost(app.content(), 'notes', '2026-11-06-note.md'), app.config.me);
+ expect(saved.photos).toEqual([{ url: shot, alt: 'The settings screen', post: 1 }]);
+ // A picture from anywhere else is refused.
+ await expect(saveEditorThread(config, post, publication.revision, { bluesky: ['A'] }, [{ url: 'https://elsewhere.example/shot.png', alt: '', on: { bluesky: 0 } }], app.gitFetch)).rejects.toMatchObject({ status: 422 });
+});

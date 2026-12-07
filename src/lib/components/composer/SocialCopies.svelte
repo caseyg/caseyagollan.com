@@ -5,6 +5,8 @@
 	import ThreadComposer from './ThreadComposer.svelte';
 	import ThreadPhotos from './ThreadPhotos.svelte';
 	import PhotoPicker from './PhotoPicker.svelte';
+	import Spinner from '../ui/Spinner.svelte';
+	import { uploadFailure, type Upload } from '$lib/inline-image';
 	import { swapMentions, type MentionPair } from '$lib/mention-swap';
 	import { PHOTO_DRAG_TYPE, canPlace, dropPost, photosOn, placePhoto, postOf, removePhoto, sharePlacement, type ThreadPhoto } from '$lib/thread-photos';
 	import { copyMeasure, warningDrop, warningOf, warningSet, type CopyNetwork, type CopyWarnings } from '$lib/social-copies';
@@ -39,6 +41,14 @@
 		 * its photos and an image button to choose them, and a photo can be dragged to any post of any thread.
 		 */
 		photos?: ThreadPhoto[];
+		/**
+		 * Sends a picture from the device to the site and answers its address. Given, a post also
+		 * takes pictures that aren't the post's own: dropped on it, pasted into it, or added from its
+		 * image button. They go on that post and are the copies' alone.
+		 */
+		upload?: Upload;
+		/** Called when a picture couldn't be uploaded, with what went wrong. */
+		onuploaderror?: (message: string) => void;
 		/** The longest alt text allowed. */
 		altLimit?: number;
 		/**
@@ -59,7 +69,7 @@
 		onremove?: () => void;
 	}
 
-	let { networks, threads = $bindable(), linked = $bindable(), names = service => service, sharedName, id = 'draft', source, accounts = follows.accounts as FollowedAccount[], mentions = [], photos = $bindable(), altLimit, warnings = $bindable(), warningDefaults = {}, warningName = service => `warning-${service}`, attachments: attached, framed = false, onremove }: Props = $props();
+	let { networks, threads = $bindable(), linked = $bindable(), names = service => service, sharedName, id = 'draft', source, accounts = follows.accounts as FollowedAccount[], mentions = [], photos = $bindable(), upload, onuploaderror, altLimit, warnings = $bindable(), warningDefaults = {}, warningName = service => `warning-${service}`, attachments: attached, framed = false, onremove }: Props = $props();
 
 	// One shared thread while linked: the first network's, sent to every network.
 	const shared = $derived(linked && networks.length > 1);
@@ -73,6 +83,21 @@
 	let opened = $state<Record<string, boolean>>({});
 	const isOpen = (service: SocialService, index: number) => !!warningAt(service, index) || !!opened[`${service}-${index}`];
 	const setWarning = (service: SocialService, index: number, text: string) => { warnings = { ...warnings, [service]: warningSet(warnings?.[service], counts[service], index, text) }; };
+	// Pictures from the device, uploaded and put on the post they were dropped on, pasted into or added from.
+	let uploading = $state<Record<string, number>>({});
+	async function addFiles(service: SocialService, index: number, files: File[]) {
+		if (!upload) return;
+		const key = `${service}-${index}`;
+		await Promise.all(files.map(async file => {
+			uploading[key] = (uploading[key] ?? 0) + 1;
+			try {
+				const url = await upload(file);
+				const added = [...(photos ?? []).filter(photo => photo.url !== url), { url, alt: '', on: {} }];
+				photos = canPlace(added, url, services(service), index, counts) ? placePhoto(added, url, services(service), index, counts) : added;
+			} catch (cause) { onuploaderror?.(uploadFailure(file, cause)); }
+			finally { uploading[key] -= 1; }
+		}));
+	}
 	// A post taken out of a thread takes its photos and warning with it; the later posts keep theirs.
 	function removed(service: SocialService, index: number) {
 		const all = services(service);
@@ -186,6 +211,7 @@
 			onsplit={tooLong(network.service) || canThreadAll(network.service) ? () => split(network.service) : undefined}
 			oninput={(index, event) => track(network.service, index, event)}
 			onremoved={(index) => removed(network.service, index)}
+			onfiles={upload && photos ? (index, files) => addFiles(network.service, index, files) : undefined}
 			ontrack={(index, event) => track(network.service, index, event)}
 			accepts={photos?.length ? PHOTO_DRAG_TYPE : undefined} candrop={(index) => hasRoom(network.service, index)}
 			ondropped={(index, url) => place(network.service, index, url)}>
@@ -201,7 +227,8 @@
 				{#each warnable(network.service) as other (other.service)}
 					<Button variant="icon" size="sm" icon="eye-off" label="{other.name} content warning{thread(network.service).length > 1 ? ` on post ${index + 1}` : ''}" pressed={isOpen(other.service, index)} onclick={() => toggleWarning(other.service, index)} />
 				{/each}
-				{#if photos?.length}<PhotoPicker photos={choices(network.service, index)} place={placeName(network.service, index)} ontoggle={(url, on) => on ? takeOff(network.service, url) : place(network.service, index, url)} />{/if}
+				{#if photos?.length || (upload && photos)}<PhotoPicker photos={choices(network.service, index)} place={placeName(network.service, index)} ontoggle={(url, on) => on ? takeOff(network.service, url) : place(network.service, index, url)}
+					onfiles={upload ? (files) => addFiles(network.service, index, files) : undefined} />{/if}
 			{/snippet}
 			{#snippet below(index)}
 				{#if active?.service === network.service && active.index === index && query && suggestions.length}
@@ -211,6 +238,7 @@
 				{/if}
 			{/snippet}
 			{#snippet attachments(index)}
+				{#if uploading[`${network.service}-${index}`]}<Spinner label="Uploading a picture" size={16} />{/if}
 				<ThreadPhotos photos={here(network.service, index)} place={placeName(network.service, index)} {altLimit} dragType={PHOTO_DRAG_TYPE}
 					onalt={describe} onremove={(url) => takeOff(network.service, url)} />
 				{@render attached?.(index, network.service)}

@@ -13,6 +13,7 @@
 	import { altLength, PHOTO_LIMITS, type SocialService } from '$lib/social-text';
 	import { chosenPhotos, startPhotos } from '$lib/thread-photos';
 	import { swapMentions } from '$lib/mention-swap';
+	import { mediaUpload } from '$lib/inline-image';
 	import type { PageData, ActionData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -56,11 +57,19 @@
 	const over = $derived(editors.some(d => thread(d.service).some((text, index) => !text.trim() || !fitsFor(d.service)(text, index))));
 
 	// The post's photos, each on a post of each network's thread; after a failed send, where they were then.
-	let photos = $state(untrack(() => startPhotos((data.signedIn ? data.photos : []).map(photo => {
-		if (!form?.photos) return photo;
-		const sent = form.photos.find(item => item.url === photo.url);
-		return { url: photo.url, alt: sent?.alt ?? photo.alt, on: sent ? sent.on ?? { bluesky: sent.post ?? 0, mastodon: sent.post ?? 0 } : {} };
-	}))));
+	// Pictures uploaded here before a failed send come back too.
+	let photos = $state(untrack(() => {
+		const own = data.signedIn ? data.photos : [];
+		const restore = (photo: { url: string; alt: string; post?: number; on?: Partial<Record<SocialService, number>> }) => {
+			const sent = form?.photos?.find(item => item.url === photo.url);
+			return { url: photo.url, alt: sent?.alt ?? photo.alt, on: sent ? sent.on ?? { bluesky: sent.post ?? 0, mastodon: sent.post ?? 0 } : {} };
+		};
+		if (!form?.photos) return startPhotos(own);
+		return startPhotos([...own.map(restore), ...form.photos.filter(item => !own.some(photo => photo.url === item.url)).map(restore)]);
+	}));
+	// Pictures from the device go to the site's media host, then onto the post they were added to.
+	const upload = $derived(data.signedIn ? mediaUpload(data.csrf) : undefined);
+	let uploadError = $state('');
 	// Alt text fits every network it goes to.
 	const altLimit = $derived(Math.min(...(chosen.length ? chosen : ready).map(d => PHOTO_LIMITS[d.service].alt)));
 	const going = $derived(chosenPhotos(photos, chosen.map(d => d.service), Object.fromEntries(chosen.map(d => [d.service, thread(shared ? chosen[0].service : d.service).length]))));
@@ -90,6 +99,7 @@
 			{/snippet}
 		</ComposerBar>
 		{#if form?.message}<Notice>{form.message}</Notice>{/if}
+		{#if uploadError}<Notice>{uploadError}</Notice>{/if}
 		<form id="syndicate" class="composer" method="POST" onsubmit={(event) => { intent = (event.submitter as HTMLButtonElement | null)?.value || 'send'; sending = true; }}>
 			<input type="hidden" name="intent" value={intent} />
 			<input type="hidden" name="csrf" value={data.csrf} />
@@ -106,7 +116,7 @@
 			{/if}
 
 			{#if ready.length}
-				<SocialCopies networks={chosen} bind:threads bind:linked bind:photos {altLimit} bind:warnings {warningDefaults} source={fullText} mentions={data.mentions} />
+				<SocialCopies networks={chosen} bind:threads bind:linked bind:photos {upload} onuploaderror={(message) => { uploadError = message; }} {altLimit} bind:warnings {warningDefaults} source={fullText} mentions={data.mentions} />
 				{#if photos.length}<input type="hidden" name="photos" value={photoField} />{/if}
 				<ComposerToolbar label="Post to">
 					<CheckboxGroup layout="row" label="Post to" name="targets" bind:value={targets}>
