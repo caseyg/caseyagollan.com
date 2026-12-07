@@ -117,10 +117,20 @@ export interface WritingRow {
 	words: number;
 }
 
+/** A series of a chart: its name, and whether it counts other people's posts, drawn apart from Casey's own. */
+export interface ChartSeries {
+	name: string;
+	aside?: boolean;
+}
+
 export interface PostStats {
 	columns: string[];
 	rows: StatRow[];
+	/** What `months` counts, figure by figure: Casey's own posts by kind, then likes and reposts. */
+	series: ChartSeries[];
 	months: ChartBucket[];
+	/** What `wordMonths` counts: Casey's own posts by kind. */
+	wordSeries: ChartSeries[];
 	wordMonths: ChartBucket[];
 	/** Kinds of Casey's own posts. */
 	types: ActivityRow[];
@@ -186,8 +196,9 @@ const monthIndex = (day: string) => +day.slice(0, 4) * 12 + (+day.slice(5, 7) - 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 const TIP_ITEMS = 5;
-/** How many each list names where a tooltip holds several. */
+/** How many each list names where a tooltip holds several, and where it holds many. */
 const TIP_ITEMS_EACH = 3;
+const TIP_ITEMS_MANY = 2;
 const iconOf = (entry: StatEntry) => POST_TYPE_EMOJI[kindOf(entry) as keyof typeof POST_TYPE_EMOJI];
 
 /**
@@ -206,7 +217,8 @@ export function bucketTip(list: StatEntry[], say: (entry: StatEntry) => string |
 
 /** The tooltip lists of a bar: `behind` holds the posts behind each of its figures, in order. */
 export function bucketTips(behind: StatEntry[][], say?: (entry: StatEntry) => string | undefined): BucketTip[] {
-	return behind.map((list) => bucketTip(list, say, behind.length > 1 ? TIP_ITEMS_EACH : TIP_ITEMS));
+	const most = behind.length > 3 ? TIP_ITEMS_MANY : behind.length > 1 ? TIP_ITEMS_EACH : TIP_ITEMS;
+	return behind.map((list) => bucketTip(list, say, most));
 }
 
 /** A month by its count from year 0: its name, and its page in the posts archive. */
@@ -254,6 +266,11 @@ export function agoLabel(days: number): string {
 	return `${Math.max(1, Math.round(days / 365.25))}y`;
 }
 
+/** Kinds of Casey's own posts in the order the charts stack them from the baseline; kinds not named here come after, as one. */
+const CHART_KINDS = ['photo', 'note', 'reply', 'quotation', 'article', 'bookmark'];
+/** Other people's posts brought back, stacked on top. */
+const CHART_ASIDE = ['like', 'repost'];
+
 const WINDOWS: { label: string; days: number }[] = [
 	{ label: '30 days', days: 30 },
 	{ label: '1 year', days: 365 },
@@ -264,7 +281,7 @@ export function postStats(data: StatsData, now: Date = new Date()): PostStats {
 	const today = todayNumber(now);
 	// Oldest first; a post dated ahead of today (a time zone's doing) counts as today.
 	const entries = data.entries.map((entry) => ({ ...entry, age: Math.max(0, today - dayNumber(entry.d)) })).sort((a, b) => b.age - a.age);
-	const empty: PostStats = { columns: WINDOWS.map(({ label }) => label), rows: [], months: [], wordMonths: [], types: [], saved: [], tags: [], people: [], recent: [], longest: [] };
+	const empty: PostStats = { columns: WINDOWS.map(({ label }) => label), rows: [], series: [], months: [], wordSeries: [], wordMonths: [], types: [], saved: [], tags: [], people: [], recent: [], longest: [] };
 	if (!entries.length) return empty;
 
 	const column = (measure: (within: typeof entries) => string) => WINDOWS.map(({ days }) => measure(entries.filter((entry) => entry.age < days)));
@@ -295,18 +312,32 @@ export function postStats(data: StatsData, now: Date = new Date()): PostStats {
 		const { label, href } = monthPlace(first + index);
 		return { label, values, ...((first + index) % 12 === 0 || index === 0 ? { tick: label.slice(-4) } : {}), ...(behind.some((list) => list.length) ? { href, tips: bucketTips(behind) } : {}) };
 	};
-	const postCounts = inMonth.map((list) => [own(list).length, list.length - own(list).length]);
-	const wordCounts = inMonth.map((list) => [words(list)]);
-
-	const activity = <K extends string>(from: typeof entries, keys: (entry: StatEntry) => K[], describe: (key: K) => Pick<ActivityRow, 'label' | 'href' | 'icon'>): ActivityRow[] =>
-		[...tallyMonths(from, keys, first, span)].map(([key, row]) => ({ ...describe(key), ...row })).sort((a, b) => b.count - a.count || a.ago - b.ago || a.label.localeCompare(b.label));
-
 	const kind = (type: string): Pick<ActivityRow, 'label' | 'href' | 'icon'> => ({
 		label: type === 'quotation' ? 'Quotes' : capital(POST_TYPE_PLURALS[type] ?? type),
 		// Quotes are filed as notes or reposts, so they have no archive page of their own.
 		...(type === 'quotation' ? {} : { href: `/type/${POST_TYPE_PLURALS[type] ?? type}/` }),
 		icon: POST_TYPE_EMOJI[type as keyof typeof POST_TYPE_EMOJI]
 	});
+	// Each kind its own series, in a fixed order so a kind keeps its look; the kinds left over share one.
+	const ownKinds = new Set(entries.filter(isOwn).map(kindOf));
+	const named = CHART_KINDS.filter((type) => ownKinds.has(type));
+	const rest = [...ownKinds].filter((type) => !CHART_KINDS.includes(type));
+	const ownSeries: { name: string; has: (entry: StatEntry) => boolean }[] = [
+		...named.map((type) => ({ name: kind(type).label, has: (entry: StatEntry) => isOwn(entry) && kindOf(entry) === type })),
+		...(rest.length ? [{ name: rest.length === 1 ? kind(rest[0]).label : 'Other', has: (entry: StatEntry) => isOwn(entry) && rest.includes(kindOf(entry)) }] : [])
+	];
+	const asideKinds = new Set(entries.filter((entry) => !isOwn(entry)).map((entry) => entry.t));
+	const asideSeries = [...CHART_ASIDE.filter((type) => asideKinds.has(type)), ...[...asideKinds].filter((type) => !CHART_ASIDE.includes(type))].map((type) => ({
+		name: kind(type).label,
+		has: (entry: StatEntry) => !isOwn(entry) && entry.t === type
+	}));
+	const postSeries = [...ownSeries, ...asideSeries];
+	// Kinds that never carry words, such as bare photos, would only crowd the words legend.
+	const wordSeries = ownSeries.filter(({ has }) => entries.some((entry) => entry.w && has(entry)));
+
+	const activity = <K extends string>(from: typeof entries, keys: (entry: StatEntry) => K[], describe: (key: K) => Pick<ActivityRow, 'label' | 'href' | 'icon'>): ActivityRow[] =>
+		[...tallyMonths(from, keys, first, span)].map(([key, row]) => ({ ...describe(key), ...row })).sort((a, b) => b.count - a.count || a.ago - b.ago || a.label.localeCompare(b.label));
+
 	const types = activity(entries.filter(isOwn), (entry) => [kindOf(entry)], kind);
 	const saved = activity(entries.filter((entry) => entry.s), (entry) => [entry.t], kind);
 	const tags = activity(
@@ -328,8 +359,16 @@ export function postStats(data: StatsData, now: Date = new Date()): PostStats {
 	return {
 		columns: empty.columns,
 		rows,
-		months: postCounts.map((values, index) => bucket(index, values, [own(inMonth[index]), inMonth[index].filter((entry) => !isOwn(entry))])),
-		wordMonths: wordCounts.map((values, index) => bucket(index, values, [own(inMonth[index])])),
+		series: [...ownSeries.map(({ name }) => ({ name })), ...asideSeries.map(({ name }) => ({ name, aside: true }))],
+		months: inMonth.map((list, index) => {
+			const behind = postSeries.map(({ has }) => list.filter(has));
+			return bucket(index, behind.map((part) => part.length), behind);
+		}),
+		wordSeries: wordSeries.map(({ name }) => ({ name })),
+		wordMonths: inMonth.map((list, index) => {
+			const behind = wordSeries.map(({ has }) => list.filter(has));
+			return bucket(index, behind.map((part) => part.reduce((sum, entry) => sum + entry.w, 0)), behind);
+		}),
 		types,
 		saved,
 		tags,
