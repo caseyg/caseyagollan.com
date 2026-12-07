@@ -193,7 +193,7 @@
 
 <svelte:head><title>Edit {kindLabel} — Casey Gollan</title></svelte:head>
 
-<ComposerBar close={{ href: editor.pull ? '/new/' : base, label: editor.pull ? 'Back to the composer' : 'Back to the post' }} title={editor.retype ? undefined : `Edit ${kindLabel}`} icon={kindIcon}>
+<ComposerBar close={{ href: editor.pull ? '/posts/edit/' : base, label: editor.pull ? 'Back to drafts' : 'Back to the post' }} title={editor.retype ? undefined : `Edit ${kindLabel}`} icon={kindIcon}>
 	{#if editor.retype}<PostTypeMenu kind={editor.retype.kind} verb="Edit" notes={typeNotes} onchange={retype} />{/if}
 	{#snippet tools()}
 		{#if unpublished}<HillMenu currentKey={contentDraftKey(base)} fresh={savedHere || !!form?.saved} />{/if}

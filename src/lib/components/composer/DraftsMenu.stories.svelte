@@ -30,9 +30,12 @@
 	</ComposerBar>
 {/snippet}
 
+<!-- One list, last saved first, wherever each draft is kept; a pull request's draft says which. -->
 <Story name="Composer and content drafts" args={{ drafts: composer, content, currentId: composer[0].id }} template={bar} />
+<!-- The private drafts show at once; the content repository's join the list when GitHub answers. -->
 <Story name="Looking on GitHub" args={{ drafts: composer, content: waiting }} template={bar} />
 <Story name="Content drafts only" args={{ content }} template={bar} />
 <Story name="Nothing saved" args={{ drafts: [], content: { drafts: [] } }} template={bar} />
+<!-- A failed lookup lists what could be listed, with no error line. -->
 <Story name="GitHub unavailable" args={{ drafts: composer, content: { drafts: [], error: 'Drafts in the content repository could not be loaded.' } }} template={bar} />
 <Story name="Composer drafts only" args={{ drafts: composer }} template={bar} />
