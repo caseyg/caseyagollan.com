@@ -40,10 +40,24 @@ export const SITE_IDENTITY: SiteIdentity = {
  * above. Posts name it in `fediverse:creator`, so Mastodon credits shared links to that account.
  */
 export function fediverseHandle(identity: SiteIdentity = SITE_IDENTITY): string | undefined {
+	const profile = mastodonProfile(identity);
+	return profile && `@${profile.user}@${profile.host}`;
+}
+
+/**
+ * The Mastodon profile, found by the shape of its address (`https://server/@user`) and never by
+ * its label, which Casey writes freely (such as "🐘 Mastodon").
+ */
+export function mastodonProfile(identity: SiteIdentity = SITE_IDENTITY): { href: string; origin: string; host: string; user: string } | undefined {
 	for (const { href } of identity.profiles) {
-		const url = new URL(href);
-		const user = url.pathname.match(/^\/@([\w.-]+)\/?$/)?.[1];
-		if (user) return `@${user}@${url.hostname}`;
+		let url: URL;
+		try {
+			url = new URL(href);
+		} catch {
+			continue;
+		}
+		const user = url.hostname !== 'bsky.app' ? url.pathname.match(/^\/@([\w.-]+)\/?$/)?.[1] : undefined;
+		if (user) return { href, origin: url.origin, host: url.hostname, user };
 	}
 	return undefined;
 }

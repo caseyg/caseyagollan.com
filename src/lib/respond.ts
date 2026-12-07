@@ -4,7 +4,7 @@
  * through webmention.io, so every route ends up under the post (see `WebmentionList`).
  */
 
-import { SITE_IDENTITY } from './identity';
+import { mastodonProfile, SITE_IDENTITY } from './identity';
 
 /** Where Webmentions for the site go, as the `rel=webmention` link in the root layout says. */
 export const WEBMENTION_ENDPOINT = 'https://webmention.io/caseyagollan.com/webmention';
@@ -41,7 +41,7 @@ export function postCopies(syndication: string[] = []): PostCopies {
 }
 
 /** The Mastodon server the site's own account is on, which visitors without one of their own can use. */
-export const HOME_SERVER = hostOf(SITE_IDENTITY.profiles.find((profile) => profile.label === 'Mastodon')?.href ?? '') || 'social.coop';
+export const HOME_SERVER = hostOf(mastodonProfile()?.href ?? '') || 'social.coop';
 
 /**
  * Turns what a visitor typed for their server into a hostname: `mastodon.social`,
