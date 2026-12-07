@@ -136,7 +136,7 @@
 	<!-- Each person once, with a count when they gave several (one per post of a thread). Moderating lists every one, so each can be hidden. -->
 	{@const people = canModerate && moderating ? mentions.map((mention) => ({ mention, all: [mention] })) : byPerson(mentions)}
 	<div class="facepile">
-		<Heading level={4} size="label"><span aria-hidden="true">{icon}</span> {plural(people.length, word)}</Heading>
+		<Heading level={4} size="label"><span aria-hidden="true">{icon}</span> {plural(mentions.length, word)}</Heading>
 		<ul class="faces">
 			{#each people as { mention: person, all } (person.id)}
 				{@const badge = all.length > 1 ? `${all.length}×` : undefined}

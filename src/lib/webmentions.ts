@@ -317,8 +317,8 @@ export function groupMentions<T extends StoredMention>(mentions: T[]): MentionGr
 
 export function countMentions(mentions: StoredMention[]): MentionCounts {
 	const { likes, reposts, replies, links } = groupMentions(mentions);
-	// Someone who liked several posts of a thread is one favorite.
-	return { like: byPerson(likes).length, repost: byPerson(reposts).length, reply: replies.length + links.length };
+	// Every like counts, also when one person liked several posts of a thread.
+	return { like: likes.length, repost: reposts.length, reply: replies.length + links.length };
 }
 
 type Network = 'bluesky' | 'mastodon';

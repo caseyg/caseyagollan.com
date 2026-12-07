@@ -57,11 +57,11 @@ describe('likes on a thread', () => {
 	const like = (id: number, post: string, who: string, network?: 'bluesky'): StoredMention => ({
 		id, kind: 'like', target: '/2026/12/06/a/', url: `${post}#liked_by_did:plc:${who}`, source: network ? post : 'https://brid.gy/like/x', author: { name: who, url: `https://bsky.app/profile/${who}.example`, photo: '' }, ...(network ? { network } : {})
 	});
-	test('each like keeps its post, and a person counts once', () => {
+	test('each like keeps its post and counts, shown once per person', () => {
 		const likes = [like(1, bsky('a1'), 'grant'), like(2, bsky('a3'), 'grant'), like(3, bsky('a4'), 'grant'), like(4, bsky('a1'), 'gabe')];
 		expect(reactedPost(likes[1])).toBe('bsky:a3');
 		expect(byPerson(likes).map((person) => [person.mention.author.name, person.all.length])).toEqual([['grant', 3], ['gabe', 1]]);
-		expect(countMentions(likes).like).toBe(2);
+		expect(countMentions(likes).like).toBe(4);
 	});
 	test('a Bridgy like and the same like read directly are one, but likes on two posts stay two', () => {
 		const combined = combineResponses([like(1, bsky('a3'), 'grant'), like(2, bsky('a4'), 'grant')], [like(3, bsky('a3'), 'grant', 'bluesky')]);

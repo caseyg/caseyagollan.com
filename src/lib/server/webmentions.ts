@@ -3,6 +3,7 @@ import { sanitize, type Schema } from 'hast-util-sanitize';
 import { toHtml } from 'hast-util-to-html';
 import { readBackfeed, readBackfeedIndex, type BackfeedEnvironment } from './backfeed';
 import {
+	authorKey,
 	combineResponses,
 	countMentions,
 	emptyModeration,
@@ -194,7 +195,12 @@ export async function readCounts(bucket: R2Bucket | undefined): Promise<Record<s
 		entries.map((entry) => ({ ...entry, target: path, url: entry.url ?? entry.source, ...(entry.content ? { text: ' ' } : {}) }) as StoredMention);
 	const counts: Record<string, MentionCounts> = {};
 	for (const path of new Set([...Object.keys(index ?? {}), ...Object.keys(native ?? {})])) {
-		const visible = combineResponses(asMentions(path, index?.[path]), asMentions(path, native?.[path])).filter((mention) => !isHidden(mention, moderation));
+		const read = asMentions(path, native?.[path]);
+		// Entries written before the index kept addresses can't be matched to the post they reacted to: one the network
+		// read gave too (same kind, same person) is that copy, not another favorite.
+		const readBy = new Set(read.map((mention) => `${mention.kind}|${authorKey(mention)}`));
+		const copied = asMentions(path, index?.[path]).filter((mention, at) => index?.[path]?.[at]?.url || !(mention.kind === 'like' || mention.kind === 'repost') || !readBy.has(`${mention.kind}|${authorKey(mention)}`));
+		const visible = combineResponses(copied, read).filter((mention) => !isHidden(mention, moderation));
 		const count = countMentions(visible);
 		if (count.like || count.repost || count.reply) counts[path] = count;
 	}

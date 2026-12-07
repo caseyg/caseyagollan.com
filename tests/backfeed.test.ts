@@ -123,7 +123,7 @@ describe('reading a post’s responses', () => {
 		// Bo liked both Mastodon posts and keeps a like on each; Gus liked and boosted only the second.
 		expect(responses.filter((r) => r.kind === 'like').map((r) => r.author.name).sort()).toEqual(['ANN', 'BO', 'BO', 'DEE', 'GUS', 'PAGE2']);
 		expect(responses.filter((r) => r.kind === 'repost').map((r) => r.author.name).sort()).toEqual(['BO', 'FAY', 'GUS']);
-		expect(countMentions(responses).like).toBe(5);
+		expect(countMentions(responses).like).toBe(6);
 	});
 
 	test('reads likes and reposts on every post of a thread, each kept with its post', async () => {
@@ -224,7 +224,7 @@ describe('combining with Webmentions', () => {
 		expect(mentions.filter((m) => m.kind === 'like' && m.author.url === 'https://mastodon.example/@ann').map((m) => m.id)).toEqual([5]);
 		const counts = await readCounts(store);
 		expect(counts?.[PATH]).toEqual(countMentions(mentions));
-		expect(counts?.[PATH].like).toBe(5);
+		expect(counts?.[PATH].like).toBe(6);
 	});
 });
 
