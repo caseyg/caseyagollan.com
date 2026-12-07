@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/sveltekit';
 import PostMedia from './PostMedia.svelte';
+import { widePicture } from '$lib/storybook/fixtures';
 
 const meta = { title: 'Posts/PostMedia', component: PostMedia, args: { photos: [{ url: '/sisu.gif', alt: 'An animated illustration of Sisu' }] } } satisfies Meta<typeof PostMedia>;
 export default meta;
@@ -12,3 +13,5 @@ export const Audio: Story = { args: { photos: undefined, audio: [{ url: 'https:/
 export const Lead: Story = { args: { lead: true } };
 /** Pictures as small squares in a row, with no captions, for a post in a short list. */
 export const Thumbnails: Story = { args: { thumb: true, photos: [{ url: '/sisu.gif', alt: 'Sisu' }, { url: '/author-avatar.webp', alt: 'Casey Gollan' }] } };
+/** A wide lead across the top of a card: whole, the card's width at most, and capped in height. */
+export const Banner: Story = { args: { lead: true, banner: true, photos: [widePicture] } };

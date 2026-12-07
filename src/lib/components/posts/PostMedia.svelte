@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { MediaItem } from '$lib/posts-types';
+	import type { ImageSize } from '$lib/image-size';
 
 	interface Props {
 		photos?: MediaItem[];
@@ -10,16 +11,28 @@
 		lead?: boolean;
 		/** Small and with no captions, each picture whole and never cropped: an article's lead as a card in a feed shows it (one, at its own shape), or a note's pictures in a row in a short list. */
 		thumb?: boolean;
+		/** An article's lead across the top of its card, for a wide picture: the card's whole width at most, and never taller than a few lines of its words. */
+		banner?: boolean;
+		/** Told a picture's size once the browser has it, for pictures that came without one. */
+		onsize?: (size: ImageSize, item: MediaItem) => void;
 	}
 
-	let { photos, videos, audio, lead = false, thumb = false }: Props = $props();
+	let { photos, videos, audio, lead = false, thumb = false, banner = false, onsize }: Props = $props();
+
+	// A picture may have arrived before the page woke up, so it is asked as well as listened to.
+	function measured(img: HTMLImageElement, item: MediaItem) {
+		const tell = () => { if (img.naturalWidth && img.naturalHeight) onsize?.({ width: img.naturalWidth, height: img.naturalHeight }, item); };
+		if (img.complete) tell();
+		img.addEventListener('load', tell);
+		return { destroy: () => img.removeEventListener('load', tell) };
+	}
 </script>
 
 {#if photos && photos.length > 0}
-	<div class="media" class:lead class:thumb>
+	<div class="media" class:lead class:thumb class:banner>
 		{#each photos as img (img.url)}
 			<figure>
-				<img src={img.url} alt={img.alt ?? 'Photo'} class={lead ? 'u-featured' : 'u-photo'} loading={lead ? 'eager' : 'lazy'} />
+				<img src={img.url} alt={img.alt ?? 'Photo'} class={lead ? 'u-featured' : 'u-photo'} loading={lead ? 'eager' : 'lazy'} width={img.width} height={img.height} use:measured={img} />
 				{#if img.alt && !lead && !thumb}
 					<figcaption>{img.alt}</figcaption>
 				{/if}
@@ -86,6 +99,19 @@
 	.thumb img {
 		width: 100%;
 		height: auto;
+	}
+
+	.banner,
+	.banner figure {
+		margin: 0;
+	}
+
+	/* Whole and at its own shape: as wide as the card allows, short of its own width and of a third of the window's height. */
+	.banner img {
+		width: auto;
+		max-height: min(20rem, 40vh);
+		object-fit: contain;
+		object-position: left;
 	}
 
 	.u-photo,
