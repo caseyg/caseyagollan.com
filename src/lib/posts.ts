@@ -21,19 +21,6 @@ const markdownFiles = import.meta.glob<string>('/content/*/*.md', {
 // Pictures are measured where pages are built or tried out, never by the Worker answering a request.
 export const getAllPosts = createPostReader(markdownFiles, building && !dev, building || dev ? measureImage : undefined);
 
-let draftPaths: string[] | undefined;
-
-/**
- * Content paths (`notes/2026-11-25-slug.md`) whose front matter marks them a draft, as the build
- * found them. The publishing code reads each again from GitHub before listing it.
- */
-export function bundledDraftPaths(): string[] {
-	return (draftPaths ??= Object.entries(markdownFiles).flatMap(([path, markdown]) => {
-		const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(markdown)?.[1] ?? '';
-		return /^(?:draft:\s*true|post-status:\s*['"]?draft['"]?)\s*$/m.test(front) ? [path.replace(/^\/content\//, '')] : [];
-	}));
-}
-
 export async function getPostBySlug(slug: string): Promise<Post | null> {
 	const posts = await getAllPosts();
 	return posts.find(p => p.slug === slug) || null;

@@ -29,3 +29,5 @@ export { default as DraftHillLive } from './DraftHillLive.svelte';
 export { default as ActivityTable } from './ActivityTable.svelte';
 export { default as PostStats } from './PostStats.svelte';
 export { default as PostStatsLive } from './PostStatsLive.svelte';
+export { default as PostIndex } from './PostIndex.svelte';
+export { default as PostsSwitch } from './PostsSwitch.svelte';

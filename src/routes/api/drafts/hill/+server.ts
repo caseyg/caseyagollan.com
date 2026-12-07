@@ -5,7 +5,7 @@ import { ProtocolError } from '$lib/server/publishing/auth';
 import { createDraftStore } from '$lib/server/publishing/composer';
 import { draftsConfig, publishingConfig } from '$lib/server/publishing/config';
 import { listContentDrafts } from '$lib/server/publishing/content-drafts';
-import { bundledDraftPaths } from '$lib/posts';
+import { bundledDraftPaths } from '$lib/server/bundled-drafts';
 import { editorSession, validateEditorSubmission } from '$lib/server/publishing/syndication-editor';
 
 const PRIVATE = { 'cache-control': 'no-store', vary: 'Cookie' };

@@ -1,0 +1,31 @@
+import type { PageServerLoad } from './$types';
+import { bundledDraftPaths } from '$lib/server/bundled-drafts';
+import { composerDraftItem, contentDraftItem, DEMO_DRAFTS, type IndexItem } from '$lib/post-index';
+import { COMPOSER_HEADERS, composerContext } from '$lib/server/publishing/composer-route';
+import { listContentDrafts } from '$lib/server/publishing/content-drafts';
+import { publishingConfig } from '$lib/server/publishing/config';
+
+export const prerender = false;
+
+/**
+ * The owner's drafts, wherever each is kept: the private drafts repository (composer, Quill,
+ * Otso) and the content repository (marked draft on main, or on an open pull request). The
+ * composer's close button comes here. `?owner=demo` off production lists sample drafts.
+ */
+export const load: PageServerLoad = async ({ request, url, platform, setHeaders }) => {
+	setHeaders(COMPOSER_HEADERS);
+	if (url.hostname !== 'caseyagollan.com' && url.searchParams.get('owner') === 'demo') {
+		return { signedIn: true as const, demo: true, csrf: '', drafts: DEMO_DRAFTS, content: Promise.resolve([] as IndexItem[]) };
+	}
+	// Where publishing is off, as on previews, there are no drafts to list: ask to sign in.
+	if (!publishingConfig(platform?.env)) return { signedIn: false as const };
+	const context = await composerContext(request, platform?.env);
+	if (!context) return { signedIn: false as const };
+	let drafts: IndexItem[] = [];
+	try { if (context.drafts) drafts = (await context.drafts.list()).map(composerDraftItem); }
+	catch { /* The list holds what could be listed. */ }
+	// Streamed: the private drafts show while GitHub is read for the content repository's.
+	const content = listContentDrafts(context.config, fetch, bundledDraftPaths())
+		.then(({ drafts: found }) => found.map(contentDraftItem), () => [] as IndexItem[]);
+	return { signedIn: true as const, demo: false, csrf: context.session.csrf, drafts, content };
+};

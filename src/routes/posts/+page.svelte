@@ -1,52 +1,40 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import type { PageData } from './$types';
 	import Nav from '$lib/components/Nav.svelte';
-	import { DraftHillLive, FeedMenu, PostFeed, PostsLayout } from '$lib/components/posts';
-	import { PageHeader, Pagination } from '$lib/components/ui';
+	import { DraftHillLive, FeedMenu, PostIndex, PostsLayout, PostsSwitch } from '$lib/components/posts';
+	import { PageHeader } from '$lib/components/ui';
 	import { postsCrumb } from '$lib/components/posts/trail';
-	import { facetsHref } from '$lib/posts-filter';
+	import type { IndexItem } from '$lib/post-index';
 
 	let { data }: { data: PageData } = $props();
 
-	const filtered = $derived(data.filterLabels.length > 0);
-	const shownLabel = $derived(data.filterLabels.join(', '));
-	// What is in effect, beside the menu that set it.
-	const badge = $derived(data.filterLabels.length > 2 ? `${data.filterLabels.length} filters` : shownLabel || undefined);
-	const pageHref = (page: number) => facetsHref(data.facets, page);
+	let all = $state<IndexItem[]>();
+	let query = $state('');
+	let kinds = $state<string[]>([]);
+	onMount(() => {
+		fetch('/posts/index-data.json')
+			.then((response) => (response.ok ? (response.json() as Promise<IndexItem[]>) : undefined))
+			.then((items) => { if (items) all = items; })
+			.catch(() => {});
+	});
+	const items = $derived(all ?? data.first);
 </script>
 
 <svelte:head>
-	<title>{filtered ? shownLabel : 'Posts'}{data.page > 1 ? ` - Page ${data.page}` : ''} - Casey Gollan</title>
+	<title>Posts - Casey Gollan</title>
 	<meta name="description" content="Posts, notes, and bookmarks by Casey Gollan" />
 	<meta property="og:title" content="Posts - Casey Gollan" />
 	<meta property="og:type" content="website" />
-	{#if filtered}<meta name="robots" content="noindex, follow" />{/if}
 </svelte:head>
 
 <Nav currentPage="posts" />
 
 <PostsLayout>
-	<PageHeader
-		trail={[{ ...postsCrumb(filtered ? undefined : 'all', badge), current: true }]}
-		title={filtered ? shownLabel : 'Posts'}
-	>
+	<PageHeader trail={[{ ...postsCrumb('all'), current: true }]} title="Posts">
 		{#snippet pinned()}<FeedMenu />{/snippet}
+		{#snippet actions()}<PostsSwitch current="posts" />{/snippet}
 	</PageHeader>
-	{#if !filtered && data.page === 1}<DraftHillLive collapsible />{/if}
-	{#if data.totalPosts === 0}
-		<p class="empty">No posts match these filters.</p>
-	{/if}
-	<PostFeed postsByDay={data.postsByDay} />
-	<Pagination
-		label="Posts pagination"
-		page={data.page}
-		totalPages={data.totalPages}
-		href={pageHref}
-	/>
+	<DraftHillLive collapsible />
+	<PostIndex {items} label="Posts" filters={!!all} years bind:query bind:kinds />
 </PostsLayout>
-
-<style>
-	.empty {
-		color: var(--text-muted);
-	}
-</style>

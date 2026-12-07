@@ -293,7 +293,7 @@
 		<PageHeader trail={[{ label: 'Casey Gollan', href: '/', icon: '👋' }]} />
 		<OwnerSignIn title="Sign in to post" />
 	{:else}
-		<ComposerBar close={{ href: '/account', label: 'Close' }}>
+		<ComposerBar close={{ href: '/posts/edit/', label: 'Close' }}>
 			<PostTypeMenu {kind} notes={to => convertFields(kind, to, fieldsFromForm(new URLSearchParams(formEntries('composer')))).notes} onchange={retype} />
 			{#snippet tools()}
 				<HillMenu currentKey={draft ? composerDraftKey(draft.id) : undefined} fresh={fresh || page.url.searchParams.has('saved')} />
