@@ -67,6 +67,8 @@
 	const altOver = $derived(going.some(photo => altLength(photo.alt.trim()) > altLimit));
 
 	let sending = $state(false);
+	// The button pressed. Buttons turn disabled while the form goes, and a browser leaves a disabled button's value out, so it is sent in a field of its own.
+	let intent = $state('');
 	onMount(() => { if (data.signedIn) rememberOwner(true); });
 </script>
 
@@ -80,14 +82,15 @@
 		<ComposerBar close={{ href: postHref, label: 'Back to the post' }} title="Syndicate {kind}" icon="share">
 			{#snippet tools()}<Button variant="icon" icon="article" label="Edit {kind}" href="{postHref}edit/" />{/snippet}
 			{#snippet actions()}
-				{#if ready.length && canSave}<Button type="submit" form="syndicate" name="intent" value="save" disabled={sending || over}>Save thread</Button>{/if}
+				{#if ready.length && canSave}<Button type="submit" form="syndicate" name="intent" value="save" disabled={sending || over}>{sending && intent === 'save' ? 'Saving…' : 'Save thread'}</Button>{/if}
 				{#if ready.length}
-					<Button variant="primary" type="submit" form="syndicate" name="intent" value="send" disabled={sending || !chosen.length || over || altOver}>{sending ? 'Posting…' : 'Post'}</Button>
+					<Button variant="primary" type="submit" form="syndicate" name="intent" value="send" disabled={sending || !chosen.length || over || altOver}>{sending && intent === 'send' ? 'Posting…' : 'Post'}</Button>
 				{/if}
 			{/snippet}
 		</ComposerBar>
 		{#if form?.message}<Notice>{form.message}</Notice>{/if}
-		<form id="syndicate" class="composer" method="POST" onsubmit={() => { sending = true; }}>
+		<form id="syndicate" class="composer" method="POST" onsubmit={(event) => { intent = (event.submitter as HTMLButtonElement | null)?.value || 'send'; sending = true; }}>
+			<input type="hidden" name="intent" value={intent} />
 			<input type="hidden" name="csrf" value={data.csrf} />
 			<input type="hidden" name="revision" value={data.revision} />
 			{#if linked}<input type="hidden" name="linked" value="on" />{/if}
