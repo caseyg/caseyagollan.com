@@ -1,5 +1,5 @@
 import { SITE_IDENTITY } from '../identity';
-import { authorKey, nativeId, targetPath, type StoredMention } from '../webmentions';
+import { authorKey, nativeId, replyKey, targetPath, threadPositions, type StoredMention, type ThreadPosition } from '../webmentions';
 import { blueskyHtml } from './publishing/bluesky-richtext';
 
 /*
@@ -50,7 +50,7 @@ export interface BackfeedState {
 	syncedAt: string;
 }
 
-type IndexEntry = Pick<StoredMention, 'id' | 'kind' | 'author' | 'source' | 'url'> & { content?: boolean };
+type IndexEntry = Pick<StoredMention, 'id' | 'kind' | 'author' | 'source' | 'url' | 'thread'> & { content?: boolean };
 
 export interface BackfeedEnvironment {
 	PUBLISHING_STATE?: R2Bucket;
@@ -136,7 +136,7 @@ function mention(target: string, network: 'mastodon' | 'bluesky', kind: StoredMe
 }
 
 /** Mastodon: replies from the status's context, then who favorited and boosted it. */
-async function readMastodon(copy: Extract<SocialCopy, { network: 'mastodon' }>, target: string, own: Set<string>, fetcher: Fetch): Promise<StoredMention[]> {
+async function readMastodon(copy: Extract<SocialCopy, { network: 'mastodon' }>, target: string, own: Set<string>, fetcher: Fetch, positions: Map<string, ThreadPosition> = new Map()): Promise<StoredMention[]> {
 	const api = `${copy.origin}/api/v1/statuses/${copy.id}`;
 	const context = await getJson(fetcher, `${api}/context`);
 	if (!context.data) return [];
@@ -155,15 +155,24 @@ async function readMastodon(copy: Extract<SocialCopy, { network: 'mastodon' }>, 
 		const continues = httpUrl(status.account?.url) === caseyAccount && skip.has(String(status.in_reply_to_id ?? ''));
 		if (own.has(url) || own.has(httpUrl(status.uri)) || continues) skip.add(String(status.id));
 	}
+	// Casey's later thread posts are kept, numbered, so replies to them can sit under them.
+	const place = (id: string) => {
+		const at = positions.get(replyKey(urls.get(id) ?? ''));
+		return at && at.network === 'mastodon' && at.index > 1 ? at.index : undefined;
+	};
 	for (const status of descendants) {
-		const url = urls.get(String(status.id));
-		if (!url || skip.has(String(status.id)) || (status.visibility !== 'public' && status.visibility !== 'unlisted')) continue;
+		const id = String(status.id);
+		const url = urls.get(id);
+		if (!url || (status.visibility !== 'public' && status.visibility !== 'unlisted')) continue;
+		const thread = skip.has(id) ? place(id) : undefined;
+		if (skip.has(id) && !thread) continue;
 		const parentId = String(status.in_reply_to_id ?? '');
-		const parent = skip.has(parentId) ? undefined : urls.get(parentId);
+		const parent = thread || (skip.has(parentId) && !place(parentId)) ? undefined : urls.get(parentId);
 		out.push(mention(target, 'mastodon', 'reply', url, account(status.account), {
 			published: text(status.created_at) || undefined,
 			html: text(status.content) || undefined,
-			...(parent ? { parent } : {})
+			...(parent ? { parent } : {}),
+			...(thread ? { thread } : {})
 		}));
 	}
 	out.push(...(await mastodonReactions(copy, target, fetcher)));
@@ -214,7 +223,7 @@ interface BlueskyOwner {
 }
 
 /** Bluesky: the whole reply tree in one request, then who liked and reposted the post. */
-async function readBluesky(copy: Extract<SocialCopy, { network: 'bluesky' }>, target: string, own: Set<string>, fetcher: Fetch, owner: BlueskyOwner = {}): Promise<StoredMention[]> {
+async function readBluesky(copy: Extract<SocialCopy, { network: 'bluesky' }>, target: string, own: Set<string>, fetcher: Fetch, owner: BlueskyOwner = {}, positions: Map<string, ThreadPosition> = new Map()): Promise<StoredMention[]> {
 	const uri = `at://${copy.actor}/app.bsky.feed.post/${copy.rkey}`;
 	const thread = await getJson(fetcher, `${BLUESKY_API}app.bsky.feed.getPostThread?${new URLSearchParams({ uri, depth: '20', parentHeight: '0' })}`);
 	const root = thread.data?.thread;
@@ -230,18 +239,23 @@ async function readBluesky(copy: Extract<SocialCopy, { network: 'bluesky' }>, ta
 			// Casey's own thread posts, and Casey's replies continuing them, belong to the post.
 			// Replies a labeller hid stay hidden.
 			const ownPost = child.post.author?.did === root.post?.author?.did && (ownKeys.has(url.split('/').pop()) || parent === undefined);
+			const record = child.post.record ?? {};
+			const said = {
+				published: text(record.createdAt) || text(child.post.indexedAt) || undefined,
+				text: text(record.text) || undefined,
+				html: text(record.text) ? blueskyHtml(record.text, record.facets) : undefined
+			};
 			if (ownPost) {
-				walk(child, parent);
+				// Casey's later thread posts are kept, numbered, so replies to them can sit under them.
+				const at = positions.get(replyKey(url));
+				if (at && at.network === 'bluesky' && at.index > 1) {
+					out.push(mention(target, 'bluesky', 'reply', url, blueskyAuthor(child.post.author), { ...said, thread: at.index }));
+					walk(child, url);
+				} else walk(child, parent);
 				continue;
 			}
 			if (labels.some((label) => label?.val === '!hide' || label?.val === '!takedown')) continue;
-			const record = child.post.record ?? {};
-			out.push(mention(target, 'bluesky', 'reply', url, blueskyAuthor(child.post.author), {
-				published: text(record.createdAt) || text(child.post.indexedAt) || undefined,
-				text: text(record.text) || undefined,
-				html: text(record.text) ? blueskyHtml(record.text, record.facets) : undefined,
-				...(parent ? { parent } : {})
-			}));
+			out.push(mention(target, 'bluesky', 'reply', url, blueskyAuthor(child.post.author), { ...said, ...(parent ? { parent } : {}) }));
 			walk(child, url);
 		}
 	};
@@ -286,8 +300,9 @@ export async function readTarget(target: BackfeedTarget, did: string | undefined
 	const firsts = new Map<string, SocialCopy>();
 	for (const copy of copies) if (!firsts.has(copy.network)) firsts.set(copy.network, copy);
 	const bluesky: BlueskyOwner = { did };
+	const positions = threadPositions(copies.map((copy) => copy.url));
 	for (const copy of firsts.values()) {
-		lists.push(copy.network === 'mastodon' ? await readMastodon(copy, target.path, own, fetcher) : await readBluesky(copy, target.path, own, fetcher, bluesky));
+		lists.push(copy.network === 'mastodon' ? await readMastodon(copy, target.path, own, fetcher, positions) : await readBluesky(copy, target.path, own, fetcher, bluesky, positions));
 	}
 	const read = new Set([...firsts.values()].map((copy) => copy.url));
 	for (const copy of copies.slice(0, MAX_THREAD_POSTS)) {
@@ -382,7 +397,7 @@ export async function syncBackfeed(env: BackfeedEnvironment, fetcher: Fetch = fe
 		try {
 			const responses = await readTarget(target, state.did, fetcher);
 			await bucket.put(postKey(target.path), JSON.stringify(responses), json);
-			if (responses.length) index[target.path] = responses.map(({ id, kind, author, source, url, html, text }) => ({ id, kind, author: { name: author.name, url: author.url, photo: '' }, source, url, ...(html || text ? { content: true } : {}) }));
+			if (responses.length) index[target.path] = responses.map(({ id, kind, author, source, url, html, text, thread }) => ({ id, kind, author: { name: author.name, url: author.url, photo: '' }, source, url, ...(html || text ? { content: true } : {}), ...(thread ? { thread } : {}) }));
 			else delete index[target.path];
 			result.read++;
 			result.responses += responses.length;

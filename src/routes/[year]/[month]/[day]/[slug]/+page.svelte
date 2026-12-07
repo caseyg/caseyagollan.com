@@ -83,7 +83,7 @@
 
 		<RespondBar url="https://caseyagollan.com{permalink}" title={data.post.title} syndication={data.post.syndication} />
 
-		<Webmentions url={permalink} previous={data.post.previousUrls} />
+		<Webmentions url={permalink} previous={data.post.previousUrls} syndication={data.post.syndication} />
 	</article>
 </PostsLayout>
 
