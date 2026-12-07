@@ -15,7 +15,7 @@ import { blueskyHtml } from './publishing/bluesky-richtext';
  * from the prerendered `/backfeed.json`. Recent posts are read often and old ones weekly
  * (`refreshAfter`), a few per cron run. A thread's replies all hang off its first post; favorites
  * and reposts are read from every post of it; each is kept with the post it was given to, and
- * counts show each person once (`countMentions`). Until a bucket has been read once (previews), a post
+ * counts count every favorite and repost (`countMentions`). Until a bucket has been read once (previews), a post
  * page reads its own copies live instead (`readBackfeed`).
  */
 
