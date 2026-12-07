@@ -19,10 +19,19 @@
 		place?: string;
 		/** Called with a photo pressed: to put it on this post, or to take it off when it is here. */
 		ontoggle: (url: string, here: boolean) => void;
+		/** Given, the picker also takes pictures from the device, which are called with here. */
+		onfiles?: (files: File[]) => void;
 		open?: boolean;
 	}
 
-	let { photos, place = 'this post', ontoggle, open = $bindable(false) }: Props = $props();
+	let { photos, place = 'this post', ontoggle, onfiles, open = $bindable(false) }: Props = $props();
+	let input = $state<HTMLInputElement>();
+	function chosen(event: Event) {
+		const field = event.currentTarget as HTMLInputElement;
+		const files = Array.from(field.files ?? []).filter(file => file.type.startsWith('image/'));
+		field.value = '';
+		if (files.length) { open = false; onfiles?.(files); }
+	}
 </script>
 
 <!--
@@ -43,6 +52,12 @@
 				</button>
 			</li>
 		{/each}
+		{#if onfiles}
+			<li>
+				<button type="button" class="choice add" aria-label="Add a picture to {place}" onclick={() => input?.click()}><Icon name="plus" size={20} /></button>
+				<input bind:this={input} type="file" accept="image/*" multiple hidden onchange={chosen} />
+			</li>
+		{/if}
 	</ul>
 </Popover>
 
@@ -54,6 +69,7 @@
 	.choice[aria-pressed='true'] { outline-color: var(--text-primary); }
 	.choice:focus-visible { outline-color: var(--border-strong); }
 	.choice:disabled { opacity: 0.35; cursor: default; }
+	.add { display: grid; place-items: center; color: var(--text-muted); border: 1px dashed var(--border); }
 	.choice img { display: block; width: 100%; height: 100%; object-fit: cover; }
 	.mark { position: absolute; top: var(--space-1); right: var(--space-1); display: grid; place-items: center; min-width: 1.25rem; height: 1.25rem; border-radius: var(--radius-full); background: var(--bg-primary); color: var(--text-primary); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; line-height: 1; }
 	.number { color: var(--text-muted); }

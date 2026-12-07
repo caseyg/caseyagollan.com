@@ -142,7 +142,7 @@ export async function saveEditorThread(config: PublishingConfig, post: Post, rev
  const threads = Object.fromEntries(services.filter(service => drafts[service]?.length).map(service => [service, drafts[service]!])) as Partial<Record<Service, string[]>>;
  const all = Object.values(threads);
  if (!all.length || all.some(posts => posts.length > maxThreadPosts || posts.some(text => typeof text !== 'string' || !text.trim() || text.length > 10000))) throw new ProtocolError(422, 'invalid_request', `A thread has 1–${maxThreadPosts} posts, none of them empty.`);
- const photos = chosenPhotos(publication.photos ?? [], submittedPhotos);
+ const photos = chosenPhotos(publication.photos ?? [], submittedPhotos, ownMedia(config));
  const event: DeliveryEvent = { source: publication.url, revision: publication.revision, action: 'publish', targets: [], syndicateTo: [], text: publication.text, published: publication.published, sourcePath: publication.sourcePath };
  const saved = await recordSyndicationResults(config, event, { webmentions: [], syndication: {}, syndicationStartedAt: {} }, gitFetch, { ...copyEdits(threads, photos, publication.photos ?? []), warnings: warningEdits(publication, warning) });
  if (!saved) throw new ProtocolError(409, 'invalid_request', 'The original post changed. Reload to review the latest version.');
@@ -151,6 +151,17 @@ export async function saveEditorThread(config: PublishingConfig, post: Post, rev
 
 /** A submitted draft as its list of posts; a single string is a one-post thread. */
 const threadOf = (draft: string | string[] | undefined): string[] => draft === undefined ? [] : Array.isArray(draft) ? draft : [draft];
+
+/** A picture on the site's own media host, as an upload from the syndicate page is: a picture for the copies alone. */
+export function ownMedia(config: Pick<PublishingConfig, 'mediaBaseUrl'>): (url: string) => boolean {
+ return url => {
+  if (!config.mediaBaseUrl) return false;
+  try {
+   const base = new URL(config.mediaBaseUrl), link = new URL(url);
+   return link.protocol === 'https:' && link.origin === base.origin && link.pathname.startsWith(base.pathname) && !link.search && !link.hash && !link.username && !link.password;
+  } catch { return false; }
+ };
+}
 
 /** A photo as the syndicate page shows it: the post's photo, its alt text, and the thread post it goes with. */
 export interface ChosenPhoto extends SyndicationPhoto { post?: number }
@@ -161,8 +172,9 @@ export async function postPhotos(config: PublishingConfig, post: Post): Promise<
 /**
  * The photos a submission chose, checked against the post: each one is the post's own,
  * once, with one line of alt text. Alt text may differ from the post's; it is saved back.
+ * A picture uploaded for the copies alone (`uploaded`) is taken too; it is kept with the copies.
  */
-export function chosenPhotos(post: SyndicationPhoto[], submitted: unknown): SyndicationPhoto[] {
+export function chosenPhotos(post: SyndicationPhoto[], submitted: unknown, uploaded: (url: string) => boolean = () => false): SyndicationPhoto[] {
  // Pictures offered from the text but placed nowhere (`on: {}`) go only when chosen.
  if (submitted === undefined) return post.filter(photo => !photo.on || Object.keys(photo.on).length).slice(0, PHOTO_LIMITS.bluesky.count);
  const invalid = () => new ProtocolError(422, 'invalid_request', 'The photos changed since you opened this page. Reload to review the latest version.');
@@ -172,7 +184,7 @@ export function chosenPhotos(post: SyndicationPhoto[], submitted: unknown): Synd
  return submitted.map(item => {
   const photo = item as Partial<ChosenPhoto> | null;
   const index = (value: unknown) => Number.isInteger(value) && (value as number) >= 0 && (value as number) < maxThreadPosts;
-  if (!photo || typeof photo.url !== 'string' || typeof photo.alt !== 'string' || !urls.has(photo.url) || seen.has(photo.url) || (photo.post !== undefined && !index(photo.post))) throw invalid();
+  if (!photo || typeof photo.url !== 'string' || typeof photo.alt !== 'string' || !(urls.has(photo.url) || uploaded(photo.url)) || seen.has(photo.url) || (photo.post !== undefined && !index(photo.post))) throw invalid();
   // `on` names the post in each network's thread; a network it leaves out doesn't get the photo.
   if (photo.on !== undefined && (!photo.on || typeof photo.on !== 'object' || Array.isArray(photo.on) || Object.entries(photo.on).some(([service, post]) => !services.includes(service as Service) || !index(post)))) throw invalid();
   seen.add(photo.url);
@@ -189,7 +201,7 @@ export async function sendEditorDrafts(config: PublishingConfig, post: Post, rev
  if ((!selected.length && !dependencies.syncOnly) || selected.some(service => !services.includes(service as Service))) throw new ProtocolError(422, 'invalid_request', 'Select Bluesky, Mastodon, or both.');
  const destinations = await editorDestinations(config, post);
  const chosen = dependencies.syncOnly ? [] : destinations.filter(destination => selected.includes(destination.service));
- const photos = dependencies.syncOnly ? [] : chosenPhotos(publication.photos ?? [], dependencies.photos);
+ const photos = dependencies.syncOnly ? [] : chosenPhotos(publication.photos ?? [], dependencies.photos, ownMedia(config));
  // The content warnings sent to Mastodon, one per post: as written on the page, else the post's, else the site's.
  const warnings = dependencies.syncOnly ? undefined : warningEdits(publication, dependencies.warning);
  const mastodonWarnings = (warnings ? warnings.mastodon : publication.warnings?.mastodon) ?? [publication.warning ?? ''];

@@ -203,7 +203,9 @@ syndication-photo-post[]=0&syndication-photo-post[]=1
 - The placement properties (`syndication-photo-post` and each network's) run over `photo` and then `syndication-photo`, in that order. A client that knows only `photo` reads the first part of each list as before.
 - It is not part of what makes a post new, and it never shows on the post itself.
 
-On this site the syndicate page offers every picture of the post: its photos, its `featured` picture and the pictures in its text. Those not in `photo` go on no post until one is chosen, and only the ones placed are written to `syndication-photo`.
+It can also hold pictures that are nowhere in the post, made for the copies alone, such as a screenshot: the copies carry them, the post never shows them. This site takes those only from its own media host (uploaded through the media endpoint), so a value can't point a send at someone else's server.
+
+On this site the syndicate page offers every picture of the post: its photos, its `featured` picture and the pictures in its text. A picture can also be dropped on a post of either thread, pasted into it, or added from its image button; it is uploaded and kept in `syndication-photo`. Those not in `photo` go on no post until one is chosen, and only the ones placed are written to `syndication-photo`.
 
 On this site the syndicate page writes these: any of the post's photos can be dragged, or chosen with a post's image button, onto any post of either thread (`src/lib/thread-photos.ts`).
 
