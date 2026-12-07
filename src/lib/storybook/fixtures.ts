@@ -92,7 +92,7 @@ export const tallPicture = { url: stand(695, 909), alt: 'A tall drawing', width:
 export const unmeasuredPicture = { url: stand(1200, 400), alt: 'A wide picture' };
 
 /** A post that went out as a six-post thread on both networks, as Bridgy and the direct read send it back. */
-const threadText = ['', '', 'In a world of sameness, I’ve found myself craving ransom notes.', 'Cut-and-paste notes were, in the movies, a way to avoid the individuality of handwriting.', 'So I tried to collect a typeface from every AI lab.', 'As it turns out, an agent can’t steal fonts from an AI lab. Others refused too.', 'Ultimately, one was my willing accomplice. So I guess it makes sense.'];
+const threadText = ['', 'I wrote about collecting typefaces: https://caseyagollan.com/2026/01/10/storybook-note/', 'In a world of sameness, I’ve found myself craving ransom notes.', 'Cut-and-paste notes were, in the movies, a way to avoid the individuality of handwriting.', 'So I tried to collect a typeface from every AI lab.', 'As it turns out, an agent can’t steal fonts from an AI lab. Others refused too.', 'Ultimately, one was my willing accomplice. So I guess it makes sense.'];
 const threadCopy = (network: 'bluesky' | 'mastodon', index: number): StoredMention => {
 	const url = network === 'bluesky' ? `https://bsky.app/profile/caseyagollan.com/post/3t${index}` : `https://social.coop/@caseyg/90${index}`;
 	return {
@@ -104,7 +104,7 @@ const threadCopy = (network: 'bluesky' | 'mastodon', index: number): StoredMenti
 export const syndicatedThreadLinks = [1, 2, 3, 4, 5, 6].flatMap((i) => [`https://bsky.app/profile/caseyagollan.com/post/3t${i}`]).concat([1, 2, 3, 4, 5, 6].map((i) => `https://social.coop/@caseyg/90${i}`));
 const threadReply = nativeReply(31, 'bluesky', 'Mo Diaz', 'The ransom note bit is great. Which lab said yes?', threadCopy('bluesky', 5));
 export const syndicatedThread: StoredMention[] = [
-	...[2, 3, 4, 5, 6].flatMap((i) => [threadCopy('bluesky', i), threadCopy('mastodon', i)]),
+	...[1, 2, 3, 4, 5, 6].flatMap((i) => [{ ...threadCopy('bluesky', i), network: 'bluesky' as const, thread: i }, { ...threadCopy('mastodon', i), network: 'mastodon' as const, thread: i }]),
 	threadReply,
 	nativeReply(32, 'bluesky', 'Casey Gollan', 'You’ll have to read to the end 🙂', threadReply),
 	nativeReply(33, 'mastodon', 'Nia Shah', 'Love this one.'),

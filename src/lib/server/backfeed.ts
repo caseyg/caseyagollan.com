@@ -141,6 +141,18 @@ async function readMastodon(copy: Extract<SocialCopy, { network: 'mastodon' }>, 
 	const context = await getJson(fetcher, `${api}/context`);
 	if (!context.data) return [];
 	const out: StoredMention[] = [];
+	// The thread's first post, so the thread can be shown from its start.
+	const first = positions.get(replyKey(copy.url));
+	if (first && first.index === 1 && first.total > 1) {
+		const status = await getJson(fetcher, api).catch(() => ({ data: null }));
+		if (status.data) {
+			out.push(mention(target, 'mastodon', 'reply', copy.url, account(status.data.account), {
+				published: text(status.data.created_at) || undefined,
+				html: text(status.data.content) || undefined,
+				thread: 1
+			}));
+		}
+	}
 	const descendants: any[] = Array.isArray(context.data.descendants) ? context.data.descendants : [];
 	// A reply's parent is named by the local id; map ids to addresses. The post itself and the
 	// rest of its own thread are not replies, so their children sit at the top.
@@ -230,6 +242,20 @@ async function readBluesky(copy: Extract<SocialCopy, { network: 'bluesky' }>, ta
 	if (root?.$type !== 'app.bsky.feed.defs#threadViewPost') return [];
 	const out: StoredMention[] = [];
 	const ownKeys = new Set([...own].map((url) => url.split('/').pop()));
+	const said = (post: any) => {
+		const record = post?.record ?? {};
+		return {
+			published: text(record.createdAt) || text(post?.indexedAt) || undefined,
+			text: text(record.text) || undefined,
+			html: text(record.text) ? blueskyHtml(record.text, record.facets) : undefined
+		};
+	};
+	// The thread's first post, so the thread can be shown from its start.
+	const rootUrl = blueskyUrl(root.post);
+	const first = rootUrl ? positions.get(replyKey(rootUrl)) : undefined;
+	if (first && first.index === 1 && first.total > 1) out.push(mention(target, 'bluesky', 'reply', rootUrl, blueskyAuthor(root.post.author), { ...said(root.post), thread: 1 }));
+	// Bluesky sends a long thread only so deep; Casey's posts where it stopped are read again.
+	const cut: { url: string; uri: string }[] = [];
 	const walk = (node: any, parent: string | undefined) => {
 		for (const child of Array.isArray(node?.replies) ? node.replies : []) {
 			if (child?.$type !== 'app.bsky.feed.defs#threadViewPost' || !child.post) continue;
@@ -239,27 +265,27 @@ async function readBluesky(copy: Extract<SocialCopy, { network: 'bluesky' }>, ta
 			// Casey's own thread posts, and Casey's replies continuing them, belong to the post.
 			// Replies a labeller hid stay hidden.
 			const ownPost = child.post.author?.did === root.post?.author?.did && (ownKeys.has(url.split('/').pop()) || parent === undefined);
-			const record = child.post.record ?? {};
-			const said = {
-				published: text(record.createdAt) || text(child.post.indexedAt) || undefined,
-				text: text(record.text) || undefined,
-				html: text(record.text) ? blueskyHtml(record.text, record.facets) : undefined
-			};
 			if (ownPost) {
 				// Casey's later thread posts are kept, numbered, so replies to them can sit under them.
 				const at = positions.get(replyKey(url));
 				if (at && at.network === 'bluesky' && at.index > 1) {
-					out.push(mention(target, 'bluesky', 'reply', url, blueskyAuthor(child.post.author), { ...said, thread: at.index }));
+					out.push(mention(target, 'bluesky', 'reply', url, blueskyAuthor(child.post.author), { ...said(child.post), thread: at.index }));
+					if (!child.replies?.length && Number(child.post.replyCount) > 0) cut.push({ url, uri: text(child.post.uri) });
 					walk(child, url);
 				} else walk(child, parent);
 				continue;
 			}
 			if (labels.some((label) => label?.val === '!hide' || label?.val === '!takedown')) continue;
-			out.push(mention(target, 'bluesky', 'reply', url, blueskyAuthor(child.post.author), { ...said, ...(parent ? { parent } : {}) }));
+			out.push(mention(target, 'bluesky', 'reply', url, blueskyAuthor(child.post.author), { ...said(child.post), ...(parent ? { parent } : {}) }));
 			walk(child, url);
 		}
 	};
 	walk(root, undefined);
+	for (let reads = 0; cut.length && reads < 3; reads++) {
+		const { url, uri: more } = cut.shift()!;
+		const next = await getJson(fetcher, `${BLUESKY_API}app.bsky.feed.getPostThread?${new URLSearchParams({ uri: more, depth: '20', parentHeight: '0' })}`).catch(() => ({ data: null }));
+		if (next.data?.thread?.$type === 'app.bsky.feed.defs#threadViewPost') walk(next.data.thread, url);
+	}
 	owner.did = text(root.post?.author?.did) || undefined;
 	const handle = text(root.post?.author?.handle);
 	owner.handle = handle && handle !== 'handle.invalid' ? handle : undefined;

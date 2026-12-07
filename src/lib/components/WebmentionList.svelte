@@ -4,6 +4,7 @@
 	import ContextMenu, { type ContextMenuItem } from '$lib/components/ui/ContextMenu.svelte';
 	import { authorKey, authorLabel, emptyModeration, groupMentions, markThread, threadShape, type MentionModeration, type ModerationAction, type ReplyNode, type ThreadPost } from '$lib/webmentions';
 	import type { MentionsMode, ShownMention } from '$lib/webmentions-client';
+	import { SITE_IDENTITY } from '$lib/identity';
 
 	interface Props {
 		mentions: ShownMention[];
@@ -19,13 +20,13 @@
 		 * among the mentions show as that thread, numbered, with the replies to each under it.
 		 */
 		syndication?: string[];
-		/** Shows every post of the thread; otherwise those nobody replied to are folded away. */
+		/** Shows every post of the thread; otherwise those between the first and last that nobody answered are folded away. */
 		threadOpen?: boolean;
 		/** Rejects with a message to show. */
 		onModerate?: (change: ModerationAction) => Promise<unknown> | unknown;
 	}
 
-	let { mentions, mode = 'visitor', moderation = emptyModeration(), moderating = $bindable(false), loading = false, syndication = [], threadOpen = $bindable(false), onModerate }: Props = $props();
+	let { mentions, mode = 'visitor', moderation = emptyModeration(), moderating = $bindable(false), loading = false, syndication = [], threadOpen = false, onModerate }: Props = $props();
 
 	const canModerate = $derived(mode !== 'visitor');
 	const showing = $derived(canModerate && moderating ? mentions : mentions.filter((mention) => !mention.hidden));
@@ -36,19 +37,25 @@
 	const replyCount = $derived(size(thread) + groups.links.length);
 
 	type ThreadRow = { post: ThreadPost<ShownMention> } | { folded: ThreadPost<ShownMention>[] };
-	/** The thread as shown: every post when open, otherwise runs of posts nobody answered folded into one row. */
+	/**
+	 * The thread as shown: every post when open; otherwise its first and last posts and any that
+	 * were answered, with each run between them folded into one dotted row.
+	 */
 	function threadRows(posts: ThreadPost<ShownMention>[], open: boolean): ThreadRow[] {
-		if (open) return posts.map((post) => ({ post }));
 		const rows: ThreadRow[] = [];
-		for (const post of posts) {
+		posts.forEach((post, i) => {
 			const last = rows.at(-1);
-			if (post.replies.length) rows.push({ post });
+			if (open || post.replies.length || i === 0 || i === posts.length - 1) rows.push({ post });
 			else if (last && 'folded' in last) last.folded.push(post);
 			else rows.push({ folded: [post] });
-		}
-		return rows;
+		});
+		// A fold hiding a single post saves nothing.
+		return rows.flatMap((row) => ('folded' in row && row.folded.length === 1 ? [{ post: row.folded[0] }] : [row]));
 	}
-	const foldable = $derived(shape.threads.some((t) => t.posts.some((post) => !post.replies.length)));
+	/** Each network's thread opens and folds on its own. */
+	let opened = $state<Record<string, boolean>>({});
+	const isOpen = (network = 'both') => opened[network] ?? threadOpen;
+	const foldable = (posts: ThreadPost<ShownMention>[]) => threadRows(posts, false).some((row) => 'folded' in row);
 	const hiddenCount = $derived(mentions.filter((mention) => mention.hidden).length);
 	const any = $derived(showing.length > 0);
 
@@ -171,13 +178,16 @@
 {/snippet}
 
 {#snippet threadItem(post: ThreadPost<ShownMention>)}
-	{@const shown = post.copies.find((copy) => copy.html) ?? post.copies[0]}
+	<!-- One network's copy throughout (Bluesky first), so the date doesn't switch post to post. -->
+	{@const shown = post.copies[0]}
+	{@const links = [...new Map(post.copies.map((copy) => [copy.url, copy])).values()]}
 	<li class="thread-item reply-item">
 		<div class="reply" class:hidden={post.copies.every((copy) => copy.hidden)}>
-			<Avatar src={shown.author.photo} name={shown.author.name} size="md" />
+			<!-- Casey's own posts wear the site's own picture, not whichever network's profile sent the copy. -->
+			<Avatar src={SITE_IDENTITY.photo} name={SITE_IDENTITY.name} size="md" />
 			<div class="reply-body">
 				<div class="reply-author">
-					<a href={shown.author.url || shown.url} target="_blank" rel="noopener">{shown.author.name || authorKey(shown)}</a>
+					<a href="/">{SITE_IDENTITY.name}</a>
 					<Chip variant="soft" size="xs" aria-label="Post {post.index} of {post.total}">{post.index}/{post.total}</Chip>
 				</div>
 				<div class="reply-content">
@@ -187,7 +197,7 @@
 					{#if shown.published}
 						<time datetime={shown.published}>{new Date(shown.published).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</time>
 					{/if}
-					{#each post.copies as copy, i (copy.id)}
+					{#each links as copy, i (copy.id)}
 						{#if shown.published || i}<span aria-hidden="true">·</span>{/if}
 						<a href={copy.url} target="_blank" rel="noopener">{where(copy)}</a>
 					{/each}
@@ -230,17 +240,17 @@
 			<div class="thread">
 				<div class="thread-header">
 					<Heading level={4} size="label"><span aria-hidden="true">🧵</span> {threadLabel(t.network, t.total)}</Heading>
-					{#if foldable}
-						<Button variant="quiet" size="sm" pressed={threadOpen} onclick={() => (threadOpen = !threadOpen)}>{threadOpen ? 'Fold thread' : 'Show full thread'}</Button>
+					{#if foldable(t.posts)}
+						<Button variant="quiet" size="sm" pressed={isOpen(t.network)} onclick={() => (opened[t.network ?? 'both'] = !isOpen(t.network))}>{isOpen(t.network) ? 'Fold thread' : 'Show full thread'}</Button>
 					{/if}
 				</div>
 				<ol class="reply-list thread-list">
-					{#each threadRows(t.posts, threadOpen) as row, i (i)}
+					{#each threadRows(t.posts, isOpen(t.network)) as row, i (i)}
 						{#if 'post' in row}
 							{@render threadItem(row.post)}
 						{:else}
 							<li class="thread-item reply-item thread-folded">
-								<Button variant="quiet" size="sm" onclick={() => (threadOpen = true)}>{plural(row.folded.length, 'more post')}</Button>
+								<Button variant="quiet" size="sm" onclick={() => (opened[t.network ?? 'both'] = true)}>{plural(row.folded.length, 'more post')}</Button>
 							</li>
 						{/if}
 					{/each}
