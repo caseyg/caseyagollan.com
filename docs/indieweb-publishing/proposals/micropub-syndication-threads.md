@@ -14,6 +14,7 @@ A long post often goes to Bluesky or Mastodon as a thread: several short posts, 
 | One network's own copy, where it differs from the shared one | `syndication-thread-<network>` | post property |
 | Which post each photo goes on, parallel to `photo` | `syndication-photo-post` | post property |
 | One network's own photo placement, where it differs | `syndication-photo-post-<network>` | post property |
+| Pictures from the post's text the copies carry, beside `photo` | `syndication-photo` | post property |
 | The server stores threads, and the limits to split by | `syndication-thread` | `q=config` |
 | Every post of a sent thread, first post first | `syndication` | post property (existing) |
 
@@ -91,6 +92,8 @@ Diffs are against the [Micropub living standard](https://micropub.spec.indieweb.
 +  network-properties:   per network, the post property that holds that network's own
 +                        copy (syndication-thread-bluesky, …)
 +  photo-property:       the post property that places photos (syndication-photo-post)
++  copy-photo-property:  the post property that lists pictures from the text the copies
++                        carry (syndication-photo)
 +  network-photo-properties:  per network, the post property that holds that network's
 +                        own placement (syndication-photo-post-bluesky, …)
 +  max-posts:            the most posts a thread can have
@@ -114,6 +117,7 @@ Example response from this site:
     "property": "syndication-thread",
     "network-properties": { "bluesky": "syndication-thread-bluesky", "mastodon": "syndication-thread-mastodon" },
     "photo-property": "syndication-photo-post",
+    "copy-photo-property": "syndication-photo",
     "network-photo-properties": { "bluesky": "syndication-photo-post-bluesky", "mastodon": "syndication-photo-post-mastodon" },
     "max-posts": 20,
     "max-photos-per-post": 4,
@@ -181,6 +185,21 @@ syndication-photo-post-mastodon[]=0&syndication-photo-post-mastodon[]=-1&syndica
 - A network with its own placement uses it; a network without one follows `syndication-photo-post`. A client that knows only the shared property still places every photo somewhere sensible, so a server SHOULD keep the shared property in step with one of the networks when it writes the others.
 - A post number past the end of that network's thread means its last post, as for the shared property.
 - It is not part of what makes a post new.
+
+### Pictures from the text
+
+An article's pictures usually sit in its text, not in `photo`, and adding them to `photo` would show them a second time on the post. `syndication-photo` lists the ones the social copies carry:
+
+```
+syndication-photo[]=https://example.com/stairwell.jpg
+syndication-photo-post[]=0&syndication-photo-post[]=1
+```
+
+- Each value is an https URL, or in the JSON syntax `{ "value": "…", "alt": "…" }`; the alt text is the copy's, and the text's own alt is used when there is none.
+- The placement properties (`syndication-photo-post` and each network's) run over `photo` and then `syndication-photo`, in that order. A client that knows only `photo` reads the first part of each list as before.
+- It is not part of what makes a post new, and it never shows on the post itself.
+
+On this site the syndicate page offers every picture of the post: its photos, its `featured` picture and the pictures in its text. Those not in `photo` go on no post until one is chosen, and only the ones placed are written to `syndication-photo`.
 
 On this site the syndicate page writes these: any of the post's photos can be dragged, or chosen with a post's image button, onto any post of either thread (`src/lib/thread-photos.ts`).
 

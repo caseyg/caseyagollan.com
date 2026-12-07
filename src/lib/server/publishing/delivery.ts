@@ -11,8 +11,8 @@ import { sendWebmention } from './webmention';
 import { syndicate, syndicationKey, type SentPart, type SyndicationConfig } from './syndication';
 import { PHOTO_LIMITS } from '../../social-text';
 import { preparePhotos, type PhotoSources, type PreparedPhoto, type SyndicationPhoto } from './syndication-photos';
-import { editorPhotos, photosWithAlts } from './photo-properties';
-import { NETWORK_PHOTO_POST_PROPERTIES, storedPhotoPosts, storedThread, threadUpdate, type ThreadEdits } from './syndication-thread';
+import { altText, editorPhotos, photosWithAlts } from './photo-properties';
+import { COPY_PHOTO_PROPERTY, NETWORK_PHOTO_POST_PROPERTIES, storedCopyPhotos, storedPhotoPosts, storedThread, threadUpdate, type ThreadEdits } from './syndication-thread';
 import { photosFor } from '../../thread-photos';
 import { readTemplates } from './syndication-templates';
 
@@ -224,14 +224,25 @@ export async function recordSyndicationResults(config: PublishingConfig, event: 
  // A post already linked under another form of the same URL (Bluesky DID vs handle) is not added twice.
  const known = new Set(existing.map(value => syndicationKey(String(value))));
  const missing = urls.filter(url => !known.has(syndicationKey(url)));
- const stored = editorPhotos(properties);
- const changedAlts = stored.some(photo => alts[photo.url] !== undefined && alts[photo.url] !== photo.alt);
+ const attached = editorPhotos(properties);
+ const changedAlts = attached.some(photo => alts[photo.url] !== undefined && alts[photo.url] !== photo.alt);
+ // Pictures from the text the copies carry: rewritten with a new placement, else kept with any new alt text.
+ const oldCopyPhotos = storedCopyPhotos(properties);
+ const placing = !!edits.photoPosts || !!edits.networkPhotoPosts;
+ const attachedUrls = new Set(attached.map(photo => photo.url));
+ const copyPhotos = placing ? Object.keys(alts).filter(url => !attachedUrls.has(url)).map(url => ({ url, alt: altText(alts[url]) })) : oldCopyPhotos.map(photo => ({ ...photo, alt: alts[photo.url] !== undefined ? altText(alts[photo.url]) : photo.alt }));
+ const copyPhotoValues = copyPhotos.map(photo => photo.alt ? { value: photo.url, alt: photo.alt } : photo.url);
+ const changedCopyPhotos = JSON.stringify(copyPhotoValues) !== JSON.stringify(properties[COPY_PHOTO_PROPERTY] ?? []);
+ // The placement properties run over the attached photos, then the text's.
+ const stored = [...attached, ...copyPhotos];
+ const oldStored = [...attached, ...oldCopyPhotos];
  // The thread and photo placement are stored only when they differ from what the post has.
  const oldPosts = storedPhotoPosts(properties);
- const photoPosts = edits.photoPosts ? stored.map((photo, index) => edits.photoPosts![photo.url] ?? oldPosts[index] ?? 0) : undefined;
+ const oldPostOf = new Map(oldStored.map((photo, index) => [photo.url, oldPosts[index] ?? 0]));
+ const photoPosts = edits.photoPosts ? stored.map(photo => edits.photoPosts![photo.url] ?? oldPostOf.get(photo.url) ?? 0) : undefined;
  const thread = edits.thread && JSON.stringify(edits.thread.length > 1 ? edits.thread : []) !== JSON.stringify(storedThread(properties) ?? []) ? edits.thread : undefined;
- const placed = photoPosts && JSON.stringify(photoPosts.some(Boolean) ? photoPosts : []) !== JSON.stringify(oldPosts.some(Boolean) ? stored.map((_, index) => oldPosts[index] ?? 0) : []) ? photoPosts : undefined;
- const copies: ThreadEdits = { ...(thread ? { thread } : {}), ...(placed ? { photoPosts: placed } : {}) };
+ const placed = photoPosts && JSON.stringify(photoPosts.some(Boolean) ? photoPosts : []) !== JSON.stringify(oldPosts.some(Boolean) ? oldStored.map((_, index) => oldPosts[index] ?? 0) : []) ? photoPosts : undefined;
+ const copies: ThreadEdits = { ...(thread ? { thread } : {}), ...(placed || (photoPosts && changedCopyPhotos) ? { photoPosts: photoPosts! } : {}), ...(changedCopyPhotos ? { copyPhotos: copyPhotoValues } : {}) };
  for (const service of services) {
   const own = edits.threads?.[service];
   if (own && JSON.stringify(own) !== JSON.stringify(storedThread(properties, service) ?? [])) copies.threads = { ...copies.threads, [service]: own };
@@ -241,7 +252,7 @@ export async function recordSyndicationResults(config: PublishingConfig, event: 
  }
  const copied = Object.keys(copies).length > 0;
  if (!missing.length && !changedAlts && !copied) return true;
- const photo = changedAlts ? photosWithAlts(properties.photo ?? [], stored.map(photo => alts[photo.url] ?? photo.alt)) : undefined;
+ const photo = changedAlts ? photosWithAlts(properties.photo ?? [], attached.map(photo => alts[photo.url] ?? photo.alt)) : undefined;
  const threaded = copied ? threadUpdate(copies) : { replace: {}, delete: [] };
  const message = missing.length ? `Record syndication links${changedAlts ? ' and photo alt text' : ''}${copied ? ' and thread' : ''}` : 'Save syndication thread';
  await store.write(file.path, updateDocument(file.content, { ...(missing.length ? { add: { syndication: missing } } : {}), replace: { ...(photo ? { photo } : {}), ...threaded.replace }, ...(threaded.delete.length ? { delete: threaded.delete } : {}) }), { sha: file.sha, expectedHead: head, message });

@@ -51,14 +51,14 @@ test('a send carries each photo with its post per network, and only the networks
 
 test('mentions turn into the other network’s handle for people known on both', () => {
 	const pairs = mentionPairs(
-		[{ members: ['@aaronpk.com', '@aaronpk@aaronparecki.com', 'aaronparecki.com'] }, { members: ['@two.bsky.social', '@two@a.example', '@two@b.example'] }],
+		[{ members: ['@caseyagollan.com', '@caseyg@social.coop', 'caseyagollan.com'] }, { members: ['@two.bsky.social', '@two@a.example', '@two@b.example'] }],
 		[{ service: 'bluesky', handle: 'Erin.bsky.social', name: 'Erin K' }, { service: 'mastodon', handle: 'erin@xoxo.zone', name: 'Erin K' }, { service: 'bluesky', handle: 'solo.bsky.social', name: 'Solo' },
-			{ service: 'bluesky', handle: 'aaronpk.com', name: 'Aaron' }, { service: 'mastodon', handle: 'other@example.social', name: 'Aaron' }]);
+			{ service: 'bluesky', handle: 'caseyagollan.com', name: 'Casey' }, { service: 'mastodon', handle: 'other@example.social', name: 'Aaron' }]);
 	// A person with two handles on one network is not guessed at; a grouped person wins over a shared name.
-	expect(pairs).toEqual([{ bluesky: 'aaronpk.com', mastodon: 'aaronpk@aaronparecki.com' }, { bluesky: 'erin.bsky.social', mastodon: 'erin@xoxo.zone' }]);
-	const text = 'cc @aaronpk.com, (@Erin.bsky.social) and @solo.bsky.social. Mail me@aaronpk.com';
-	expect(swapMentions(text, 'mastodon', pairs)).toBe('cc @aaronpk@aaronparecki.com, (@erin@xoxo.zone) and @solo.bsky.social. Mail me@aaronpk.com');
+	expect(pairs).toEqual([{ bluesky: 'caseyagollan.com', mastodon: 'caseyg@social.coop' }, { bluesky: 'erin.bsky.social', mastodon: 'erin@xoxo.zone' }]);
+	const text = 'cc @caseyagollan.com, (@Erin.bsky.social) and @solo.bsky.social. Mail me@caseyagollan.com';
+	expect(swapMentions(text, 'mastodon', pairs)).toBe('cc @caseyg@social.coop, (@erin@xoxo.zone) and @solo.bsky.social. Mail me@caseyagollan.com');
 	expect(swapMentions(swapMentions(text, 'mastodon', pairs), 'bluesky', pairs)).toBe(text.replace('Erin', 'erin'));
 	expect(swapMentions(text, 'bluesky', pairs)).toBe(text);
-	expect(swapMentions('Thanks @aaronpk@aaronparecki.com.', 'bluesky', pairs)).toBe('Thanks @aaronpk.com.');
+	expect(swapMentions('Thanks @caseyg@social.coop.', 'bluesky', pairs)).toBe('Thanks @caseyagollan.com.');
 });

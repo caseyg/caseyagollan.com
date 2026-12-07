@@ -18,8 +18,8 @@
 	const { Story } = defineMeta({ title: 'Composer/SocialCopies', component: SocialCopies, tags: ['!autodocs'] });
 	const both = [COPY_NETWORKS.bluesky, COPY_NETWORKS.mastodon];
 	const accounts: FollowedAccount[] = [
-		{ service: 'bluesky', handle: 'aaronpk.com', name: 'Aaron Parecki' },
-		{ service: 'mastodon', handle: 'aaronpk@aaronparecki.com', name: 'Aaron Parecki' }
+		{ service: 'bluesky', handle: 'caseyagollan.com', name: 'Casey Gollan' },
+		{ service: 'mastodon', handle: 'caseyg@social.coop', name: 'Casey Gollan' }
 	];
 	const note = 'Question for #indieweb folks who POSSE: how do you deal with @ mentions across platforms where people have different handles?';
 	const long = `${note}\n\n- post mentions across sites even if they only work on one\n- remove mentions from posts\n- adapt mentions to each site\n\nI keep going back and forth. Posting the same mention everywhere is simplest, but a handle that resolves on Bluesky is dead text on Mastodon, and the other way round. Removing them loses the point of mentioning someone. Adapting them means keeping a table of who is who on each network, which is what I have started doing.`;
@@ -28,7 +28,7 @@
 <script lang="ts">
 	let shared = $state({ bluesky: [note], mastodon: [note] });
 	let sharedLinked = $state(true);
-	let separate = $state({ bluesky: ['How do you handle @ mentions when you POSSE? cc @aaronpk.com'], mastodon: ['How do you handle @ mentions when you POSSE? cc @aaronpk@aaronparecki.com'] });
+	let separate = $state({ bluesky: ['How do you handle @ mentions when you POSSE? cc @caseyagollan.com'], mastodon: ['How do you handle @ mentions when you POSSE? cc @caseyg@social.coop'] });
 	let separateLinked = $state(false);
 	let thread = $state({ bluesky: [note, '- post mentions across sites even if they only work on one\n- remove mentions from posts\n- adapt mentions to each site', 'I keep going back and forth.'], mastodon: [note] });
 	let threadLinked = $state(true);
@@ -39,11 +39,11 @@
 	let plain = $state({ bluesky: [note], mastodon: [note] });
 	let plainLinked = $state(true);
 	let removed = $state(false);
-	const pairs = [{ bluesky: 'aaronpk.com', mastodon: 'aaronpk@aaronparecki.com' }];
-	let beside = $state({ bluesky: ['Three days in Lisbon. cc @aaronpk.com', 'The stairwell at the hostel.', 'And the houses at dusk.'], mastodon: ['Three days in Lisbon, with more room to say so here: the harbour in the morning, the stairwell at the hostel. cc @aaronpk@aaronparecki.com', 'And the houses at dusk.'] });
+	const pairs = [{ bluesky: 'caseyagollan.com', mastodon: 'caseyg@social.coop' }];
+	let beside = $state({ bluesky: ['Three days in Lisbon. cc @caseyagollan.com', 'The stairwell at the hostel.', 'And the houses at dusk.'], mastodon: ['Three days in Lisbon, with more room to say so here: the harbour in the morning, the stairwell at the hostel. cc @caseyg@social.coop', 'And the houses at dusk.'] });
 	let besideLinked = $state(false);
 	let besidePhotos = $state(startPhotos(SAMPLE_PHOTOS.map((photo, index) => ({ ...photo, on: { bluesky: [0, 1, undefined, 2, undefined][index], mastodon: [0, 0, undefined, 1, undefined][index] } }))));
-	let swap = $state({ bluesky: ['How do you handle @ mentions when you POSSE? cc @aaronpk.com'], mastodon: ['How do you handle @ mentions when you POSSE? cc @aaronpk.com'] });
+	let swap = $state({ bluesky: ['How do you handle @ mentions when you POSSE? cc @caseyagollan.com'], mastodon: ['How do you handle @ mentions when you POSSE? cc @caseyagollan.com'] });
 	let swapLinked = $state(true);
 	let onePhoto = $state({ bluesky: ['The harbour this morning.'], mastodon: ['The harbour this morning.'] });
 	let onePhotoLinked = $state(true);

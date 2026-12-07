@@ -347,3 +347,32 @@ test('each network is sent its own photos, each on its own post', async () => {
  for (const on of [{ twitter: 0 }, { bluesky: -1 }, { bluesky: 20 }, { mastodon: 1.5 }, [0], 'bluesky']) expect(() => chosenPhotos(publication.photos!, [{ url, alt: '', on }])).toThrow();
  expect(chosenPhotos(publication.photos!, [{ url, alt: '', on: { mastodon: 3 } }])).toEqual([{ url, alt: '', on: { mastodon: 3 } }]);
 });
+
+test('pictures in the text are offered, and the ones placed are kept with the copies', async () => {
+ const { saveEditorThread, postPhotos } = await import('../src/lib/server/publishing/syndication-editor');
+ const article = `---\ndate: 2026-11-06T12:00:00-05:00\nphoto:\n  - https://files.example.com/a.png\nfeatured: https://files.example.com/lead.png\n---\nIntro\n\n![The stairwell](https://files.example.com/in-text.png)\n\n<img src="/media/relative.jpg" alt="Relative">\n\n![Again](https://files.example.com/a.png)`;
+ const app = setup(article), saved = parsePost(article, 'notes', '2026-11-06-note.md');
+ const offered = await postPhotos(app.config, saved);
+ expect(offered.map(photo => [photo.url.replace(/^https:\/\/[^/]+/, ''), photo.alt, photo.on])).toEqual([
+  ['/a.png', '', undefined], ['/lead.png', '', {}], ['/in-text.png', 'The stairwell', {}], ['/media/relative.jpg', 'Relative', {}]]);
+ const publication = await publicationForPost(saved, app.config.me);
+ const text = offered[2].url;
+ // The picture from the text goes on Bluesky's second post only, with new alt text; the attached photo stays where it was.
+ await saveEditorThread(app.config, saved, publication.revision, { bluesky: ['One', 'Two'], mastodon: ['One'] }, [{ url: offered[0].url, alt: '', on: { bluesky: 0, mastodon: 0 } }, { url: text, alt: 'Stairwell, from below', on: { bluesky: 1 } }], app.gitFetch);
+ const properties = readDocument(app.content()).properties;
+ expect(properties['syndication-photo']).toEqual([{ value: text, alt: 'Stairwell, from below' }]);
+ expect(properties['syndication-photo-post-bluesky']).toEqual([0, 1]);
+ expect(properties['syndication-photo-post-mastodon']).toEqual([0, -1]);
+ expect(properties.photo).toEqual(['https://files.example.com/a.png']);
+ const again = await publicationForPost(parsePost(app.content(), 'notes', '2026-11-06-note.md'), app.config.me);
+ expect(again.revision).toBe(publication.revision);
+ const { photosFor } = await import('../src/lib/thread-photos');
+ expect(photosFor(again.photos!, 'bluesky').map(photo => [photo.url, photo.alt, photo.post ?? 0])).toEqual([[offered[0].url, '', 0], [text, 'Stairwell, from below', 1]]);
+ expect(photosFor(again.photos!, 'mastodon').map(photo => photo.url)).toEqual([offered[0].url]);
+ // Pictures still only offered are never sent.
+ expect(again.photos!.filter(photo => photo.on && !Object.keys(photo.on).length).map(photo => photo.url.slice(-8))).toEqual(['lead.png', 'tive.jpg']);
+ // Taking it off again removes the property.
+ await saveEditorThread(app.config, saved, publication.revision, { bluesky: ['One', 'Two'], mastodon: ['One', 'Two'] }, [{ url: offered[0].url, alt: '', on: { bluesky: 0, mastodon: 0 } }], app.gitFetch);
+ const cleared = readDocument(app.content()).properties;
+ for (const key of ['syndication-photo', 'syndication-photo-post', 'syndication-photo-post-bluesky', 'syndication-photo-post-mastodon']) expect(cleared[key]).toBeUndefined();
+});

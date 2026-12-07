@@ -23,12 +23,18 @@ export const PHOTO_POST_PROPERTY = 'syndication-photo-post';
  */
 export const NETWORK_PHOTO_POST_PROPERTIES = { bluesky: `${PHOTO_POST_PROPERTY}-bluesky`, mastodon: `${PHOTO_POST_PROPERTY}-mastodon` } as const;
 const networkPhotoProperties: string[] = Object.values(NETWORK_PHOTO_POST_PROPERTIES);
+/**
+ * Pictures from the post's text (or its `featured` picture) that the social copies carry, beside
+ * the attached `photo`s: a URL, or `{ value, alt }`. The placement properties run over `photo`
+ * and then these, in that order.
+ */
+export const COPY_PHOTO_PROPERTY = 'syndication-photo';
 /** Longest text of one post accepted in storage; each network's own limit is checked when sending. */
 const maxPostText = 10000;
 
 /** The `q=config` entry that tells clients the endpoint stores threads, and their limits. */
 export function threadConfig() {
-	return { property: THREAD_PROPERTY, 'network-properties': NETWORK_THREAD_PROPERTIES, 'photo-property': PHOTO_POST_PROPERTY, 'network-photo-properties': NETWORK_PHOTO_POST_PROPERTIES, 'max-posts': maxThreadPosts, 'max-photos-per-post': 4,
+	return { property: THREAD_PROPERTY, 'network-properties': NETWORK_THREAD_PROPERTIES, 'photo-property': PHOTO_POST_PROPERTY, 'copy-photo-property': COPY_PHOTO_PROPERTY, 'network-photo-properties': NETWORK_PHOTO_POST_PROPERTIES, 'max-posts': maxThreadPosts, 'max-photos-per-post': 4,
 		limits: { bluesky: { characters: 300, 'link-length': 'actual' }, mastodon: { characters: 500, 'link-length': 23 } } };
 }
 
@@ -50,6 +56,7 @@ export function invalidThreadProperty(key: string, values: Json[]): string | und
 		if (values.some(value => typeof value !== 'string' || !value.trim() || value.length > maxPostText)) return `Each ${key} value is the text of one post`;
 	}
 	if (key === PHOTO_POST_PROPERTY && values.some(value => postIndex(value) === undefined)) return `Each ${PHOTO_POST_PROPERTY} value is a post number from 0 to ${maxThreadPosts - 1}`;
+	if (key === COPY_PHOTO_PROPERTY && values.some(value => !copyPhotoOf(value))) return `Each ${COPY_PHOTO_PROPERTY} value is an https URL, or { value, alt }`;
 	if (networkPhotoProperties.includes(key) && values.some(value => networkPostIndex(value) === undefined)) return `Each ${key} value is a post number from 0 to ${maxThreadPosts - 1}, or -1 to leave the photo out`;
 }
 
@@ -76,6 +83,16 @@ export function storedPhotoPosts(properties: Record<string, unknown> | undefined
 	return Array.isArray(values) ? values.map(value => postIndex(value as Json) ?? 0) : [];
 }
 
+/** A `syndication-photo` value as a picture, or nothing when it isn't one. */
+export function copyPhotoOf(value: unknown): { url: string; alt: string } | undefined {
+	const record = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+	const url = typeof value === 'string' ? value : record ? record.value ?? record.url : undefined;
+	const alt = record && typeof record.alt === 'string' ? record.alt.replace(/\s+/g, ' ').trim() : '';
+	return typeof url === 'string' && /^https:\/\/[^\s]+$/.test(url) && url.length <= 2048 && alt.length <= 5000 ? { url, alt } : undefined;
+}
+/** The pictures from the text that the copies carry. */
+export const storedCopyPhotos = (properties: Record<string, unknown> | undefined) => (Array.isArray(properties?.[COPY_PHOTO_PROPERTY]) ? properties![COPY_PHOTO_PROPERTY] as unknown[] : []).flatMap(value => copyPhotoOf(value) ?? []);
+
 /** Each network's own placement, for the networks that have one: a post per photo, undefined where it is left out. */
 export function storedNetworkPhotoPosts(properties: Record<string, unknown> | undefined): Partial<Record<ThreadNetwork, (number | undefined)[]>> {
 	const placed: Partial<Record<ThreadNetwork, (number | undefined)[]>> = {};
@@ -96,11 +113,14 @@ export interface ThreadEdits {
 	threads?: Partial<Record<ThreadNetwork, string[]>>;
 	/** Each network's own placement, -1 for a photo left out; an empty one removes that network's. */
 	networkPhotoPosts?: Partial<Record<ThreadNetwork, number[]>>;
+	/** Pictures from the text the copies carry; an empty list removes them. */
+	copyPhotos?: Json[];
 }
 /** Properties to write for the social copies and their photo placement. */
 export function threadUpdate(edits: ThreadEdits): { replace: Properties; delete: string[] } {
 	const replace: Properties = {}; const remove: string[] = [];
-	const { thread, photoPosts } = edits;
+	const { thread, photoPosts, copyPhotos } = edits;
+	if (copyPhotos) { if (copyPhotos.length) replace[COPY_PHOTO_PROPERTY] = copyPhotos; else remove.push(COPY_PHOTO_PROPERTY); }
 	if (thread) { if (thread.length > 1) replace[THREAD_PROPERTY] = thread; else remove.push(THREAD_PROPERTY); }
 	if (photoPosts) { if (photoPosts.some(Boolean)) replace[PHOTO_POST_PROPERTY] = photoPosts; else remove.push(PHOTO_POST_PROPERTY); }
 	for (const network of Object.keys(NETWORK_THREAD_PROPERTIES) as ThreadNetwork[]) {
