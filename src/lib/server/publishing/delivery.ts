@@ -185,22 +185,22 @@ export async function syndicationOnce(bucket: R2Bucket, event: DeliveryEvent, se
  } };
  // A copy nobody reviewed is written from the owner's template for this network.
  const template = (await readTemplates(bucket))[service];
- const url = await syndicate(service, { url: event.source, text: event.text, title: event.title, published: event.published, idempotencyKey: identity, template, ...original, media, ...(warningFor(event, service) ? { warning: warningFor(event, service) } : {}) }, config, fetcher, progress);
+ const url = await syndicate(service, { url: event.source, text: event.text, title: event.title, published: event.published, idempotencyKey: identity, template, ...original, media, ...(event.warning ? { warning: event.warning } : {}), ...(warningsFor(event, service) ? { postWarnings: warningsFor(event, service) } : {}) }, config, fetcher, progress);
  const saved = await bucket.put(key, JSON.stringify({ status: 'sent', startedAt, leaseUntil: 0, url, ...kept, ...(parts.length ? { parts } : {}) }), { onlyIf: { etagMatches: claim.etag } });
  if (!saved) throw new DeliveryError('Syndication receipt raced', true);
  return url;
 }
 
 /** What the syndicate page edits on the post: alt text and thread post by photo URL, and the thread. */
-/** The content warning a network's copy goes out under: its own, else the site's. */
-export const warningFor = (event: Pick<DeliveryEvent, 'warning' | 'warnings'>, service: Service): string | undefined => (service === 'mastodon' ? event.warnings?.mastodon : undefined) ?? event.warning;
+/** A network's own content warning for each post, where it has them; else every post goes under the site's. */
+export const warningsFor = (event: Pick<DeliveryEvent, 'warnings'>, service: Service): string[] | undefined => service === 'mastodon' && event.warnings?.mastodon?.length ? event.warnings.mastodon : undefined;
 export interface SyndicationEdits { alts?: Record<string, string>; photoPosts?: Record<string, number>; thread?: string[];
  /** A network's own copy, when the networks' differ; an empty one removes it. */
  threads?: Partial<Record<Service, string[]>>;
  /** A network's own placement by photo URL, a photo it leaves out missing; an empty one removes it. */
  networkPhotoPosts?: Partial<Record<Service, Record<string, number>>>;
- /** Mastodon's own content warning; null goes back to the site's. */
- warnings?: Partial<Record<'mastodon', string | null>> }
+ /** Mastodon's own content warning for each post; null goes back to the site's. */
+ warnings?: Partial<Record<'mastodon', string[] | null>> }
 /**
  * Save the social links on the post. `edits` also saves alt text, the thread, and which
  * post each photo goes on, as edited while syndicating, in the same commit.
@@ -256,8 +256,8 @@ export async function recordSyndicationResults(config: PublishingConfig, event: 
  }
  // A content warning is stored only when it differs from what the post has.
  const warnings = storedWarnings(properties);
- for (const [network, warning] of Object.entries(edits.warnings ?? {}) as ['mastodon', string | null | undefined][]) {
-  if (warning !== undefined && warning !== (warnings[network] ?? null)) copies.warnings = { ...copies.warnings, [network]: warning };
+ for (const [network, warning] of Object.entries(edits.warnings ?? {}) as ['mastodon', string[] | null | undefined][]) {
+  if (warning !== undefined && JSON.stringify(warning) !== JSON.stringify(warnings[network] ?? null)) copies.warnings = { ...copies.warnings, [network]: warning };
  }
  const copied = Object.keys(copies).length > 0;
  if (!missing.length && !changedAlts && !copied) return true;

@@ -209,19 +209,19 @@ On this site the syndicate page writes these: any of the post's photos can be dr
 
 ### Content warnings
 
-Mastodon posts can go out under a content warning (`spoiler_text`); Bluesky has nothing like it. `syndication-content-warning-mastodon` holds the warning Mastodon's copy goes out under, over every post of its thread:
+Mastodon posts can go out under a content warning (`spoiler_text`); Bluesky has nothing like it. `syndication-content-warning-mastodon` holds the warning each post of Mastodon's copy goes out under, parallel to that copy's posts:
 
 ```
-syndication-content-warning-mastodon=Spoilers: the ending
+syndication-content-warning-mastodon[]=Spoilers: the ending&syndication-content-warning-mastodon[]=
 ```
 
-- One value, one line of text. An empty value sends the copy with no warning, which is how a client turns off a warning the server would otherwise add.
-- Without it the server chooses. This site adds one when an AI wrote some of the post's words (“Partly written by AI: …”); a post's own warning replaces that one on Mastodon, and Bluesky's copy still opens with the site's when nobody rewrote it.
-- Mastodon counts the warning toward each post's characters, so a client measuring a post against `limits` subtracts the warning's length.
+- One line of text per post, up to `max-posts` values. A post past the end takes the last value, so one value covers the whole thread. An empty value sends that post with no warning, which is how a client turns off a warning the server would otherwise add.
+- Without it the server chooses. This site adds one in the words of the post's AI label (“Some AI”, “Mostly AI”, “AI Slop”) when an AI wrote some of it; the post's own warnings replace that one on Mastodon, and Bluesky's copy still opens with the site's when nobody rewrote it.
+- Mastodon counts a post's warning toward that post's characters, so a client measuring a post against `limits` subtracts its warning's length.
 - It is not part of what makes a post new.
 - The name follows the per-network pattern, so a network that gains content warnings later gets its own property; `q=config` lists them under `network-warning-properties`.
 
-On this site the syndicate page shows the warning above Mastodon's text, behind a button that opens and closes it; closing it sends none. A warning left as the site wrote it is not stored.
+On this site every post of Mastodon's thread on the syndicate page has a button that opens its own warning over its text, starting as the site's wording; closing it sends that post with none. Warnings left as the site wrote them are not stored, and the same warning on every post is stored once.
 
 ## Implementation on this site
 

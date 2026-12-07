@@ -15,7 +15,7 @@ import { maxThreadPosts, syndicationKey, syndicationText, syndicationThread } fr
 import { safePublicFetch, type PublicFetcher } from './public-fetch';
 import type { DeliveryEvent, DeliveryProgress } from './outbox';
 import { readTemplates } from './syndication-templates';
-import { oneLine } from './syndication-thread';
+import { oneLine, warningOf } from './syndication-thread';
 
 export type Service = 'bluesky' | 'mastodon';
 const services: Service[] = ['bluesky', 'mastodon'];
@@ -30,10 +30,12 @@ export interface Destination {
  /** A send recorded here whose link is not yet saved on the post. */
  unrecorded: boolean;
  /**
-  * The content warning this network's posts go out under, empty for none: the post's own, else the
-  * one the site writes when an AI wrote some of the post. Only Mastodon has one.
+  * The content warning the site writes when an AI wrote some of the post ("Some AI"), empty when
+  * it writes none. Only Mastodon has content warnings.
   */
  warning?: string;
+ /** The content warning each post of `thread` goes out under, empty for none: the post's own, else the site's. */
+ warnings?: string[];
 }
 
 /** Use the same owner session as /account, without minting an access token. */
@@ -83,7 +85,7 @@ export async function editorDestinations(config: PublishingConfig, post: Post): 
   return { service, name: names[service], links, unrecorded: links.length > saved.length, available: !!config.state && !!config.syndication?.[service],
    pending: receipt?.status === 'sending', limit, draft: thread[0], thread,
    // Mastodon posts go out under this content warning; Bluesky has none, so its text opens with it.
-   ...(service === 'mastodon' ? { warning: publication.warnings?.mastodon ?? publication.warning ?? '' } : {}) };
+   ...(service === 'mastodon' ? { warning: publication.warning ?? '', warnings: thread.map((_, index) => publication.warnings?.mastodon ? warningOf(publication.warnings.mastodon, index) : publication.warning ?? '') } : {}) };
  }));
 }
 
@@ -118,13 +120,18 @@ export function copyEdits(threads: Partial<Record<Service, string[]>>, photos: S
 }
 
 /**
- * A submitted Mastodon content warning as an edit: kept as the post's own when it differs from the
- * one the site writes, else removed so the site's applies again. Not submitted, nothing changes.
+ * Mastodon's content warnings as submitted, one per post, as an edit: kept as the post's own when
+ * any differs from the one the site writes, else removed so the site's applies again. Kept short:
+ * one value when every post has the same, as a post past the end takes the last one. Not
+ * submitted, nothing changes.
  */
 export function warningEdits(publication: Pick<Publication, 'warning'>, submitted: unknown): SyndicationEdits['warnings'] {
- if (typeof submitted !== 'string') return undefined;
- const warning = oneLine(submitted);
- return { mastodon: warning === (publication.warning ?? '') ? null : warning };
+ const list = typeof submitted === 'string' ? [submitted] : Array.isArray(submitted) ? submitted : [];
+ if (!list.length || list.length > maxThreadPosts || list.some(value => typeof value !== 'string')) return undefined;
+ const warnings = (list as string[]).map(oneLine);
+ if (warnings.every(warning => warning === (publication.warning ?? ''))) return { mastodon: null };
+ while (warnings.length > 1 && warnings.at(-1) === warnings.at(-2)) warnings.pop();
+ return { mastodon: warnings };
 }
 
 /** Save the copies and their photo placement on the post without sending, so other clients see them. */
@@ -183,9 +190,9 @@ export async function sendEditorDrafts(config: PublishingConfig, post: Post, rev
  const destinations = await editorDestinations(config, post);
  const chosen = dependencies.syncOnly ? [] : destinations.filter(destination => selected.includes(destination.service));
  const photos = dependencies.syncOnly ? [] : chosenPhotos(publication.photos ?? [], dependencies.photos);
- // The content warning sent to Mastodon: as written on the page, else the post's.
+ // The content warnings sent to Mastodon, one per post: as written on the page, else the post's, else the site's.
  const warnings = dependencies.syncOnly ? undefined : warningEdits(publication, dependencies.warning);
- const mastodonWarning = warnings ? warnings.mastodon ?? publication.warning ?? '' : publication.warnings?.mastodon ?? publication.warning ?? '';
+ const mastodonWarnings = (warnings ? warnings.mastodon : publication.warnings?.mastodon) ?? [publication.warning ?? ''];
  // Validate all destinations before sending any external request.
  for (const target of chosen) {
   if (target.links.length) continue;
@@ -196,7 +203,7 @@ export async function sendEditorDrafts(config: PublishingConfig, post: Post, rev
    if (!posts.length || posts.some(draft => typeof draft !== 'string' || draft.length > 10000)) throw new Error();
    syndicationThread({ ...publication, idempotencyKey: 'validate', draft: posts[0], thread: posts }, target.service);
    // Mastodon counts a content warning toward each post's characters.
-   if (target.service === 'mastodon' && mastodonWarning && posts.some(text => characterCount(text, 'mastodon') + characterCount(mastodonWarning, 'mastodon') > target.limit)) throw new Error();
+   if (target.service === 'mastodon' && posts.some((text, index) => characterCount(text, 'mastodon') + characterCount(warningOf(mastodonWarnings, index), 'mastodon') > target.limit)) throw new Error();
   } catch { throw new ProtocolError(422, 'invalid_request', posts.length > 1 ? `Each ${target.name} post must contain 1–${target.limit} characters.` : `The ${target.name} draft must contain 1–${target.limit} characters.`); }
  }
  // Read and fit every photo for every network before anything is sent.
@@ -209,7 +216,7 @@ export async function sendEditorDrafts(config: PublishingConfig, post: Post, rev
   try { prepared[target.service] = await preparePhotos(target.service, mine[target.service]!, photoSources(config)); }
   catch (cause) { throw new ProtocolError(422, 'invalid_request', cause instanceof DeliveryError ? `${cause.message}. Nothing was posted.` : `The photos could not be read for ${target.name}. Nothing was posted.`); }
  }
- const event: DeliveryEvent = { source: publication.url, revision: publication.revision, action: 'publish', targets: [], syndicateTo: [], text: publication.text, title: publication.title, published: publication.published, sourcePath: publication.sourcePath, ...(publication.previousUrls?.length ? { previousSources: publication.previousUrls } : {}), ...(publication.warning ? { warning: publication.warning } : {}), warnings: { mastodon: mastodonWarning } };
+ const event: DeliveryEvent = { source: publication.url, revision: publication.revision, action: 'publish', targets: [], syndicateTo: [], text: publication.text, title: publication.title, published: publication.published, sourcePath: publication.sourcePath, ...(publication.previousUrls?.length ? { previousSources: publication.previousUrls } : {}), ...(publication.warning ? { warning: publication.warning } : {}), warnings: { mastodon: mastodonWarnings } };
  const progress: DeliveryProgress = { webmentions: [], syndication: {}, syndicationStartedAt: {} };
  const messages: string[] = [];
  for (const target of chosen) {

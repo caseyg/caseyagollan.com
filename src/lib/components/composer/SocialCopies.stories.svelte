@@ -14,8 +14,8 @@
 	 * `mentions` each copy's mentions become that network's handles. Type @ for mention suggestions.
 	 * With `photos`, every post shows the photos on it: drag one to any post of either thread, or
 	 * use a post's image button. A shared text carries one placement for both networks.
-	 * With `warnings`, a network that has content warnings (Mastodon) gets a button that opens its
-	 * warning above its text; the warning counts toward that network's characters.
+	 * With `warnings`, each post of a network that has content warnings (Mastodon) gets a button that
+	 * opens its own warning over its text; the warning counts toward that post's characters.
 	 */
 	const { Story } = defineMeta({ title: 'Composer/SocialCopies', component: SocialCopies, tags: ['!autodocs'] });
 	const both = [COPY_NETWORKS.bluesky, COPY_NETWORKS.mastodon];
@@ -50,12 +50,12 @@
 	let onePhoto = $state({ bluesky: ['The harbour this morning.'], mastodon: ['The harbour this morning.'] });
 	let onePhotoLinked = $state(true);
 	let onePhotos = $state(startPhotos(SAMPLE_PHOTOS.slice(0, 1)));
-	let warned = $state({ bluesky: ['Partly written by AI: Claude Fable 5.2\n\nNotes from the IndieWeb meetup, tidied up.'], mastodon: ['Notes from the IndieWeb meetup, tidied up.'] });
+	let warned = $state({ bluesky: ['Some AI\n\nNotes from the IndieWeb meetup, tidied up.', 'The slides are on the site.'], mastodon: ['Notes from the IndieWeb meetup, tidied up.', 'The slides are on the site.', 'Thanks to everyone who came.'] });
 	let warnedLinked = $state(false);
-	let warnedWarnings = $state({ mastodon: 'Partly written by AI: Claude Fable 5.2' });
+	let warnedWarnings = $state({ mastodon: ['Some AI', '', 'Some AI'] });
 	let unwarned = $state({ bluesky: [note], mastodon: [note] });
 	let unwarnedLinked = $state(true);
-	let unwarnedWarnings = $state({ mastodon: '' });
+	let unwarnedWarnings = $state({ mastodon: [''] });
 </script>
 
 <Story name="One text for both">
@@ -104,11 +104,11 @@
 </Story>
 
 <Story asChild name="Mastodon content warning">
-	<form class="wide"><SocialCopies networks={both} bind:threads={warned} bind:linked={warnedLinked} bind:warnings={warnedWarnings} {accounts} /></form>
+	<form class="wide"><SocialCopies networks={both} bind:threads={warned} bind:linked={warnedLinked} bind:warnings={warnedWarnings} warningDefaults={{ mastodon: 'Some AI' }} {accounts} /></form>
 </Story>
 
 <Story asChild name="Shared text, no content warning yet">
-	<form class="narrow"><SocialCopies networks={both} bind:threads={unwarned} bind:linked={unwarnedLinked} bind:warnings={unwarnedWarnings} {accounts} /></form>
+	<form class="narrow"><SocialCopies networks={both} bind:threads={unwarned} bind:linked={unwarnedLinked} bind:warnings={unwarnedWarnings} warningDefaults={{ mastodon: 'Some AI' }} {accounts} /></form>
 </Story>
 
 <style>

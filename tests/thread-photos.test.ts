@@ -62,3 +62,15 @@ test('mentions turn into the other network’s handle for people known on both',
 	expect(swapMentions(text, 'bluesky', pairs)).toBe(text);
 	expect(swapMentions('Thanks @caseyg@social.coop.', 'bluesky', pairs)).toBe('Thanks @caseyagollan.com.');
 });
+
+test('a post taken out of a thread takes its photos with it, and the later posts keep theirs', async () => {
+	const { dropPost } = await import('../src/lib/thread-photos');
+	const { warningDrop } = await import('../src/lib/social-copies');
+	const photos = [{ url: 'a', alt: '', on: { bluesky: 0, mastodon: 0 } }, { url: 'b', alt: '', on: { bluesky: 1, mastodon: 1 } }, { url: 'c', alt: '', on: { bluesky: 2, mastodon: 1 } }];
+	// Bluesky's post 2 goes: its photo goes on no post there, and the one after moves up.
+	expect(dropPost(photos, ['bluesky'], 1).map(photo => photo.on)).toEqual([{ bluesky: 0, mastodon: 0 }, { mastodon: 1 }, { bluesky: 1, mastodon: 1 }]);
+	// A shared thread takes it out of both.
+	expect(dropPost(photos, ['bluesky', 'mastodon'], 0).map(photo => photo.on)).toEqual([{}, { bluesky: 0, mastodon: 0 }, { bluesky: 1, mastodon: 0 }]);
+	expect(warningDrop(['A', '', 'C'], 3, 1)).toEqual(['A', 'C']);
+	expect(warningDrop(['A'], 3, 0)).toEqual(['A', 'A']);
+});

@@ -14,7 +14,8 @@
 		/** Characters allowed per post. */
 		limit: number;
 		/** Counts a post as the networks it goes to would. */
-		count: (text: string) => number;
+		/** A post's length as its network counts it; the post's place, for a count that differs by post. */
+		count: (text: string, index: number) => number;
 		/** Most posts the thread can hold. */
 		max?: number;
 		/** Show each post's own count. Off for a single post, whose count lives in the toolbar. */
@@ -25,6 +26,10 @@
 		oninput?: (index: number, event: Event) => void;
 		/** Called when the caret moves in a post (click, keys), for mention suggestions. */
 		ontrack?: (index: number, event: Event) => void;
+		/** Called when a post is taken out, before the thread changes, so what was on it can follow. */
+		onremoved?: (index: number) => void;
+		/** Shown over a post's text, such as its content warning. */
+		above?: Snippet<[number]>;
 		/** Shown under a post's text, such as mention suggestions for the post being typed in. */
 		below?: Snippet<[number]>;
 		/** Things attached to one post, such as its photos. */
@@ -39,11 +44,11 @@
 		ondropped?: (index: number, data: string) => void;
 	}
 
-	let { posts = $bindable(), name, id, label = 'Post text', limit, count, max = 20, counts, onsplit, oninput, ontrack, below, attachments, tools, accepts, candrop, ondropped }: Props = $props();
+	let { posts = $bindable(), name, id, label = 'Post text', limit, count, max = 20, counts, onsplit, oninput, ontrack, onremoved, above, below, attachments, tools, accepts, candrop, ondropped }: Props = $props();
 
 	const thread = $derived(posts.length > 1);
 	const showCounts = $derived(counts ?? thread);
-	const lengths = $derived(posts.map(count));
+	const lengths = $derived(posts.map((text, index) => count(text, index)));
 	const over = $derived(lengths.some(length => length > limit));
 	// Offer another post once the last one has something in it.
 	const canAdd = $derived(posts.length < max && !!posts.at(-1)?.trim());
@@ -61,6 +66,7 @@
 		await focus(posts.length - 1);
 	}
 	async function remove(index: number) {
+		onremoved?.(index);
 		posts = posts.filter((_, i) => i !== index);
 		await focus(Math.max(0, index - 1));
 	}
@@ -95,6 +101,7 @@
 			ondrop={accepts ? (event) => drop(index, event) : undefined}>
 			{#if thread}<span class="rail" aria-hidden="true"><span class="number">{index + 1}</span></span>{/if}
 			<div class="main">
+				{@render above?.(index)}
 				<textarea id="{id}-{index}" class="body" {name} rows={index ? 2 : 4}
 					aria-label={index ? `Post ${index + 1} of ${posts.length}` : thread ? `${label}, post 1 of ${posts.length}` : label}
 					placeholder={index ? 'Add another post' : undefined}

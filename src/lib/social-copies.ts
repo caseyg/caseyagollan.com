@@ -24,18 +24,28 @@ export function copyNetworks(targets: string[]): CopyNetwork[] {
  * How one copy is measured for the networks it reaches. A shared copy counts as the network it
  * is closest to outgrowing would count it, against the shortest limit.
  */
-export function copyMeasure(reach: CopyNetwork[]) {
+export function copyMeasure(reach: CopyNetwork[], warnings: CopyWarnings = {}) {
 	const limit = Math.min(...reach.map(network => network.limit));
-	const count = (text: string) => Math.max(0, ...reach.map(network => characterCount(text, network.service) * limit / network.limit));
-	return { limit, count, fits: (text: string) => count(text) <= limit };
+	// A network that counts a post's content warning toward its characters (Mastodon) adds it here.
+	const count = (text: string, index = 0) => Math.max(0, ...reach.map(network => (characterCount(text, network.service) + characterCount(warningOf(warnings[network.service], index), network.service)) * limit / network.limit));
+	return { limit, count, fits: (text: string, index = 0) => count(text, index) <= limit };
 }
 
-/**
- * The networks with room left for a content warning: Mastodon counts one toward each post's
- * characters, so its limit shrinks by the warning's length.
- */
-export function withWarnings(networks: CopyNetwork[], warnings: Partial<Record<SocialService, string>> = {}): CopyNetwork[] {
-	return networks.map(network => warnings[network.service] ? { ...network, limit: Math.max(1, network.limit - characterCount(warnings[network.service]!, network.service)) } : network);
+/** Each network's content warning per post of its thread; empty for none. */
+export type CopyWarnings = Partial<Record<SocialService, string[]>>;
+/** A post's warning: a post past the end of the list takes the last one. */
+export const warningOf = (warnings: string[] | undefined, index: number) => warnings?.[Math.min(index, warnings.length - 1)] ?? '';
+/** The list without a post that was taken out of the thread; the later posts keep theirs. */
+export function warningDrop(warnings: string[] | undefined, posts: number, index: number): string[] | undefined {
+	if (!warnings) return warnings;
+	const list = Array.from({ length: posts }, (_, at) => warningOf(warnings, at)).filter((_, at) => at !== index);
+	return list.length ? list : [warningOf(warnings, 0)];
+}
+/** The list with one post's warning set, as long as the thread. */
+export function warningSet(warnings: string[] | undefined, posts: number, index: number, warning: string): string[] {
+	const list = Array.from({ length: Math.max(posts, index + 1) }, (_, at) => warningOf(warnings, at));
+	list[index] = warning;
+	return list;
 }
 
 /** The form fields a copy is sent in: the shared one, and each network's own. */

@@ -26,8 +26,8 @@ export interface Publication {
  thread?: string[];
  /** Said over a social copy when an AI wrote some of the post's words (`aiWarning`). */
  warning?: string;
- /** A network's own content warning, from `syndication-content-warning-<network>`; it wins over `warning` there, and an empty one means none. */
- warnings?: Partial<Record<'mastodon', string>>;
+ /** A network's own content warning for each post, from `syndication-content-warning-<network>`; it wins over `warning` there, and an empty one means none. */
+ warnings?: Partial<Record<'mastodon', string[]>>;
  /** A network's own copy, from `syndication-thread-<network>`; it wins over `thread` there. */
  threads?: Partial<Record<'bluesky' | 'mastodon', string[]>>;
 }
@@ -100,7 +100,7 @@ export async function publicationForPost(post: Post, origin = CANONICAL): Promis
    targets.add(url.href);
   } catch { /* A malformed relationship or link is not a delivery target. */ }
  }
- const warning = aiWarning(renderContentSync(post.content, post.contentFormat));
+ const warning = aiWarning(renderContentSync(post.content, post.contentFormat), post.properties?.['ai-attribution']);
  const text = readableText(tree, { bullet: post.contentFormat === 'html' ? undefined : typedBullet(post.content), onLink: addTarget });
  const photos = copyPhotos(post, site);
  const thread = storedThread(post.properties);

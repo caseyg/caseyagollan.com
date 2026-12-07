@@ -64,6 +64,21 @@ export function removePhoto(photos: ThreadPhoto[], url: string, services: Social
 	return photos.map(photo => photo.url === url ? { ...photo, on: Object.fromEntries(Object.entries(photo.on).filter(([service]) => !services.includes(service as SocialService))) } : photo);
 }
 
+/**
+ * A post taken out of the networks' thread: the photos on later posts move up with their posts,
+ * and the ones that were on it go on no post there.
+ */
+export function dropPost(photos: ThreadPhoto[], services: SocialService[], index: number): ThreadPhoto[] {
+	return photos.map(photo => {
+		const on: Placement = {};
+		for (const [service, post] of Object.entries(photo.on) as [SocialService, number][]) {
+			if (!services.includes(service) || post < index) on[service] = post;
+			else if (post > index) on[service] = post - 1;
+		}
+		return { ...photo, on };
+	});
+}
+
 /** One network's placement copied to the others, as when one text becomes shared. */
 export function sharePlacement(photos: ThreadPhoto[], from: SocialService, to: SocialService[]): ThreadPhoto[] {
 	return photos.map(photo => {
