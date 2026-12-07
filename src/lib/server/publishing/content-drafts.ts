@@ -103,15 +103,14 @@ export async function closePullRequestIfEmpty(config: Config, pull: PullRequestB
 	return response.ok;
 }
 
-async function publishedBranchDrafts(config: Config, fetcher: Fetcher): Promise<ContentDraft[]> {
-	// Code search narrows a thousand posts to the few that say draft; each hit is then read fresh.
-	const searches = await Promise.all(['"draft: true"', '"post-status: draft"'].map(async phrase => {
-		const response = await call(config, fetcher, `https://api.github.com/search/code?per_page=50&q=${encodeURIComponent(`${phrase} repo:${config.owner}/${config.repo}`)}`);
-		if (!response.ok) throw new ProtocolError(503, 'temporarily_unavailable', 'Drafts in the content repository could not be searched.');
-		const result = await response.json() as { items?: { path?: unknown }[] };
-		return (result.items ?? []).map(item => item.path).filter(postPath);
-	}));
-	const paths = [...new Set(searches.flat())];
+/**
+ * Drafts on the published branch. Which posts say draft comes from the build (`candidates`, the
+ * content the site was built from; every commit to the branch rebuilds it), and each is read fresh
+ * to confirm. GitHub's code search did this before, but it allows ten searches a minute and kept
+ * failing.
+ */
+async function publishedBranchDrafts(config: Config, fetcher: Fetcher, candidates: readonly string[]): Promise<ContentDraft[]> {
+	const paths = [...new Set(candidates.filter(postPath))];
 	if (!paths.length) return [];
 	const files = await createGitHubStore(config, fetcher).readMany(paths);
 	return files.flatMap(file => draftFrom(file) ?? []);
@@ -132,11 +131,12 @@ async function pullRequestDrafts(config: Config, fetcher: Fetcher): Promise<Cont
 }
 
 /**
- * Drafts kept in the content repository: posts marked draft on the published branch, and
- * those on open pull requests. One source failing still lists the other.
+ * Drafts kept in the content repository: posts marked draft on the published branch (from
+ * `candidates`, the paths the build found marked draft), and those on open pull requests. One
+ * source failing still lists the other.
  */
-export async function listContentDrafts(config: Config, fetcher: Fetcher = fetch): Promise<{ drafts: ContentDraft[]; error?: string }> {
-	const [published, pulls] = await Promise.allSettled([publishedBranchDrafts(config, fetcher), pullRequestDrafts(config, fetcher)]);
+export async function listContentDrafts(config: Config, fetcher: Fetcher = fetch, candidates: readonly string[] = []): Promise<{ drafts: ContentDraft[]; error?: string }> {
+	const [published, pulls] = await Promise.allSettled([publishedBranchDrafts(config, fetcher, candidates), pullRequestDrafts(config, fetcher)]);
 	const drafts = [...(pulls.status === 'fulfilled' ? pulls.value : []), ...(published.status === 'fulfilled' ? published.value : [])];
 	// A draft both merged and still open in a pull request is listed once, as the pull request's.
 	const seen = new Set<string>();

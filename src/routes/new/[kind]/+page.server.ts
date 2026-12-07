@@ -6,6 +6,7 @@ import { ProtocolError } from '$lib/server/publishing/auth';
 import { entryFromFields, fieldsFromForm, fieldsFromQuery, publishEntry, readForm } from '$lib/server/publishing/composer';
 import { COMPOSER_HEADERS, composerContext } from '$lib/server/publishing/composer-route';
 import { listContentDrafts } from '$lib/server/publishing/content-drafts';
+import { bundledDraftPaths } from '$lib/posts';
 import { readPostingSettings } from '$lib/server/publishing/posting-settings';
 import { syndicationTargets } from '$lib/server/publishing/delivery';
 import { validateEditorSubmission } from '$lib/server/publishing/syndication-editor';
@@ -44,7 +45,7 @@ export const load: PageServerLoad = async ({ request, params, url, platform, set
 	try { if (drafts) list = await drafts.list(); }
 	catch (cause) { draftsError = cause instanceof ProtocolError ? cause.message : 'Drafts could not be loaded.'; }
 	// Streamed: the composer is usable while GitHub is searched for posts marked draft.
-	const contentDrafts = listContentDrafts(config).catch(() => ({ drafts: [], error: 'Drafts in the content repository could not be loaded.' }));
+	const contentDrafts = listContentDrafts(config, fetch, bundledDraftPaths()).catch(() => ({ drafts: [], error: 'Drafts in the content repository could not be loaded.' }));
 	const { format: defaultFormat } = await readPostingSettings(platform?.env?.PUBLISHING_STATE);
 	return {
 		signedIn: true as const, kind: params.kind, csrf: context.session.csrf, fields, defaultFormat, draft, drafts: list, draftsError, contentDrafts,
