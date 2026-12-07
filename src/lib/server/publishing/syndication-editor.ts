@@ -6,7 +6,8 @@ import { ProtocolError } from './auth';
 import { sameOrigin } from '../form-origin';
 import type { PublishingConfig } from './micropub';
 import { publicationForPost } from './publication';
-import { photoSources, readSyndicationReceipt, recordSyndicationResults, syndicationOnce } from './delivery';
+import { photoSources, readSyndicationReceipt, recordSyndicationResults, syndicationOnce, type SyndicationEdits } from './delivery';
+import { photosFor } from '../../thread-photos';
 import { preparePhotos, type PreparedPhoto, type SyndicationPhoto } from './syndication-photos';
 import { DeliveryError } from './public-fetch';
 import { PHOTO_LIMITS } from '../../social-text';
@@ -74,7 +75,7 @@ export async function editorDestinations(config: PublishingConfig, post: Post): 
   const links = recordedLinks({ ...post, syndication: [...saved, ...sent] }, service, config);
   const limit = service === 'bluesky' ? 300 : 500;
   // A send in progress shows what it is sending; otherwise the post's stored thread, or one generated post.
-  const thread = receipt?.thread?.length ? receipt.thread : receipt?.draft === undefined && publication.thread ? publication.thread : [receipt?.draft ?? syndicationText({ ...publication, idempotencyKey: 'preview', template: templates[service] }, limit, service === 'bluesky' ? 3000 : Infinity)];
+  const thread = receipt?.thread?.length ? receipt.thread : receipt?.draft === undefined && (publication.threads?.[service] ?? publication.thread) ? (publication.threads?.[service] ?? publication.thread)! : [receipt?.draft ?? syndicationText({ ...publication, idempotencyKey: 'preview', template: templates[service] }, limit, service === 'bluesky' ? 3000 : Infinity)];
   return { service, name: names[service], links, unrecorded: links.length > saved.length, available: !!config.state && !!config.syndication?.[service],
    pending: receipt?.status === 'sending', limit, draft: thread[0], thread,
    // Mastodon posts go out under this content warning; Bluesky has none, so its text opens with it.
@@ -85,22 +86,46 @@ export async function editorDestinations(config: PublishingConfig, post: Post): 
 /** The whole post as plain text with its link, for splitting into a thread on the page. */
 export async function threadSource(config: PublishingConfig, post: Post): Promise<{ text: string; link: string; stored: boolean }> {
  const publication = await publicationForPost(post, config.me);
- return { text: [publication.title, publication.text].filter(Boolean).join('\n\n').trim(), link: publication.url, stored: !!publication.thread };
+ return { text: [publication.title, publication.text].filter(Boolean).join('\n\n').trim(), link: publication.url, stored: !!publication.thread || !!publication.threads };
 }
 
-/** Save a thread and its photo placement on the post without sending, so other clients see it. */
-export async function saveEditorThread(config: PublishingConfig, post: Post, revision: string, draft: string[], submittedPhotos: unknown, gitFetch: typeof fetch = fetch): Promise<string> {
+/**
+ * What a save or a send keeps on the post: one shared thread while the networks' copies are the
+ * same, else each network's own; and where the photos go, per network once that differs or a
+ * photo is left out.
+ */
+export function copyEdits(threads: Partial<Record<Service, string[]>>, photos: SyndicationPhoto[], post: SyndicationPhoto[] = photos): SyndicationEdits {
+ const involved = services.filter(service => threads[service]);
+ const first = involved[0];
+ if (!first) return {};
+ const same = involved.every(service => JSON.stringify(threads[service]) === JSON.stringify(threads[first]));
+ const places = involved.map(service => Object.fromEntries(photosFor(photos, service).map(photo => [photo.url, photo.post ?? 0])));
+ // One placement says it all when every network puts every chosen photo on the same post.
+ // A photo the post had placed and that now goes nowhere is left out per network, which only those properties can say.
+ const placedBefore = post.filter(photo => !photo.on || Object.keys(photo.on).length);
+ const plain = places.every(place => JSON.stringify(place) === JSON.stringify(places[0])) && photos.every(photo => photo.url in places[0]) && placedBefore.every(photo => photo.url in places[0]);
+ return {
+  alts: Object.fromEntries(photos.map(photo => [photo.url, photo.alt])),
+  thread: same ? threads[first]! : [],
+  threads: Object.fromEntries(involved.map(service => [service, same ? [] : threads[service]!])),
+  photoPosts: places[0],
+  networkPhotoPosts: Object.fromEntries(involved.map((service, index) => [service, plain ? {} : places[index]]))
+ };
+}
+
+/** Save the copies and their photo placement on the post without sending, so other clients see them. */
+export async function saveEditorThread(config: PublishingConfig, post: Post, revision: string, drafts: Partial<Record<Service, string[]>>, submittedPhotos: unknown, gitFetch: typeof fetch = fetch): Promise<string> {
  assertSyndicatable(post);
  const publication = await publicationForPost(post, config.me);
  if (revision !== publication.revision) throw new ProtocolError(409, 'invalid_request', 'The original post changed. Reload to review the latest version.');
- const posts = threadOf(draft);
- if (!posts.length || posts.length > maxThreadPosts || posts.some(text => typeof text !== 'string' || !text.trim() || text.length > 10000)) throw new ProtocolError(422, 'invalid_request', `A thread has 1–${maxThreadPosts} posts, none of them empty.`);
+ const threads = Object.fromEntries(services.filter(service => drafts[service]?.length).map(service => [service, drafts[service]!])) as Partial<Record<Service, string[]>>;
+ const all = Object.values(threads);
+ if (!all.length || all.some(posts => posts.length > maxThreadPosts || posts.some(text => typeof text !== 'string' || !text.trim() || text.length > 10000))) throw new ProtocolError(422, 'invalid_request', `A thread has 1–${maxThreadPosts} posts, none of them empty.`);
  const photos = chosenPhotos(publication.photos ?? [], submittedPhotos);
  const event: DeliveryEvent = { source: publication.url, revision: publication.revision, action: 'publish', targets: [], syndicateTo: [], text: publication.text, published: publication.published, sourcePath: publication.sourcePath };
- const saved = await recordSyndicationResults(config, event, { webmentions: [], syndication: {}, syndicationStartedAt: {} }, gitFetch,
-  { alts: Object.fromEntries(photos.map(photo => [photo.url, photo.alt])), thread: posts, photoPosts: Object.fromEntries(photos.map(photo => [photo.url, photo.post ?? 0])) });
+ const saved = await recordSyndicationResults(config, event, { webmentions: [], syndication: {}, syndicationStartedAt: {} }, gitFetch, copyEdits(threads, photos, publication.photos ?? []));
  if (!saved) throw new ProtocolError(409, 'invalid_request', 'The original post changed. Reload to review the latest version.');
- return posts.length > 1 ? 'Thread saved to the post.' : 'Saved. The post has no thread now.';
+ return all.some(posts => posts.length > 1) ? 'Thread saved to the post.' : 'Saved. The post has no thread now.';
 }
 
 /** A submitted draft as its list of posts; a single string is a one-post thread. */
@@ -117,16 +142,20 @@ export async function postPhotos(config: PublishingConfig, post: Post): Promise<
  * once, with one line of alt text. Alt text may differ from the post's; it is saved back.
  */
 export function chosenPhotos(post: SyndicationPhoto[], submitted: unknown): SyndicationPhoto[] {
- if (submitted === undefined) return post.slice(0, PHOTO_LIMITS.bluesky.count);
+ // Pictures offered from the text but placed nowhere (`on: {}`) go only when chosen.
+ if (submitted === undefined) return post.filter(photo => !photo.on || Object.keys(photo.on).length).slice(0, PHOTO_LIMITS.bluesky.count);
  const invalid = () => new ProtocolError(422, 'invalid_request', 'The photos changed since you opened this page. Reload to review the latest version.');
  if (!Array.isArray(submitted)) throw invalid();
  const urls = new Set(post.map(photo => photo.url));
  const seen = new Set<string>();
  return submitted.map(item => {
   const photo = item as Partial<ChosenPhoto> | null;
-  if (!photo || typeof photo.url !== 'string' || typeof photo.alt !== 'string' || !urls.has(photo.url) || seen.has(photo.url) || (photo.post !== undefined && (!Number.isInteger(photo.post) || photo.post < 0 || photo.post >= maxThreadPosts))) throw invalid();
+  const index = (value: unknown) => Number.isInteger(value) && (value as number) >= 0 && (value as number) < maxThreadPosts;
+  if (!photo || typeof photo.url !== 'string' || typeof photo.alt !== 'string' || !urls.has(photo.url) || seen.has(photo.url) || (photo.post !== undefined && !index(photo.post))) throw invalid();
+  // `on` names the post in each network's thread; a network it leaves out doesn't get the photo.
+  if (photo.on !== undefined && (!photo.on || typeof photo.on !== 'object' || Array.isArray(photo.on) || Object.entries(photo.on).some(([service, post]) => !services.includes(service as Service) || !index(post)))) throw invalid();
   seen.add(photo.url);
-  return { url: photo.url, alt: photo.alt.replace(/\s+/g, ' ').trim(), ...(photo.post ? { post: photo.post } : {}) };
+  return { url: photo.url, alt: photo.alt.replace(/\s+/g, ' ').trim(), ...(photo.post ? { post: photo.post } : {}), ...(photo.on ? { on: { ...photo.on } } : {}) };
  });
 }
 
@@ -153,9 +182,12 @@ export async function sendEditorDrafts(config: PublishingConfig, post: Post, rev
  }
  // Read and fit every photo for every network before anything is sent.
  const prepared: Partial<Record<Service, PreparedPhoto[]>> = {};
+ // Each network's own photos, each on its post there.
+ const mine: Partial<Record<Service, SyndicationPhoto[]>> = {};
  for (const target of chosen) {
-  if (target.links.length || !photos.length) continue;
-  try { prepared[target.service] = await preparePhotos(target.service, photos, photoSources(config)); }
+  mine[target.service] = photosFor(photos, target.service);
+  if (target.links.length || !mine[target.service]!.length) continue;
+  try { prepared[target.service] = await preparePhotos(target.service, mine[target.service]!, photoSources(config)); }
   catch (cause) { throw new ProtocolError(422, 'invalid_request', cause instanceof DeliveryError ? `${cause.message}. Nothing was posted.` : `The photos could not be read for ${target.name}. Nothing was posted.`); }
  }
  const event: DeliveryEvent = { source: publication.url, revision: publication.revision, action: 'publish', targets: [], syndicateTo: [], text: publication.text, title: publication.title, published: publication.published, sourcePath: publication.sourcePath, ...(publication.previousUrls?.length ? { previousSources: publication.previousUrls } : {}), ...(publication.warning ? { warning: publication.warning } : {}) };
@@ -164,7 +196,7 @@ export async function sendEditorDrafts(config: PublishingConfig, post: Post, rev
  for (const target of chosen) {
   if (target.links.length) { messages.push(`${target.name} already syndicated.`); continue; }
   try {
-   progress.syndication[target.service] = await syndicationOnce(config.state, event, target.service, config.syndication ?? {}, dependencies.publicFetch ?? safePublicFetch, dependencies.now ?? Date.now, threadOf(drafts[target.service]), { photos, prepared: prepared[target.service], sources: photoSources(config) });
+   progress.syndication[target.service] = await syndicationOnce(config.state, event, target.service, config.syndication ?? {}, dependencies.publicFetch ?? safePublicFetch, dependencies.now ?? Date.now, threadOf(drafts[target.service]), { photos: mine[target.service] ?? [], prepared: prepared[target.service], sources: photoSources(config) });
    messages.push(`${target.name} sent.`);
   } catch { messages.push(`${target.name}: the send could not be confirmed. Check your social account before retrying.`); }
  }
@@ -174,10 +206,11 @@ export async function sendEditorDrafts(config: PublishingConfig, post: Post, rev
   if (receipt?.status === 'sent' && receipt.url) progress.syndication[service] = receipt.url;
  }
  try {
-  // The thread that went out (the first network's, when they differ) is kept on the post for every client.
-  const sent = chosen.find(target => !target.links.length && progress.syndication[target.service]);
-  const synced = await recordSyndicationResults(config, event, progress, dependencies.gitFetch ?? fetch, { alts: Object.fromEntries(photos.map(photo => [photo.url, photo.alt])),
-   ...(sent ? { thread: threadOf(drafts[sent.service]), photoPosts: Object.fromEntries(photos.map(photo => [photo.url, photo.post ?? 0])) } : {}) });
+  // What went out is kept on the post for every client: one thread, or each network's own when they differ.
+  const sent = chosen.filter(target => !target.links.length && progress.syndication[target.service]);
+  const synced = await recordSyndicationResults(config, event, progress, dependencies.gitFetch ?? fetch, sent.length
+   ? copyEdits(Object.fromEntries(sent.map(target => [target.service, threadOf(drafts[target.service])])), photos, publication.photos ?? [])
+   : { alts: Object.fromEntries(photos.map(photo => [photo.url, photo.alt])) });
   if (!synced) throw new Error('Original post changed');
   if (dependencies.syncOnly) messages.push('Syndication links synced to the original post.');
  } catch { messages.push('Social links are saved here, but the GitHub update failed. Use “Sync links to original post” to retry without sending again.'); }

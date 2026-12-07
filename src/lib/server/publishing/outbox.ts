@@ -5,11 +5,13 @@ export type DeliveryEvent = {
  /** Earlier addresses of a renamed post; their syndication receipts still count. */
  previousSources?: string[];
  /** The post's photos with their alt text and thread post; automatic sends attach up to four per post. */
- photos?: { url: string; alt: string; post?: number }[];
+ photos?: { url: string; alt: string; post?: number; on?: Partial<Record<'mastodon' | 'bluesky', number>> }[];
  /** The post's stored thread; automatic sends post it as a reply chain. */
  thread?: string[];
  /** Said over each social copy when an AI wrote some of the post's words. */
  warning?: string;
+ /** A network's own stored copy, sent there in place of `thread`. */
+ threads?: Partial<Record<'mastodon' | 'bluesky', string[]>>;
 };
 export interface DeliveryProgress {
  webmentions: string[];

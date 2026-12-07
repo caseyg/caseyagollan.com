@@ -6,7 +6,8 @@ import { getPostPermalink } from '../../posts-types';
 import { renderContentSync } from '../../utils/renderContent';
 import { isPublicPost } from '../parse-post';
 import { readableText, typedBullet } from './readable-text';
-import { storedPhotoPosts, storedThread } from './syndication-thread';
+import { storedCopyPhotos, storedNetworkPhotoPosts, storedNetworkThreads, storedPhotoPosts, storedThread } from './syndication-thread';
+import { altInText } from '../../post-lead';
 
 export interface Publication {
  url: string;
@@ -20,11 +21,13 @@ export interface Publication {
  /** Addresses the post had before its slug changed. They redirect to `url`. */
  previousUrls?: string[];
  /** Photos attached to the post, with their alt text and the thread post each goes on, for social copies. */
- photos?: { url: string; alt: string; post?: number }[];
- /** The social copy as a thread of posts, from the post's `syndication-thread`. */
+ photos?: { url: string; alt: string; post?: number; on?: Partial<Record<'bluesky' | 'mastodon', number>> }[];
+ /** The social copy, from the post's `syndication-thread`: a thread of posts, or one post written by hand. */
  thread?: string[];
  /** Said over a social copy when an AI wrote some of the post's words (`aiWarning`). */
  warning?: string;
+ /** A network's own copy, from `syndication-thread-<network>`; it wins over `thread` there. */
+ threads?: Partial<Record<'bluesky' | 'mastodon', string[]>>;
 }
 const CANONICAL = 'https://caseyagollan.com';
 
@@ -46,6 +49,42 @@ export async function publicationRevision(post: Post): Promise<string> {
  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
+type PublicationPhoto = NonNullable<Publication['photos']>[number];
+const https = (value: string, site: string) => { try { const url = new URL(value, site); return url.protocol === 'https:' ? url.href : undefined; } catch { return undefined; } };
+
+/**
+ * Every picture of the post a social copy can carry, each where it goes: the attached photos, then
+ * the pictures the copies were given from its text (`syndication-photo`), placed by the placement
+ * properties, which run over both lists in that order. Then the rest of the text's pictures and its
+ * `featured` one, offered on the syndicate page but on no post (`on: {}`) until placed there.
+ */
+export function copyPhotos(post: Pick<Post, 'photo' | 'properties' | 'content' | 'contentFormat'>, site: string): PublicationPhoto[] {
+ const photoPosts = storedPhotoPosts(post.properties);
+ // A network with a placement of its own puts each photo where that says; the other follows the shared one.
+ const own = storedNetworkPhotoPosts(post.properties);
+ const placement = (index: number) => Object.keys(own).length ? { on: Object.fromEntries((['bluesky', 'mastodon'] as const).map(network => [network, own[network] ? own[network]![index] : photoPosts[index] ?? 0]).filter(([, at]) => at !== undefined)) } : {};
+ const placed = [...(post.photo ?? []).map(photo => ({ url: photo.url, alt: photo.alt ?? '' })), ...storedCopyPhotos(post.properties)];
+ const photos: PublicationPhoto[] = placed.map((photo, index) => ({ photo, post: photoPosts[index] ?? 0, ...placement(index) })).filter(({ photo }) => /^https:\/\//.test(photo.url)).map(({ photo, post, ...where }) => ({ url: photo.url, alt: photo.alt.replace(/\s+/g, ' ').trim(), ...(post ? { post } : {}), ...where }));
+ const seen = new Set(photos.map(photo => photo.url));
+ const offer = (value: string, alt = '') => {
+  const url = https(value, site);
+  if (!url || seen.has(url)) return;
+  seen.add(url);
+  photos.push({ url, alt: alt.replace(/\s+/g, ' ').trim(), on: {} });
+ };
+ for (const value of post.properties?.featured ?? []) {
+  const url = typeof value === 'string' ? value : value && typeof value === 'object' ? (value as { value?: unknown; url?: unknown }).value ?? (value as { url?: unknown }).url : undefined;
+  if (typeof url === 'string') offer(url, (value as { alt?: unknown }).alt as string | undefined ?? altInText(post.content, url) ?? '');
+ }
+ const text = fromHtml(renderContentSync(post.content, post.contentFormat), { fragment: true });
+ const visit = (node: { type: string; tagName?: string; properties?: Record<string, unknown>; children?: unknown[] }) => {
+  if (node.type === 'element' && node.tagName === 'img' && typeof node.properties?.src === 'string') offer(node.properties.src, typeof node.properties.alt === 'string' ? node.properties.alt : '');
+  for (const child of node.children ?? []) visit(child as typeof node);
+ };
+ visit(text as unknown as Parameters<typeof visit>[0]);
+ return photos;
+}
+
 export async function publicationForPost(post: Post, origin = CANONICAL): Promise<Publication> {
  const site = new URL(origin).origin;
  const tree = fromHtml(renderContentSync(post.content, post.contentFormat) + renderPostDetails({ ...post, socialSnapshots: undefined }), { fragment: true });
@@ -61,9 +100,9 @@ export async function publicationForPost(post: Post, origin = CANONICAL): Promis
  }
  const warning = aiWarning(renderContentSync(post.content, post.contentFormat));
  const text = readableText(tree, { bullet: post.contentFormat === 'html' ? undefined : typedBullet(post.content), onLink: addTarget });
- const photoPosts = storedPhotoPosts(post.properties);
- const photos = (post.photo ?? []).map((photo, index) => ({ photo, post: photoPosts[index] ?? 0 })).filter(({ photo }) => /^https:\/\//.test(photo.url)).map(({ photo, post }) => ({ url: photo.url, alt: (photo.alt ?? '').replace(/\s+/g, ' ').trim(), ...(post ? { post } : {}) }));
+ const photos = copyPhotos(post, site);
  const thread = storedThread(post.properties);
+ const threads = storedNetworkThreads(post.properties);
  if (post.inReplyTo) addTarget(post.inReplyTo);
  if (post.bookmarkOf) addTarget(post.bookmarkOf);
  return {
@@ -72,7 +111,8 @@ export async function publicationForPost(post: Post, origin = CANONICAL): Promis
   title: post.title, published: post.date, sourcePath: post.filePath,
   ...(photos.length ? { photos } : {}),
   ...(warning ? { warning } : {}),
-  ...(thread && thread.length > 1 ? { thread } : {}),
+  ...(thread ? { thread } : {}),
+  ...(Object.keys(threads).length ? { threads } : {}),
   ...(post.previousUrls?.length ? { previousUrls: post.previousUrls.map(path => new URL(path, site).href) } : {}),
   // Imported activities may carry historical destination metadata. Never let a
   // polling import or later snapshot refresh trigger another automatic POSSE send.

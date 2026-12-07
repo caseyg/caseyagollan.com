@@ -22,6 +22,8 @@
 	import { DEFAULT_POSTING_SETTINGS } from '$lib/posting-settings';
 	import Button from '$lib/components/ui/Button.svelte';
 	import ComposerToolbar from '$lib/components/composer/ComposerToolbar.svelte';
+	import SocialCopies from '$lib/components/composer/SocialCopies.svelte';
+	import { SHARED_COPY_FIELD, copiesFromFields, copyField, copyNetworks, copyTextFromHtml } from '$lib/social-copies';
 	import PostOptions from '$lib/components/composer/PostOptions.svelte';
 	import { Notice, Page, PageHeader, CheckboxGroup, ToggleChip } from '$lib/components/ui';
 	import type { ActionData, PageData } from './$types';
@@ -75,6 +77,11 @@
 	// An article's main image, chosen from the pictures in its text.
 	let featured = $state(value('featured'));
 	let syndicateTo = $state<string[]>((initial['syndicate-to'] as string[] | undefined) ?? []);
+	// The social copies written by hand, once Customize is pressed; until then they follow the post.
+	const startCopies = copiesFromFields(initial);
+	let copies = $state(startCopies?.threads ?? null);
+	let copiesLinked = $state(startCopies?.linked ?? true);
+	let render = $state<typeof import('$lib/utils/renderContent').renderContentSync>();
 	let photos = $state<{ url: string; alt: string }[]>(((initial.photo as string[] | undefined) ?? []).map((url, index) => ({ url, alt: (initial['photo-alt'] as string[] | undefined)?.[index] ?? '' })));
 	let videos = $state<string[]>((initial.video as string[] | undefined) ?? []);
 	let audio = $state<string[]>((initial.audio as string[] | undefined) ?? []);
@@ -84,7 +91,7 @@
 	// Optional fields stay out of sight until their icon is pressed, or they already hold a value.
 	let open = $state({
 		reply: startKind === 'note' && !!value('in-reply-to'), location: !!value('location'), tags: !!value('category'),
-		options: !!(value('slug') || value('published') || (startKind === 'review' && value('name'))), photoUrl: false,
+		options: !!(value('slug') || value('published') || (startKind === 'review' && value('name'))), photoUrl: false, copies: !!startCopies,
 		place: !!(value('venue-url') || value('street-address') || value('locality') || value('region') || value('country-name'))
 	});
 	let uploading = $state(0);
@@ -120,6 +127,23 @@
 	/** Checkins and venues are places: their name is shown, the address waits behind the pin. */
 	const isPlace = $derived(kind === 'checkin' || kind === 'venue');
 	const limit = $derived(syndicateTo.some(uid => uid.endsWith('/bluesky')) ? 300 : syndicateTo.some(uid => uid.endsWith('/mastodon')) ? 500 : 0);
+	const networks = $derived(kind === 'like' || kind === 'repost' ? [] : copyNetworks(syndicateTo));
+	/** The post as plain text, as a copy of it starts and as its thread is cut from. */
+	function postText() {
+		const title = typeof document === 'undefined' ? '' : formEntries('composer').find(([name]) => name === 'name')?.[1].trim() ?? '';
+		const text = format === 'text' || !render ? content.trim() : copyTextFromHtml(render(content, format as 'markdown' | 'html'));
+		return [title, text].filter(Boolean).join('\n\n');
+	}
+	const copySource = $derived(copies && open.copies ? { text: postText() } : undefined);
+	async function customize() {
+		if (copies) { open.copies = !open.copies; return; }
+		render ??= (await import('$lib/utils/renderContent')).renderContentSync;
+		const text = postText();
+		copies = { bluesky: [text], mastodon: [text] };
+		open.copies = true;
+		await tick();
+		document.getElementById(`copy-${networks[0]?.service}-0`)?.focus();
+	}
 	const published = $derived(page.url.searchParams.get('published'));
 	// What the delete question calls the open draft.
 	const draftTitle = $derived((draft ? drafts.find(item => item.id === draft?.id)?.title : undefined) ?? 'Untitled');
@@ -143,6 +167,7 @@
 		rememberOwner(true);
 		if (elsewhere) { window.location.replace(`/new/${elsewhere}/`); return; }
 		if (data.draftsEnabled && !data.draftsError) pruneComposerDrafts(data.drafts.map(draft => draft.id));
+		if (copies) void import('$lib/utils/renderContent').then(module => { render = module.renderContentSync; });
 		void tick().then(() => {
 			watching = true;
 			// What a failed submit or a change of type handed back has not been saved anywhere.
@@ -503,6 +528,13 @@
 				<PostOptions bind:format={() => (hasContent ? format : undefined), next => { if (next) format = next; }} bind:source={() => (Editor && hasContent ? source : undefined), next => { source = !!next; }} headline={kind === 'review' ? value('name') : undefined} slug={value('slug')} published={value('published')} timeZone={data.timeZone} attribution={hasContent ? value('ai-attribution') : undefined} />
 			</div>
 
+			{#if copies}
+				<div class="panel" hidden={!open.copies}>
+					<SocialCopies {networks} bind:threads={() => copies!, threads => { copies = threads; }} bind:linked={copiesLinked} names={copyField} sharedName={SHARED_COPY_FIELD}
+						id="copy" source={copySource} framed onremove={() => { copies = null; open.copies = false; }} />
+				</div>
+			{/if}
+
 			<ComposerToolbar>
 				{#if hasPhotos}
 					<Button variant="icon" icon="image" label={inText ? 'Add images' : 'Add photos'} onclick={() => photoInput?.click()} />
@@ -532,8 +564,9 @@
 							<ToggleChip value={destination.uid} title="Also post to {destination.name}">{destination.name}</ToggleChip>
 						{/each}
 					</CheckboxGroup>
+					{#if networks.length}<Button variant="quiet" size="sm" pressed={open.copies || !!copies} onclick={customize}>Customize</Button>{/if}
 				{/if}
-				{#if hasContent && kind !== 'article'}<span class="count" class:over={limit && content.length > limit} aria-live="polite">{limit ? `${content.length}/${limit}` : content.length || ''}</span>{/if}
+				{#if hasContent && kind !== 'article' && !(copies && networks.length)}<span class="count" class:over={limit && content.length > limit} aria-live="polite">{limit ? `${content.length}/${limit}` : content.length || ''}</span>{/if}
 				{/snippet}
 			</ComposerToolbar>
 		</form>

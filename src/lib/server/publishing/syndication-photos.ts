@@ -5,7 +5,9 @@ import { checkDeliveryResponse } from './webmention';
 /** A photo of the post, as chosen for a social copy. */
 export interface SyndicationPhoto { url: string; alt: string;
  /** The post of a thread it goes on, counted from 0; the first when left out. */
- post?: number }
+ post?: number;
+ /** Once the networks' threads differ: its post in each, and a network left out doesn't get it. Read with `photosFor`. */
+ on?: Partial<Record<SocialService, number>> }
 /** A photo read and fitted to one network's limits, ready to upload. */
 export interface PreparedPhoto { bytes: Uint8Array<ArrayBuffer>; type: string; alt: string; width?: number; height?: number; post?: number }
 /** Where photos are read from, and what can shrink them. */

@@ -131,7 +131,9 @@ test('a manual send attaches the chosen photos and saves edited alt text to the 
 	const saved = readDocument(content).properties;
 	expect(saved.photo).toEqual(['https://files.example.com/a.png', { url: 'https://files.example.com/b.png', alt: 'A tall photo' }]);
 	expect(saved.syndication).toEqual(['https://social.coop/@caseyg/1']);
-	expect(message).toBe('Record syndication links and photo alt text');
+	// The photo left off is remembered as left off Mastodon's copy.
+	expect(saved['syndication-photo-post-mastodon']).toEqual([-1, 0]);
+	expect(message).toBe('Record syndication links and photo alt text and thread');
 
 	// Alt text too long for Mastodon is refused before anything is read or posted.
 	const fresh = parsePost(markdown, 'photos', '2026-11-06-other.md');
