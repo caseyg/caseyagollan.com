@@ -9,6 +9,8 @@ import type { PageServerLoad } from './$types';
 // Any combination of types, tags and years can be requested, so render on demand from prerendered feed data.
 export const prerender = false;
 
+const PHOTO_PAGE_SIZE = 60;
+
 interface FeedSource {
 	index(): Promise<FeedIndex>;
 	chunk(chunk: number): Promise<Post[]>;
@@ -66,9 +68,12 @@ export const load: PageServerLoad = async ({ url, platform }) => {
 	entries.forEach((entry, i) => {
 		if (matchesFacets(entry, facets)) matches.push(i);
 	});
-	const totalPages = Math.max(1, Math.ceil(matches.length / PAGE_SIZE));
+	// Photos alone show as the same gallery as /type/photos, a bigger page since tiles are small.
+	const photosOnly = facets.types.length === 1 && facets.types[0] === 'photo';
+	const pageSize = photosOnly ? PHOTO_PAGE_SIZE : PAGE_SIZE;
+	const totalPages = Math.max(1, Math.ceil(matches.length / pageSize));
 	const page = pageNumber(pageParam, totalPages);
-	const onPage = matches.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+	const onPage = matches.slice((page - 1) * pageSize, page * pageSize);
 
 	const chunks = new Map<number, Promise<Post[]>>();
 	for (const i of onPage) {
@@ -85,7 +90,8 @@ export const load: PageServerLoad = async ({ url, platform }) => {
 	}
 
 	return {
-		postsByDay: postsByDayArray(posts),
+		postsByDay: photosOnly ? [] : postsByDayArray(posts),
+		photos: photosOnly ? posts.map(({ slug, date, photo }) => ({ slug, date, photo })) : undefined,
 		totalPosts: matches.length,
 		page,
 		totalPages,
