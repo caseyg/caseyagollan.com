@@ -69,13 +69,14 @@ describe('measureImage', () => {
 	});
 });
 
-test('the post reader gives an article’s main image its size', async () => {
+test('the post reader sizes an article’s main image and each post’s first photo', async () => {
 	const article = '---\ntitle: Wide\ndate: 2026-12-06T12:00:00Z\nfeatured:\n  - https://example.com/wide.png\n---\nWords.';
 	const note = '---\ndate: 2026-12-06T12:00:00Z\nphoto:\n  - https://example.com/note.png\n---\nWords.';
 	const asked: string[] = [];
 	const read = createPostReader({ '/content/articles/2026-12-06-wide.md': article, '/content/notes/2026-12-06-note.md': note }, false, async (url) => { asked.push(url); return { width: 1438, height: 312 }; });
 	const posts = await read();
-	expect(asked).toEqual(['https://example.com/wide.png']);
+	expect(asked.sort()).toEqual(['https://example.com/note.png', 'https://example.com/wide.png']);
+	expect(posts.find((post) => post.type === 'note')!.photo).toEqual([{ url: 'https://example.com/note.png', alt: undefined, width: 1438, height: 312 }]);
 	const wide = posts.find((post) => post.type === 'article')!;
 	expect(articleLead(wide)).toEqual([{ url: 'https://example.com/wide.png', width: 1438, height: 312 }]);
 });

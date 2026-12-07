@@ -14,3 +14,5 @@ export const Single: Story = {};
 export const Several: Story = { args: { count: 4 } };
 /** Without alt text the link still names the photo by its date. */
 export const NoAlt: Story = { args: { photo: { url: '/author-avatar.webp' } } };
+/** A photo whose size is known holds its shape before it loads, so the grid around it doesn't move. */
+export const SizeKnown: Story = { args: { photo: { url: '/sisu.gif', alt: 'Sisu, an animated illustration', width: 1000, height: 563 } } };

@@ -16,7 +16,14 @@
 
 <!-- One photo in a gallery, linking to its post. The date shows on hover and focus. -->
 <a class="photo-tile" {href}>
-	<img src={photo.url} alt={photo.alt || `Photo from ${dateKey}`} loading="lazy" decoding="async" />
+	<img
+		src={photo.url}
+		alt={photo.alt || `Photo from ${dateKey}`}
+		width={photo.width}
+		height={photo.height}
+		loading="lazy"
+		decoding="async"
+	/>
 	{#if count > 1}
 		<span class="count" aria-label="{count} photos">{count}</span>
 	{/if}
@@ -48,7 +55,7 @@
 		display: block;
 		width: 100%;
 		height: auto;
-		/* Keeps a tile visible while its image loads. */
+		/* A known size holds the tile's shape while it loads; an unknown one still gets a visible tile. */
 		min-height: 4rem;
 	}
 
