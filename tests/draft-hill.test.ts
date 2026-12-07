@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { applyHillAction, clampX, hillHeight, mergeDrafts, parseHillAction, parseItems, publicDots, stackLevels, stepOrder, type HillItem } from '../src/lib/draft-hill';
+import { applyHillAction, clampX, MESS_H, MESS_W, mergeDrafts, messPoint, messStage, messTrack, nearestPlace, parseHillAction, parseItems, publicDots, stackLevels, stepOrder, type HillItem } from '../src/lib/draft-hill';
 import { composerHillDraft, contentHillDraft, dropHillDraft, readHill, refreshHill } from '../src/lib/server/draft-hill';
 import { GET, POST } from '../src/routes/api/drafts/hill/+server';
 
@@ -12,13 +12,36 @@ function bucket(initial?: unknown) {
 const event = (request: Request, env: Record<string, unknown>) => ({ request, url: new URL(request.url), platform: { env } }) as never;
 
 describe('draft hill', () => {
-	test('the hill meets the ground at both ends and peaks in the middle', () => {
-		expect(hillHeight(0)).toBeCloseTo(0);
-		expect(hillHeight(100)).toBeCloseTo(0);
-		expect(hillHeight(50)).toBeCloseTo(1);
-		expect(hillHeight(25)).toBeCloseTo(0.5);
+	test('the scribble runs left to right inside its box, with a point for every tenth of a place', () => {
+		const track = messTrack();
+		expect(track).toHaveLength(1001);
+		expect(track.every(([x, y]) => x >= 0 && x <= MESS_W && y >= 0 && y <= MESS_H)).toBe(true);
+		expect(messPoint(0).x).toBeLessThan(MESS_W * 0.05);
+		expect(messPoint(100).x).toBeGreaterThan(MESS_W * 0.95);
+		// Stored places from before still land on the line: the ends stay the ends.
+		expect(messPoint(140)).toEqual(messPoint(100));
+		expect([messStage(0), messStage(50), messStage(100)]).toEqual([0, 1, 2]);
 		expect(clampX(140)).toBe(100);
 		expect(clampX(Number.NaN)).toBe(0);
+	});
+
+	test('the tangle doubles back: somewhere later on the line sits left of somewhere earlier', () => {
+		const track = messTrack();
+		expect(track.some(([x], index) => index > 0 && x < track[index - 1][0])).toBe(true);
+	});
+
+	test('a pointer on the line picks that place; where strands cross it keeps to the one the dot is on', () => {
+		for (const place of [0, 12.5, 37, 50, 64.2, 88, 100]) {
+			const { x, y } = messPoint(place);
+			expect(Math.abs(nearestPlace(x, y, place) - place)).toBeLessThanOrEqual(0.2);
+		}
+		// Small steps along the line from any place follow it, rather than jumping strands.
+		let place = 0;
+		for (let step = 1; step <= 1000; step++) {
+			const { x, y } = messPoint(step / 10);
+			place = nearestPlace(x, y, place);
+		}
+		expect(place).toBeGreaterThan(99.5);
 	});
 
 	test('a new draft starts hidden at the foot, first; known ones keep their place and take new titles', () => {
