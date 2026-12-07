@@ -1,4 +1,4 @@
-import { SITE_IDENTITY } from '../identity';
+import { mastodonProfile, SITE_IDENTITY } from '../identity';
 import { authorKey, nativeId, replyKey, targetPath, threadPositions, type StoredMention, type ThreadPosition } from '../webmentions';
 import { blueskyHtml } from './publishing/bluesky-richtext';
 
@@ -62,11 +62,11 @@ const postKey = (path: string) => `${PREFIX}posts/${encodeURIComponent(path)}.js
 
 /** Where Casey posts, from the site identity: `{ mastodon: { origin, user }, bluesky: handle }`. */
 export function ownAccounts() {
-	let mastodon: { origin: string; user: string } | undefined;
+	const profile = mastodonProfile();
+	const mastodon = profile && { origin: profile.origin, user: profile.user };
 	let bluesky: string | undefined;
-	for (const profile of SITE_IDENTITY.profiles) {
-		const url = new URL(profile.href);
-		if (profile.label === 'Mastodon') mastodon = { origin: url.origin, user: url.pathname.replace(/^\/@/, '').replace(/\/$/, '') };
+	for (const { href } of SITE_IDENTITY.profiles) {
+		const url = new URL(href);
 		if (url.hostname === 'bsky.app') bluesky = url.pathname.split('/')[2];
 	}
 	return { mastodon, bluesky };
