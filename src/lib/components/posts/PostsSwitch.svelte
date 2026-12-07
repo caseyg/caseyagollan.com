@@ -31,7 +31,7 @@
 		tone="quiet"
 		segments={[
 			{ label: 'Drafts', href: `/posts/edit/${demoQuery()}`, current: current === 'drafts' },
-			{ label: 'Posts', href: `/posts/${demoQuery()}`, current: current === 'posts' }
+			{ label: 'Posts', href: `/posts/list/${demoQuery()}`, current: current === 'posts' }
 		]}
 	/>
 {/if}
