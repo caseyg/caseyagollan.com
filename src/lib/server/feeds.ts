@@ -4,7 +4,7 @@ import { getPostPermalink } from '../posts-types';
 import { isPublicPost } from './parse-post';
 import { renderContentSync } from '../utils/renderContent';
 import { WEBSUB_HUB } from '../feeds';
-import { AI_ATTRIBUTION_URL, postAttribution } from '../authorship';
+import { aiLabelText, postAttribution } from '../authorship';
 
 const SITE = 'https://caseyagollan.com';
 const TITLE = 'Casey Gollan';
@@ -51,10 +51,11 @@ function entries(posts: Post[], limit: number) {
     const url = safeUrl(media.url);
     return url ? `<audio controls src="${xml(url)}"><a href="${xml(url)}">Audio</a></audio>` : '';
    }).join('');
-   // Readers drop the <ai> marks they don't know, so the post's AI Attribution statement closes the item in words.
+   // Readers drop the <ai> marks they don't know, so the post's AI label closes the item in words.
    const body = renderContentSync(post.content, post.contentFormat);
    const attributed = postAttribution(body, post.properties?.['ai-attribution']);
-   const statement = attributed ? `<p><small>AI attribution: <a href="${AI_ATTRIBUTION_URL}" title="${xml(attributed.full)}">${xml(attributed.short)}</a></small></p>` : '';
+   const label = aiLabelText(attributed?.short);
+   const statement = label ? `<p><small>${xml(label)}</small></p>` : '';
    const publishedTime = Date.parse(post.date);
    const updatedTime = post.updated ? Date.parse(post.updated) : NaN;
    const modified = Number.isFinite(updatedTime) && updatedTime >= publishedTime ? new Date(updatedTime).toISOString() : undefined;

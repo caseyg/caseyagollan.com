@@ -232,6 +232,17 @@ export function aiWarning(html: string): string | undefined {
 	return found.by.length ? `${lead}: ${found.by.join(', ')}` : lead;
 }
 
+/**
+ * A statement's AI label in words, for where the sign can't be drawn (a feed reader):
+ * "Some AI: Anthropic · Claude Fable 5.2". Nothing for a statement with no proportion.
+ */
+export function aiLabelText(statement: unknown): string {
+	const level = aiLevel(attributionParts(statement)?.proportion);
+	if (!level) return '';
+	const models = (attributionParts(statement)?.model ?? '').split(/,\s*/).filter(Boolean).map(aiLabel);
+	return [AI_LEVELS[level].name, models.join(', ')].filter(Boolean).join(': ');
+}
+
 /** A post's statement: the one written on it, else the one its marks give. */
 export function postAttribution(html: string, stated?: unknown): Attribution | undefined {
 	return statedAttribution(stated) ?? attribution(authorship(html));

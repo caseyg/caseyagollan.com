@@ -9,3 +9,5 @@ export const Default: Story = {};
 export const WithFooter: Story = { args: { counts: true } };
 export const Reply: Story = { args: { post: reply } };
 export const Photo: Story = { args: { post: photo } };
+/** Where no meta line sits above the card, as on the homepage, the note's AI label goes in its footer. */
+export const WithAnAiLabel: Story = { name: 'With an AI label', args: { counts: true, label: true, post: { ...note, content: 'Mine, mostly. <ai by="Claude Fable 5.2">And one sentence of its own.</ai> Then mine again.' } } };
