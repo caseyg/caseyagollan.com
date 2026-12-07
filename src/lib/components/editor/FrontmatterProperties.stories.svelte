@@ -15,6 +15,7 @@
 	let empty = $state<Record<string, string[]>>({});
 	let status = $state<'published' | 'draft'>('published');
 	let article = $state<Record<string, string[]>>({ category: ['writing'] });
+	let featured = $state<Record<string, string[]>>({ name: ['Writing again'], featured: ['https://caseyagollan.com/media/2026/12/cooperatives.jpg'], category: ['writing'] });
 	let slug = $state('writing-again-7e155168');
 	let renamed = $state('writing-again');
 	let invalid = $state('writing again?');
@@ -48,4 +49,8 @@
 
 <Story asChild name="Slug invalid">
 	<FrontmatterProperties open bind:properties={article} bind:status bind:slug={invalid} savedSlug="writing-again-7e155168" address="/2026/11/14/" published="2026-11-14T10:00:00-05:00" />
+</Story>
+
+<Story asChild name="Main image">
+	<FrontmatterProperties open bind:properties={featured} bind:status published="2026-12-06T10:00:00-05:00" />
 </Story>

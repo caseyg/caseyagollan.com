@@ -48,6 +48,7 @@
 		return isUrl(values[0] ?? '') || ['in-reply-to', 'bookmark-of', 'like-of', 'repost-of'].includes(key) ? 'url' : 'text';
 	}
 	const icons: Record<Kind | 'status', IconName> = { date: 'calendar', status: 'status', tags: 'hash', list: 'properties', url: 'link', text: 'text', object: 'box', locked: 'lock' };
+	const keyIcons: Record<string, IconName> = { featured: 'image', photo: 'image' };
 
 	let adding = $state(false);
 	let newKey = $state('');
@@ -150,7 +151,7 @@
 				{@const values = properties[key]}
 				{@const type = kind(key, values)}
 				<div class="row">
-					<dt><label for="property-{key}">{@render icon(type)}{LABELS[key] ?? key}</label></dt>
+					<dt><label for="property-{key}"><Icon name={keyIcons[key] ?? icons[type]} size={16} />{LABELS[key] ?? key}</label></dt>
 					<dd>
 						{#if type === 'tags' || type === 'list'}
 							<div class="pills">
