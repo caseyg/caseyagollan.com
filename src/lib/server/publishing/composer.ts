@@ -384,6 +384,17 @@ export function createDraftStore(config: DraftStoreConfig, dependencies: Depende
 		return moved ? readFile(moved) : readFile(`${id}.json`);
 	}
 
+	/** When a draft file was last committed, or empty when GitHub doesn't say. */
+	async function lastCommitted(file: string): Promise<string> {
+		try {
+			const response = await call(`https://api.github.com/repos/${config.owner}/${config.repo}/commits?path=${encodeURIComponent(`drafts/${file}`)}&sha=${encodeURIComponent(config.branch)}&per_page=1`);
+			if (!response.ok) return '';
+			const [latest] = await response.json() as { commit?: { committer?: { date?: unknown } } }[];
+			const date = latest?.commit?.committer?.date;
+			return typeof date === 'string' ? date : '';
+		} catch { return ''; }
+	}
+
 	async function removeFile(file: string, sha: string, message: string): Promise<void> {
 		const response = await call(`${endpoint}/${file}`, { method: 'DELETE', body: JSON.stringify({ message, branch: config.branch, sha }) });
 		if (!response.ok && response.status !== 404) throw unavailable(response);
@@ -393,7 +404,12 @@ export function createDraftStore(config: DraftStoreConfig, dependencies: Depende
 		read,
 		async list(): Promise<DraftSummary[]> {
 			const drafts = await Promise.all((await names()).slice(0, 100).map(name => readFile(name).catch(() => null)));
-			return drafts.flatMap(item => item && !item.draft.extra?.edits ? [{ id: item.draft.id, kind: item.draft.kind, title: item.draft.title, updated: item.draft.updated }] : []).sort((a, b) => b.updated.localeCompare(a.updated));
+			const listed = await Promise.all(drafts.flatMap(item => item && !item.draft.extra?.edits ? [item] : []).map(async item => ({
+				id: item.draft.id, kind: item.draft.kind, title: item.draft.title,
+				// Quill and Otso write no date: the file's last commit says when it was last saved.
+				updated: item.draft.updated || await lastCommitted(item.file)
+			})));
+			return listed.sort((a, b) => b.updated.localeCompare(a.updated));
 		},
 		/** `existing` is the draft as it was read, so its file is replaced and what the form has no field for is kept. */
 		async save(kind: ComposerKind, fields: ComposerFields, existing?: StoredDraft): Promise<{ id: string; sha: string }> {
