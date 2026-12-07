@@ -3,6 +3,7 @@ import type { PageServerLoad } from './$types';
 import { DEFAULT_HOME_TEXT } from '$lib/home-text';
 import { cleanTelescope } from '$lib/telescope';
 import { getAllPosts, getPostPermalink } from '$lib/posts';
+import { postAiStatement } from '$lib/post-ai';
 
 const OWN_TYPES = new Set(['note', 'article', 'photo', 'video']);
 import { loadHomeAbout } from '$lib/server/home-about';
@@ -31,7 +32,8 @@ async function latest() {
 		ownPosts: (await getAllPosts()).filter((post) => OWN_TYPES.has(post.type) && !post.draft && !post.deleted && post.visibility !== 'private').map(getPostPermalink),
 		noteCards: own.filter((post) => post.type === 'note').slice(0, 3),
 		// A card shows a summary or the first words, so the rest of an article needn't travel with the page.
-		articleCards: own.filter((post) => post.type === 'article').slice(0, 4).map((post) => ({ ...post, content: post.content.slice(0, 600) }))
+		// Its AI label is read from the whole article first, since marks past the cut would be missed.
+		articleCards: own.filter((post) => post.type === 'article').slice(0, 4).map((post) => ({ ...post, aiStatement: postAiStatement(post), content: post.content.slice(0, 600) }))
 	};
 }
 

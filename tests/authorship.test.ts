@@ -235,6 +235,14 @@ describe('AI label on cards and in feeds', () => {
 		expect(aiLevel(postAiStatement({ content: 'No marks here.', contentFormat: 'markdown', properties: { 'ai-attribution': ['AIA Eh v1.0'] } }))).toBe('none');
 	});
 
+	test('a list that carries only the start of a post sends the label worked out from all of it', async () => {
+		const { postAiStatement } = await import('../src/lib/post-ai');
+		const content = `${'Mine. '.repeat(200)}<ai by="Claude">Its own, far past the cut.</ai>`;
+		const aiStatement = postAiStatement({ content, contentFormat: 'markdown' });
+		expect(aiLevel(aiStatement)).toBe('some');
+		expect(postAiStatement({ content: content.slice(0, 600), contentFormat: 'markdown', aiStatement })).toBe(aiStatement);
+	});
+
 	test('the label in words names the step and the models, never the statement', async () => {
 		const { aiLabelText } = await import('../src/lib/authorship');
 		expect(aiLabelText('AIA Ph Nc Hin R Claude Fable 5.2 v1.0')).toBe('Some AI: Anthropic · Claude Fable 5.2');
