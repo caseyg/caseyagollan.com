@@ -5,6 +5,10 @@ import { getGitHubPost, validPostParams } from '$lib/server/github-posts';
 import { publishingConfig } from '$lib/server/publishing/config';
 import { publicationRevision } from '$lib/server/publishing/publication';
 import { ProtocolError } from '$lib/server/publishing/auth';
+import { readPeople } from '$lib/server/people';
+import { mentionPairs } from '$lib/mention-swap';
+import type { FollowedAccount } from '$lib/social-text';
+import follows from '$lib/data/social-follows.json';
 import { editorSession, editorDestinations, postPhotos, saveEditorThread, sendEditorDrafts, threadSource, validateEditorSubmission, type ChosenPhoto } from '$lib/server/publishing/syndication-editor';
 
 export const prerender = false;
@@ -26,21 +30,23 @@ export const load: PageServerLoad = async ({ request, params, platform, setHeade
   }
   return { signedIn: true as const, csrf: session.csrf, revision: await publicationRevision(post), title: post.title, kind: post.type,
    postUrl: new URL(`/${params.year}/${params.month}/${params.day}/${params.slug}/`, config.me).href,
-   destinations: await editorDestinations(config, post), photos: await postPhotos(config, post), source: await threadSource(config, post) };
+   destinations: await editorDestinations(config, post), photos: await postPhotos(config, post), source: await threadSource(config, post),
+   // The same person's handle on each network, so a mention can be rewritten for the other one.
+   mentions: mentionPairs((await readPeople(config.state).catch(() => null))?.people ?? [], follows.accounts as FollowedAccount[]) };
  } catch (cause) {
   if (cause instanceof ProtocolError) error(cause.status, cause.message);
   throw cause;
  }
 };
 
-/** The photos field is JSON: [{ url, alt, post }], the photos chosen for the social copies. */
+/** The photos field is JSON: [{ url, alt, post, on }], the photos chosen for the social copies; `on` is the post in each network's thread. */
 function photoChoice(value: string | null): unknown {
  if (value === null) return undefined;
  try { return JSON.parse(value); } catch { return 'invalid'; }
 }
 /** Chosen photos as the page shows them again after a failed send. */
 function formPhotos(value: unknown): ChosenPhoto[] | undefined {
- return Array.isArray(value) && value.every(item => item && typeof item.url === 'string' && typeof item.alt === 'string') ? value.map(item => ({ url: item.url, alt: item.alt, ...(Number.isInteger(item.post) && item.post > 0 ? { post: item.post } : {}) })) : undefined;
+ return Array.isArray(value) && value.every(item => item && typeof item.url === 'string' && typeof item.alt === 'string') ? value.map(item => ({ url: item.url, alt: item.alt, ...(Number.isInteger(item.post) && item.post > 0 ? { post: item.post } : {}), ...(item.on && typeof item.on === 'object' ? { on: Object.fromEntries((['bluesky', 'mastodon'] as const).filter(service => Number.isInteger(item.on[service])).map(service => [service, item.on[service] as number])) } : {}) })) : undefined;
 }
 
 export const actions: Actions = {
@@ -70,8 +76,9 @@ export const actions: Actions = {
    if (!config) error(503, 'Publishing is unavailable.');
    const post = await getGitHubPost(params, fetch, config.token, config);
    if (!post) error(404, 'Post not found');
-   // Save keeps the thread on the post for other clients without sending: the first chosen network's thread.
-   const shown = (values.getAll('targets')[0] ?? 'bluesky') === 'mastodon' ? drafts.mastodon : drafts.bluesky;
+   // Save keeps the chosen networks' copies on the post for other clients without sending.
+   const targets = values.getAll('targets');
+   const shown = Object.fromEntries((['bluesky', 'mastodon'] as const).filter(service => !targets.length || targets.includes(service)).map(service => [service, drafts[service]]));
    const message = values.get('intent') === 'save'
     ? await saveEditorThread(config, post, values.get('revision') ?? '', shown, photos, fetch)
     : await sendEditorDrafts(config, post, values.get('revision') ?? '', values.getAll('targets'), drafts, { gitFetch: fetch, syncOnly: values.get('intent') === 'sync', photos });

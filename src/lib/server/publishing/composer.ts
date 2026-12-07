@@ -1,6 +1,7 @@
 import { LEG_KEYS, isCiteKind, type ComposerFields, type ComposerKind, type LegFields } from '../../composer-kinds';
 export { fieldsFromForm } from '../../composer-kinds';
 import { attributionParts } from '../../authorship';
+import { copyNetworks, copyProblems, storedCopies } from '../../social-copies';
 import { ProtocolError } from './auth';
 import { draftFileId, draftFromLegacyJson, draftFromMarkdown, draftTitle, draftToMarkdown, type Draft } from './draft-file';
 export { draftTitle, type Draft } from './draft-file';
@@ -238,7 +239,14 @@ export function entryFromFields(kind: ComposerKind, fields: ComposerFields, time
 		entry['mp-slug'] = [slug];
 	}
 	const targets = list(fields['syndicate-to']);
-	if (targets.length) entry['mp-syndicate-to'] = targets;
+	if (targets.length) {
+		entry['mp-syndicate-to'] = targets;
+		// A copy written by hand goes with the post: the shared one, or a chosen network's own.
+		const networks = copyNetworks(targets);
+		const copies = storedCopies(fields, networks);
+		for (const problem of copyProblems(copies, networks)) invalid(problem);
+		for (const [network, posts] of Object.entries(copies)) properties[network === 'shared' ? 'syndication-thread' : `syndication-thread-${network}`] = posts;
+	}
 	return entry;
 }
 

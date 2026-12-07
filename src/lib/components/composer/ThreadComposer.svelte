@@ -29,9 +29,17 @@
 		below?: Snippet<[number]>;
 		/** Things attached to one post, such as its photos. */
 		attachments?: Snippet<[number]>;
+		/** Small controls of one post, before its count: a button that attaches something. */
+		tools?: Snippet<[number]>;
+		/** The kind of thing a post takes when dragged onto it: a drag data type. */
+		accepts?: string;
+		/** Whether what is being dragged can land on this post; a post that can't doesn't light up. */
+		candrop?: (index: number) => boolean;
+		/** Called with the post it was dropped on and the data of the accepted type. */
+		ondropped?: (index: number, data: string) => void;
 	}
 
-	let { posts = $bindable(), name, id, label = 'Post text', limit, count, max = 20, counts, onsplit, oninput, ontrack, below, attachments }: Props = $props();
+	let { posts = $bindable(), name, id, label = 'Post text', limit, count, max = 20, counts, onsplit, oninput, ontrack, below, attachments, tools, accepts, candrop, ondropped }: Props = $props();
 
 	const thread = $derived(posts.length > 1);
 	const showCounts = $derived(counts ?? thread);
@@ -56,6 +64,21 @@
 		posts = posts.filter((_, i) => i !== index);
 		await focus(Math.max(0, index - 1));
 	}
+	// The post something accepted is being dragged over.
+	let target = $state<number | null>(null);
+	const takes = (index: number, event: DragEvent) => !!accepts && !!ondropped && !!event.dataTransfer?.types.includes(accepts) && (candrop?.(index) ?? true);
+	function dragover(index: number, event: DragEvent) {
+		if (!takes(index, event)) { if (target === index) target = null; return; }
+		event.preventDefault();
+		event.dataTransfer!.dropEffect = 'move';
+		target = index;
+	}
+	function drop(index: number, event: DragEvent) {
+		target = null;
+		if (!takes(index, event)) return;
+		event.preventDefault();
+		ondropped!(index, event.dataTransfer!.getData(accepts!));
+	}
 	function keydown(index: number, event: KeyboardEvent) {
 		const target = event.currentTarget as HTMLTextAreaElement;
 		// Backspace in an empty post removes it, as in Bluesky's and Mastodon's thread composers.
@@ -66,7 +89,10 @@
 <!-- A thread of posts: each is a plain textarea, joined to the next by a line, like a thread on the site. -->
 <ol class="thread-composer" class:thread aria-label={thread ? `Thread of ${posts.length} posts` : undefined}>
 	{#each posts as text, index (index)}
-		<li class="post" class:connected={index < posts.length - 1}>
+		<li class="post" class:connected={index < posts.length - 1} class:target={target === index}
+			ondragover={accepts ? (event) => dragover(index, event) : undefined}
+			ondragleave={accepts ? (event) => { if (target === index && !event.currentTarget.contains(event.relatedTarget as Node | null)) target = null; } : undefined}
+			ondrop={accepts ? (event) => drop(index, event) : undefined}>
 			{#if thread}<span class="rail" aria-hidden="true"><span class="number">{index + 1}</span></span>{/if}
 			<div class="main">
 				<textarea id="{id}-{index}" class="body" {name} rows={index ? 2 : 4}
@@ -79,8 +105,9 @@
 					onkeydown={(event) => keydown(index, event)}></textarea>
 				{@render below?.(index)}
 				{@render attachments?.(index)}
-				{#if showCounts || thread}
+				{#if showCounts || thread || tools}
 					<div class="meta">
+						{#if tools}<span class="tools">{@render tools(index)}</span>{/if}
 						{#if showCounts}<span class="count" class:over={lengths[index] > limit}>{lengths[index]}/{limit}</span>{/if}
 						{#if thread}<Button variant="icon" size="sm" icon="close" label="Remove post {index + 1}" onclick={() => remove(index)} />{/if}
 					</div>
@@ -104,12 +131,14 @@
 	.number { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border: 1px solid var(--border); border-radius: var(--radius-full); color: var(--text-muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; line-height: 1; }
 	/* The same line SocialPost draws between posts of a thread. */
 	.connected .rail::after { content: ''; flex: 1; width: 2px; margin-top: var(--space-1); border-radius: 1px; background: var(--border); }
-	.main { min-width: 0; }
+	.main { min-width: 0; border-radius: var(--radius-sm); outline: 2px dashed transparent; outline-offset: var(--space-1); transition: outline-color var(--duration) var(--ease); }
+	.target .main { outline-color: var(--text-muted); }
 	.connected .main { padding-bottom: var(--space-3); }
 	.body { box-sizing: border-box; width: 100%; min-height: 6rem; padding: 0; border: 0; background: transparent; color: var(--text-primary); font: inherit; font-size: var(--fs-lg); line-height: var(--lh-normal); resize: none; outline: none; field-sizing: content; }
 	.thread .body { min-height: 3rem; }
 	.body::placeholder { color: var(--text-muted); opacity: 1; }
 	.meta { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); min-height: 1.75rem; }
+	.tools { display: flex; align-items: center; gap: var(--space-1); margin-right: auto; }
 	.count { color: var(--text-muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 	.count.over { color: var(--text-primary); text-decoration: underline wavy; font-weight: var(--fw-semibold); }
 	.actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }

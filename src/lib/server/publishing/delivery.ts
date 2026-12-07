@@ -12,7 +12,8 @@ import { syndicate, syndicationKey, type SentPart, type SyndicationConfig } from
 import { PHOTO_LIMITS } from '../../social-text';
 import { preparePhotos, type PhotoSources, type PreparedPhoto, type SyndicationPhoto } from './syndication-photos';
 import { editorPhotos, photosWithAlts } from './photo-properties';
-import { storedPhotoPosts, storedThread, threadUpdate } from './syndication-thread';
+import { NETWORK_PHOTO_POST_PROPERTIES, storedPhotoPosts, storedThread, threadUpdate, type ThreadEdits } from './syndication-thread';
+import { photosFor } from '../../thread-photos';
 import { readTemplates } from './syndication-templates';
 
 type Service = 'mastodon' | 'bluesky';
@@ -34,7 +35,7 @@ const splitPath = (path: string) => { const index = path.indexOf('/'); return [p
 const visible = (post: ReturnType<typeof parsePost>) => !post.draft && isPublicPost(post);
 const hash = async (text: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), byte => byte.toString(16).padStart(2,'0')).join('');
 function eventFor(publication: Publication, previous?: Publication, action: 'publish' | 'remove' = 'publish', generation?: string): DeliveryEvent {
- return { source: publication.url, revision: publication.revision, generation, action, targets: [...new Set([...publication.targets, ...(previous?.targets ?? [])])], syndicateTo: action === 'publish' ? publication.syndicateTo.filter((service): service is Service => services.includes(service as Service)) : [], text: publication.text, title: publication.title, published: publication.published, sourcePath: publication.sourcePath, ...(publication.previousUrls?.length ? { previousSources: publication.previousUrls } : {}), ...(action === 'publish' && publication.photos?.length ? { photos: publication.photos } : {}), ...(action === 'publish' && publication.thread ? { thread: publication.thread } : {}), ...(action === 'publish' && publication.warning ? { warning: publication.warning } : {}) };
+ return { source: publication.url, revision: publication.revision, generation, action, targets: [...new Set([...publication.targets, ...(previous?.targets ?? [])])], syndicateTo: action === 'publish' ? publication.syndicateTo.filter((service): service is Service => services.includes(service as Service)) : [], text: publication.text, title: publication.title, published: publication.published, sourcePath: publication.sourcePath, ...(publication.previousUrls?.length ? { previousSources: publication.previousUrls } : {}), ...(action === 'publish' && publication.photos?.length ? { photos: publication.photos } : {}), ...(action === 'publish' && publication.thread ? { thread: publication.thread } : {}), ...(action === 'publish' && publication.threads ? { threads: publication.threads } : {}), ...(action === 'publish' && publication.warning ? { warning: publication.warning } : {}) };
 }
 
 /** The request path and manifest recovery share a durable transition before enqueue.
@@ -150,7 +151,7 @@ export async function syndicationOnce(bucket: R2Bucket, event: DeliveryEvent, se
  const stored = await bucket.get(key);
  const receipt = stored ? await stored.json<SyndicationReceipt>() : undefined;
  // A retry keeps the photos of the first attempt; automatic sends take the first four of each post.
- const photos = receipt?.photos ?? choice.photos ?? firstPerPost(event.photos ?? [], PHOTO_LIMITS[service].count);
+ const photos = receipt?.photos ?? choice.photos ?? firstPerPost(photosFor(event.photos ?? [], service), PHOTO_LIMITS[service].count);
  if (receipt?.status === 'sent' && receipt.url) return receipt.url;
  if (!receipt && event.previousSources?.length) {
   // Never send a renamed post again: a receipt under an old address is this post's receipt.
@@ -165,8 +166,8 @@ export async function syndicationOnce(bucket: R2Bucket, event: DeliveryEvent, se
  const startedAt = receipt?.startedAt ?? now();
  if (service === 'mastodon' && now() - startedAt >= 45 * 60_000) throw new DeliveryError('Mastodon outcome requires manual reconciliation', false);
  // The first reviewed text wins through retries, whether a post or a thread.
- // Automatic sends use the post's stored thread, if it has one.
- const chosen = choice.draft ?? draft ?? event.thread;
+ // Automatic sends use the copy stored on the post, if it has one: the network's own first.
+ const chosen = choice.draft ?? draft ?? event.threads?.[service] ?? event.thread;
  const offered = Array.isArray(chosen) ? (chosen.length > 1 ? { thread: chosen } : { draft: chosen[0] }) : { draft: chosen };
  const original = receipt?.thread?.length ? { thread: receipt.thread } : receipt?.draft !== undefined ? { draft: receipt.draft } : offered;
  // Read and fit the photos before claiming, so a photo that cannot be sent leaves nothing to review.
@@ -191,7 +192,11 @@ export async function syndicationOnce(bucket: R2Bucket, event: DeliveryEvent, se
 }
 
 /** What the syndicate page edits on the post: alt text and thread post by photo URL, and the thread. */
-export interface SyndicationEdits { alts?: Record<string, string>; photoPosts?: Record<string, number>; thread?: string[] }
+export interface SyndicationEdits { alts?: Record<string, string>; photoPosts?: Record<string, number>; thread?: string[];
+ /** A network's own copy, when the networks' differ; an empty one removes it. */
+ threads?: Partial<Record<Service, string[]>>;
+ /** A network's own placement by photo URL, a photo it leaves out missing; an empty one removes it. */
+ networkPhotoPosts?: Partial<Record<Service, Record<string, number>>> }
 /**
  * Save the social links on the post. `edits` also saves alt text, the thread, and which
  * post each photo goes on, as edited while syndicating, in the same commit.
@@ -205,7 +210,7 @@ export async function recordSyndicationResults(config: PublishingConfig, event: 
   const parts = receipt?.status === 'sent' && receipt.url === url ? receipt.parts?.map(part => part.url) ?? [] : [];
   urls.push(url, ...parts.filter(part => part !== url));
  }
- if (!urls.length && !edits.alts && !edits.thread && !edits.photoPosts) return true;
+ if (!urls.length && !edits.alts && !edits.thread && !edits.photoPosts && !edits.threads && !edits.networkPhotoPosts) return true;
  if (!event.sourcePath) return false;
  const store = createGitHubStore(config, fetcher);
  const head = await store.head();
@@ -226,10 +231,19 @@ export async function recordSyndicationResults(config: PublishingConfig, event: 
  const photoPosts = edits.photoPosts ? stored.map((photo, index) => edits.photoPosts![photo.url] ?? oldPosts[index] ?? 0) : undefined;
  const thread = edits.thread && JSON.stringify(edits.thread.length > 1 ? edits.thread : []) !== JSON.stringify(storedThread(properties) ?? []) ? edits.thread : undefined;
  const placed = photoPosts && JSON.stringify(photoPosts.some(Boolean) ? photoPosts : []) !== JSON.stringify(oldPosts.some(Boolean) ? stored.map((_, index) => oldPosts[index] ?? 0) : []) ? photoPosts : undefined;
- if (!missing.length && !changedAlts && !thread && !placed) return true;
+ const copies: ThreadEdits = { ...(thread ? { thread } : {}), ...(placed ? { photoPosts: placed } : {}) };
+ for (const service of services) {
+  const own = edits.threads?.[service];
+  if (own && JSON.stringify(own) !== JSON.stringify(storedThread(properties, service) ?? [])) copies.threads = { ...copies.threads, [service]: own };
+  const at = edits.networkPhotoPosts?.[service];
+  const next = at && (Object.keys(at).length ? stored.map(photo => at[photo.url] ?? -1) : []);
+  if (next && JSON.stringify(next) !== JSON.stringify(properties[NETWORK_PHOTO_POST_PROPERTIES[service]] ?? [])) copies.networkPhotoPosts = { ...copies.networkPhotoPosts, [service]: next };
+ }
+ const copied = Object.keys(copies).length > 0;
+ if (!missing.length && !changedAlts && !copied) return true;
  const photo = changedAlts ? photosWithAlts(properties.photo ?? [], stored.map(photo => alts[photo.url] ?? photo.alt)) : undefined;
- const threaded = thread || placed ? threadUpdate(thread, placed) : { replace: {}, delete: [] };
- const message = missing.length ? `Record syndication links${changedAlts ? ' and photo alt text' : ''}${thread || placed ? ' and thread' : ''}` : 'Save syndication thread';
+ const threaded = copied ? threadUpdate(copies) : { replace: {}, delete: [] };
+ const message = missing.length ? `Record syndication links${changedAlts ? ' and photo alt text' : ''}${copied ? ' and thread' : ''}` : 'Save syndication thread';
  await store.write(file.path, updateDocument(file.content, { ...(missing.length ? { add: { syndication: missing } } : {}), replace: { ...(photo ? { photo } : {}), ...threaded.replace }, ...(threaded.delete.length ? { delete: threaded.delete } : {}) }), { sha: file.sha, expectedHead: head, message });
  return true;
 }
