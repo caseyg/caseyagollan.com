@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import Button from '../ui/Button.svelte';
 	import TextField from '../ui/TextField.svelte';
 	import ThreadComposer from './ThreadComposer.svelte';
@@ -7,7 +7,7 @@
 	import PhotoPicker from './PhotoPicker.svelte';
 	import Spinner from '../ui/Spinner.svelte';
 	import { uploadFailure, type Upload } from '$lib/inline-image';
-	import { swapMentions, type MentionPair } from '$lib/mention-swap';
+	import { handleFor, mentionsIn, swapMentions, type MentionChoices, type MentionPair } from '$lib/mention-swap';
 	import { PHOTO_DRAG_TYPE, canPlace, dropPost, photosOn, placePhoto, postOf, removePhoto, sharePlacement, type ThreadPhoto } from '$lib/thread-photos';
 	import { copyMeasure, warningDrop, warningOf, warningSet, type CopyNetwork, type CopyWarnings } from '$lib/social-copies';
 	import { mentionQuery, type FollowedAccount, type SocialService } from '$lib/social-text';
@@ -114,13 +114,34 @@
 		setTimeout(() => document.getElementById(`${id}-warning-${service}-${index}`)?.focus());
 	}
 	const thread = (service: SocialService) => threads[service] ?? [''];
-	const fieldName = (service: SocialService) => sharedName && (shared || (linked && networks.length === 1)) ? sharedName : names(service);
+	// A shared text is written once; each network is sent its own copy of it, with that network's
+	// handles, so the shown text goes under a name of its own.
+	const fieldName = (service: SocialService) => sharedName && (shared || (linked && networks.length === 1)) ? sharedName : shared ? `${id}-shared` : names(service);
+
+	// Handles chosen by hand for a mention on each network, over the people grouped on both.
+	let handles = $state<MentionChoices>({});
+	const copyFor = (service: SocialService, text: string) => swapMentions(text, service, mentions, handles);
+	const mentioned = $derived(shared && !sharedName ? mentionsIn(thread(networks[0].service).join('\n')) : []);
+	// A mention already in a network's form is that network's handle until another is chosen.
+	const shownHandle = (mention: string, service: SocialService) => { const handle = handleFor(mention, service, mentions, handles) ?? ((mention.includes('@') ? 'mastodon' : 'bluesky') === service ? mention : ''); return handle ? `@${handle}` : ''; };
+	function chooseHandle(mention: string, service: SocialService, handle: string) {
+		handles = { ...handles, [mention]: { ...handles[mention], [service]: handle.trim().replace(/^@/, '') } };
+	}
+	// While shared, the other networks follow the shown text, each with its own handles.
+	$effect(() => {
+		if (!shared || sharedName) return;
+		const text = thread(networks[0].service);
+		for (const network of networks.slice(1)) {
+			const copy = text.map(post => copyFor(network.service, post));
+			if (JSON.stringify(copy) !== JSON.stringify(untrack(() => threads[network.service]))) threads[network.service] = copy;
+		}
+	});
 
 	function toggleLinked() {
 		// Both ways, every network starts from the thread that was showing; apart, each with its own handles.
 		const showing = [...thread(networks[0].service)];
 		linked = !linked;
-		for (const network of networks) threads[network.service] = linked ? [...showing] : showing.map(text => swapMentions(text, network.service, mentions));
+		for (const network of networks) threads[network.service] = linked ? [...showing] : showing.map(text => copyFor(network.service, text));
 	}
 
 	// Photos: a shared thread carries one placement, so the other networks take the first one's.
@@ -183,9 +204,9 @@
 <div class="copies" class:framed>
 <div class="columns" class:split={editors.length > 1}>
 {#if shared && !sharedName}
-	<!-- Every network submits its thread, even while one shared thread is shown. -->
-	{#each networks.slice(1) as network (network.service)}
-		{#each thread(networks[0].service) as text, index (index)}<input type="hidden" name={names(network.service)} value={text} />{/each}
+	<!-- Every network submits its own copy of the one shared thread, with its own handles. -->
+	{#each networks as network (network.service)}
+		{#each thread(networks[0].service) as text, index (index)}<input type="hidden" name={names(network.service)} value={copyFor(network.service, text)} />{/each}
 	{/each}
 {/if}
 {#each editors as network, position (network.service)}
@@ -244,6 +265,24 @@
 				{@render attached?.(index, network.service)}
 			{/snippet}
 		</ThreadComposer>
+		{#if mentioned.length}
+			<!-- Each mention as it goes out on each network: the person's handle there, which can be changed. -->
+			<table class="handles" aria-label="Mentions on each network">
+				<thead><tr><th scope="col">Mention</th>{#each networks as other (other.service)}<th scope="col">{other.name}</th>{/each}</tr></thead>
+				<tbody>
+					{#each mentioned as mention (mention)}
+						<tr>
+							<th scope="row">@{mention}</th>
+							{#each networks as other (other.service)}
+								<td><TextField label="@{mention} on {other.name}" hideLabel placeholder="@{mention}"
+									value={shownHandle(mention, other.service)}
+									onchange={(event: Event) => chooseHandle(mention, other.service, (event.currentTarget as HTMLInputElement).value)} /></td>
+							{/each}
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		{/if}
 	</div>
 {/each}
 </div>
@@ -261,6 +300,10 @@
 	.copy { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 	.head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); min-height: 1.75rem; color: var(--text-muted); font-size: var(--fs-xs); letter-spacing: var(--tracking-wide); text-transform: uppercase; }
 	.tools { display: flex; align-items: center; gap: var(--space-1); }
+	.handles { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+	.handles th { padding: var(--space-1) var(--space-2) var(--space-1) 0; color: var(--text-muted); font-weight: var(--fw-normal); text-align: start; white-space: nowrap; }
+	.handles thead th { font-size: var(--fs-xs); letter-spacing: var(--tracking-wide); text-transform: uppercase; }
+	.handles td { padding: var(--space-1) var(--space-2) var(--space-1) 0; width: 40%; }
 	.mentions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 	.handle { color: var(--text-muted); }
 </style>

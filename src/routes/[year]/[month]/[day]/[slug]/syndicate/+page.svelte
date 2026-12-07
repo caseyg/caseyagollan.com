@@ -32,8 +32,12 @@
 	const initial = untrack(() => form?.drafts ?? Object.fromEntries(destinations.map(d => [d.service, d.thread])));
 	// Start with every open network chosen: sending is what this page is for, and Post confirms it.
 	let targets = $state<string[]>(untrack(() => form?.targets ?? ready.map(d => d.service)));
-	// Each network starts with its own copy, side by side; the chain button makes them one text.
-	let linked = $state(untrack(() => (form && 'linked' in form ? form.linked : false) ?? false));
+	// One text for both while the copies differ only in their handles; side by side once they differ more.
+	let linked = $state(untrack(() => {
+		if (form && 'linked' in form) return form.linked ?? false;
+		const copies = Object.entries(initial).map(([, posts]) => (posts.length ? posts : ['']).map(text => data.signedIn ? swapMentions(text, 'bluesky', data.mentions) : text));
+		return copies.length < 2 || copies.every(copy => JSON.stringify(copy) === JSON.stringify(copies[0]));
+	}));
 	// Each network's thread, one entry per post. Linked, both start from Bluesky's, the shorter limit.
 	let threads = $state<Record<string, string[]>>(untrack(() => {
 		// A mention written once in the post goes out under each network's own handle for that person.

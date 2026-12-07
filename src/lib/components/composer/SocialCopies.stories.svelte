@@ -11,7 +11,9 @@
 	 * networks, and starts as the post's own text; on the syndicate page it is the page.
 	 * Linked (the chain button), every network gets one text, measured by the tighter limit.
 	 * Unlinked, each has its own text and thread, side by side where there is room, and with
-	 * `mentions` each copy's mentions become that network's handles. Type @ for mention suggestions.
+	 * `mentions` each copy's mentions become that network's handles. Linked, the text is written once
+	 * and each network is sent its own copy: a table under it shows each mention's handle on each
+	 * network, filled from `mentions`, and any of them can be changed by hand. Type @ for mention suggestions.
 	 * With `photos`, every post shows the photos on it: drag one to any post of either thread, or
 	 * use a post's image button. A shared text carries one placement for both networks.
 	 * With `upload`, a post also takes pictures from the device: drop one on it, paste one into
@@ -47,7 +49,7 @@
 	let beside = $state({ bluesky: ['Three days in Lisbon. cc @caseyagollan.com', 'The stairwell at the hostel.', 'And the houses at dusk.'], mastodon: ['Three days in Lisbon, with more room to say so here: the harbour in the morning, the stairwell at the hostel. cc @caseyg@social.coop', 'And the houses at dusk.'] });
 	let besideLinked = $state(false);
 	let besidePhotos = $state(startPhotos(SAMPLE_PHOTOS.map((photo, index) => ({ ...photo, on: { bluesky: [0, 1, undefined, 2, undefined][index], mastodon: [0, 0, undefined, 1, undefined][index] } }))));
-	let swap = $state({ bluesky: ['How do you handle @ mentions when you POSSE? cc @caseyagollan.com'], mastodon: ['How do you handle @ mentions when you POSSE? cc @caseyagollan.com'] });
+	let swap = $state({ bluesky: ['How do you handle @ mentions when you POSSE? cc @caseyagollan.com and @indieweb.bsky.social'], mastodon: ['How do you handle @ mentions when you POSSE? cc @caseyagollan.com and @indieweb.bsky.social'] });
 	let swapLinked = $state(true);
 	let onePhoto = $state({ bluesky: ['The harbour this morning.'], mastodon: ['The harbour this morning.'] });
 	let onePhotoLinked = $state(true);
