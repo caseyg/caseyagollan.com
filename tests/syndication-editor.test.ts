@@ -376,3 +376,48 @@ test('pictures in the text are offered, and the ones placed are kept with the co
  const cleared = readDocument(app.content()).properties;
  for (const key of ['syndication-photo', 'syndication-photo-post', 'syndication-photo-post-bluesky', 'syndication-photo-post-mastodon']) expect(cleared[key]).toBeUndefined();
 });
+
+test('Mastodon’s content warning can be written on the page, kept on the post, sent, and taken off', async () => {
+ const { saveEditorThread } = await import('../src/lib/server/publishing/syndication-editor');
+ const ai = '---\ndate: 2026-11-06T12:00:00-05:00\n---\nMine. <ai by="Claude Fable 5.2">Not mine.</ai>';
+ const app = setup(ai), original = parsePost(ai, 'notes', '2026-11-06-note.md');
+ const publication = await publicationForPost(original, app.config.me);
+ // The page starts from the site's own warning; Mastodon's draft doesn't repeat it in the text.
+ const mastodon = (await editorDestinations(app.config, original)).find(d => d.service === 'mastodon')!;
+ expect(mastodon.warning).toBe('Partly written by AI: Claude Fable 5.2');
+ expect(mastodon.draft).not.toContain('written by AI');
+ expect((await editorDestinations(app.config, original)).find(d => d.service === 'bluesky')!.warning).toBeUndefined();
+ // Left as it was, nothing is stored.
+ await saveEditorThread(app.config, original, publication.revision, { mastodon: ['A', 'B'] }, undefined, app.gitFetch, 'Partly written by AI: Claude Fable 5.2');
+ expect(readDocument(app.content()).properties['syndication-content-warning-mastodon']).toBeUndefined();
+ // Written over, it is kept, and the post's own wins from then on.
+ await saveEditorThread(app.config, original, publication.revision, { mastodon: ['A', 'B'] }, undefined, app.gitFetch, '  Spoilers:\n the ending ');
+ expect(readDocument(app.content()).properties['syndication-content-warning-mastodon']).toEqual(['Spoilers: the ending']);
+ const saved = parsePost(app.content(), 'notes', '2026-11-06-note.md');
+ const kept = await publicationForPost(saved, app.config.me);
+ expect(kept.revision).toBe(publication.revision);
+ expect(kept.warnings).toEqual({ mastodon: 'Spoilers: the ending' });
+ expect((await editorDestinations(app.config, saved)).find(d => d.service === 'mastodon')!.warning).toBe('Spoilers: the ending');
+ // Sent as written; Bluesky still opens with nothing added to a reviewed draft.
+ const bodies: URLSearchParams[] = [];
+ const publicFetch = async (url: string, init?: RequestInit) => { bodies.push(new URLSearchParams(String(init?.body))); return Response.json({ id: `m${bodies.length}`, url: `https://social.coop/@caseyg/${bodies.length}` }); };
+ await sendEditorDrafts(app.config, saved, publication.revision, ['mastodon'], { mastodon: ['One', 'Two'] }, { publicFetch, gitFetch: app.gitFetch, warning: 'Spoilers: the ending' });
+ expect(bodies.map(body => body.get('spoiler_text'))).toEqual(['Spoilers: the ending', 'Spoilers: the ending']);
+ // Emptied, the copy goes out with no warning, and that is kept too.
+ const bare = setup(ai); const sent: URLSearchParams[] = [];
+ await sendEditorDrafts(bare.config, original, publication.revision, ['mastodon'], { mastodon: ['One'] }, { publicFetch: async (_url, init) => { sent.push(new URLSearchParams(String(init?.body))); return Response.json({ id: 'm', url: 'https://social.coop/@caseyg/9' }); }, gitFetch: bare.gitFetch, warning: '' });
+ expect(sent[0].has('spoiler_text')).toBe(false);
+ expect(readDocument(bare.content()).properties['syndication-content-warning-mastodon']).toEqual(['']);
+ // A warning counts toward Mastodon's 500 characters.
+ const long = setup(ai);
+ await expect(sendEditorDrafts(long.config, original, publication.revision, ['mastodon'], { mastodon: ['x'.repeat(490)] }, { publicFetch: async () => Response.json({}), gitFetch: long.gitFetch, warning: 'Twenty characters ok' })).rejects.toMatchObject({ status: 422 });
+});
+
+test('automatic delivery sends the post’s own Mastodon warning, and Bluesky keeps the site’s', async () => {
+ const { warningFor } = await import('../src/lib/server/publishing/delivery');
+ const event = { warning: 'Written by AI', warnings: { mastodon: 'Spoilers' } };
+ expect(warningFor(event, 'mastodon')).toBe('Spoilers');
+ expect(warningFor(event, 'bluesky')).toBe('Written by AI');
+ expect(warningFor({ warning: 'Written by AI', warnings: { mastodon: '' } }, 'mastodon')).toBe('');
+ expect(warningFor({ warning: 'Written by AI' }, 'mastodon')).toBe('Written by AI');
+});
