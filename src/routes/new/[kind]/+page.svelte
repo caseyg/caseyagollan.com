@@ -22,6 +22,7 @@
 	import { DEFAULT_POSTING_SETTINGS } from '$lib/posting-settings';
 	import Button from '$lib/components/ui/Button.svelte';
 	import ComposerToolbar from '$lib/components/composer/ComposerToolbar.svelte';
+	import WritingCount from '$lib/components/composer/WritingCount.svelte';
 	import SocialCopies from '$lib/components/composer/SocialCopies.svelte';
 	import { SHARED_COPY_FIELD, copiesFromFields, copyField, copyNetworks, copyTextFromHtml } from '$lib/social-copies';
 	import PostOptions from '$lib/components/composer/PostOptions.svelte';
@@ -565,7 +566,7 @@
 					</CheckboxGroup>
 					{#if networks.length}<Button variant="quiet" size="sm" pressed={open.copies || !!copies} onclick={customize}>Customize</Button>{/if}
 				{/if}
-				{#if hasContent && kind !== 'article' && !(copies && networks.length)}<span class="count" class:over={limit && content.length > limit} aria-live="polite">{limit ? `${content.length}/${limit}` : content.length || ''}</span>{/if}
+				{#if hasContent && !(copies && networks.length)}<WritingCount text={content} limit={kind === 'article' ? 0 : limit} />{/if}
 				{/snippet}
 			</ComposerToolbar>
 		</form>
@@ -629,8 +630,6 @@
 	.alt { box-sizing: border-box; width: 100%; padding: var(--space-1) var(--space-2); border: 0; border-top: 1px solid var(--border-subtle); background: transparent; font-size: var(--fs-xs); outline: none; }
 	.remove { position: absolute; top: var(--space-1); right: var(--space-1); display: flex; padding: var(--space-1); border: 0; border-radius: 999px; background: rgb(0 0 0 / 0.6); color: white; cursor: pointer; }
 
-	.count { min-width: 2.5rem; color: var(--text-muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; text-align: right; }
-	.count.over { color: var(--text-primary); text-decoration: underline wavy; font-weight: var(--fw-semibold); }
 	.hint { margin: var(--space-1) 0; color: var(--text-muted); font-size: var(--fs-sm); line-height: var(--lh-normal); }
 	.footer { margin-top: var(--space-4); font-size: var(--fs-xs); }
 </style>

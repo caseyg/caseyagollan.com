@@ -14,6 +14,7 @@
 	import { contentDraftKey } from '$lib/draft-hill';
 	import Button from '$lib/components/ui/Button.svelte';
 	import ComposerToolbar from '$lib/components/composer/ComposerToolbar.svelte';
+	import WritingCount from '$lib/components/composer/WritingCount.svelte';
 	import PostOptions from '$lib/components/composer/PostOptions.svelte';
 	import FrontmatterProperties from '$lib/components/editor/FrontmatterProperties.svelte';
 	import MarkdownSource from '$lib/components/editor/MarkdownSource.svelte';
@@ -240,7 +241,7 @@
 			<input bind:this={imageInput} class="visually-hidden" tabindex="-1" type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/avif" multiple onchange={event => { addPictures(event.currentTarget.files); event.currentTarget.value = ''; }} />
 		{/if}
 		<Button variant="icon" icon="sliders" label="Format" pressed={showOptions} {...postOptions?.trigger} />
-		{#snippet end()}<span class="count">{content.length || ''}</span>{/snippet}
+		{#snippet end()}<WritingCount text={content} />{/snippet}
 	</ComposerToolbar>
 </form>
 <p class="hint footer">
@@ -259,7 +260,6 @@
 	.title { font-size: var(--fs-2xl); font-weight: var(--fw-semibold); line-height: var(--lh-tight); letter-spacing: var(--tracking-tight); }
 	.title.small { font-size: var(--fs-lg); font-weight: var(--fw-regular); }
 	.rich { margin: var(--space-1) 0; }
-	.count { min-width: 2.5rem; color: var(--text-muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; text-align: right; }
 	.hint { margin: var(--space-1) 0; color: var(--text-muted); font-size: var(--fs-sm); line-height: var(--lh-normal); }
 	.footer { margin-top: var(--space-4); font-size: var(--fs-xs); }
 </style>
