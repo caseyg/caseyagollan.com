@@ -5,8 +5,9 @@
 	import GraphHero from '$lib/components/home/GraphHero.svelte';
 	import HomeAbout from '$lib/components/home/HomeAbout.svelte';
 	import HomeTextLive from '$lib/components/home/HomeTextLive.svelte';
+	import HomeTile from '$lib/components/home/HomeTile.svelte';
 	import { NoteCard, PostCard } from '$lib/components/posts';
-	import { Button, Corner, Divider, SegmentedPill } from '$lib/components/ui';
+	import { Corner, SegmentedPill } from '$lib/components/ui';
 	import { liveHomeAbout } from '$lib/home-about-client.svelte';
 	import { homeJsonLd, jsonLdScript } from '$lib/json-ld';
 	import { usePageCommands } from '$lib/page-commands.svelte';
@@ -26,6 +27,9 @@
 
 	// Casey's own words on this page, with their pencils for the signed-in owner.
 	const home = liveHomeAbout(() => data.about, () => data.aboutHtml);
+
+	const lead = $derived(data.articleCards[0]);
+	const others = $derived(data.articleCards.slice(1));
 
 	onMount(() => {
 		void home.load();
@@ -100,114 +104,151 @@
 </Corner>
 <SoundToggle />
 
-{#snippet more(title: string, href: string)}
-	<p class="more"><Button size="sm" variant="quiet" {href}>{title} <span aria-hidden="true">↗</span></Button></p>
-{/snippet}
+{#snippet about(show: ('currently' | 'exploring' | 'card')[])}<div class="about"><HomeAbout about={home.about} html={home.html} editable={home.editable} save={home.save} {show} stacked /></div>{/snippet}
 
-<!-- A front page: the newest article large with other recent ones beside it, notes in one row, the graph with the bio that rewrites itself, then Currently and Exploring side by side and the h-card. -->
-<section class="band band--top" id="top"><div class="hello"><HomeTextLive source={data.homeText} /></div></section>
-<section class="band band--tight">
-	{@render more('Writing', '/type/articles/')}
-	<div class="front">
-		<div>{#each data.articleCards.slice(0, 1) as post (post.filePath)}<PostCard {post} featured showType={false} />{/each}</div>
-		<div>
-			{#each data.articleCards.slice(1) as post, i (post.filePath)}
-				{#if i > 0}<Divider />{/if}
-				<PostCard {post} compact showType={false} />
-			{/each}
+<!-- A front page: the hello across the top, writing and notes down the main column, who Casey is down the side (the h-card, the graph with the bio that rewrites itself, Currently, Exploring, the Sisu picture). -->
+<main class="page" id="top">
+	<header class="hello"><HomeTextLive source={data.homeText} /></header>
+	<div class="main">
+		{#if lead}<PostCard post={lead} featured showType={false} />{/if}
+		<div class="others">
+			{#each others as post (post.filePath)}<PostCard {post} compact showType={false} />{/each}
+		</div>
+		<p class="more"><a href="/type/articles/">Writing ↗</a> <a href="/type/notes/">Notes ↗</a></p>
+		<div class="notes">
+			{#each data.noteCards as post (post.filePath)}<div class="note"><HomeTile tone="bare" capped><NoteCard {post} fill thumbs counts label /></HomeTile></div>{/each}
 		</div>
 	</div>
-</section>
-<section class="band band--tight">
-	{@render more('Notes', '/type/notes/')}
-	<div class="note-row">
-		{#each data.noteCards as post (post.filePath)}<NoteCard {post} thumbs counts label />{/each}
-	</div>
-</section>
-<GraphHero size="band" ownPosts={data.ownPosts} intro={home.about.intro} editable={home.editable} onsave={(text) => home.save({ intro: text })} />
-<section class="band band--tight about">
-	<HomeAbout about={home.about} html={home.html} editable={home.editable} save={home.save} />
-</section>
-<img src="/sisu.gif" alt="Monument to Finnish Sisu. Rocks are arranged into a large mound at the edge of a grassy plateau, overlooking fields, forests, and lakes, under a bright cloudy sky." class="sisu" />
+	<aside class="rail">
+		{@render about(['card'])}
+		<div class="graph">
+			<GraphHero size="tile" ownPosts={data.ownPosts} intro={home.about.intro} editable={home.editable} onsave={(text) => home.save({ intro: text })} />
+		</div>
+		{@render about(['currently', 'exploring'])}
+		<img src="/sisu.gif" alt="Monument to Finnish Sisu. Rocks are arranged into a large mound at the edge of a grassy plateau, overlooking fields, forests, and lakes, under a bright cloudy sky." class="sisu" />
+	</aside>
+</main>
 
 <style>
-	.band {
+	.page {
 		box-sizing: border-box;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 22rem;
+		grid-template-areas: 'hello hello' 'main rail';
+		column-gap: calc(var(--spacing-lg) * 1.25);
+		row-gap: var(--space-6);
 		max-width: var(--content-max-width);
 		margin: 0 auto;
-		padding: var(--spacing-lg) var(--spacing-md);
+		padding: calc(var(--nav-lane) + var(--space-6)) var(--spacing-md) var(--space-7);
 		font-size: var(--fs-base);
 	}
 
-	.band--tight {
-		padding-top: var(--space-5);
-		padding-bottom: var(--space-6);
-	}
-
-	.band--top {
-		padding-top: calc(var(--nav-lane) + var(--space-7));
-	}
-
 	.hello {
-		font-size: clamp(2rem, 5.2vw, 4.5rem);
+		grid-area: hello;
+		padding-bottom: var(--space-5);
+		border-bottom: 1px solid var(--border);
+		font-size: clamp(2rem, 4.6vw, 4.25rem);
 		font-weight: var(--fw-regular);
 		line-height: 1.15;
 		letter-spacing: var(--tracking-tight);
 	}
 
+	.main {
+		grid-area: main;
+		display: grid;
+		gap: var(--space-5);
+		align-content: start;
+		min-width: 0;
+	}
+
+	.others {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: var(--space-5);
+		padding-top: var(--space-4);
+		border-top: 1px solid var(--border-subtle);
+	}
+
 	.more {
 		display: flex;
 		justify-content: flex-end;
-		margin: 0 0 var(--space-2);
+		gap: var(--space-4);
+		margin: 0;
+		font-size: var(--fs-xs);
+	}
+
+	.more a {
+		color: var(--text-secondary);
+		text-decoration: none;
+	}
+
+	.more a:hover {
+		color: var(--text-primary);
+	}
+
+	.notes {
+		columns: 2 18rem;
+		column-gap: var(--space-4);
+	}
+
+	.note {
+		break-inside: avoid;
+		margin-bottom: var(--space-4);
+	}
+
+	.rail {
+		grid-area: rail;
+		display: grid;
+		gap: var(--space-5);
+		align-content: start;
+		min-width: 0;
+		padding-left: calc(var(--spacing-lg) * 0.6);
+		border-left: 1px solid var(--border);
 	}
 
 	.about {
-		font-size: var(--fs-md);
+		font-size: var(--fs-sm);
 		font-weight: var(--fw-light);
-		line-height: 1.6;
+		line-height: 1.55;
 		text-wrap: pretty;
 	}
 
-	/* Front page */
-	.front {
-		display: grid;
-		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-		gap: calc(var(--spacing-lg) * 1.5);
-		align-items: start;
-	}
-
-	/* Notes in one row: side by side where they fit, a row to swipe along where they don't. */
-	.note-row {
-		display: grid;
-		grid-auto-columns: minmax(17rem, 1fr);
-		grid-auto-flow: column;
-		gap: var(--space-4);
-		align-items: start;
-		overflow-x: auto;
-		scroll-snap-type: x proximity;
-		scrollbar-width: thin;
-	}
-
-	.note-row > :global(*) {
-		min-width: 0;
-		scroll-snap-align: start;
+	.graph {
+		height: 36rem;
+		margin-left: calc(var(--spacing-lg) * -0.6);
+		border-block: 1px solid var(--border);
 	}
 
 	.sisu {
 		display: block;
-		width: 50vw;
-		max-width: var(--content-max-width);
-		margin: var(--spacing-lg) auto;
-		padding: 0 var(--spacing-md);
+		width: 100%;
+		border-radius: var(--radius-lg);
 	}
 
-	@media (max-width: 900px) {
-		.front {
-			grid-template-columns: 1fr;
+	@media (max-width: 1000px) {
+		.page {
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-areas: 'hello' 'main' 'rail';
 		}
 
-		.sisu {
-			width: 100%;
+		.others {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.rail {
+			padding-left: 0;
+			border-left: 0;
+		}
+
+		.graph {
+			margin-left: 0;
+		}
+	}
+
+	/* The graph sets its own height where it stacks over the bio. */
+	@media (max-width: 900px) {
+		.graph {
+			height: auto;
 		}
 	}
 </style>

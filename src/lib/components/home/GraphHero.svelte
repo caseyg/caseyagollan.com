@@ -34,13 +34,9 @@
         onsave?: (text: string) => Promise<void>;
         /** Paths of Casey's own posts: the only post pages of this site that search results may link. */
         ownPosts?: string[];
-        /** Told each topic pressed, so a page sorted by topic can go to it. */
-        ontopic?: (topic: string) => void;
-        /** A topic to bring into focus from outside, such as the section being read. */
-        focus?: string | null;
     }
 
-    let { size = "screen", intro = HOME_BIO, editable = false, onsave, ownPosts = [], ontopic, focus = null }: Props = $props();
+    let { size = "screen", intro = HOME_BIO, editable = false, onsave, ownPosts = [] }: Props = $props();
     let root: HTMLElement | undefined = $state();
 
     interface Insight {
@@ -98,9 +94,6 @@
     let insightsByTopic: Map<string, Insight> = $state(new Map([['Casey', caseyInsight]]));
     let activeInsightTopic: string | null = $state('Casey');
     let graphFocusNodeId: string | null = $state('Casey');
-    $effect(() => {
-        if (focus) untrack(() => (graphFocusNodeId = focus));
-    });
     let clickedTopics: Set<string> = $state(new Set());
 
     // Owner choices of which sources the graph shows. Everyone sees them; only the owner changes them.
@@ -582,7 +575,6 @@
     }
 
     async function handleTopicClick(topic: string | null) {
-        if (topic) ontopic?.(topic);
         if (!topic) {
             // Clear selection
             activeInsightTopic = null;

@@ -21,7 +21,7 @@ const FALLBACK = cleanTelescope(committed) ?? DEFAULT_HOME_TEXT;
  * one, this repository's), and the page catches up in the browser. A layout being tried out may
  * ask for more notes and articles.
  */
-export async function loadHome(fetch: typeof globalThis.fetch, counts = { notes: 3, articles: 4 }) {
+export async function loadHome(fetch: typeof globalThis.fetch, counts = { notes: 5, articles: 4 }) {
 	return { ...(await loadHomeAbout(fetch, building)), ...(await homeText(fetch)), ...(await latest(counts)) };
 }
 
