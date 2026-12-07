@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/sveltekit';
 import PostCard from './PostCard.svelte';
-import { note, article, bookmark, reply, photo, reaction, repost, unsavedLike } from '$lib/storybook/fixtures';
+import { note, article, bookmark, reply, photo, reaction, repost, unsavedLike, widePicture, tallPicture, unmeasuredPicture } from '$lib/storybook/fixtures';
 const meta = { title: 'Posts/PostCard', component: PostCard, args: { post: note } } satisfies Meta<typeof PostCard>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -22,3 +22,14 @@ export const CompactNote: Story = { name: 'Compact note with pictures', args: { 
 export const FeaturedArticle: Story = { name: 'Featured article', args: { featured: true, post: { ...article, photo: [{ url: '/sisu.gif', alt: 'An animated illustration of Sisu' }] } } };
 // On a phone the text keeps the card's whole width and the picture sits at the right, beside the title.
 export const FeaturedArticleOnAPhone: Story = { name: 'Featured article on a phone', globals: { viewport: { value: 'mobile1' } }, args: { featured: true, post: { ...article, photo: [{ url: '/sisu.gif', alt: 'An animated illustration of Sisu' }] } } };
+/** A wide main image goes across the card, under the metadata bar and above the title, where it can be read. */
+export const ArticleWithAWidePicture: Story = { name: 'Article with a wide picture', args: { post: { ...article, photo: [widePicture] } } };
+/** A tall main image stays beside the title and text. */
+export const ArticleWithATallPicture: Story = { name: 'Article with a tall picture', args: { post: { ...article, photo: [tallPicture] } } };
+/** A picture that came without its size is placed once the browser has it. */
+export const ArticleWithAnUnmeasuredPicture: Story = { name: 'Article with an unmeasured wide picture', args: { post: { ...article, photo: [unmeasuredPicture] } } };
+export const FeaturedArticleWithAWidePicture: Story = { name: 'Featured article with a wide picture', args: { featured: true, post: { ...article, photo: [widePicture] } } };
+/** The lead article's picture beside its large title is larger than a feed's thumbnail. */
+export const FeaturedArticleWithATallPicture: Story = { name: 'Featured article with a tall picture', args: { featured: true, post: { ...article, photo: [tallPicture] } } };
+export const CompactArticleWithAWidePicture: Story = { name: 'Compact article with a wide picture', args: { compact: true, post: { ...article, photo: [widePicture] } } };
+export const WidePictureOnAPhone: Story = { name: 'Article with a wide picture on a phone', globals: { viewport: { value: 'mobile1' } }, args: { post: { ...article, photo: [widePicture] } } };

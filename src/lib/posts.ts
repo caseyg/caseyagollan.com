@@ -3,6 +3,7 @@
 
 import { building, dev } from '$app/environment';
 import { createPostReader } from './server/build-posts';
+import { measureImage } from './server/measure-image';
 
 import type { Post } from './posts-types';
 
@@ -17,7 +18,8 @@ const markdownFiles = import.meta.glob<string>('/content/*/*.md', {
 	eager: true
 });
 
-export const getAllPosts = createPostReader(markdownFiles, building && !dev);
+// Pictures are measured where pages are built or tried out, never by the Worker answering a request.
+export const getAllPosts = createPostReader(markdownFiles, building && !dev, building || dev ? measureImage : undefined);
 
 export async function getPostBySlug(slug: string): Promise<Post | null> {
 	const posts = await getAllPosts();

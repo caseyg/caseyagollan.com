@@ -5,6 +5,9 @@ export interface MediaItem {
 	url: string;
 	alt?: string;
 	type?: string;
+	/** The picture's size in pixels, when it is known. */
+	width?: number;
+	height?: number;
 }
 
 export interface Post {
@@ -34,6 +37,8 @@ export interface Post {
 	/** Link cards for the post's own shared links, e.g. a Bluesky external embed. */
 	linkPreviews?: LinkPreview[];
 	properties?: Record<string, unknown[]>;
+	/** Sizes in pixels of the post's pictures, by address, measured when the site is built: an article's main image has one. */
+	imageSizes?: Record<string, { width: number; height: number }>;
 	indexActivities?: { type: 'like' | 'repost'; date: string; permalink: string; target?: string; network?: string; author?: string; dateSource?: string }[];
 	/** Presentation-only conversation members; original records remain intact. */
 	indexThreadPosts?: Post[];

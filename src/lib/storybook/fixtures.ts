@@ -81,3 +81,12 @@ export const postTypeExamples: Record<string, Post> = {
 	recipe: { ...note, type: 'recipe', microformatType: 'h-recipe', title: 'Tomato toast', content: 'Toast the bread. Rub it with garlic, pile on the tomatoes, and finish with salt and oil.', properties: { name: ['Tomato toast'], ingredient: ['1 thick slice of bread', '1 ripe tomato', '1 clove garlic', 'Olive oil and flaky salt'], yield: ['1 toast'], duration: ['PT10M'] } },
 	audio: { ...note, type: 'audio', title: 'Voice memo', content: 'Thinking out loud about the library.', audio: [{ url: 'https://upload.wikimedia.org/wikipedia/commons/c/c8/Example.ogg', alt: 'Voice memo', type: 'audio/ogg' }], properties: { audio: ['https://upload.wikimedia.org/wikipedia/commons/c/c8/Example.ogg'] } }
 };
+
+/** A drawn stand-in for a picture of a given size: lines of text when wide, a figure when tall. */
+const stand = (width: number, height: number) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#f4f4f1"/><g fill="#8a8a85">${Array.from({ length: Math.floor(height / 60) }, (_, i) => `<rect x="40" y="${40 + i * 60}" width="${(width - 80) * (i % 3 === 2 ? 0.6 : 1)}" height="20" rx="4"/>`).join('')}</g></svg>`)}`;
+/** A wide picture, such as a screenshot of a paragraph, with its size known. */
+export const widePicture = { url: stand(1438, 312), alt: 'A screenshot of a paragraph', width: 1438, height: 312 };
+/** A tall picture with its size known. */
+export const tallPicture = { url: stand(695, 909), alt: 'A tall drawing', width: 695, height: 909 };
+/** A wide picture whose size nobody measured: the browser finds it out. */
+export const unmeasuredPicture = { url: stand(1200, 400), alt: 'A wide picture' };

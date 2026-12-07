@@ -12,6 +12,7 @@
 	import { getPostAction } from '$lib/utils/post-details';
 	import { articleLead } from '$lib/post-lead';
 	import { postPreview } from '$lib/post-preview';
+	import { imageShape, type ImageSize } from '$lib/image-size';
 
 	interface Props {
 		post: Post;
@@ -29,15 +30,21 @@
 	const isArticle = $derived(post.type === 'article');
 	const anchors = $derived(postAnchors(post));
 	const lead = $derived(articleLead(post));
+	// The picture's shape decides where it goes: a wide one above the words, any other beside them.
+	// Its size comes with the post when the build could measure it, else from the browser once it has the picture.
+	let seen = $state<{ url: string; size: ImageSize }>();
+	const shape = $derived(imageShape(lead[0]?.width ? lead[0] : seen?.url === lead[0]?.url ? seen?.size : undefined));
+	const above = $derived(shape === 'wide');
 	// On a page that sets posts side by side, a post's links out and counts keep to the post: after an article's date, or in a note card's footer, not at the right edge of the meta line.
 	const beside = $derived(compact || featured);
 </script>
 
-<article class="{post.microformatType ?? 'h-entry'} post" class:has-thumb={lead.length > 0} class:compact class:featured>
+<article class="{post.microformatType ?? 'h-entry'} post" class:has-thumb={lead.length > 0 && !above} class:has-banner={lead.length > 0 && above} class:compact class:featured>
 	{#each anchors as id (id)}<span {id} class="anchor" aria-hidden="true"></span>{/each}
 	<HCard variant="author" />
 
-	{#if lead.length}<a href={permalink} class="thumb" tabindex="-1" aria-hidden="true"><PostMedia photos={lead.slice(0, 1)} lead thumb /></a>{/if}
+	{#snippet picture()}<a href={permalink} class="thumb" tabindex="-1" aria-hidden="true"><PostMedia photos={lead.slice(0, 1)} lead thumb={!above} banner={above} onsize={(size, item) => (seen = { url: item.url, size })} /></a>{/snippet}
+	{#if lead.length && !above}{@render picture()}{/if}
 
 	<PostMeta
 		type={post.type}
@@ -51,6 +58,7 @@
 		action={getPostAction(post)}
 		packed={beside}
 	/>
+	{#if lead.length && above}{@render picture()}{/if}
 
 	<PostTitle {post} href={isArticle ? permalink : undefined} size={featured ? 'display' : 'subtitle'} />
 
@@ -115,13 +123,26 @@
 		grid-row: 2 / span 12;
 	}
 
+	/* A wide main image runs across the card instead, under the metadata bar and above the title. */
+	.has-banner > .thumb {
+		display: block;
+		margin: var(--space-2) 0 var(--space-3);
+	}
+
+	/* The page's lead article has room for a larger picture beside its large title. */
+	.featured.has-thumb {
+		grid-template-columns: 10rem minmax(0, 1fr);
+		column-gap: var(--space-5);
+	}
+
 	.has-thumb :global(.read-more) {
 		justify-self: start;
 	}
 
 	/* On a phone the text keeps the card's whole width: the thumbnail sits at the right, beside the title only. */
 	@media (max-width: 600px) {
-		.has-thumb {
+		.has-thumb,
+		.featured.has-thumb {
 			grid-template-columns: minmax(0, 1fr) 4.5rem;
 			column-gap: var(--space-3);
 		}

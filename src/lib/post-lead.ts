@@ -33,8 +33,14 @@ export function altInText(content: string | undefined, url: string): string | un
  * show above the title. Pictures in its text are not looked at, except to borrow the alt text of
  * a featured picture that the text also holds; other post types have none.
  */
-export function articleLead(post: Pick<Post, 'type' | 'photo' | 'properties'> & { content?: string }): MediaItem[] {
+export function articleLead(post: Pick<Post, 'type' | 'photo' | 'properties' | 'imageSizes'> & { content?: string }): MediaItem[] {
 	if (post.type !== 'article') return [];
+	// A picture measured when the site was built carries its size, which its card is laid out by.
+	const sized = (item: MediaItem): MediaItem => (post.imageSizes?.[item.url] && !item.width ? { ...item, ...post.imageSizes[item.url] } : item);
+	return found(post).map(sized);
+}
+
+function found(post: Pick<Post, 'photo' | 'properties'> & { content?: string }): MediaItem[] {
 	const featured = (post.properties?.featured ?? []).flatMap((value): MediaItem[] => {
 		if (typeof value === 'string' && value) {
 			const alt = altInText(post.content, value);
@@ -51,7 +57,7 @@ export function articleLead(post: Pick<Post, 'type' | 'photo' | 'properties'> & 
  * The lead split for the article's own page, where its text follows: `above` goes over the title,
  * and `within` are the pictures the text already shows, which stay where the text has them.
  */
-export function pageLead(post: Pick<Post, 'type' | 'photo' | 'properties'> & { content?: string }): { above: MediaItem[]; within: MediaItem[] } {
+export function pageLead(post: Pick<Post, 'type' | 'photo' | 'properties' | 'imageSizes'> & { content?: string }): { above: MediaItem[]; within: MediaItem[] } {
 	const lead = articleLead(post);
 	const within = lead.filter(item => inText(post.content, item.url));
 	return { above: lead.filter(item => !within.includes(item)), within };
