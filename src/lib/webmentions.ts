@@ -37,8 +37,8 @@ export interface StoredMention {
 	/** For a reply to another reply, the `url` of the one it answers. Top-level replies have none. */
 	parent?: string;
 	/**
-	 * Set on Casey's own later posts of a thread the post was syndicated as: its place in that
-	 * network's thread, 2 or more (the first post is the post itself). Not counted as a reply.
+	 * Set on Casey's own posts of a thread the post was syndicated as: its place in that
+	 * network's thread, from 1 (read only directly; Bridgy never sends the first). Not counted as a reply.
 	 */
 	thread?: number;
 }
@@ -346,7 +346,7 @@ export function markThread<T extends StoredMention>(mentions: T[], syndication: 
 }
 
 export interface ThreadPost<T extends StoredMention = StoredMention> {
-	/** Its place in the thread, from 2. */
+	/** Its place in the thread, from 1. */
 	index: number;
 	total: number;
 	/** The same post on each network it went to, Bluesky first. */

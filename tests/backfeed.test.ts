@@ -142,6 +142,23 @@ describe('reading a post’s responses', () => {
 		expect(seen.filter((url) => url.includes('/context') || url.includes('getPostThread')).length).toBe(2);
 	});
 
+	test('keeps the thread’s first post, and reads on where Bluesky cuts a long thread off', async () => {
+		const two = { ...bpost('3two', me, 'second'), replyCount: 1 };
+		const fetcher = (async (input: string | URL | Request) => {
+			const url = new URL(String(input));
+			const ok = (data: unknown) => new Response(JSON.stringify(data));
+			if (url.pathname.endsWith('getPostThread')) {
+				return url.searchParams.get('uri')!.endsWith('/3two')
+					? ok({ thread: node(two, [node(bpost('3late', author('dee'), 'answer to two'))]) })
+					: ok({ thread: node(bpost('3root', me, 'first'), [{ $type: 'app.bsky.feed.defs#threadViewPost', post: two }]) });
+			}
+			return ok({ likes: [], repostedBy: [] });
+		}) as unknown as typeof fetch;
+		const responses = await readTarget({ path: PATH, published: target.published, syndication: [`https://bsky.app/profile/caseyagollan.com/post/3root`, `https://bsky.app/profile/caseyagollan.com/post/3two`] }, DID, fetcher);
+		expect(responses.filter((r) => r.thread).map((r) => [r.thread, r.text])).toEqual([[1, 'first'], [2, 'second']]);
+		expect(responses.find((r) => r.text === 'answer to two')?.parent).toBe('https://bsky.app/profile/caseyagollan.com/post/3two');
+	});
+
 	test('a later thread post that fails keeps the rest', async () => {
 		const base = networks();
 		const failing = (async (input: string | URL | Request) => {
