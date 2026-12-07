@@ -4,7 +4,7 @@
 	import { SITE_IDENTITY, type SiteIdentity } from '$lib/identity';
 	import { localizeLinks } from '$lib/wiki/links';
 	import HCard from '$lib/components/HCard.svelte';
-	import { InlineEdit, Spinner } from '$lib/components/ui';
+	import { InlineEdit, Prose, Spinner } from '$lib/components/ui';
 	import HCardFields from './HCardFields.svelte';
 
 	type Part = 'currently' | 'exploring' | 'card';
@@ -75,7 +75,7 @@
 			<InlineEdit label={section.title} {editable} editing={open(section.id)} {busy} {error} {canSave} onedit={() => edit(section.id)} onsave={keep} oncancel={() => (editing = null)}>
 				<h2>{section.title}</h2>
 				<!-- Sanitized where it is rendered (renderContent). -->
-				<div class="words">{@html localizeLinks(html[section.id])}</div>
+				<div class="words"><Prose>{@html localizeLinks(html[section.id])}</Prose></div>
 				{#snippet editor()}
 					<h2>{section.title}</h2>
 					{#if Editor}
@@ -116,20 +116,6 @@
 		color: var(--text-primary);
 		line-height: 1.3;
 		letter-spacing: var(--tracking-tight);
-	}
-
-	.words :global(p) {
-		margin-bottom: 1rem;
-	}
-
-	.words :global(ul) {
-		list-style: none;
-		padding: 0;
-		margin: 0;
-	}
-
-	.words :global(li) {
-		margin-bottom: 0.5rem;
 	}
 
 	.words :global(li strong) {
