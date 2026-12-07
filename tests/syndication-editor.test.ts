@@ -377,47 +377,53 @@ test('pictures in the text are offered, and the ones placed are kept with the co
  for (const key of ['syndication-photo', 'syndication-photo-post', 'syndication-photo-post-bluesky', 'syndication-photo-post-mastodon']) expect(cleared[key]).toBeUndefined();
 });
 
-test('Mastodon’s content warning can be written on the page, kept on the post, sent, and taken off', async () => {
+test('Mastodon’s content warning can be written on each post, kept on the post, sent, and taken off', async () => {
  const { saveEditorThread } = await import('../src/lib/server/publishing/syndication-editor');
- const ai = '---\ndate: 2026-11-06T12:00:00-05:00\n---\nMine. <ai by="Claude Fable 5.2">Not mine.</ai>';
+ const ai = '---\ndate: 2026-11-06T12:00:00-05:00\n---\nMine, all of these words. <ai by="Claude Fable 5.2">Not mine.</ai>';
  const app = setup(ai), original = parsePost(ai, 'notes', '2026-11-06-note.md');
  const publication = await publicationForPost(original, app.config.me);
- // The page starts from the site's own warning; Mastodon's draft doesn't repeat it in the text.
+ // The page starts from the site's own warning, in the AI label's words, on every post.
  const mastodon = (await editorDestinations(app.config, original)).find(d => d.service === 'mastodon')!;
- expect(mastodon.warning).toBe('Partly written by AI: Claude Fable 5.2');
- expect(mastodon.draft).not.toContain('written by AI');
- expect((await editorDestinations(app.config, original)).find(d => d.service === 'bluesky')!.warning).toBeUndefined();
- // Left as it was, nothing is stored.
- await saveEditorThread(app.config, original, publication.revision, { mastodon: ['A', 'B'] }, undefined, app.gitFetch, 'Partly written by AI: Claude Fable 5.2');
+ expect(mastodon.warning).toBe('Some AI');
+ expect(mastodon.warnings).toEqual(['Some AI']);
+ expect(mastodon.draft).not.toContain('Some AI');
+ expect((await editorDestinations(app.config, original)).find(d => d.service === 'bluesky')!.warnings).toBeUndefined();
+ // Left as it was on every post, nothing is stored.
+ await saveEditorThread(app.config, original, publication.revision, { mastodon: ['A', 'B'] }, undefined, app.gitFetch, ['Some AI', 'Some AI']);
  expect(readDocument(app.content()).properties['syndication-content-warning-mastodon']).toBeUndefined();
- // Written over, it is kept, and the post's own wins from then on.
- await saveEditorThread(app.config, original, publication.revision, { mastodon: ['A', 'B'] }, undefined, app.gitFetch, '  Spoilers:\n the ending ');
- expect(readDocument(app.content()).properties['syndication-content-warning-mastodon']).toEqual(['Spoilers: the ending']);
+ // One per post when they differ; the same on every post is kept once.
+ await saveEditorThread(app.config, original, publication.revision, { mastodon: ['A', 'B', 'C'] }, undefined, app.gitFetch, ['  Spoilers:\n the ending ', '', '']);
+ expect(readDocument(app.content()).properties['syndication-content-warning-mastodon']).toEqual(['Spoilers: the ending', '']);
  const saved = parsePost(app.content(), 'notes', '2026-11-06-note.md');
  const kept = await publicationForPost(saved, app.config.me);
  expect(kept.revision).toBe(publication.revision);
- expect(kept.warnings).toEqual({ mastodon: 'Spoilers: the ending' });
- expect((await editorDestinations(app.config, saved)).find(d => d.service === 'mastodon')!.warning).toBe('Spoilers: the ending');
- // Sent as written; Bluesky still opens with nothing added to a reviewed draft.
+ expect(kept.warnings).toEqual({ mastodon: ['Spoilers: the ending', ''] });
+ // Each post of the thread shows its own, a post past the end taking the last.
+ expect((await editorDestinations(app.config, parsePost(app.content().replace('---\nMine', 'syndication-thread-mastodon:\n  - A\n  - B\n  - C\n---\nMine'), 'notes', '2026-11-06-note.md'))).find(d => d.service === 'mastodon')!.warnings).toEqual(['Spoilers: the ending', '', '']);
+ await saveEditorThread(app.config, saved, publication.revision, { mastodon: ['A', 'B'] }, undefined, app.gitFetch, ['CW', 'CW']);
+ expect(readDocument(app.content()).properties['syndication-content-warning-mastodon']).toEqual(['CW']);
+ // Sent as written, post by post.
  const bodies: URLSearchParams[] = [];
- const publicFetch = async (url: string, init?: RequestInit) => { bodies.push(new URLSearchParams(String(init?.body))); return Response.json({ id: `m${bodies.length}`, url: `https://social.coop/@caseyg/${bodies.length}` }); };
- await sendEditorDrafts(app.config, saved, publication.revision, ['mastodon'], { mastodon: ['One', 'Two'] }, { publicFetch, gitFetch: app.gitFetch, warning: 'Spoilers: the ending' });
- expect(bodies.map(body => body.get('spoiler_text'))).toEqual(['Spoilers: the ending', 'Spoilers: the ending']);
- // Emptied, the copy goes out with no warning, and that is kept too.
- const bare = setup(ai); const sent: URLSearchParams[] = [];
- await sendEditorDrafts(bare.config, original, publication.revision, ['mastodon'], { mastodon: ['One'] }, { publicFetch: async (_url, init) => { sent.push(new URLSearchParams(String(init?.body))); return Response.json({ id: 'm', url: 'https://social.coop/@caseyg/9' }); }, gitFetch: bare.gitFetch, warning: '' });
- expect(sent[0].has('spoiler_text')).toBe(false);
- expect(readDocument(bare.content()).properties['syndication-content-warning-mastodon']).toEqual(['']);
- // A warning counts toward Mastodon's 500 characters.
+ const publicFetch = async (_url: string, init?: RequestInit) => { bodies.push(new URLSearchParams(String(init?.body))); return Response.json({ id: `m${bodies.length}`, url: `https://social.coop/@caseyg/${bodies.length}` }); };
+ const fresh = setup(ai);
+ await sendEditorDrafts(fresh.config, original, publication.revision, ['mastodon'], { mastodon: ['One', 'Two', 'Three'] }, { publicFetch, gitFetch: fresh.gitFetch, warning: ['Spoilers', '', 'Some AI'] });
+ expect(bodies.map(body => body.get('spoiler_text'))).toEqual(['Spoilers', null, 'Some AI']);
+ expect(readDocument(fresh.content()).properties['syndication-content-warning-mastodon']).toEqual(['Spoilers', '', 'Some AI']);
+ // A warning counts toward its own post's 500 characters.
  const long = setup(ai);
- await expect(sendEditorDrafts(long.config, original, publication.revision, ['mastodon'], { mastodon: ['x'.repeat(490)] }, { publicFetch: async () => Response.json({}), gitFetch: long.gitFetch, warning: 'Twenty characters ok' })).rejects.toMatchObject({ status: 422 });
+ await expect(sendEditorDrafts(long.config, original, publication.revision, ['mastodon'], { mastodon: ['ok', 'x'.repeat(490)] }, { publicFetch: async () => Response.json({}), gitFetch: long.gitFetch, warning: ['', 'Twenty characters ok'] })).rejects.toMatchObject({ status: 422 });
+ const fits = setup(ai);
+ await sendEditorDrafts(fits.config, original, publication.revision, ['mastodon'], { mastodon: ['x'.repeat(490), 'ok'] }, { publicFetch, gitFetch: fits.gitFetch, warning: ['', 'Twenty characters ok'] });
 });
 
-test('automatic delivery sends the post’s own Mastodon warning, and Bluesky keeps the site’s', async () => {
- const { warningFor } = await import('../src/lib/server/publishing/delivery');
- const event = { warning: 'Written by AI', warnings: { mastodon: 'Spoilers' } };
- expect(warningFor(event, 'mastodon')).toBe('Spoilers');
- expect(warningFor(event, 'bluesky')).toBe('Written by AI');
- expect(warningFor({ warning: 'Written by AI', warnings: { mastodon: '' } }, 'mastodon')).toBe('');
- expect(warningFor({ warning: 'Written by AI' }, 'mastodon')).toBe('Written by AI');
+test('automatic delivery sends the post’s own Mastodon warnings, and Bluesky keeps the site’s', async () => {
+ const { warningsFor } = await import('../src/lib/server/publishing/delivery');
+ const event = { warning: 'Some AI', warnings: { mastodon: ['Spoilers', ''] } };
+ expect(warningsFor(event, 'mastodon')).toEqual(['Spoilers', '']);
+ expect(warningsFor(event, 'bluesky')).toBeUndefined();
+ expect(warningsFor({ warning: 'Some AI' }, 'mastodon')).toBeUndefined();
+ // A post past the end takes the last warning; an empty one sends none.
+ const sent: URLSearchParams[] = [];
+ await syndicate('mastodon', { url: 'https://example.com/a/', text: 'x', published: '2026-11-06', idempotencyKey: 'k', thread: ['1', '2', '3'], warning: 'Some AI', postWarnings: ['', 'Spoilers'] }, { mastodon: { instance: 'https://social.coop', token: 't' } }, async (_url, init) => { sent.push(new URLSearchParams(String(init?.body))); return Response.json({ id: String(sent.length), url: `https://social.coop/@caseyg/${sent.length}` }); });
+ expect(sent.map(body => body.get('spoiler_text'))).toEqual([null, 'Spoilers', 'Spoilers']);
 });

@@ -30,9 +30,10 @@ const networkPhotoProperties: string[] = Object.values(NETWORK_PHOTO_POST_PROPER
  */
 export const COPY_PHOTO_PROPERTY = 'syndication-photo';
 /**
- * The content warning a network's copy goes out under, in place of the one the site writes when an
- * AI wrote some of the post: `syndication-content-warning-mastodon`. One value; an empty one sends
- * the copy with no warning. Only Mastodon has content warnings.
+ * The content warning each post of a network's copy goes out under, in place of the one the site
+ * writes when an AI wrote some of the post: `syndication-content-warning-mastodon`. One value per
+ * post of the thread, a post past the end taking the last one, so one value covers every post; an
+ * empty one sends that post with no warning. Only Mastodon has content warnings.
  */
 export const NETWORK_WARNING_PROPERTIES = { mastodon: 'syndication-content-warning-mastodon' } as const;
 export type WarningNetwork = keyof typeof NETWORK_WARNING_PROPERTIES;
@@ -67,7 +68,7 @@ export function invalidThreadProperty(key: string, values: Json[]): string | und
 	}
 	if (key === PHOTO_POST_PROPERTY && values.some(value => postIndex(value) === undefined)) return `Each ${PHOTO_POST_PROPERTY} value is a post number from 0 to ${maxThreadPosts - 1}`;
 	if (key === COPY_PHOTO_PROPERTY && values.some(value => !copyPhotoOf(value))) return `Each ${COPY_PHOTO_PROPERTY} value is an https URL, or { value, alt }`;
-	if (warningProperties.includes(key) && (values.length !== 1 || typeof values[0] !== 'string' || values[0].length > maxWarning)) return `A ${key} is one line of text, at most ${maxWarning} characters, or empty for no warning`;
+	if (warningProperties.includes(key) && (!values.length || values.length > maxThreadPosts || values.some(value => typeof value !== 'string' || value.length > maxWarning))) return `A ${key} has one value per post, up to ${maxThreadPosts}: a line of text of at most ${maxWarning} characters, or empty for no warning`;
 	if (networkPhotoProperties.includes(key) && values.some(value => networkPostIndex(value) === undefined)) return `Each ${key} value is a post number from 0 to ${maxThreadPosts - 1}, or -1 to leave the photo out`;
 }
 
@@ -114,15 +115,17 @@ export function storedNetworkPhotoPosts(properties: Record<string, unknown> | un
 	return placed;
 }
 
-/** Each network's own content warning, when the post sets one; an empty one means none. */
-export function storedWarnings(properties: Record<string, unknown> | undefined): Partial<Record<WarningNetwork, string>> {
-	const warnings: Partial<Record<WarningNetwork, string>> = {};
+/** Each network's own content warning per post, when the post sets them; an empty one means none. */
+export function storedWarnings(properties: Record<string, unknown> | undefined): Partial<Record<WarningNetwork, string[]>> {
+	const warnings: Partial<Record<WarningNetwork, string[]>> = {};
 	for (const network of Object.keys(NETWORK_WARNING_PROPERTIES) as WarningNetwork[]) {
 		const values = properties?.[NETWORK_WARNING_PROPERTIES[network]];
-		if (Array.isArray(values) && typeof values[0] === 'string') warnings[network] = oneLine(values[0]);
+		if (Array.isArray(values) && values.length) warnings[network] = values.slice(0, maxThreadPosts).map(value => oneLine(typeof value === 'string' ? value : ''));
 	}
 	return warnings;
 }
+/** A post's warning from a list of them: a post past the end takes the last one. */
+export const warningOf = (warnings: string[], index: number) => warnings[Math.min(index, warnings.length - 1)] ?? '';
 /** A content warning as it is kept and sent: one line, without spaces at its ends. */
 export const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim().slice(0, maxWarning);
 
@@ -138,8 +141,8 @@ export interface ThreadEdits {
 	networkPhotoPosts?: Partial<Record<ThreadNetwork, number[]>>;
 	/** Pictures from the text the copies carry; an empty list removes them. */
 	copyPhotos?: Json[];
-	/** Each network's own content warning; null removes it, so the site's own applies again. */
-	warnings?: Partial<Record<WarningNetwork, string | null>>;
+	/** Each network's own content warning per post; null removes them, so the site's own applies again. */
+	warnings?: Partial<Record<WarningNetwork, string[] | null>>;
 }
 /** Properties to write for the social copies and their photo placement. */
 export function threadUpdate(edits: ThreadEdits): { replace: Properties; delete: string[] } {
@@ -153,9 +156,9 @@ export function threadUpdate(edits: ThreadEdits): { replace: Properties; delete:
 		if (own) { if (own.length) replace[NETWORK_THREAD_PROPERTIES[network]] = own; else remove.push(NETWORK_THREAD_PROPERTIES[network]); }
 		if (placed) { if (placed.length) replace[NETWORK_PHOTO_POST_PROPERTIES[network]] = placed; else remove.push(NETWORK_PHOTO_POST_PROPERTIES[network]); }
 	}
-	for (const [network, warning] of Object.entries(edits.warnings ?? {}) as [WarningNetwork, string | null | undefined][]) {
+	for (const [network, warning] of Object.entries(edits.warnings ?? {}) as [WarningNetwork, string[] | null | undefined][]) {
 		if (warning === undefined) continue;
-		if (warning === null) remove.push(NETWORK_WARNING_PROPERTIES[network]); else replace[NETWORK_WARNING_PROPERTIES[network]] = [warning];
+		if (warning === null || !warning.length) remove.push(NETWORK_WARNING_PROPERTIES[network]); else replace[NETWORK_WARNING_PROPERTIES[network]] = warning;
 	}
 	return { replace, delete: remove };
 }

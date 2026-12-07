@@ -70,8 +70,8 @@ export const actions: Actions = {
   // Each network's field repeats once per post of its thread.
   const drafts = { bluesky: values.getAll('bluesky'), mastodon: values.getAll('mastodon') };
   const photos = photoChoice(values.get('photos'));
-  // Mastodon's content warning, as written on the page; missing, the post's stays.
-  const warning = values.get('warning-mastodon') ?? undefined;
+  // Mastodon's content warning for each post, as written on the page; missing, the post's stay.
+  const warning = values.has('warning-mastodon') ? values.getAll('warning-mastodon') : undefined;
   // Only Post sends. A form that doesn't say which button was pressed sends nothing.
   const intent = values.getAll('intent').find(Boolean);
   if (intent !== 'save' && intent !== 'send' && intent !== 'sync') return fail(422, { message: 'Choose Save thread or Post.', drafts, photos: formPhotos(photos), linked: values.has('linked'), targets: values.getAll('targets'), warning });

@@ -221,15 +221,13 @@ export function statedAttribution(value: unknown): Attribution | undefined {
 }
 
 /**
- * The warning a social copy of the post goes out under, when an AI wrote any of its words:
- * "Partly written by AI: Claude Fable 5.2, gpt-5", or "Written by AI" when all of them are an
- * AI's and no mark names one. Nothing for a post that is all the writer's.
+ * The warning a social copy of the post goes out under, in the words of its AI label: "Some AI",
+ * "Mostly AI" or "AI Slop", from the statement written on the post, else the one its marks give.
+ * Nothing for a post that is all the writer's.
  */
-export function aiWarning(html: string): string | undefined {
-	const found = authorship(html);
-	if (!found.aiWords) return undefined;
-	const lead = found.aiWords >= found.words ? 'Written by AI' : 'Partly written by AI';
-	return found.by.length ? `${lead}: ${found.by.join(', ')}` : lead;
+export function aiWarning(html: string, stated?: unknown): string | undefined {
+	const level = aiLevel(postAttribution(html, stated)?.short);
+	return level && level !== 'none' ? AI_LEVELS[level].name : undefined;
 }
 
 /**

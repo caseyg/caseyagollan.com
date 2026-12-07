@@ -84,12 +84,16 @@ describe('models with a look of their own', () => {
 
 	test('a social copy of a post with an AI\'s words goes out under a warning', async () => {
 		expect(aiWarning('<p>All mine.</p>')).toBeUndefined();
-		expect(aiWarning('<p>Mine. <ai by="Claude Fable 5.2">Not mine.</ai> <ai by="gpt-5">Nor this.</ai></p>')).toBe('Partly written by AI: Claude Fable 5.2, gpt-5');
-		expect(aiWarning('<ai><p>None of it mine.</p></ai>')).toBe('Written by AI');
+		// In the AI label's words: how much of it, from the marks or the statement written on the post.
+		expect(aiWarning('<p>Mine. <ai by="Claude Fable 5.2">Not mine.</ai> <ai by="gpt-5">Nor this.</ai></p>')).toBe('Mostly AI');
+		expect(aiWarning('<p>Mine, all of these words. <ai>Not mine.</ai></p>')).toBe('Some AI');
+		expect(aiWarning('<ai><p>None of it mine.</p></ai>')).toBe('AI Slop');
+		expect(aiWarning('<p>All mine.</p>', 'AIA Ph Nc Hin R Claude v1.0')).toBe('Some AI');
+		expect(aiWarning('<p>All mine.</p>', 'AIA Eh v1.0')).toBeUndefined();
 
 		const post = parsePost('---\ndate: 2026-12-06\n---\nMine. <ai by="Claude Fable 5.2">Not mine.</ai>', 'notes', '2026-12-06-mixed.md');
 		const publication = await publicationForPost(post);
-		expect(publication.warning).toBe('Partly written by AI: Claude Fable 5.2');
+		expect(publication.warning).toBe('Mostly AI');
 		expect((await publicationForPost(parsePost('---\ndate: 2026-12-06\n---\nAll mine.', 'notes', '2026-12-06-mine.md'))).warning).toBeUndefined();
 
 		// Mastodon carries it as the content warning; the text is as it was.
@@ -99,12 +103,12 @@ describe('models with a look of their own', () => {
 			sent = new URLSearchParams(String(init?.body));
 			return Response.json({ url: 'https://mastodon.social/@casey/1', id: '1' });
 		});
-		expect(sent?.get('spoiler_text')).toBe('Partly written by AI: Claude Fable 5.2');
-		expect(sent?.get('status')).not.toContain('written by AI');
+		expect(sent?.get('spoiler_text')).toBe('Mostly AI');
+		expect(sent?.get('status')).not.toContain('Mostly AI');
 
 		// Bluesky has no label for it, so a copy nobody rewrote opens with it, inside the limit.
 		const blue = syndicationText(copy, 300, 3000, 'bluesky');
-		expect(blue.startsWith('Partly written by AI: Claude Fable 5.2\n\nMine. Not mine.')).toBe(true);
+		expect(blue.startsWith('Mostly AI\n\nMine. Not mine.')).toBe(true);
 		expect(syndicationText({ ...copy, text: 'word '.repeat(200) }, 300, 3000, 'bluesky').length).toBeLessThanOrEqual(300);
 		expect(syndicationText({ ...copy, draft: 'Rewritten.' }, 300, 3000, 'bluesky')).toBe('Rewritten.');
 	});
