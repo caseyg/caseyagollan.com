@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { countMentions, groupMentions, markThread, threadPositions, threadShape, type StoredMention } from '../src/lib/webmentions';
+import { byPerson, combineResponses, countMentions, groupMentions, markThread, reactedPost, threadPositions, threadShape, type StoredMention } from '../src/lib/webmentions';
 
 const bsky = (rkey: string) => `https://bsky.app/profile/caseyagollan.com/post/${rkey}`;
 const toot = (id: number) => `https://social.coop/@caseyg/${id}`;
@@ -50,5 +50,21 @@ describe('syndicated threads', () => {
 	test('a post that went out as one post has no thread', () => {
 		const mentions = [reply(bsky('zz'), 'casey self-reply')];
 		expect(markThread(mentions, [bsky('a1'), toot(1)])).toBe(mentions);
+	});
+});
+
+describe('likes on a thread', () => {
+	const like = (id: number, post: string, who: string, network?: 'bluesky'): StoredMention => ({
+		id, kind: 'like', target: '/2026/12/06/a/', url: `${post}#liked_by_did:plc:${who}`, source: network ? post : 'https://brid.gy/like/x', author: { name: who, url: `https://bsky.app/profile/${who}.example`, photo: '' }, ...(network ? { network } : {})
+	});
+	test('each like keeps its post, and a person counts once', () => {
+		const likes = [like(1, bsky('a1'), 'grant'), like(2, bsky('a3'), 'grant'), like(3, bsky('a4'), 'grant'), like(4, bsky('a1'), 'gabe')];
+		expect(reactedPost(likes[1])).toBe('bsky:a3');
+		expect(byPerson(likes).map((person) => [person.mention.author.name, person.all.length])).toEqual([['grant', 3], ['gabe', 1]]);
+		expect(countMentions(likes).like).toBe(2);
+	});
+	test('a Bridgy like and the same like read directly are one, but likes on two posts stay two', () => {
+		const combined = combineResponses([like(1, bsky('a3'), 'grant'), like(2, bsky('a4'), 'grant')], [like(3, bsky('a3'), 'grant', 'bluesky')]);
+		expect(combined.map((mention) => [mention.id, reactedPost(mention)])).toEqual([[2, 'bsky:a4'], [1, 'bsky:a3']]);
 	});
 });

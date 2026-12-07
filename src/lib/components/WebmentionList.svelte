@@ -2,7 +2,7 @@
 	import { tick } from 'svelte';
 	import { Avatar, Button, Chip, Heading, Notice } from '$lib/components/ui';
 	import ContextMenu, { type ContextMenuItem } from '$lib/components/ui/ContextMenu.svelte';
-	import { authorKey, authorLabel, emptyModeration, groupMentions, markThread, threadShape, type MentionModeration, type ModerationAction, type ReplyNode, type ThreadPost } from '$lib/webmentions';
+	import { authorKey, authorLabel, byPerson, emptyModeration, groupMentions, markThread, reactedPost, replyKey, threadShape, type MentionModeration, type ModerationAction, type ReplyNode, type ThreadPost } from '$lib/webmentions';
 	import type { MentionsMode, ShownMention } from '$lib/webmentions-client';
 	import { SITE_IDENTITY } from '$lib/identity';
 
@@ -45,13 +45,24 @@
 		const rows: ThreadRow[] = [];
 		posts.forEach((post, i) => {
 			const last = rows.at(-1);
-			if (open || post.replies.length || i === 0 || i === posts.length - 1) rows.push({ post });
+			if (open || answered(post) || i === 0 || i === posts.length - 1) rows.push({ post });
 			else if (last && 'folded' in last) last.folded.push(post);
 			else rows.push({ folded: [post] });
 		});
 		// A fold hiding a single post saves nothing.
 		return rows.flatMap((row) => ('folded' in row && row.folded.length === 1 ? [{ post: row.folded[0] }] : [row]));
 	}
+	/** A thread post's own favorites and reposts, from either network's copy of it. */
+	function reactions(post: ThreadPost<ShownMention>) {
+		const keys = new Set(post.copies.map((copy) => replyKey(copy.url)));
+		const on = (mention: ShownMention) => keys.has(reactedPost(mention));
+		return { likes: groups.likes.filter(on), reposts: groups.reposts.filter(on) };
+	}
+	/** Posts anyone replied to, favorited or reposted stay in view when the thread is folded. */
+	const answered = (post: ThreadPost<ShownMention>) => {
+		const { likes, reposts } = reactions(post);
+		return post.replies.length > 0 || likes.length > 0 || reposts.length > 0;
+	};
 	/** Each network's thread opens and folds on its own. */
 	let opened = $state<Record<string, boolean>>({});
 	const isOpen = (network = 'both') => opened[network] ?? threadOpen;
@@ -121,27 +132,44 @@
 	<Button variant="icon" size="sm" icon="more" label="Moderate {noun(mention)} from {authorLabel(mention)}" onclick={(event: MouseEvent) => openMenu(mention, event)} />
 {/snippet}
 
-{#snippet facepile(kind: 'like' | 'repost', icon: string, label: string, people: ShownMention[])}
+{#snippet facepile(kind: 'like' | 'repost', icon: string, word: string, mentions: ShownMention[])}
+	<!-- Each person once, with a count when they gave several (one per post of a thread). Moderating lists every one, so each can be hidden. -->
+	{@const people = canModerate && moderating ? mentions.map((mention) => ({ mention, all: [mention] })) : byPerson(mentions)}
 	<div class="facepile">
-		<Heading level={4} size="label"><span aria-hidden="true">{icon}</span> {label}</Heading>
+		<Heading level={4} size="label"><span aria-hidden="true">{icon}</span> {plural(people.length, word)}</Heading>
 		<ul class="faces">
-			{#each people as person (person.id)}
+			{#each people as { mention: person, all } (person.id)}
+				{@const badge = all.length > 1 ? `${all.length}×` : undefined}
+				{@const title = all.length > 1 ? `${authorLabel(person)}, on ${all.length} posts` : authorLabel(person)}
 				<li class="{kind === 'like' ? 'p-like' : 'p-repost'} h-cite" class:hidden={person.hidden}>
 					{#if canModerate && moderating}
 						<button type="button" class="face-button" aria-label="Moderate {noun(person)} from {authorLabel(person)}{person.hidden ? ' (hidden)' : ''}" title={authorLabel(person)} onclick={(event) => openMenu(person, event)}>
 							<Avatar src={person.author.photo} name={person.author.name} />
 						</button>
 					{:else}
-						<a class="p-author h-card u-url" href={person.author.url || person.url} target="_blank" rel="noopener" title={authorLabel(person)}>
-							<Avatar src={person.author.photo} name={person.author.name} class="u-photo" />
+						<a class="p-author h-card u-url" href={person.author.url || person.url} target="_blank" rel="noopener" {title} aria-label={title}>
+							<Avatar src={person.author.photo} name={person.author.name} class="u-photo" {badge} />
 							<data class="p-name" value={person.author.name}></data>
 						</a>
 					{/if}
-					<data class="u-url" value={person.url}></data>
+					{#each all as each (each.id)}<data class="u-url" value={each.url}></data>{/each}
 				</li>
 			{/each}
 		</ul>
 	</div>
+{/snippet}
+
+{#snippet postReactions(icon: string, word: string, mentions: ShownMention[])}
+	{#if mentions.length}
+		<div class="post-reactions" role="group" aria-label={plural(mentions.length, word)}>
+			<span aria-hidden="true">{icon}</span>
+			<ul class="faces faces--small">
+				{#each mentions as mention (mention.id)}
+					<li><a href={mention.author.url || mention.url} target="_blank" rel="noopener" title={authorLabel(mention)} aria-label={authorLabel(mention)}><Avatar src={mention.author.photo} name={mention.author.name} size="xs" /></a></li>
+				{/each}
+			</ul>
+		</div>
+	{/if}
 {/snippet}
 
 {#snippet replyItem(node: ReplyNode<ShownMention>, depth: number)}
@@ -202,6 +230,15 @@
 						<a href={copy.url} target="_blank" rel="noopener">{where(copy)}</a>
 					{/each}
 				</footer>
+				{#if !(canModerate && moderating)}
+					{@const own = reactions(post)}
+					{#if own.likes.length || own.reposts.length}
+						<div class="post-reaction-row">
+							{@render postReactions('⭐', 'favorite', own.likes)}
+							{@render postReactions('🔁', 'repost', own.reposts)}
+						</div>
+					{/if}
+				{/if}
 			</div>
 		</div>
 		{#if post.replies.length}
@@ -228,10 +265,10 @@
 		{#if groups.likes.length || groups.reposts.length}
 			<div class="facepiles">
 				{#if groups.likes.length}
-					{@render facepile('like', '⭐', plural(groups.likes.length, 'favorite'), groups.likes)}
+					{@render facepile('like', '⭐', 'favorite', groups.likes)}
 				{/if}
 				{#if groups.reposts.length}
-					{@render facepile('repost', '🔁', plural(groups.reposts.length, 'repost'), groups.reposts)}
+					{@render facepile('repost', '🔁', 'repost', groups.reposts)}
 				{/if}
 			</div>
 		{/if}
@@ -336,6 +373,26 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-2);
+	}
+
+	/* A thread post's own favorites and reposts: small faces under it. */
+	.post-reaction-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1) var(--space-4);
+		margin-top: var(--space-2);
+	}
+
+	.post-reactions {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		font-size: var(--fs-xs);
+	}
+
+	.faces--small {
+		margin: 0;
+		gap: var(--space-1);
 	}
 
 	.faces a,

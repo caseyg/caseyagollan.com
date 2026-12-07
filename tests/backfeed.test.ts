@@ -120,23 +120,24 @@ describe('reading a post’s responses', () => {
 		expect(eve.id).toBe(nativeId(eve.url));
 		expect(eve.id).toBeGreaterThanOrEqual(NATIVE_ID_BASE);
 
-		// Gus liked and boosted only the second Mastodon post of the thread.
-		expect(responses.filter((r) => r.kind === 'like').map((r) => r.author.name).sort()).toEqual(['ANN', 'BO', 'DEE', 'GUS', 'PAGE2']);
+		// Bo liked both Mastodon posts and keeps a like on each; Gus liked and boosted only the second.
+		expect(responses.filter((r) => r.kind === 'like').map((r) => r.author.name).sort()).toEqual(['ANN', 'BO', 'BO', 'DEE', 'GUS', 'PAGE2']);
 		expect(responses.filter((r) => r.kind === 'repost').map((r) => r.author.name).sort()).toEqual(['BO', 'FAY', 'GUS']);
+		expect(countMentions(responses).like).toBe(5);
 	});
 
-	test('reads likes and reposts on every post of a thread, once per person', async () => {
+	test('reads likes and reposts on every post of a thread, each kept with its post', async () => {
 		const seen: string[] = [];
 		const thread = { ...target, syndication: [...target.syndication, 'https://bsky.app/profile/caseyagollan.com/post/3two'] };
 		const responses = await readTarget(thread, DID, networks(seen));
 		const names = (kind: string, network: string) => responses.filter((r) => r.kind === kind && r.network === network).map((r) => r.author.name).sort();
-		expect(names('like', 'mastodon')).toEqual(['ANN', 'BO', 'GUS', 'PAGE2']);
+		expect(names('like', 'mastodon')).toEqual(['ANN', 'BO', 'BO', 'GUS', 'PAGE2']);
 		expect(names('repost', 'mastodon')).toEqual(['BO', 'GUS']);
-		expect(names('like', 'bluesky')).toEqual(['DEE', 'HAL']);
+		expect(names('like', 'bluesky')).toEqual(['DEE', 'DEE', 'HAL']);
 		expect(names('repost', 'bluesky')).toEqual(['FAY']);
-		// A like on a later post is addressed as Bridgy addresses it, and Bo's stays on the first.
+		// A like on a later post is addressed as Bridgy addresses it, so each sits with its post.
 		expect(responses.find((r) => r.author.name === 'GUS' && r.kind === 'like')?.url).toBe('https://social.coop/@caseyg/101#favorited-by-gus');
-		expect(responses.find((r) => r.author.name === 'BO' && r.kind === 'like')?.url).toBe('https://social.coop/@caseyg/100#favorited-by-bo');
+		expect(responses.filter((r) => r.author.name === 'BO' && r.kind === 'like').map((r) => r.url).sort()).toEqual(['https://social.coop/@caseyg/100#favorited-by-bo', 'https://social.coop/@caseyg/101#favorited-by-bo']);
 		expect(responses.find((r) => r.author.name === 'HAL')?.url).toBe('https://bsky.app/profile/caseyagollan.com/post/3two#liked_by_did:plc:hal');
 		// Replies are still read once, from the first post.
 		expect(seen.filter((url) => url.includes('/context') || url.includes('getPostThread')).length).toBe(2);

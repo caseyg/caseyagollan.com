@@ -1,5 +1,5 @@
 import { mastodonProfile, SITE_IDENTITY } from '../identity';
-import { authorKey, nativeId, replyKey, targetPath, threadPositions, type StoredMention, type ThreadPosition } from '../webmentions';
+import { nativeId, replyKey, targetPath, threadPositions, type StoredMention, type ThreadPosition } from '../webmentions';
 import { blueskyHtml } from './publishing/bluesky-richtext';
 
 /*
@@ -14,7 +14,8 @@ import { blueskyHtml } from './publishing/bluesky-richtext';
  * Each read replaces the post's file, so a deleted reply disappears. The posts to read come
  * from the prerendered `/backfeed.json`. Recent posts are read often and old ones weekly
  * (`refreshAfter`), a few per cron run. A thread's replies all hang off its first post; favorites
- * and reposts are read from every post of it, and count once per person. Until a bucket has been read once (previews), a post
+ * and reposts are read from every post of it; each is kept with the post it was given to, and
+ * counts show each person once (`countMentions`). Until a bucket has been read once (previews), a post
  * page reads its own copies live instead (`readBackfeed`).
  */
 
@@ -347,17 +348,9 @@ export async function readTarget(target: BackfeedTarget, did: string | undefined
 			continue;
 		}
 	}
-	// Someone who liked or reposted several of the thread's posts did so once, on the earliest.
+	// Every like and repost is kept with the post it was given to; pages show each person once.
 	const byId = new Map<number, StoredMention>();
-	const once = new Set<string>();
-	for (const item of lists.flat()) {
-		if (item.kind === 'like' || item.kind === 'repost') {
-			const person = `${item.network}|${item.kind}|${authorKey(item)}`;
-			if (once.has(person)) continue;
-			once.add(person);
-		}
-		byId.set(item.id, item);
-	}
+	for (const item of lists.flat()) byId.set(item.id, item);
 	return [...byId.values()];
 }
 
