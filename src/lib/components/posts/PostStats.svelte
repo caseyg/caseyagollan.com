@@ -50,8 +50,8 @@
 		<section aria-labelledby="stats-charts">
 			<Heading id="stats-charts">Charts</Heading>
 			<div class="charts">
-				<BarChart title="Posts a month" series={['My posts', 'Likes and reposts']} buckets={stats.months} />
-				<BarChart title="Words a month" buckets={stats.wordMonths} />
+				<BarChart title="Posts a month" series={stats.series} buckets={stats.months} />
+				<BarChart title="Words a month" series={stats.wordSeries} buckets={stats.wordMonths} />
 			</div>
 		</section>
 	</div>
