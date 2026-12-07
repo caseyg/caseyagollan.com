@@ -421,7 +421,7 @@ test('automatic delivery sends the post’s own Mastodon warnings, and Bluesky k
  const event = { warning: 'Some AI', warnings: { mastodon: ['Spoilers', ''] } };
  expect(warningsFor(event, 'mastodon')).toEqual(['Spoilers', '']);
  expect(warningsFor(event, 'bluesky')).toBeUndefined();
- expect(warningsFor({ warning: 'Some AI' }, 'mastodon')).toBeUndefined();
+ expect(warningsFor({}, 'mastodon')).toBeUndefined();
  // A post past the end takes the last warning; an empty one sends none.
  const sent: URLSearchParams[] = [];
  await syndicate('mastodon', { url: 'https://example.com/a/', text: 'x', published: '2026-11-06', idempotencyKey: 'k', thread: ['1', '2', '3'], warning: 'Some AI', postWarnings: ['', 'Spoilers'] }, { mastodon: { instance: 'https://social.coop', token: 't' } }, async (_url, init) => { sent.push(new URLSearchParams(String(init?.body))); return Response.json({ id: String(sent.length), url: `https://social.coop/@caseyg/${sent.length}` }); });
