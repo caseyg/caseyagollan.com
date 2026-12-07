@@ -51,6 +51,11 @@
 		background: var(--bg-primary);
 	}
 
+	/* How tall the bar stands, for what sticks under it, such as the editor's formatting bar. */
+	:global(:root:has(.composer-bar)) {
+		--composer-bar-height: calc(2.25rem + 2 * var(--space-3));
+	}
+
 	.lead,
 	.tools,
 	.actions {

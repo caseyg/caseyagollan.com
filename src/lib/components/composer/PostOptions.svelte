@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { untrack } from 'svelte';
-	import { Button, CheckboxGroup, ChoiceMenu, Row, RowList, SegmentedPill, Switch, TextField, ToggleChip } from '$lib/components/ui';
+	import { Button, CheckboxGroup, ChoiceMenu, Popover, Row, RowList, SegmentedPill, Switch, TextField, ToggleChip } from '$lib/components/ui';
 	import { ATTRIBUTION_CHOICES, attributionParts, attributionStatement, type AttributionParts } from '$lib/authorship';
 	import ModelField from '$lib/components/ModelField.svelte';
 	import { POST_FORMATS } from '$lib/posting-settings';
@@ -26,11 +26,35 @@
 		attribution?: string;
 		/** Whether the post's words carry marks an unwritten statement would be worked out from. */
 		marked?: boolean;
+		/**
+		 * Set to float the options over the page, shown while true, beside the button that carries
+		 * `trigger`. Their fields are sent with the form either way. Leave out to lay them out in place.
+		 */
+		open?: boolean;
 	}
 
-	let { format = $bindable(), source = $bindable(), headline = $bindable(), slug = $bindable(), published = $bindable(), timeZone, attribution = $bindable(), marked = false }: Props = $props();
+	let { format = $bindable(), source = $bindable(), headline = $bindable(), slug = $bindable(), published = $bindable(), timeZone, attribution = $bindable(), marked = false, open = $bindable() }: Props = $props();
 
 	const ID = $props.id();
+
+	/*
+	 * For the button the floating options open from, spread onto it. A press outside closes them,
+	 * the button included, so a press that has just closed them doesn't open them again.
+	 */
+	let anchor = $state<HTMLElement | null>(null);
+	let closedAt = -Infinity;
+	let closedByPress = false;
+	$effect(() => { if (open === false) closedAt = performance.now(); });
+	export const trigger = {
+		onpointerdown: () => { closedByPress = !open && performance.now() - closedAt < 100; },
+		onclick: (event: MouseEvent) => {
+			// As wide as the toolbar the button sits in, and lined up with it.
+			const button = event.currentTarget as HTMLElement;
+			anchor = button.closest<HTMLElement>('[role="toolbar"]') ?? button;
+			if (!closedByPress) open = !open;
+			closedByPress = false;
+		}
+	};
 
 	/*
 	 * The statement's parts, as the toolkit's form has them, asked one at a time: how much is an
@@ -73,78 +97,86 @@
 </script>
 
 <!-- What sits behind the composer's sliders button: one row for each thing, its control at the end. -->
-<div class="post-options">
-	<RowList label="Post options" flush>
-		{#if format !== undefined}
-			<Row title="Format">
-				{#snippet action()}
-					<SegmentedPill segments={POST_FORMATS.map(({ value, label }) => ({ value, label }))} size="md" tone="quiet" label="Format" bind:value={format} />
-					<input type="hidden" name="format" value={format} />
-				{/snippet}
-			</Row>
-			{#if source !== undefined && format === 'markdown'}
-				<Row title="Markdown source">{#snippet action()}<Switch bind:checked={source} aria-label="Markdown source" />{/snippet}</Row>
-			{/if}
-		{/if}
-		{#if headline !== undefined}
-			<Row title="Headline" fill>{#snippet action()}<TextField bare label="Headline" name="name" bind:value={headline} placeholder="None" autocomplete="off" />{/snippet}</Row>
-		{/if}
-		{#if slug !== undefined}
-			<Row title="Slug" fill>{#snippet action()}<TextField bare label="Slug" name="slug" bind:value={slug} placeholder="From the title" autocomplete="off" autocapitalize="off" spellcheck="false" />{/snippet}</Row>
-		{/if}
-		{#if published !== undefined}
-			<Row title="Published">
-				{#snippet action()}
-					{#if published}
-						<span class="date">
-							<TextField bare label="Published" id="{ID}-published" name="published" type="datetime-local" bind:value={published} />
-							<Button variant="icon" size="sm" icon="close" label="Publish now" onclick={() => { published = ''; }} />
-						</span>
-					{:else}
-						<Button size="sm" onclick={setDate}>Now</Button>
-					{/if}
-				{/snippet}
-			</Row>
-		{/if}
-		{#if attribution !== undefined}
-			<Row title="AI attribution">
-				{#snippet action()}
-					<ChoiceMenu label="How much of this an AI made" text choices={proportions} value={parts.proportion ?? AUTO} onchange={(value) => stated({ proportion: value === AUTO ? undefined : value })} />
-					<input type="hidden" name="ai-attribution" value={attribution} />
-				{/snippet}
-			</Row>
-			{#if parts.proportion && parts.proportion !== 'Eh'}
-				<Row title="AI contributions">
+{#snippet options()}
+	<div class="post-options" class:floating={open !== undefined}>
+		<RowList label="Post options" flush>
+			{#if format !== undefined}
+				<Row title="Format">
 					{#snippet action()}
-						<CheckboxGroup layout="row" label="AI contributions" bind:value={() => parts.contributions, (contributions) => stated({ contributions })}>
-							{#each ATTRIBUTION_CHOICES.contributions as [value, label] (value)}<ToggleChip {value}>{label}</ToggleChip>{/each}
-						</CheckboxGroup>
+						<SegmentedPill segments={POST_FORMATS.map(({ value, label }) => ({ value, label }))} size="md" tone="quiet" label="Format" bind:value={format} />
+						<input type="hidden" name="format" value={format} />
 					{/snippet}
 				</Row>
-				{#if parts.contributions.length}
-					<Row title="Initiated by">
+				{#if source !== undefined && format === 'markdown'}
+					<Row title="Markdown source">{#snippet action()}<Switch bind:checked={source} aria-label="Markdown source" />{/snippet}</Row>
+				{/if}
+			{/if}
+			{#if headline !== undefined}
+				<Row title="Headline" fill>{#snippet action()}<TextField bare label="Headline" name="name" bind:value={headline} placeholder="None" autocomplete="off" />{/snippet}</Row>
+			{/if}
+			{#if slug !== undefined}
+				<Row title="Slug" fill>{#snippet action()}<TextField bare label="Slug" name="slug" bind:value={slug} placeholder="From the title" autocomplete="off" autocapitalize="off" spellcheck="false" />{/snippet}</Row>
+			{/if}
+			{#if published !== undefined}
+				<Row title="Published">
+					{#snippet action()}
+						{#if published}
+							<span class="date">
+								<TextField bare label="Published" id="{ID}-published" name="published" type="datetime-local" bind:value={published} />
+								<Button variant="icon" size="sm" icon="close" label="Publish now" onclick={() => { published = ''; }} />
+							</span>
+						{:else}
+							<Button size="sm" onclick={setDate}>Now</Button>
+						{/if}
+					{/snippet}
+				</Row>
+			{/if}
+			{#if attribution !== undefined}
+				<Row title="AI attribution">
+					{#snippet action()}
+						<ChoiceMenu label="How much of this an AI made" text choices={proportions} value={parts.proportion ?? AUTO} onchange={(value) => stated({ proportion: value === AUTO ? undefined : value })} />
+						<input type="hidden" name="ai-attribution" value={attribution} />
+					{/snippet}
+				</Row>
+				{#if parts.proportion && parts.proportion !== 'Eh'}
+					<Row title="AI contributions">
 						{#snippet action()}
-							<CheckboxGroup layout="row" label="Initiated by" bind:value={() => parts.initiatives, (initiatives) => stated({ initiatives })}>
-								<ToggleChip value="Hin">Me</ToggleChip>
-								<ToggleChip value="Ain">The AI</ToggleChip>
+							<CheckboxGroup layout="row" label="AI contributions" bind:value={() => parts.contributions, (contributions) => stated({ contributions })}>
+								{#each ATTRIBUTION_CHOICES.contributions as [value, label] (value)}<ToggleChip {value}>{label}</ToggleChip>{/each}
 							</CheckboxGroup>
 						{/snippet}
 					</Row>
-					{#if parts.initiatives.length}
-						<Row title="Reviewed">
+					{#if parts.contributions.length}
+						<Row title="Initiated by">
 							{#snippet action()}
-								<SegmentedPill segments={[{ value: 'R', label: 'Yes' }, { value: 'Nr', label: 'No' }]} size="md" tone="quiet" label="Reviewed" value={parts.review ?? ''} onValueChange={(review) => stated({ review })} />
+								<CheckboxGroup layout="row" label="Initiated by" bind:value={() => parts.initiatives, (initiatives) => stated({ initiatives })}>
+									<ToggleChip value="Hin">Me</ToggleChip>
+									<ToggleChip value="Ain">The AI</ToggleChip>
+								</CheckboxGroup>
 							{/snippet}
 						</Row>
-						{#if parts.review}
-							<Row title="Model" fill>{#snippet action()}<ModelField bare bind:value={() => model, (value) => { model = value; stated({ model: value }); }} placeholder="None" />{/snippet}</Row>
+						{#if parts.initiatives.length}
+							<Row title="Reviewed">
+								{#snippet action()}
+									<SegmentedPill segments={[{ value: 'R', label: 'Yes' }, { value: 'Nr', label: 'No' }]} size="md" tone="quiet" label="Reviewed" value={parts.review ?? ''} onValueChange={(review) => stated({ review })} />
+								{/snippet}
+							</Row>
+							{#if parts.review}
+								<Row title="Model" fill>{#snippet action()}<ModelField bare bind:value={() => model, (value) => { model = value; stated({ model: value }); }} placeholder="None" />{/snippet}</Row>
+							{/if}
 						{/if}
 					{/if}
 				{/if}
 			{/if}
-		{/if}
-	</RowList>
-</div>
+		</RowList>
+	</div>
+{/snippet}
+
+{#if open === undefined}
+	{@render options()}
+{:else}
+	<Popover label="Post options" {anchor} bind:open side="top" keepMounted panelClass="post-options-panel">{@render options()}</Popover>
+{/if}
 
 <style>
 	.post-options {
@@ -152,6 +184,14 @@
 		border: 1px solid var(--border);
 		border-radius: var(--radius-sm);
 		font-size: var(--fs-sm);
+	}
+
+	.post-options.floating {
+		border: 0;
+	}
+
+	:global(.post-options-panel) {
+		width: max(var(--anchor-width), min(20rem, calc(100vw - 2 * var(--space-2))));
 	}
 
 	/* Every row is as tall as the tallest control, whatever it holds. */

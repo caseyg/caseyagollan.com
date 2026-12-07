@@ -26,9 +26,11 @@
 		address?: string;
 		/** A better slug to offer, usually made from the title. */
 		suggestedSlug?: string;
+		/** Whether the rows show. They start folded away under the heading. */
+		open?: boolean;
 	}
 
-	let { properties = $bindable(), readOnly = [], published, updated, status = $bindable('published'), name = 'properties', slug = $bindable(), savedSlug, address = '', suggestedSlug }: Props = $props();
+	let { properties = $bindable(), readOnly = [], published, updated, status = $bindable('published'), name = 'properties', slug = $bindable(), savedSlug, address = '', suggestedSlug, open = $bindable(false) }: Props = $props();
 	const slugInvalid = $derived(slug !== undefined && !SLUG_PATTERN.test(slug) && slug !== savedSlug);
 	const slugMoved = $derived(slug !== undefined && savedSlug !== undefined && slug !== savedSlug && !slugInvalid);
 	const suggestion = $derived(suggestedSlug ? slugify(suggestedSlug, 80) : '');
@@ -47,7 +49,6 @@
 	}
 	const icons: Record<Kind | 'status', IconName> = { date: 'calendar', status: 'status', tags: 'hash', list: 'properties', url: 'link', text: 'text', object: 'box', locked: 'lock' };
 
-	let open = $state(true);
 	let adding = $state(false);
 	let newKey = $state('');
 	let newValue = $state('');
