@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-06T10:23:13.524Z",
+  "updatedAt": "2026-12-07T10:23:45.357Z",
   "accounts": [
     {
       "service": "mastodon",
@@ -29,6 +29,11 @@
     {
       "service": "bluesky",
       "handle": "404media.co",
+      "name": "404 Media"
+    },
+    {
+      "service": "mastodon",
+      "handle": "404mediaco@mastodon.social",
       "name": "404 Media"
     },
     {
@@ -1648,6 +1653,16 @@
     },
     {
       "service": "bluesky",
+      "handle": "emanuelmaiberg.bsky.social",
+      "name": "Emanuel Maiberg"
+    },
+    {
+      "service": "mastodon",
+      "handle": "emanuelmaiberg@mastodon.social",
+      "name": "Emanuel Maiberg"
+    },
+    {
+      "service": "bluesky",
       "handle": "emerkita.bsky.social",
       "name": "エマーソン北村"
     },
@@ -1765,6 +1780,11 @@
       "service": "bluesky",
       "handle": "ethicistforhire.bsky.social",
       "name": "Nolen Gertz"
+    },
+    {
+      "service": "mastodon",
+      "handle": "evacide@hachyderm.io",
+      "name": "evacide"
     },
     {
       "service": "bluesky",
@@ -2445,6 +2465,16 @@
       "service": "bluesky",
       "handle": "jakedowsmith.bsky.social",
       "name": "Jake Dow-Smith"
+    },
+    {
+      "service": "bluesky",
+      "handle": "jakegiltsoff.bsky.social",
+      "name": "Jake"
+    },
+    {
+      "service": "mastodon",
+      "handle": "jakegiltsoff@mastodon.social",
+      "name": "Jake Giltsoff"
     },
     {
       "service": "bluesky",
@@ -6060,6 +6090,11 @@
       "service": "mastodon",
       "handle": "writefreelyhost@musing.studio",
       "name": "WriteFreely.host"
+    },
+    {
+      "service": "bluesky",
+      "handle": "writer.ia.net",
+      "name": "iA Writer"
     },
     {
       "service": "mastodon",
