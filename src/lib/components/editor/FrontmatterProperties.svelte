@@ -7,6 +7,10 @@
 	import { formatAbsoluteDate } from '$lib/utils/formatDate';
 	import Icon, { type IconName } from '$lib/components/ui/Icon.svelte';
 	import { SLUG_PATTERN, slugify } from '$lib/post-slug';
+	import PreviewStrip from '$lib/components/ui/PreviewStrip.svelte';
+	import MiniPost from '$lib/components/ui/MiniPost.svelte';
+	import Thumbnail from '$lib/components/ui/Thumbnail.svelte';
+	import { hostOf, looksLikeImage, networkOfLink, photosByPost, pictureOf, type PreviewNetwork, type PreviewPhoto } from '$lib/property-previews';
 
 	interface Props {
 		/** Editable text properties, as { key: [values] }. Bound, and posted as JSON under `name`. */
@@ -28,26 +32,59 @@
 		suggestedSlug?: string;
 		/** Whether the rows show. They start folded away under the heading. */
 		open?: boolean;
+		/** The post's attached photos, so the social copies' rows can show which go on each post. */
+		photos?: PreviewPhoto[];
 	}
 
-	let { properties = $bindable(), readOnly = [], published, updated, status = $bindable('published'), name = 'properties', slug = $bindable(), savedSlug, address = '', suggestedSlug, open = $bindable(false) }: Props = $props();
+	let { properties = $bindable(), readOnly = [], published, updated, status = $bindable('published'), name = 'properties', slug = $bindable(), savedSlug, address = '', suggestedSlug, open = $bindable(false), photos = [] }: Props = $props();
 	const slugInvalid = $derived(slug !== undefined && !SLUG_PATTERN.test(slug) && slug !== savedSlug);
 	const slugMoved = $derived(slug !== undefined && savedSlug !== undefined && slug !== savedSlug && !slugInvalid);
 	const suggestion = $derived(suggestedSlug ? slugify(suggestedSlug, 80) : '');
 
 	/** Properties that are lists even with one value. */
 	const LISTS = new Set(['category', 'syndication', 'pesos-source', 'pesos-date-source', 'quotation-of', 'photo', 'video', 'audio', 'children', 'ingredient']);
-	const LABELS: Record<string, string> = { category: 'tags' };
+	const LABELS: Record<string, string> = { category: 'tags', 'syndication-thread': 'thread', 'syndication-thread-bluesky': 'bluesky', 'syndication-thread-mastodon': 'mastodon', 'syndication-photo': 'photos' };
 	const SUGGESTIONS = ['summary', 'category', 'syndication', 'in-reply-to', 'bookmark-of', 'like-of', 'repost-of', 'quotation-of', 'location', 'rsvp'];
 
-	type Kind = 'tags' | 'list' | 'url' | 'text' | 'date' | 'object' | 'locked';
+	type Kind = 'tags' | 'list' | 'url' | 'text' | 'date' | 'object' | 'locked' | 'posts' | 'photos';
 	const isUrl = (value: string) => /^https?:\/\/\S+$/.test(value);
 	function kind(key: string, values: string[]): Kind {
 		if (key === 'category') return 'tags';
+		if (key === 'syndication' || THREADS.has(key)) return 'posts';
+		if (PHOTO_KEYS.has(key) || (values.length > 0 && values.every(looksLikeImage))) return 'photos';
 		if (LISTS.has(key) || values.length > 1) return 'list';
 		return isUrl(values[0] ?? '') || ['in-reply-to', 'bookmark-of', 'like-of', 'repost-of'].includes(key) ? 'url' : 'text';
 	}
-	const icons: Record<Kind | 'status', IconName> = { date: 'calendar', status: 'status', tags: 'hash', list: 'properties', url: 'link', text: 'text', object: 'box', locked: 'lock' };
+	const icons: Record<Kind | 'status', IconName> = { date: 'calendar', status: 'status', tags: 'hash', list: 'properties', url: 'link', text: 'text', object: 'box', locked: 'lock', posts: 'properties', photos: 'image' };
+
+	/** Rows drawn as a sideways row of tiny previews instead of pills. */
+	const THREADS = new Map<string, PreviewNetwork | undefined>([['syndication-thread', undefined], ['syndication-thread-bluesky', 'bluesky'], ['syndication-thread-mastodon', 'mastodon']]);
+	const PHOTO_KEYS = new Set(['syndication-photo', 'photo', 'featured-photo']);
+	/** A property's values, whether it is editable or shown read-only. */
+	const raw = (key: string): Json[] | undefined => properties[key] ?? readOnly.find(row => row.key === key)?.values;
+	const strings = (values: Json[] | undefined) => (values ?? []).filter((value): value is string => typeof value === 'string');
+	/** Attached photos, then the pictures from the text: the order the placement properties count in. */
+	const copyPhotos = $derived([...photos, ...(raw('syndication-photo') ?? []).flatMap(value => pictureOf(value) ?? [])]);
+	const placed = $derived(Object.fromEntries((['bluesky', 'mastodon', ''] as const).map(network =>
+		[network, photosByPost(copyPhotos, raw(network ? `syndication-photo-post-${network}` : '') ?? raw('syndication-photo-post'))])));
+	const threadOf = (network: PreviewNetwork | undefined) => strings((network && raw(`syndication-thread-${network}`)) || raw('syndication-thread'));
+	const linksOf = (network: PreviewNetwork) => strings(raw('syndication')).filter(link => networkOfLink(link) === network);
+	interface Preview { text: string; meta?: string; href?: string; photos: PreviewPhoto[] }
+	/** A post of a social copy, with the link it was sent to when there is one. */
+	function threadPost(network: PreviewNetwork | undefined, text: string, index: number, count: number): Preview {
+		const href = network ? linksOf(network)[index] : undefined;
+		return { text, meta: `${href ? hostOf(href) : network ?? 'thread'} · ${index + 1}/${count}`, href, photos: placed[network ?? '']?.get(index) ?? [] };
+	}
+	/** A syndication link, with the text and photos of the post it is when the copy is stored. */
+	function sentPost(link: string, values: string[]): Preview {
+		const network = networkOfLink(link);
+		if (!network) return { text: display(link).replace(/^[^/]+/, ''), meta: hostOf(link), href: link, photos: [] };
+		const index = values.filter(value => networkOfLink(value) === network).indexOf(link);
+		const thread = threadOf(network);
+		return { text: thread[index] ?? '', meta: `${hostOf(link)} · ${index + 1}`, href: link, photos: placed[network]?.get(index) ?? [] };
+	}
+	const previewOf = (key: string, values: string[], value: string, index: number) =>
+		key === 'syndication' ? sentPost(value, values) : threadPost(THREADS.get(key), value, index, values.length);
 
 	let adding = $state(false);
 	let newKey = $state('');
@@ -152,7 +189,20 @@
 				<div class="row">
 					<dt><label for="property-{key}">{@render icon(type)}{LABELS[key] ?? key}</label></dt>
 					<dd>
-						{#if type === 'tags' || type === 'list'}
+						{#if type === 'posts'}
+							<PreviewStrip label={LABELS[key] ?? key}>
+								{#each values as value, index (index)}
+									{@const preview = previewOf(key, values, value, index)}
+									<MiniPost {...preview} removeLabel="Remove {preview.meta ?? value}" onremove={() => removeValue(key, index)} />
+								{/each}
+								<input id="property-{key}" class="inline add strip-add" bind:value={drafts[key]} placeholder={values.length ? '' : 'Add a value'} autocomplete="off" spellcheck="false" onkeydown={event => listKeydown(event, key)} onblur={() => addValue(key)} />
+							</PreviewStrip>
+						{:else if type === 'photos'}
+							<PreviewStrip label={LABELS[key] ?? key}>
+								{#each values as value, index (index)}<span class="photo"><Thumbnail src={value} href={value} /><button type="button" aria-label="Remove {value}" onclick={() => removeValue(key, index)}>×</button></span>{/each}
+								<input id="property-{key}" class="inline add strip-add" bind:value={drafts[key]} placeholder={values.length ? '' : 'Add a value'} autocomplete="off" spellcheck="false" onkeydown={event => listKeydown(event, key)} onblur={() => addValue(key)} />
+							</PreviewStrip>
+						{:else if type === 'tags' || type === 'list'}
 							<div class="pills">
 								{#each values as value, index (index)}
 									<span class="pill" class:tag={type === 'tags'} title={value}>
@@ -174,10 +224,14 @@
 			{/each}
 			{#each readOnly as row (row.key)}
 				{@const urls = row.values.map(urlOf).filter((url): url is string => !!url)}
+				{@const pictures = row.values.map(pictureOf).filter((picture): picture is PreviewPhoto => !!picture)}
+				{@const asPhotos = pictures.length > 0 && pictures.length === row.values.length && (PHOTO_KEYS.has(row.key) || pictures.every(picture => looksLikeImage(picture.url)))}
 				<div class="row locked" title="Edit this property in the source file">
-					<dt>{@render icon(row.values.every(value => typeof value !== 'object' || value === null) ? 'locked' : 'object')}{row.key}</dt>
-					<dd class="static">
-						{#if urls.length && urls.length === row.values.length}
+					<dt>{@render icon(asPhotos ? 'photos' : row.values.every(value => typeof value !== 'object' || value === null) ? 'locked' : 'object')}{LABELS[row.key] ?? row.key}</dt>
+					<dd class="static" class:strip={asPhotos}>
+						{#if asPhotos}
+							<PreviewStrip label={LABELS[row.key] ?? row.key}>{#each pictures as picture, index (index)}<Thumbnail src={picture.url} alt={picture.alt} href={picture.url} />{/each}</PreviewStrip>
+						{:else if urls.length && urls.length === row.values.length}
 							<span class="pills">{#each urls as url, index (index)}<span class="pill"><a href={url} target="_blank" rel="noopener noreferrer">{display(url)}</a></span>{/each}</span>
 						{:else}{describe(row)}{/if}
 					</dd>
@@ -231,6 +285,12 @@
 	.row:hover .remove, .remove:focus-visible { opacity: 1; }
 	.add { flex: 1 1 2rem; width: auto; min-width: 2rem; }
 	.add:placeholder-shown:not(:focus) { padding-inline: 0; }
+	.strip-add { flex: none; align-self: center; width: 6rem; }
+	.static.strip { padding: 0; }
+	.photo { position: relative; }
+	.photo button { position: absolute; top: 2px; right: 2px; background: var(--surface-3); opacity: 0; }
+	.photo:hover button, .photo button:focus-visible { opacity: 1; }
+	@media (hover: none) { .photo button { opacity: 1; } }
 	.open { padding: 0 var(--space-1); color: var(--text-muted); text-decoration: none; }
 	.open:hover { color: var(--text-primary); }
 	.new { display: grid; grid-template-columns: minmax(7rem, 11rem) 1fr auto; gap: var(--space-2); margin-top: var(--space-1); }
