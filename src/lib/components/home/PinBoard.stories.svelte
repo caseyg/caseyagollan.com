@@ -5,11 +5,12 @@
 
 	const { Story } = defineMeta({ title: 'Site/PinBoard', component: PinBoard, tags: ['!autodocs'], parameters: { layout: 'fullscreen' } });
 
-	const pins = [
-		{ key: 'a', value: { text: 'Stealing fonts from AI labs', tone: 'plain' as const }, x: 0.05, y: 1, w: 20, tilt: -2 },
-		{ key: 'b', value: { text: 'Casey Gollan, New York City', tone: 'blue' as const }, x: 0.45, y: 3, w: 16, tilt: 1.5 },
-		{ key: 'c', value: { text: 'Currently: building Otso', tone: 'plain' as const }, x: 0.9, y: 0, w: 14, tilt: 3 },
-		{ key: 'd', value: { text: 'This is a test', tone: 'plain' as const }, x: 0.3, y: 10, w: 18, tilt: -1 }
+	type Note = { text: string; tone: 'plain' | 'blue' };
+	const pins: { key: string; value: Note; x: number; y: number; w: number; tilt: number }[] = [
+		{ key: 'a', value: { text: 'Stealing fonts from AI labs', tone: 'plain' }, x: 0.05, y: 1, w: 20, tilt: -2 },
+		{ key: 'b', value: { text: 'Casey Gollan, New York City', tone: 'blue' }, x: 0.45, y: 3, w: 16, tilt: 1.5 },
+		{ key: 'c', value: { text: 'Currently: building Otso', tone: 'plain' }, x: 0.9, y: 0, w: 14, tilt: 3 },
+		{ key: 'd', value: { text: 'This is a test', tone: 'plain' }, x: 0.3, y: 10, w: 18, tilt: -1 }
 	];
 </script>
 

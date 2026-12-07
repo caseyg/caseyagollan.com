@@ -7,6 +7,10 @@
 	import HomeTextLive from '$lib/components/home/HomeTextLive.svelte';
 	import HomeTile from '$lib/components/home/HomeTile.svelte';
 	import PinBoard, { type Pin } from '$lib/components/home/PinBoard.svelte';
+	import ContentGraph, { type GraphItem } from '$lib/components/home/ContentGraph.svelte';
+	import { GRAPH_MARKDOWN } from '$lib/data/graph-data';
+	import { parseGraph } from '$lib/graph-markdown';
+	import { fileByBranch, topicBranches } from '$lib/home-topics';
 	import { NoteCard, PostCard } from '$lib/components/posts';
 	import { Corner, Divider, MasonryGrid, SegmentedPill } from '$lib/components/ui';
 	import { liveHomeAbout } from '$lib/home-about-client.svelte';
@@ -16,6 +20,8 @@
 	let { data }: { data: PageData } = $props();
 
 	const layouts = [
+		{ value: 'atlas', label: 'Atlas', href: '/home/options/atlas/', icon: '🗺️' },
+		{ value: 'web', label: 'Web', href: '/home/options/web/', icon: '🕸️' },
 		{ value: 'paper', label: 'Paper', href: '/home/options/paper/', icon: '📰' },
 		{ value: 'board', label: 'Board', href: '/home/options/board/', icon: '📌' },
 		{ value: 'broadsheet', label: 'Broadsheet', href: '/home/options/broadsheet/', icon: '🗞️' },
@@ -69,6 +75,52 @@
 		].filter((pin): pin is Pin<Piece> => !!pin);
 	});
 
+	// The graph sorting the page: every post filed under the first-ring topic whose words it uses most.
+	const branches = topicBranches(parseGraph(GRAPH_MARKDOWN));
+	const postText = (post: Post) => [post.title, post.summary, post.content, ...[post.category ?? []].flat()].filter(Boolean).join(' ');
+	const filed = $derived(fileByBranch([...data.articleCards, ...data.noteCards], branches, postText));
+	const slug = (topic: string) => `topic-${topic.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+
+	// Atlas: the section being read focuses its topic in the graph; a topic pressed in the graph goes to its section.
+	let reading = $state<string | null>(null);
+	function goToTopic(topic: string) {
+		const branch = branches.find((entry) => entry.terms.includes(topic));
+		document.getElementById(slug(branch?.topic ?? topic))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+	}
+	function spy(node: HTMLElement) {
+		const observer = new IntersectionObserver((entries) => {
+			for (const entry of entries) if (entry.isIntersecting) reading = (entry.target as HTMLElement).dataset.topic ?? null;
+		}, { rootMargin: '-30% 0px -60% 0px' });
+		for (const section of node.querySelectorAll('[data-topic]')) observer.observe(section);
+		return { destroy: () => observer.disconnect() };
+	}
+
+	// Web: the page drawn as the graph. Casey in the middle, the first ring of topics around, posts off the topic they're about.
+	type WebNode = { kind: 'hello' } | { kind: 'topic'; topic: string; children: string[] } | Piece;
+	const web = $derived.by(() => {
+		const items: GraphItem<WebNode>[] = [{ key: 'casey', value: { kind: 'hello' }, center: true }];
+		const edges: [string, string][] = [];
+		for (const group of filed.groups) {
+			if (!group.items.length) continue;
+			const key = `topic:${group.branch.topic}`;
+			items.push({ key, value: { kind: 'topic', topic: group.branch.topic, children: group.branch.children } });
+			edges.push(['casey', key]);
+			for (const post of group.items) {
+				items.push({ key: post.filePath, value: { key: post.filePath, kind: post.type === 'article' ? 'article' : 'note', post } });
+				edges.push([key, post.filePath]);
+			}
+		}
+		for (const post of filed.rest) {
+			items.push({ key: post.filePath, value: { key: post.filePath, kind: post.type === 'article' ? 'article' : 'note', post } });
+			edges.push(['casey', post.filePath]);
+		}
+		for (const kind of ['card', 'currently', 'exploring', 'photo'] as const) {
+			items.push({ key: kind, value: { key: kind, kind } });
+			edges.push(['casey', kind]);
+		}
+		return { items, edges };
+	});
+
 	const today = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
 
 	// Small leans that never repeat next to each other, the same on every visit.
@@ -110,7 +162,64 @@
 	{/if}
 {/snippet}
 
-{#if data.variant === 'paper'}
+{#if data.variant === 'atlas'}
+	<!-- The graph as the page's map: it stays beside the page, and the page is sorted into its topics. -->
+	<main class="page atlas">
+		<header class="a-hello">{@render hello()}</header>
+		<aside class="a-map">
+			<div class="a-graph">
+				<GraphHero size="tile" ownPosts={data.ownPosts} intro={home.about.intro} editable={home.editable} onsave={(text) => home.save({ intro: text })} ontopic={goToTopic} focus={reading} />
+			</div>
+		</aside>
+		<div class="a-sections" use:spy>
+			<section class="a-section" data-topic="Casey" id="topic-casey">
+				<div class="a-about">
+					{@render about(['card'])}
+					{@render about(['currently', 'exploring'])}
+				</div>
+			</section>
+			{#each filed.groups as group (group.branch.topic)}
+				{#if group.items.length}
+					<section class="a-section" data-topic={group.branch.topic} id={slug(group.branch.topic)}>
+						<h2 class="a-topic">{group.branch.topic}</h2>
+						<p class="a-children">{#each group.branch.children as child (child)}<button type="button" class="a-child" onclick={() => (reading = child)}>{child}</button>{/each}</p>
+						<div class="a-posts">
+							{#each group.items as post (post.filePath)}
+								{#if post.type === 'article'}<PostCard {post} compact showType={false} />{:else}<HomeTile tone="bare" capped><NoteCard {post} fill thumbs counts label /></HomeTile>{/if}
+							{/each}
+						</div>
+					</section>
+				{/if}
+			{/each}
+			{#if filed.rest.length}
+				<section class="a-section" data-topic="Casey">
+					<h2 class="a-topic a-topic--quiet">Elsewhere</h2>
+					<div class="a-posts">
+						{#each filed.rest as post (post.filePath)}
+							{#if post.type === 'article'}<PostCard {post} compact showType={false} />{:else}<HomeTile tone="bare" capped><NoteCard {post} fill thumbs counts label /></HomeTile>{/if}
+						{/each}
+					</div>
+				</section>
+			{/if}
+			{@render sisu()}
+		</div>
+	</main>
+{:else if data.variant === 'web'}
+	<!-- The page drawn as the graph: Casey in the middle, topics around, each post hanging off what it's about. -->
+	<main class="page web">
+		<ContentGraph items={web.items} edges={web.edges} label="Casey’s graph">
+			{#snippet item(node)}
+				{#if node.kind === 'hello'}
+					<div class="g-hello">{@render hello()}</div>
+				{:else if node.kind === 'topic'}
+					<span class="g-topic">{node.topic}</span>
+				{:else}
+					<div class="g-node g-node--{node.kind}">{@render piece(node, 0)}</div>
+				{/if}
+			{/snippet}
+		</ContentGraph>
+	</main>
+{:else if data.variant === 'paper'}
 	<!-- A front page: the hello across the top, writing and notes down the main column, who Casey is down the side. -->
 	<main class="page paper">
 		<header class="p-hello">{@render hello()}</header>
@@ -131,7 +240,7 @@
 			{@render sisu()}
 		</aside>
 	</main>
-{:else}
+{:else if data.variant === 'board'}
 	<!-- Everything pinned up on one wall, each piece leaning a little, straightening when pointed at. -->
 	<main class="page board">
 		<div class="w-hello">{@render hello()}</div>
@@ -529,6 +638,179 @@
 		.board :global(.w-graph),
 		.scatter :global(.w-graph) {
 			height: auto;
+		}
+	}
+	/* Atlas */
+	.atlas {
+		display: grid;
+		grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+		grid-template-areas: 'hello hello' 'map sections';
+		column-gap: var(--space-6);
+		align-items: start;
+	}
+
+	.a-hello {
+		grid-area: hello;
+		margin-bottom: var(--space-5);
+	}
+
+	.a-map {
+		grid-area: map;
+		position: sticky;
+		top: calc(var(--nav-lane) + var(--space-3));
+	}
+
+	.a-graph {
+		height: calc(100dvh - var(--nav-lane) - var(--space-6));
+		border: 1px solid var(--border);
+		border-radius: var(--radius-lg);
+		overflow: hidden;
+	}
+
+	.a-sections {
+		grid-area: sections;
+		display: grid;
+		gap: var(--space-7);
+		min-width: 0;
+	}
+
+	.a-section {
+		scroll-margin-top: calc(var(--nav-lane) + var(--space-4));
+	}
+
+	.a-topic {
+		display: inline-block;
+		margin: 0 0 var(--space-2);
+		padding: 0 0.15em;
+		background: var(--accent);
+		font-size: var(--fs-3xl);
+		font-weight: var(--fw-regular);
+		letter-spacing: var(--tracking-tight);
+		line-height: 1.15;
+	}
+
+	.a-topic--quiet {
+		background: none;
+		padding: 0;
+	}
+
+	.a-children {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1) var(--space-3);
+		margin: 0 0 var(--space-4);
+	}
+
+	.a-child {
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--text-secondary);
+		font: inherit;
+		font-size: var(--fs-sm);
+		cursor: pointer;
+	}
+
+	.a-child:hover {
+		color: var(--text-primary);
+	}
+
+	.a-posts {
+		columns: 2 18rem;
+		column-gap: var(--space-5);
+	}
+
+	.a-posts > :global(*) {
+		break-inside: avoid;
+		margin-bottom: var(--space-5);
+	}
+
+	.a-about {
+		display: grid;
+		gap: var(--space-5);
+	}
+
+	.atlas .about {
+		font-size: var(--fs-sm);
+	}
+
+	.a-sections .sisu {
+		border-radius: var(--radius-lg);
+	}
+
+	@media (max-width: 900px) {
+		.atlas {
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-areas: 'hello' 'map' 'sections';
+		}
+
+		.a-map {
+			position: static;
+			margin-bottom: var(--space-6);
+		}
+
+		.a-graph {
+			height: auto;
+		}
+	}
+
+	/* Web */
+	.web {
+		max-width: none;
+	}
+
+	.g-hello {
+		max-width: 34rem;
+		padding: var(--space-4) var(--space-5);
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius-lg);
+		background: var(--bg-primary);
+	}
+
+	.g-hello .hello {
+		font-size: clamp(2rem, 3.4vw, 3.25rem);
+	}
+
+	.g-topic {
+		display: block;
+		padding: 0.1em 0.35em;
+		background: var(--accent);
+		color: var(--text-primary);
+		font-size: var(--fs-2xl);
+		letter-spacing: var(--tracking-tight);
+		text-decoration: none;
+		white-space: nowrap;
+	}
+
+	.g-node {
+		width: 20rem;
+	}
+
+	.g-node--note {
+		width: 19rem;
+	}
+
+	.g-node--exploring {
+		width: 26rem;
+	}
+
+	.g-node--photo {
+		width: 16rem;
+	}
+
+	.web .about {
+		font-size: var(--fs-sm);
+	}
+
+	@media (max-width: 700px) {
+		.g-node,
+		.g-hello {
+			width: auto;
+			max-width: none;
+		}
+
+		.g-topic {
+			justify-self: start;
 		}
 	}
 </style>

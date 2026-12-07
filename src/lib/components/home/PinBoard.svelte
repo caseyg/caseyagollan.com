@@ -1,6 +1,4 @@
-<script lang="ts" generics="T">
-	import type { Snippet } from 'svelte';
-
+<script module lang="ts">
 	export interface Pin<V> {
 		key: string;
 		value: V;
@@ -13,6 +11,11 @@
 		/** Degrees to lean it. */
 		tilt?: number;
 	}
+</script>
+
+<script lang="ts" generics="T">
+	import type { Snippet } from 'svelte';
+
 
 	interface Props {
 		pins: Pin<T>[];
