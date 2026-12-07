@@ -121,7 +121,7 @@
 <section class="band band--tight">
 	{@render more('Notes', '/type/notes/')}
 	<div class="note-row">
-		{#each data.noteCards as post (post.filePath)}<NoteCard {post} thumbs counts />{/each}
+		{#each data.noteCards as post (post.filePath)}<NoteCard {post} thumbs counts label />{/each}
 	</div>
 </section>
 <GraphHero size="band" ownPosts={data.ownPosts} intro={home.about.intro} editable={home.editable} onsave={(text) => home.save({ intro: text })} />

@@ -6,8 +6,8 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
 export const Article: Story = { args: { type: 'article' } };
-/** A post with words an AI wrote says so, as an AI Attribution statement that opens the standard's reader. */
-export const WithAttribution: Story = { args: { type: 'article', attribution: { short: 'AIA Ph Nc Hin R Claude v1.0', full: 'AIA Primarily human, New content, Human-initiated, Reviewed, Claude v1.0' } } };
+/** A post with words an AI wrote says so with its AI label. */
+export const WithAiLabel: Story = { name: 'With an AI label', args: { type: 'article', ai: 'AIA Ph Nc Hin R Claude Fable 5.2 v1.0' } };
 export const WithoutInteractions: Story = { args: { showInteractions: false } };
 /** The signed-in owner sees a pencil at the right edge of the row, leading to the editor. */
 export const OwnerEdit: Story = {

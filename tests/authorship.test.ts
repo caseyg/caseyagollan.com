@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { fromHtml } from 'hast-util-from-html';
-import { AI_MODELS, aiDisclosure, aiDisclosureValue, aiLabel, aiModel, aiWarning, attributionParts, attributionStatement, attribution, authorship, postAttribution, statedAttribution } from '../src/lib/authorship';
+import { AI_MODELS, aiLevel, aiDisclosure, aiDisclosureValue, aiLabel, aiModel, aiWarning, attributionParts, attributionStatement, attribution, authorship, postAttribution, statedAttribution } from '../src/lib/authorship';
 import { renderContent } from '../src/lib/utils/renderContent';
 import { htmlToMarkdown } from '../src/lib/utils/htmlToMarkdown';
 import { readableText } from '../src/lib/server/publishing/readable-text';
@@ -214,5 +214,28 @@ describe('W3C AI content disclosure', () => {
 		expect(renderContent('<ai ai-disclosure="ai-autonomous" ai-model="x" onclick="y">Unread.</ai>')).toContain('<ai ai-disclosure="ai-autonomous">');
 		expect(renderContent('<ai ai-disclosure="human-only">No.</ai>')).toContain('<ai ai-disclosure="ai-assisted">');
 		expect(renderContent('No marks.')).not.toContain('ai-disclosure');
+	});
+});
+
+describe('AI label on cards and in feeds', () => {
+	test('a post with no marks and no statement has no label, and is not rendered to find out', async () => {
+		const { postAiStatement } = await import('../src/lib/post-ai');
+		expect(postAiStatement({ content: 'All mine. The word <aim> is not a mark.', contentFormat: 'markdown' })).toBeUndefined();
+	});
+
+	test('marks give a card its label, and a statement written on the post wins', async () => {
+		const { postAiStatement } = await import('../src/lib/post-ai');
+		const content = 'Mine, mostly, and at some length. <ai by="Claude Fable 5.2">One of its own.</ai> Then mine again for a while.';
+		expect(aiLevel(postAiStatement({ content, contentFormat: 'markdown' }))).toBe('some');
+		expect(aiLevel(postAiStatement({ content, contentFormat: 'markdown', properties: { 'ai-attribution': ['AIA PAI Nc Hin R Claude v1.0'] } }))).toBe('mostly');
+		expect(aiLevel(postAiStatement({ content: 'No marks here.', contentFormat: 'markdown', properties: { 'ai-attribution': ['AIA Eh v1.0'] } }))).toBe('none');
+	});
+
+	test('the label in words names the step and the models, never the statement', async () => {
+		const { aiLabelText } = await import('../src/lib/authorship');
+		expect(aiLabelText('AIA Ph Nc Hin R Claude Fable 5.2 v1.0')).toBe('Some AI: Anthropic · Claude Fable 5.2');
+		expect(aiLabelText('AIA EAI v1.0')).toBe('AI Slop');
+		expect(aiLabelText('AIA Hin R v1.0')).toBe('');
+		expect(aiLabelText(undefined)).toBe('');
 	});
 });
