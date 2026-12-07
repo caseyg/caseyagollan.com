@@ -2,6 +2,14 @@ import { parse } from 'yaml';
 import { linkPreviews, socialSnapshots } from '../social-snapshots';
 import { POST_TYPE_PLURALS, type Post, type MediaItem } from '../posts-types';
 
+/** A size written beside a picture in its post, when both sides are whole positive numbers. */
+function pixelSize(m: Record<string, unknown>): { width?: number; height?: number } {
+	const { width, height } = m;
+	return Number.isInteger(width) && Number.isInteger(height) && (width as number) > 0 && (height as number) > 0
+		? { width: width as number, height: height as number }
+		: {};
+}
+
 function normalizeMedia(
 	value: unknown,
 	altFallbacks?: unknown
@@ -25,7 +33,8 @@ function normalizeMedia(
 							: typeof altList[i] === 'string'
 								? (altList[i] as string)
 								: undefined,
-					type: typeof m.type === 'string' ? m.type : undefined
+					type: typeof m.type === 'string' ? m.type : undefined,
+					...pixelSize(m)
 				};
 			}
 			return null;
