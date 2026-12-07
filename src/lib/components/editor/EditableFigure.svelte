@@ -41,14 +41,17 @@
 		const figure = root, bar = controls;
 		let scroller: HTMLElement | null = figure.parentElement;
 		while (scroller && !/auto|scroll|hidden|clip/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+		// The formatting bar sticks to the top of a long post, so the controls stay clear of it too.
+		const formatting = figure.closest('.markdown-editor')?.querySelector('.toolbar');
 		const place = () => {
-			const edge = scroller ? scroller.getBoundingClientRect().top : 0;
+			const edge = Math.max(scroller ? scroller.getBoundingClientRect().top : 0, formatting?.getBoundingClientRect().bottom ?? 0);
 			inside = figure.getBoundingClientRect().top - edge < bar.offsetHeight + 8;
 		};
 		place();
 		scroller?.addEventListener('scroll', place, { passive: true });
+		window.addEventListener('scroll', place, { passive: true });
 		window.addEventListener('resize', place);
-		return () => { scroller?.removeEventListener('scroll', place); window.removeEventListener('resize', place); };
+		return () => { scroller?.removeEventListener('scroll', place); window.removeEventListener('scroll', place); window.removeEventListener('resize', place); };
 	});
 
 	// A right-click, or a held finger, on the picture.

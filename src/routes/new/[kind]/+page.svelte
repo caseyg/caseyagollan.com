@@ -91,9 +91,10 @@
 	// Optional fields stay out of sight until their icon is pressed, or they already hold a value.
 	let open = $state({
 		reply: startKind === 'note' && !!value('in-reply-to'), location: !!value('location'), tags: !!value('category'),
-		options: !!(value('slug') || value('published') || (startKind === 'review' && value('name'))), photoUrl: false, copies: !!startCopies,
+		options: false, photoUrl: false, copies: !!startCopies,
 		place: !!(value('venue-url') || value('street-address') || value('locality') || value('region') || value('country-name'))
 	});
+	let postOptions = $state<PostOptions>();
 	let uploading = $state(0);
 	// Pictures on their way into the text.
 	let placing = $state(0);
@@ -524,9 +525,7 @@
 			<label class="target panel" hidden={!open.tags}><Icon name="hash" size={18} /><span class="visually-hidden">Tags</span>
 				<input id="field-tags" name="category" bind:value={category} placeholder="Tags, separated by commas" autocomplete="off" autocapitalize="off" />
 			</label>
-			<div id="post-options" hidden={!open.options}>
-				<PostOptions bind:format={() => (hasContent ? format : undefined), next => { if (next) format = next; }} bind:source={() => (Editor && hasContent ? source : undefined), next => { source = !!next; }} headline={kind === 'review' ? value('name') : undefined} slug={value('slug')} published={value('published')} timeZone={data.timeZone} attribution={hasContent ? value('ai-attribution') : undefined} />
-			</div>
+			<PostOptions bind:this={postOptions} bind:open={open.options} bind:format={() => (hasContent ? format : undefined), next => { if (next) format = next; }} bind:source={() => (Editor && hasContent ? source : undefined), next => { source = !!next; }} headline={kind === 'review' ? value('name') : undefined} slug={value('slug')} published={value('published')} timeZone={data.timeZone} attribution={hasContent ? value('ai-attribution') : undefined} />
 
 			{#if copies}
 				<div class="panel" hidden={!open.copies}>
@@ -556,7 +555,7 @@
 				{/if}
 				{#if hasLocation}<Button variant="icon" icon="pin" label="Add location" pressed={open.location || !!location} onclick={() => reveal('location', 'field-location')} />{/if}
 				<Button variant="icon" icon="hash" label="Add tags" pressed={open.tags || !!category} onclick={() => reveal('tags', 'field-tags')} />
-				<Button variant="icon" icon="sliders" label="Slug, date and format" pressed={open.options} onclick={() => reveal('options', 'post-options')} />
+				<Button variant="icon" icon="sliders" label="Slug, date and format" pressed={open.options} {...postOptions?.trigger} />
 				{#snippet end()}
 				{#if data.syndication.length && kind !== 'like' && kind !== 'repost'}
 					<CheckboxGroup layout="row" label="Also post to" name="syndicate-to" bind:value={syndicateTo}>
