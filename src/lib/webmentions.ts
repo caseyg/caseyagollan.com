@@ -36,6 +36,11 @@ export interface StoredMention {
 	network?: 'mastodon' | 'bluesky';
 	/** For a reply to another reply, the `url` of the one it answers. Top-level replies have none. */
 	parent?: string;
+	/**
+	 * Set on Casey's own later posts of a thread the post was syndicated as: its place in that
+	 * network's thread, 2 or more (the first post is the post itself). Not counted as a reply.
+	 */
+	thread?: number;
 }
 
 export interface MentionModeration {
@@ -227,6 +232,8 @@ export function mergeMentions(existing: StoredMention[], incoming: StoredMention
 export interface MentionGroups<T extends StoredMention = StoredMention> {
 	likes: T[];
 	reposts: T[];
+	/** Casey's own later posts of the thread the post went out as. */
+	thread: T[];
 	/** Replies, and mentions that say something. */
 	replies: T[];
 	/** Pages that only link here. */
@@ -269,9 +276,10 @@ function contains<T extends StoredMention>(node: ReplyNode<T>, target: ReplyNode
 }
 
 export function groupMentions<T extends StoredMention>(mentions: T[]): MentionGroups<T> {
-	const groups: MentionGroups<T> = { likes: [], reposts: [], replies: [], links: [] };
+	const groups: MentionGroups<T> = { likes: [], reposts: [], thread: [], replies: [], links: [] };
 	for (const mention of mentions.toSorted(byTime)) {
-		if (mention.kind === 'like') groups.likes.push(mention);
+		if (mention.thread) groups.thread.push(mention);
+		else if (mention.kind === 'like') groups.likes.push(mention);
 		else if (mention.kind === 'repost') groups.reposts.push(mention);
 		else if (mention.kind === 'reply' || mention.html || mention.text) groups.replies.push(mention);
 		else groups.links.push(mention);
@@ -282,4 +290,121 @@ export function groupMentions<T extends StoredMention>(mentions: T[]): MentionGr
 export function countMentions(mentions: StoredMention[]): MentionCounts {
 	const { likes, reposts, replies, links } = groupMentions(mentions);
 	return { like: likes.length, repost: reposts.length, reply: replies.length + links.length };
+}
+
+type Network = 'bluesky' | 'mastodon';
+
+export interface ThreadPosition {
+	network: Network;
+	/** 1 for the first post, which is the post itself. */
+	index: number;
+	/** Posts in that network's thread. */
+	total: number;
+}
+
+/** The network of one of Casey's own social copies, or null for any other address. */
+function copyNetwork(value: string): Network | null {
+	try {
+		const url = new URL(value);
+		if (url.hostname === 'bsky.app') return /^\/profile\/[^/]+\/post\/[^/]+\/?$/.test(url.pathname) ? 'bluesky' : null;
+		return /^\/(?:@[^/]+|users\/[^/]+\/statuses)\/\d+\/?$/.test(url.pathname) ? 'mastodon' : null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Where each of a post's social copies sits in the thread it went out as, by `replyKey`. A post's
+ * `syndication` lists each network's thread in order, first post first.
+ */
+export function threadPositions(syndication: string[] = []): Map<string, ThreadPosition> {
+	const byNetwork: Record<Network, string[]> = { bluesky: [], mastodon: [] };
+	for (const url of syndication) {
+		const network = copyNetwork(url);
+		const key = network && replyKey(url);
+		if (network && key && !byNetwork[network].includes(key)) byNetwork[network].push(key);
+	}
+	const positions = new Map<string, ThreadPosition>();
+	for (const network of ['bluesky', 'mastodon'] as const) {
+		const keys = byNetwork[network];
+		keys.forEach((key, i) => positions.set(key, { network, index: i + 1, total: keys.length }));
+	}
+	return positions;
+}
+
+/**
+ * Marks the mentions that are Casey's own later thread posts, such as the copies Bridgy sends
+ * back, so they show as the thread rather than as replies.
+ */
+export function markThread<T extends StoredMention>(mentions: T[], syndication: string[] = []): T[] {
+	const positions = threadPositions(syndication);
+	if (![...positions.values()].some((at) => at.total > 1)) return mentions;
+	return mentions.map((mention) => {
+		const at = mention.kind === 'reply' || mention.kind === 'mention' ? positions.get(replyKey(mention.url)) : undefined;
+		return at && at.index > 1 ? { ...mention, thread: at.index, network: mention.network ?? at.network } : mention;
+	});
+}
+
+export interface ThreadPost<T extends StoredMention = StoredMention> {
+	/** Its place in the thread, from 2. */
+	index: number;
+	total: number;
+	/** The same post on each network it went to, Bluesky first. */
+	copies: T[];
+	/** Replies to it on any of those networks, oldest first. */
+	replies: ReplyNode<T>[];
+}
+
+export interface ThreadShape<T extends StoredMention = StoredMention> {
+	/** Usually one. A thread split differently on each network shows once per network. */
+	threads: { network?: Network; total: number; posts: ThreadPost<T>[] }[];
+	/** Every other reply, nested as `threadReplies` nests them. */
+	replies: ReplyNode<T>[];
+}
+
+/**
+ * Casey's later thread posts in thread order, each with the replies that answer it, and the
+ * remaining replies. A thread the same length on both networks is shown once, its copies side by
+ * side, since the posts say the same thing.
+ */
+export function threadShape<T extends StoredMention>(thread: T[], replies: T[], syndication: string[] = []): ThreadShape<T> {
+	const nodes = threadReplies([...thread, ...replies]);
+	const positions = [...threadPositions(syndication).values()];
+	const totals: Partial<Record<Network, number>> = {};
+	for (const { network, total } of positions) totals[network] = total;
+	for (const mention of thread) {
+		const network = mention.network ?? 'bluesky';
+		if (!positions.length) totals[network] = Math.max(totals[network] ?? 1, mention.thread ?? 1);
+	}
+	const merged = totals.bluesky !== undefined && totals.bluesky === totals.mastodon;
+	const threads = new Map<string, { network?: Network; total: number; posts: Map<number, ThreadPost<T>> }>();
+	const rest: ReplyNode<T>[] = [];
+	for (const node of nodes) {
+		const { reply } = node;
+		if (!reply.thread) {
+			rest.push(node);
+			continue;
+		}
+		const network = reply.network ?? 'bluesky';
+		const key = merged ? 'both' : network;
+		if (!threads.has(key)) threads.set(key, { network: merged ? undefined : network, total: totals[network] ?? reply.thread, posts: new Map() });
+		const posts = threads.get(key)!.posts;
+		const post = posts.get(reply.thread) ?? { index: reply.thread, total: totals[network] ?? reply.thread, copies: [], replies: [] };
+		post.copies.push(reply);
+		post.replies.push(...node.replies);
+		posts.set(reply.thread, post);
+	}
+	const order = (network?: Network) => (network === 'mastodon' ? 1 : 0);
+	return {
+		threads: [...threads.values()]
+			.sort((a, b) => order(a.network) - order(b.network))
+			.map(({ network, total, posts }) => ({
+				network,
+				total,
+				posts: [...posts.values()]
+					.sort((a, b) => a.index - b.index)
+					.map((post) => ({ ...post, copies: post.copies.toSorted((a, b) => order(a.network) - order(b.network)), replies: post.replies.toSorted((a, b) => byTime(a.reply, b.reply)) }))
+			})),
+		replies: rest
+	};
 }

@@ -9,9 +9,11 @@
 		url: string;
 		/** Addresses the post had before a rename; their mentions show here too. */
 		previous?: string[];
+		/** The post's own social copies, so a thread it went out as shows as one. */
+		syndication?: string[];
 	}
 
-	let { url, previous = [] }: Props = $props();
+	let { url, previous = [], syndication = [] }: Props = $props();
 
 	let session = $state<MentionsSession | null>(null);
 	let mentions = $state<ShownMention[]>([]);
@@ -45,4 +47,4 @@
 	}
 </script>
 
-<WebmentionList {mentions} {moderation} {loading} mode={session?.mode ?? 'visitor'} onModerate={moderate} />
+<WebmentionList {mentions} {moderation} {loading} {syndication} mode={session?.mode ?? 'visitor'} onModerate={moderate} />

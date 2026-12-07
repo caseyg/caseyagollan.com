@@ -48,7 +48,7 @@ function networks(seen: string[] = []) {
 		if (url.pathname === '/api/v1/statuses/100/context') {
 			const ann = account('ann');
 			return ok({ descendants: [
-				// Casey's own next thread post is the post, not a reply; its replies move to the top.
+				// Casey's own next thread post is numbered as the thread, and its replies sit under it.
 				status('101', '100', casey, 'https://social.coop/@caseyg/101'),
 				status('200', '100', ann),
 				status('201', '200', casey, 'https://social.coop/@caseyg/201'),
@@ -99,9 +99,11 @@ describe('social copies', () => {
 });
 
 describe('reading a post’s responses', () => {
-	test('nests replies, skips Casey’s own thread posts, private and hidden replies', async () => {
+	test('nests replies, numbers Casey’s own thread posts, skips private and hidden replies', async () => {
 		const responses = await readTarget(target, DID, networks());
-		const replies = responses.filter((r) => r.kind === 'reply');
+		const thread = responses.filter((r) => r.thread);
+		expect(thread.map((r) => [r.url, r.thread, r.parent])).toEqual([['https://social.coop/@caseyg/101', 2, undefined]]);
+		const replies = responses.filter((r) => r.kind === 'reply' && !r.thread);
 		const urls = replies.map((r) => r.url);
 		expect(urls).not.toContain('https://social.coop/@caseyg/101');
 		expect(urls).not.toContain('https://mastodon.example/@cy/204');
@@ -110,8 +112,8 @@ describe('reading a post’s responses', () => {
 		expect(byUrl.get('https://mastodon.example/@ann/200')?.parent).toBeUndefined();
 		expect(byUrl.get('https://social.coop/@caseyg/201')?.parent).toBe('https://mastodon.example/@ann/200');
 		expect(byUrl.get('https://mastodon.example/@ann/202')?.parent).toBe('https://social.coop/@caseyg/201');
-		// A reply to Casey's second thread post is a reply to the post.
-		expect(byUrl.get('https://mastodon.example/@bo/203')?.parent).toBeUndefined();
+		// A reply to Casey's second thread post sits under that post.
+		expect(byUrl.get('https://mastodon.example/@bo/203')?.parent).toBe('https://social.coop/@caseyg/101');
 		const eve = replies.find((r) => r.url.endsWith('/3eve'))!;
 		expect(eve.parent).toBe('https://bsky.app/profile/caseyagollan.com/post/3me');
 		expect(eve).toMatchObject({ network: 'bluesky', author: { name: 'EVE', url: 'https://bsky.app/profile/eve.bsky.social' } });
