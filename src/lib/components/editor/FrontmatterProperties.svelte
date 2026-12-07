@@ -51,7 +51,7 @@
 	function kind(key: string, values: string[]): Kind {
 		if (key === 'category') return 'tags';
 		if (key === 'syndication' || THREADS.has(key)) return 'posts';
-		if (PHOTO_KEYS.has(key) || (values.length > 0 && values.every(looksLikeImage))) return 'photos';
+		if (PHOTO_KEYS.has(key) || (values.length > 1 && values.every(looksLikeImage))) return 'photos';
 		if (LISTS.has(key) || values.length > 1) return 'list';
 		return isUrl(values[0] ?? '') || ['in-reply-to', 'bookmark-of', 'like-of', 'repost-of'].includes(key) ? 'url' : 'text';
 	}
@@ -85,6 +85,7 @@
 	}
 	const previewOf = (key: string, values: string[], value: string, index: number) =>
 		key === 'syndication' ? sentPost(value, values) : threadPost(THREADS.get(key), value, index, values.length);
+	const keyIcons: Record<string, IconName> = { featured: 'image', photo: 'image' };
 
 	let adding = $state(false);
 	let newKey = $state('');
@@ -187,7 +188,7 @@
 				{@const values = properties[key]}
 				{@const type = kind(key, values)}
 				<div class="row">
-					<dt><label for="property-{key}">{@render icon(type)}{LABELS[key] ?? key}</label></dt>
+					<dt><label for="property-{key}"><Icon name={keyIcons[key] ?? icons[type]} size={16} />{LABELS[key] ?? key}</label></dt>
 					<dd>
 						{#if type === 'posts'}
 							<PreviewStrip label={LABELS[key] ?? key}>

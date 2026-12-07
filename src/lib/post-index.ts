@@ -105,3 +105,8 @@ export const DEMO_DRAFTS: IndexItem[] = [
 	{ key: 'demo:7', href: '#', kind: 'article', title: 'Otso for Remarkable', date: '', draftId: 'demo-7' },
 	{ key: 'demo:8', href: '#', kind: 'article', title: 'The only secure computer', date: '', draftId: 'demo-8' }
 ];
+
+/** The same lines leading to each post's editor (`/2026/12/06/slug/edit/`), for the signed-in owner. */
+export function editLinks(items: readonly IndexItem[]): IndexItem[] {
+	return items.map((item) => ({ ...item, href: `${item.href.replace(/\/?$/, '/')}edit/` }));
+}

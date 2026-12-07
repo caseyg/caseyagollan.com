@@ -5,20 +5,25 @@
 	import { FeedMenu, PostIndex, PostsLayout, PostsSwitch } from '$lib/components/posts';
 	import { PageHeader } from '$lib/components/ui';
 	import { postsCrumb } from '$lib/components/posts/trail';
-	import type { IndexItem } from '$lib/post-index';
+	import { editLinks, type IndexItem } from '$lib/post-index';
+	import { ownerSignedIn } from '$lib/owner';
 
 	let { data }: { data: PageData } = $props();
 
 	let all = $state<IndexItem[]>();
 	let query = $state('');
 	let kinds = $state<string[]>([]);
+	// Signed in, each line opens the post's editor (Casey, 2026-12-07); `?owner=demo` off production too.
+	let owner = $state(false);
 	onMount(() => {
+		if (location.hostname !== 'caseyagollan.com' && new URLSearchParams(location.search).get('owner') === 'demo') owner = true;
+		else void ownerSignedIn().then((signedIn) => (owner = signedIn));
 		fetch('/posts/index-data.json')
 			.then((response) => (response.ok ? (response.json() as Promise<IndexItem[]>) : undefined))
 			.then((items) => { if (items) all = items; })
 			.catch(() => {});
 	});
-	const items = $derived(all ?? data.first);
+	const items = $derived(owner ? editLinks(all ?? data.first) : (all ?? data.first));
 </script>
 
 <svelte:head>

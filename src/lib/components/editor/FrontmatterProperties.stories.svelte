@@ -15,6 +15,7 @@
 	let empty = $state<Record<string, string[]>>({});
 	let status = $state<'published' | 'draft'>('published');
 	let article = $state<Record<string, string[]>>({ category: ['writing'] });
+	let featured = $state<Record<string, string[]>>({ name: ['Writing again'], featured: ['https://caseyagollan.com/media/2026/12/cooperatives.jpg'], category: ['writing'] });
 	let slug = $state('writing-again-7e155168');
 	let renamed = $state('writing-again');
 	let invalid = $state('writing again?');
@@ -69,4 +70,8 @@
 		<FrontmatterProperties open bind:properties={syndicated} bind:status published="2026-12-06T15:24:13-05:00"
 			readOnly={[{ key: 'syndication-photo', values: copyPhotos }, { key: 'syndication-photo-post', values: [0, 1, 1, 3, 4, 4] }]} />
 	</div>
+</Story>
+
+<Story asChild name="Main image">
+	<FrontmatterProperties open bind:properties={featured} bind:status published="2026-12-06T10:00:00-05:00" />
 </Story>
