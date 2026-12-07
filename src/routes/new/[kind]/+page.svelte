@@ -25,7 +25,8 @@
 	import SocialCopies from '$lib/components/composer/SocialCopies.svelte';
 	import { SHARED_COPY_FIELD, copiesFromFields, copyField, copyNetworks, copyTextFromHtml } from '$lib/social-copies';
 	import PostOptions from '$lib/components/composer/PostOptions.svelte';
-	import { Notice, Page, PageHeader, CheckboxGroup, ToggleChip } from '$lib/components/ui';
+	import { Notice, Page, PageHeader, CheckboxGroup, TagsField, ToggleChip } from '$lib/components/ui';
+	import { parseTags } from '$lib/tag-list';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -72,7 +73,15 @@
 	// A new post starts in the format set on /account, whatever its type.
 	let format = $state(value('format') || untrack(() => (data.signedIn ? data.defaultFormat : DEFAULT_POSTING_SETTINGS.format)));
 	let location = $state(value('location'));
-	let category = $state(value('category'));
+	let tags = $state(parseTags(value('category')));
+	// The site's tags, fetched the first time the tags field opens.
+	let knownTags = $state<string[]>([]);
+	let tagsAsked = false;
+	$effect(() => {
+		if (!open.tags || tagsAsked) return;
+		tagsAsked = true;
+		void fetch('/tags.json').then(response => (response.ok ? response.json() : [])).then((names: unknown) => { if (Array.isArray(names)) knownTags = names.filter((name): name is string => typeof name === 'string'); }).catch(() => {});
+	});
 	let replyTo = $state(value('in-reply-to'));
 	// An article's main image, chosen from the pictures in its text.
 	let featured = $state(value('featured'));
@@ -159,7 +168,7 @@
 	// Uploads, removed attachments and the rich editor change the post without an input event on the form.
 	let watching = false;
 	$effect(() => {
-		JSON.stringify([content, format, location, category, replyTo, featured, rating, syndicateTo, photos, videos, audio, children, legs]);
+		JSON.stringify([content, format, location, tags, replyTo, featured, rating, syndicateTo, photos, videos, audio, children, legs]);
 		if (watching) keep.touch();
 	});
 
@@ -522,9 +531,9 @@
 				</div>
 				{#if locationError}<p class="hint">{locationError}</p>{/if}
 			{/if}
-			<label class="target panel" hidden={!open.tags}><Icon name="hash" size={18} /><span class="visually-hidden">Tags</span>
-				<input id="field-tags" name="category" bind:value={category} placeholder="Tags, separated by commas" autocomplete="off" autocapitalize="off" />
-			</label>
+			<div class="panel" hidden={!open.tags}>
+				<TagsField label="Tags" icon="hash" id="field-tags" name="category" bind:value={tags} suggestions={knownTags} placeholder="Add tags" />
+			</div>
 			<PostOptions bind:this={postOptions} bind:open={open.options} bind:format={() => (hasContent ? format : undefined), next => { if (next) format = next; }} bind:source={() => (Editor && hasContent ? source : undefined), next => { source = !!next; }} headline={kind === 'review' ? value('name') : undefined} slug={value('slug')} published={value('published')} timeZone={data.timeZone} attribution={hasContent ? value('ai-attribution') : undefined} />
 
 			{#if copies}
@@ -554,7 +563,7 @@
 					<Button variant="icon" icon="locate" label="Use current location" pressed={!!location} disabled={locating} onclick={locate} />
 				{/if}
 				{#if hasLocation}<Button variant="icon" icon="pin" label="Add location" pressed={open.location || !!location} onclick={() => reveal('location', 'field-location')} />{/if}
-				<Button variant="icon" icon="hash" label="Add tags" pressed={open.tags || !!category} onclick={() => reveal('tags', 'field-tags')} />
+				<Button variant="icon" icon="hash" label="Add tags" pressed={open.tags || !!tags.length} onclick={() => reveal('tags', 'field-tags')} />
 				<Button variant="icon" icon="sliders" label="Slug, date and format" pressed={open.options} {...postOptions?.trigger} />
 				{#snippet end()}
 				{#if data.syndication.length && kind !== 'like' && kind !== 'repost'}
