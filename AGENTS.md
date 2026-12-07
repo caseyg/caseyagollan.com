@@ -97,6 +97,7 @@ Every UI change goes through the design system. Do not style a route or page dir
 ## Editing and verification
 
 - Inspect the working tree and preserve unrelated in-progress edits.
+- Never commit the `content` submodule pointer in a pull request (no `git add -A` or `git commit -a` while `content` shows as modified; `git checkout origin/main -- content` takes it out). Only the content sync workflow moves it; a pull request that carries a stale one sets the live site's posts back when merged (PRs 459 and 461 did, 2026-12-07), and the Test workflow fails such a pull request.
 - Keep credentials out of source, logs, and commits. Local environment files are ignored.
 - Preserve local dates, metadata, media, permalink behavior, and GitHub fallback behavior when changing post parsing.
 - Do not cache mutable development content or fallback network responses across requests.
