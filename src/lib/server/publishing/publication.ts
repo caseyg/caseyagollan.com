@@ -6,7 +6,7 @@ import { getPostPermalink } from '../../posts-types';
 import { renderContentSync } from '../../utils/renderContent';
 import { isPublicPost } from '../parse-post';
 import { readableText, typedBullet } from './readable-text';
-import { storedCopyPhotos, storedNetworkPhotoPosts, storedNetworkThreads, storedPhotoPosts, storedThread } from './syndication-thread';
+import { storedCopyPhotos, storedNetworkPhotoPosts, storedNetworkThreads, storedPhotoPosts, storedThread, storedWarnings } from './syndication-thread';
 import { altInText } from '../../post-lead';
 
 export interface Publication {
@@ -26,6 +26,8 @@ export interface Publication {
  thread?: string[];
  /** Said over a social copy when an AI wrote some of the post's words (`aiWarning`). */
  warning?: string;
+ /** A network's own content warning, from `syndication-content-warning-<network>`; it wins over `warning` there, and an empty one means none. */
+ warnings?: Partial<Record<'mastodon', string>>;
  /** A network's own copy, from `syndication-thread-<network>`; it wins over `thread` there. */
  threads?: Partial<Record<'bluesky' | 'mastodon', string[]>>;
 }
@@ -103,6 +105,7 @@ export async function publicationForPost(post: Post, origin = CANONICAL): Promis
  const photos = copyPhotos(post, site);
  const thread = storedThread(post.properties);
  const threads = storedNetworkThreads(post.properties);
+ const warnings = storedWarnings(post.properties);
  if (post.inReplyTo) addTarget(post.inReplyTo);
  if (post.bookmarkOf) addTarget(post.bookmarkOf);
  return {
@@ -111,6 +114,7 @@ export async function publicationForPost(post: Post, origin = CANONICAL): Promis
   title: post.title, published: post.date, sourcePath: post.filePath,
   ...(photos.length ? { photos } : {}),
   ...(warning ? { warning } : {}),
+  ...(Object.keys(warnings).length ? { warnings } : {}),
   ...(thread ? { thread } : {}),
   ...(Object.keys(threads).length ? { threads } : {}),
   ...(post.previousUrls?.length ? { previousUrls: post.previousUrls.map(path => new URL(path, site).href) } : {}),

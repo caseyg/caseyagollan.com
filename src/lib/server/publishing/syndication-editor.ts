@@ -5,16 +5,17 @@ import { authSettings, authStore } from '../indieauth/contracts';
 import { ProtocolError } from './auth';
 import { sameOrigin } from '../form-origin';
 import type { PublishingConfig } from './micropub';
-import { publicationForPost } from './publication';
+import { publicationForPost, type Publication } from './publication';
 import { photoSources, readSyndicationReceipt, recordSyndicationResults, syndicationOnce, type SyndicationEdits } from './delivery';
 import { photosFor } from '../../thread-photos';
 import { preparePhotos, type PreparedPhoto, type SyndicationPhoto } from './syndication-photos';
 import { DeliveryError } from './public-fetch';
-import { PHOTO_LIMITS } from '../../social-text';
+import { characterCount, PHOTO_LIMITS } from '../../social-text';
 import { maxThreadPosts, syndicationKey, syndicationText, syndicationThread } from './syndication';
 import { safePublicFetch, type PublicFetcher } from './public-fetch';
 import type { DeliveryEvent, DeliveryProgress } from './outbox';
 import { readTemplates } from './syndication-templates';
+import { oneLine } from './syndication-thread';
 
 export type Service = 'bluesky' | 'mastodon';
 const services: Service[] = ['bluesky', 'mastodon'];
@@ -28,7 +29,10 @@ export interface Destination {
  available: boolean; pending: boolean;
  /** A send recorded here whose link is not yet saved on the post. */
  unrecorded: boolean;
- /** The content warning this network's posts go out under, when an AI wrote some of the post. */
+ /**
+  * The content warning this network's posts go out under, empty for none: the post's own, else the
+  * one the site writes when an AI wrote some of the post. Only Mastodon has one.
+  */
  warning?: string;
 }
 
@@ -75,11 +79,11 @@ export async function editorDestinations(config: PublishingConfig, post: Post): 
   const links = recordedLinks({ ...post, syndication: [...saved, ...sent] }, service, config);
   const limit = service === 'bluesky' ? 300 : 500;
   // A send in progress shows what it is sending; otherwise the post's stored thread, or one generated post.
-  const thread = receipt?.thread?.length ? receipt.thread : receipt?.draft === undefined && (publication.threads?.[service] ?? publication.thread) ? (publication.threads?.[service] ?? publication.thread)! : [receipt?.draft ?? syndicationText({ ...publication, idempotencyKey: 'preview', template: templates[service] }, limit, service === 'bluesky' ? 3000 : Infinity)];
+  const thread = receipt?.thread?.length ? receipt.thread : receipt?.draft === undefined && (publication.threads?.[service] ?? publication.thread) ? (publication.threads?.[service] ?? publication.thread)! : [receipt?.draft ?? syndicationText({ ...publication, idempotencyKey: 'preview', template: templates[service] }, limit, service === 'bluesky' ? 3000 : Infinity, service)];
   return { service, name: names[service], links, unrecorded: links.length > saved.length, available: !!config.state && !!config.syndication?.[service],
    pending: receipt?.status === 'sending', limit, draft: thread[0], thread,
    // Mastodon posts go out under this content warning; Bluesky has none, so its text opens with it.
-   ...(service === 'mastodon' && publication.warning ? { warning: publication.warning } : {}) };
+   ...(service === 'mastodon' ? { warning: publication.warnings?.mastodon ?? publication.warning ?? '' } : {}) };
  }));
 }
 
@@ -113,8 +117,18 @@ export function copyEdits(threads: Partial<Record<Service, string[]>>, photos: S
  };
 }
 
+/**
+ * A submitted Mastodon content warning as an edit: kept as the post's own when it differs from the
+ * one the site writes, else removed so the site's applies again. Not submitted, nothing changes.
+ */
+export function warningEdits(publication: Pick<Publication, 'warning'>, submitted: unknown): SyndicationEdits['warnings'] {
+ if (typeof submitted !== 'string') return undefined;
+ const warning = oneLine(submitted);
+ return { mastodon: warning === (publication.warning ?? '') ? null : warning };
+}
+
 /** Save the copies and their photo placement on the post without sending, so other clients see them. */
-export async function saveEditorThread(config: PublishingConfig, post: Post, revision: string, drafts: Partial<Record<Service, string[]>>, submittedPhotos: unknown, gitFetch: typeof fetch = fetch): Promise<string> {
+export async function saveEditorThread(config: PublishingConfig, post: Post, revision: string, drafts: Partial<Record<Service, string[]>>, submittedPhotos: unknown, gitFetch: typeof fetch = fetch, warning?: unknown): Promise<string> {
  assertSyndicatable(post);
  const publication = await publicationForPost(post, config.me);
  if (revision !== publication.revision) throw new ProtocolError(409, 'invalid_request', 'The original post changed. Reload to review the latest version.');
@@ -123,7 +137,7 @@ export async function saveEditorThread(config: PublishingConfig, post: Post, rev
  if (!all.length || all.some(posts => posts.length > maxThreadPosts || posts.some(text => typeof text !== 'string' || !text.trim() || text.length > 10000))) throw new ProtocolError(422, 'invalid_request', `A thread has 1–${maxThreadPosts} posts, none of them empty.`);
  const photos = chosenPhotos(publication.photos ?? [], submittedPhotos);
  const event: DeliveryEvent = { source: publication.url, revision: publication.revision, action: 'publish', targets: [], syndicateTo: [], text: publication.text, published: publication.published, sourcePath: publication.sourcePath };
- const saved = await recordSyndicationResults(config, event, { webmentions: [], syndication: {}, syndicationStartedAt: {} }, gitFetch, copyEdits(threads, photos, publication.photos ?? []));
+ const saved = await recordSyndicationResults(config, event, { webmentions: [], syndication: {}, syndicationStartedAt: {} }, gitFetch, { ...copyEdits(threads, photos, publication.photos ?? []), warnings: warningEdits(publication, warning) });
  if (!saved) throw new ProtocolError(409, 'invalid_request', 'The original post changed. Reload to review the latest version.');
  return all.some(posts => posts.length > 1) ? 'Thread saved to the post.' : 'Saved. The post has no thread now.';
 }
@@ -160,7 +174,7 @@ export function chosenPhotos(post: SyndicationPhoto[], submitted: unknown): Synd
 }
 
 /** Manual sends share automatic delivery's per-source receipts and GitHub writeback. */
-export async function sendEditorDrafts(config: PublishingConfig, post: Post, revision: string, selected: unknown[], drafts: Partial<Record<Service, string | string[]>>, dependencies: { publicFetch?: PublicFetcher; gitFetch?: typeof fetch; now?: () => number; syncOnly?: boolean; photos?: unknown } = {}): Promise<string> {
+export async function sendEditorDrafts(config: PublishingConfig, post: Post, revision: string, selected: unknown[], drafts: Partial<Record<Service, string | string[]>>, dependencies: { publicFetch?: PublicFetcher; gitFetch?: typeof fetch; now?: () => number; syncOnly?: boolean; photos?: unknown; warning?: unknown } = {}): Promise<string> {
  assertSyndicatable(post);
  if (!config.state) throw new ProtocolError(503, 'temporarily_unavailable', 'Syndication storage is unavailable.');
  const publication = await publicationForPost(post, config.me);
@@ -169,6 +183,9 @@ export async function sendEditorDrafts(config: PublishingConfig, post: Post, rev
  const destinations = await editorDestinations(config, post);
  const chosen = dependencies.syncOnly ? [] : destinations.filter(destination => selected.includes(destination.service));
  const photos = dependencies.syncOnly ? [] : chosenPhotos(publication.photos ?? [], dependencies.photos);
+ // The content warning sent to Mastodon: as written on the page, else the post's.
+ const warnings = dependencies.syncOnly ? undefined : warningEdits(publication, dependencies.warning);
+ const mastodonWarning = warnings ? warnings.mastodon ?? publication.warning ?? '' : publication.warnings?.mastodon ?? publication.warning ?? '';
  // Validate all destinations before sending any external request.
  for (const target of chosen) {
   if (target.links.length) continue;
@@ -178,6 +195,8 @@ export async function sendEditorDrafts(config: PublishingConfig, post: Post, rev
   try {
    if (!posts.length || posts.some(draft => typeof draft !== 'string' || draft.length > 10000)) throw new Error();
    syndicationThread({ ...publication, idempotencyKey: 'validate', draft: posts[0], thread: posts }, target.service);
+   // Mastodon counts a content warning toward each post's characters.
+   if (target.service === 'mastodon' && mastodonWarning && posts.some(text => characterCount(text, 'mastodon') + characterCount(mastodonWarning, 'mastodon') > target.limit)) throw new Error();
   } catch { throw new ProtocolError(422, 'invalid_request', posts.length > 1 ? `Each ${target.name} post must contain 1–${target.limit} characters.` : `The ${target.name} draft must contain 1–${target.limit} characters.`); }
  }
  // Read and fit every photo for every network before anything is sent.
@@ -190,7 +209,7 @@ export async function sendEditorDrafts(config: PublishingConfig, post: Post, rev
   try { prepared[target.service] = await preparePhotos(target.service, mine[target.service]!, photoSources(config)); }
   catch (cause) { throw new ProtocolError(422, 'invalid_request', cause instanceof DeliveryError ? `${cause.message}. Nothing was posted.` : `The photos could not be read for ${target.name}. Nothing was posted.`); }
  }
- const event: DeliveryEvent = { source: publication.url, revision: publication.revision, action: 'publish', targets: [], syndicateTo: [], text: publication.text, title: publication.title, published: publication.published, sourcePath: publication.sourcePath, ...(publication.previousUrls?.length ? { previousSources: publication.previousUrls } : {}), ...(publication.warning ? { warning: publication.warning } : {}) };
+ const event: DeliveryEvent = { source: publication.url, revision: publication.revision, action: 'publish', targets: [], syndicateTo: [], text: publication.text, title: publication.title, published: publication.published, sourcePath: publication.sourcePath, ...(publication.previousUrls?.length ? { previousSources: publication.previousUrls } : {}), ...(publication.warning ? { warning: publication.warning } : {}), warnings: { mastodon: mastodonWarning } };
  const progress: DeliveryProgress = { webmentions: [], syndication: {}, syndicationStartedAt: {} };
  const messages: string[] = [];
  for (const target of chosen) {
@@ -209,8 +228,8 @@ export async function sendEditorDrafts(config: PublishingConfig, post: Post, rev
   // What went out is kept on the post for every client: one thread, or each network's own when they differ.
   const sent = chosen.filter(target => !target.links.length && progress.syndication[target.service]);
   const synced = await recordSyndicationResults(config, event, progress, dependencies.gitFetch ?? fetch, sent.length
-   ? copyEdits(Object.fromEntries(sent.map(target => [target.service, threadOf(drafts[target.service])])), photos, publication.photos ?? [])
-   : { alts: Object.fromEntries(photos.map(photo => [photo.url, photo.alt])) });
+   ? { ...copyEdits(Object.fromEntries(sent.map(target => [target.service, threadOf(drafts[target.service])])), photos, publication.photos ?? []), warnings }
+   : { alts: Object.fromEntries(photos.map(photo => [photo.url, photo.alt])), warnings });
   if (!synced) throw new Error('Original post changed');
   if (dependencies.syncOnly) messages.push('Syndication links synced to the original post.');
  } catch { messages.push('Social links are saved here, but the GitHub update failed. Use “Sync links to original post” to retry without sending again.'); }

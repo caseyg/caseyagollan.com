@@ -96,6 +96,9 @@ Diffs are against the [Micropub living standard](https://micropub.spec.indieweb.
 +                        carry (syndication-photo)
 +  network-photo-properties:  per network, the post property that holds that network's
 +                        own placement (syndication-photo-post-bluesky, …)
++  network-warning-properties:  per network that has content warnings, the post property
++                        that holds the warning its copy goes out under
++                        (syndication-content-warning-mastodon)
 +  max-posts:            the most posts a thread can have
 +  max-photos-per-post:  the most photos one post of the thread can carry
 +  limits:               per network, characters per post, and how links are counted
@@ -119,6 +122,7 @@ Example response from this site:
     "photo-property": "syndication-photo-post",
     "copy-photo-property": "syndication-photo",
     "network-photo-properties": { "bluesky": "syndication-photo-post-bluesky", "mastodon": "syndication-photo-post-mastodon" },
+    "network-warning-properties": { "mastodon": "syndication-content-warning-mastodon" },
     "max-posts": 20,
     "max-photos-per-post": 4,
     "limits": {
@@ -203,6 +207,22 @@ On this site the syndicate page offers every picture of the post: its photos, it
 
 On this site the syndicate page writes these: any of the post's photos can be dragged, or chosen with a post's image button, onto any post of either thread (`src/lib/thread-photos.ts`).
 
+### Content warnings
+
+Mastodon posts can go out under a content warning (`spoiler_text`); Bluesky has nothing like it. `syndication-content-warning-mastodon` holds the warning Mastodon's copy goes out under, over every post of its thread:
+
+```
+syndication-content-warning-mastodon=Spoilers: the ending
+```
+
+- One value, one line of text. An empty value sends the copy with no warning, which is how a client turns off a warning the server would otherwise add.
+- Without it the server chooses. This site adds one when an AI wrote some of the post's words (“Partly written by AI: …”); a post's own warning replaces that one on Mastodon, and Bluesky's copy still opens with the site's when nobody rewrote it.
+- Mastodon counts the warning toward each post's characters, so a client measuring a post against `limits` subtracts the warning's length.
+- It is not part of what makes a post new.
+- The name follows the per-network pattern, so a network that gains content warnings later gets its own property; `q=config` lists them under `network-warning-properties`.
+
+On this site the syndicate page shows the warning above Mastodon's text, behind a button that opens and closes it; closing it sends none. A warning left as the site wrote it is not stored.
+
 ## Implementation on this site
 
 - `src/lib/server/publishing/syndication-thread.ts`: property names, validation, `q=config` entry.
@@ -217,3 +237,4 @@ On this site the syndicate page writes these: any of the post's photos can be dr
 2. Should a server add numbering (“1/3”) itself, or leave that to the text the client writes? This proposal leaves it to the text.
 3. `-1` for "this network leaves the photo out" is a number doing a flag's job. The alternative is a second parallel property of the photos each network takes, which is two lists to keep in step with `photo` instead of one.
 4. Is `syndication-photo-post` better as a nested property on each photo object (`{ "value": "…", "alt": "…", "post": 1 }`)? That reads better in JSON, but form-encoded clients can't send it.
+5. Should the content warning be shared, like the thread, for networks that may gain one? Only Mastodon has one now, so it is per network from the start.

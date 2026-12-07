@@ -1,12 +1,13 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import Button from '../ui/Button.svelte';
+	import TextField from '../ui/TextField.svelte';
 	import ThreadComposer from './ThreadComposer.svelte';
 	import ThreadPhotos from './ThreadPhotos.svelte';
 	import PhotoPicker from './PhotoPicker.svelte';
 	import { swapMentions, type MentionPair } from '$lib/mention-swap';
 	import { PHOTO_DRAG_TYPE, canPlace, photosOn, placePhoto, postOf, removePhoto, sharePlacement, type ThreadPhoto } from '$lib/thread-photos';
-	import { copyMeasure, type CopyNetwork } from '$lib/social-copies';
+	import { copyMeasure, withWarnings, type CopyNetwork } from '$lib/social-copies';
 	import { mentionQuery, type FollowedAccount, type SocialService } from '$lib/social-text';
 	import { maxThreadPosts, splitIntoThread } from '$lib/social-thread';
 	import follows from '$lib/data/social-follows.json';
@@ -40,6 +41,13 @@
 		photos?: ThreadPhoto[];
 		/** The longest alt text allowed. */
 		altLimit?: number;
+		/**
+		 * The content warning each network's posts go out under, empty for none. A network named here
+		 * shows a button that opens its warning above its text; closing it sends none.
+		 */
+		warnings?: Partial<Record<SocialService, string>>;
+		/** A network's content warning field. */
+		warningName?: (service: SocialService) => string;
 		/** Other things attached to one post of a network's thread. */
 		attachments?: Snippet<[number, SocialService]>;
 		/** Draws a frame around the copies, to set them apart from the post being written above. */
@@ -48,13 +56,23 @@
 		onremove?: () => void;
 	}
 
-	let { networks, threads = $bindable(), linked = $bindable(), names = service => service, sharedName, id = 'draft', source, accounts = follows.accounts as FollowedAccount[], mentions = [], photos = $bindable(), altLimit, attachments: attached, framed = false, onremove }: Props = $props();
+	let { networks, threads = $bindable(), linked = $bindable(), names = service => service, sharedName, id = 'draft', source, accounts = follows.accounts as FollowedAccount[], mentions = [], photos = $bindable(), altLimit, warnings = $bindable(), warningName = service => `warning-${service}`, attachments: attached, framed = false, onremove }: Props = $props();
 
 	// One shared thread while linked: the first network's, sent to every network.
 	const shared = $derived(linked && networks.length > 1);
 	const editors = $derived(shared ? [networks[0]] : networks);
 	const reach = (service: SocialService) => shared ? networks : networks.filter(network => network.service === service);
-	const measure = (service: SocialService) => copyMeasure(reach(service));
+	// A content warning counts toward the characters of the posts it goes over.
+	const measure = (service: SocialService) => copyMeasure(withWarnings(reach(service), warnings));
+	// Networks with a warning field, and whether each one's is open; a warning the post already has starts open.
+	const warnable = (service: SocialService) => reach(service).filter(network => warnings?.[network.service] !== undefined);
+	let open = $state<Partial<Record<SocialService, boolean>>>(Object.fromEntries(Object.entries(warnings ?? {}).map(([service, text]) => [service, !!text])));
+	// Closed, a network's posts go out with no warning.
+	function toggleWarning(service: SocialService) {
+		open[service] = !open[service];
+		if (open[service]) setTimeout(() => document.getElementById(`${id}-warning-${service}`)?.focus());
+		else warnings = { ...warnings, [service]: '' };
+	}
 	const thread = (service: SocialService) => threads[service] ?? [''];
 	const fieldName = (service: SocialService) => sharedName && (shared || (linked && networks.length === 1)) ? sharedName : names(service);
 
@@ -134,17 +152,27 @@
 	{@const measured = measure(network.service)}
 	{@const label = reach(network.service).map(item => item.name).join(' and ')}
 	<div class="copy">
-		{#if networks.length > 1 || onremove}
+		{#if networks.length > 1 || onremove || warnable(network.service).length}
 			<div class="head">
 				<label for="{id}-{network.service}-0">{label}</label>
-				{#if position === 0}
+				{#if position === 0 || warnable(network.service).length}
 					<span class="tools">
-						{#if networks.length > 1}<Button variant="icon" size="sm" icon="link" label={linked ? 'One text for both. Edit each separately' : 'Use one text for both'} pressed={linked} onclick={toggleLinked} />{/if}
-						{#if onremove}<Button variant="icon" size="sm" icon="close" label="Remove the custom text" onclick={onremove} />{/if}
+						{#each warnable(network.service) as other (other.service)}
+							<Button variant="icon" size="sm" icon="eye-off" label="{other.name} content warning" pressed={!!open[other.service]} onclick={() => toggleWarning(other.service)} />
+						{/each}
+						{#if networks.length > 1 && position === 0}<Button variant="icon" size="sm" icon="link" label={linked ? 'One text for both. Edit each separately' : 'Use one text for both'} pressed={linked} onclick={toggleLinked} />{/if}
+						{#if onremove && position === 0}<Button variant="icon" size="sm" icon="close" label="Remove the custom text" onclick={onremove} />{/if}
 					</span>
 				{/if}
 			</div>
 		{/if}
+		{#each warnable(network.service) as other (other.service)}
+			<input type="hidden" name={warningName(other.service)} value={warnings![other.service] ?? ''} />
+			{#if open[other.service]}
+				<TextField label="{other.name} content warning" hideLabel id="{id}-warning-{other.service}" placeholder="Content warning" maxlength={500}
+					bind:value={() => warnings![other.service] ?? '', text => { warnings = { ...warnings, [other.service]: text }; }} />
+			{/if}
+		{/each}
 		<ThreadComposer bind:posts={() => thread(network.service), posts => { threads[network.service] = posts; }} name={fieldName(network.service)} id="{id}-{network.service}"
 			label="{label} post text" limit={measured.limit} count={measured.count} max={maxThreadPosts} counts
 			onsplit={tooLong(network.service) || canThreadAll(network.service) ? () => split(network.service) : undefined}

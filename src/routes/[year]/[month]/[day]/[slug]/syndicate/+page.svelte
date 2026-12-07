@@ -7,9 +7,9 @@
 	import ComposerToolbar from '$lib/components/composer/ComposerToolbar.svelte';
 	import OwnerSignIn from '$lib/components/composer/OwnerSignIn.svelte';
 	import SyndicationList from '$lib/components/composer/SyndicationList.svelte';
-	import { Chip, Notice, Page, PageHeader, CheckboxGroup, ToggleChip } from '$lib/components/ui';
+	import { Notice, Page, PageHeader, CheckboxGroup, ToggleChip } from '$lib/components/ui';
 	import SocialCopies from '$lib/components/composer/SocialCopies.svelte';
-	import { copyMeasure } from '$lib/social-copies';
+	import { copyMeasure, withWarnings } from '$lib/social-copies';
 	import { altLength, PHOTO_LIMITS, type SocialService } from '$lib/social-text';
 	import { chosenPhotos, startPhotos } from '$lib/thread-photos';
 	import { swapMentions } from '$lib/mention-swap';
@@ -42,10 +42,12 @@
 		return linked ? { ...own, bluesky: [...first], mastodon: [...first] } : own;
 	}));
 	const chosen = $derived(ready.filter(d => targets.includes(d.service)));
+	// Mastodon's content warning, as the post has it or as it was last sent from here; empty for none.
+	let warnings = $state<Partial<Record<SocialService, string>>>(untrack(() => Object.fromEntries(ready.filter(d => d.warning !== undefined).map(d => [d.service, typeof form?.warning === 'string' ? form.warning : d.warning!]))));
 	// One shared thread while linked: the first chosen network's, sent to every chosen network.
 	const shared = $derived(linked && chosen.length > 1);
 	const editors = $derived(shared ? [chosen[0]] : chosen);
-	const fitsFor = (service: SocialService) => copyMeasure(shared ? chosen : chosen.filter(d => d.service === service)).fits;
+	const fitsFor = (service: SocialService) => copyMeasure(withWarnings(shared ? chosen : chosen.filter(d => d.service === service), warnings)).fits;
 	const thread = (service: SocialService) => threads[service] ?? [''];
 	const fullText = $derived(data.signedIn ? data.source : { text: '', link: '', stored: false });
 	// Saving keeps the thread on the post, where Micropub clients read and edit it too.
@@ -100,7 +102,7 @@
 			{/if}
 
 			{#if ready.length}
-				<SocialCopies networks={chosen} bind:threads bind:linked bind:photos {altLimit} source={fullText} mentions={data.mentions} />
+				<SocialCopies networks={chosen} bind:threads bind:linked bind:photos {altLimit} bind:warnings source={fullText} mentions={data.mentions} />
 				{#if photos.length}<input type="hidden" name="photos" value={photoField} />{/if}
 				<ComposerToolbar label="Post to">
 					<CheckboxGroup layout="row" label="Post to" name="targets" bind:value={targets}>
@@ -108,7 +110,6 @@
 							<ToggleChip value={destination.service} title="Post to {destination.name}">{destination.name}</ToggleChip>
 						{/each}
 					</CheckboxGroup>
-					{#each chosen as destination (destination.service)}{#if destination.warning}<Chip title="{destination.name} content warning">CW: {destination.warning}</Chip>{/if}{/each}
 				</ComposerToolbar>
 			{/if}
 		</form>

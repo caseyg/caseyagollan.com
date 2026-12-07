@@ -30,6 +30,14 @@ export function copyMeasure(reach: CopyNetwork[]) {
 	return { limit, count, fits: (text: string) => count(text) <= limit };
 }
 
+/**
+ * The networks with room left for a content warning: Mastodon counts one toward each post's
+ * characters, so its limit shrinks by the warning's length.
+ */
+export function withWarnings(networks: CopyNetwork[], warnings: Partial<Record<SocialService, string>> = {}): CopyNetwork[] {
+	return networks.map(network => warnings[network.service] ? { ...network, limit: Math.max(1, network.limit - characterCount(warnings[network.service]!, network.service)) } : network);
+}
+
 /** The form fields a copy is sent in: the shared one, and each network's own. */
 export const SHARED_COPY_FIELD = 'syndication-thread';
 export const copyField = (service: SocialService) => `${SHARED_COPY_FIELD}-${service}`;

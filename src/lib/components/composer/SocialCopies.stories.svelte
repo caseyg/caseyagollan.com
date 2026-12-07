@@ -14,6 +14,8 @@
 	 * `mentions` each copy's mentions become that network's handles. Type @ for mention suggestions.
 	 * With `photos`, every post shows the photos on it: drag one to any post of either thread, or
 	 * use a post's image button. A shared text carries one placement for both networks.
+	 * With `warnings`, a network that has content warnings (Mastodon) gets a button that opens its
+	 * warning above its text; the warning counts toward that network's characters.
 	 */
 	const { Story } = defineMeta({ title: 'Composer/SocialCopies', component: SocialCopies, tags: ['!autodocs'] });
 	const both = [COPY_NETWORKS.bluesky, COPY_NETWORKS.mastodon];
@@ -48,6 +50,12 @@
 	let onePhoto = $state({ bluesky: ['The harbour this morning.'], mastodon: ['The harbour this morning.'] });
 	let onePhotoLinked = $state(true);
 	let onePhotos = $state(startPhotos(SAMPLE_PHOTOS.slice(0, 1)));
+	let warned = $state({ bluesky: ['Partly written by AI: Claude Fable 5.2\n\nNotes from the IndieWeb meetup, tidied up.'], mastodon: ['Notes from the IndieWeb meetup, tidied up.'] });
+	let warnedLinked = $state(false);
+	let warnedWarnings = $state({ mastodon: 'Partly written by AI: Claude Fable 5.2' });
+	let unwarned = $state({ bluesky: [note], mastodon: [note] });
+	let unwarnedLinked = $state(true);
+	let unwarnedWarnings = $state({ mastodon: '' });
 </script>
 
 <Story name="One text for both">
@@ -93,6 +101,14 @@
 
 <Story asChild name="Mentions become each network's own">
 	<form class="wide"><SocialCopies networks={both} bind:threads={swap} bind:linked={swapLinked} {accounts} mentions={pairs} /></form>
+</Story>
+
+<Story asChild name="Mastodon content warning">
+	<form class="wide"><SocialCopies networks={both} bind:threads={warned} bind:linked={warnedLinked} bind:warnings={warnedWarnings} {accounts} /></form>
+</Story>
+
+<Story asChild name="Shared text, no content warning yet">
+	<form class="narrow"><SocialCopies networks={both} bind:threads={unwarned} bind:linked={unwarnedLinked} bind:warnings={unwarnedWarnings} {accounts} /></form>
 </Story>
 
 <style>

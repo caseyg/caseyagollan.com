@@ -12,7 +12,7 @@ import { syndicate, syndicationKey, type SentPart, type SyndicationConfig } from
 import { PHOTO_LIMITS } from '../../social-text';
 import { preparePhotos, type PhotoSources, type PreparedPhoto, type SyndicationPhoto } from './syndication-photos';
 import { altText, editorPhotos, photosWithAlts } from './photo-properties';
-import { COPY_PHOTO_PROPERTY, NETWORK_PHOTO_POST_PROPERTIES, storedCopyPhotos, storedPhotoPosts, storedThread, threadUpdate, type ThreadEdits } from './syndication-thread';
+import { COPY_PHOTO_PROPERTY, NETWORK_PHOTO_POST_PROPERTIES, storedCopyPhotos, storedPhotoPosts, storedThread, storedWarnings, threadUpdate, type ThreadEdits } from './syndication-thread';
 import { photosFor } from '../../thread-photos';
 import { readTemplates } from './syndication-templates';
 
@@ -35,7 +35,7 @@ const splitPath = (path: string) => { const index = path.indexOf('/'); return [p
 const visible = (post: ReturnType<typeof parsePost>) => !post.draft && isPublicPost(post);
 const hash = async (text: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), byte => byte.toString(16).padStart(2,'0')).join('');
 function eventFor(publication: Publication, previous?: Publication, action: 'publish' | 'remove' = 'publish', generation?: string): DeliveryEvent {
- return { source: publication.url, revision: publication.revision, generation, action, targets: [...new Set([...publication.targets, ...(previous?.targets ?? [])])], syndicateTo: action === 'publish' ? publication.syndicateTo.filter((service): service is Service => services.includes(service as Service)) : [], text: publication.text, title: publication.title, published: publication.published, sourcePath: publication.sourcePath, ...(publication.previousUrls?.length ? { previousSources: publication.previousUrls } : {}), ...(action === 'publish' && publication.photos?.length ? { photos: publication.photos } : {}), ...(action === 'publish' && publication.thread ? { thread: publication.thread } : {}), ...(action === 'publish' && publication.threads ? { threads: publication.threads } : {}), ...(action === 'publish' && publication.warning ? { warning: publication.warning } : {}) };
+ return { source: publication.url, revision: publication.revision, generation, action, targets: [...new Set([...publication.targets, ...(previous?.targets ?? [])])], syndicateTo: action === 'publish' ? publication.syndicateTo.filter((service): service is Service => services.includes(service as Service)) : [], text: publication.text, title: publication.title, published: publication.published, sourcePath: publication.sourcePath, ...(publication.previousUrls?.length ? { previousSources: publication.previousUrls } : {}), ...(action === 'publish' && publication.photos?.length ? { photos: publication.photos } : {}), ...(action === 'publish' && publication.thread ? { thread: publication.thread } : {}), ...(action === 'publish' && publication.threads ? { threads: publication.threads } : {}), ...(action === 'publish' && publication.warning ? { warning: publication.warning } : {}), ...(action === 'publish' && publication.warnings ? { warnings: publication.warnings } : {}) };
 }
 
 /** The request path and manifest recovery share a durable transition before enqueue.
@@ -185,18 +185,22 @@ export async function syndicationOnce(bucket: R2Bucket, event: DeliveryEvent, se
  } };
  // A copy nobody reviewed is written from the owner's template for this network.
  const template = (await readTemplates(bucket))[service];
- const url = await syndicate(service, { url: event.source, text: event.text, title: event.title, published: event.published, idempotencyKey: identity, template, ...original, media, ...(event.warning ? { warning: event.warning } : {}) }, config, fetcher, progress);
+ const url = await syndicate(service, { url: event.source, text: event.text, title: event.title, published: event.published, idempotencyKey: identity, template, ...original, media, ...(warningFor(event, service) ? { warning: warningFor(event, service) } : {}) }, config, fetcher, progress);
  const saved = await bucket.put(key, JSON.stringify({ status: 'sent', startedAt, leaseUntil: 0, url, ...kept, ...(parts.length ? { parts } : {}) }), { onlyIf: { etagMatches: claim.etag } });
  if (!saved) throw new DeliveryError('Syndication receipt raced', true);
  return url;
 }
 
 /** What the syndicate page edits on the post: alt text and thread post by photo URL, and the thread. */
+/** The content warning a network's copy goes out under: its own, else the site's. */
+export const warningFor = (event: Pick<DeliveryEvent, 'warning' | 'warnings'>, service: Service): string | undefined => (service === 'mastodon' ? event.warnings?.mastodon : undefined) ?? event.warning;
 export interface SyndicationEdits { alts?: Record<string, string>; photoPosts?: Record<string, number>; thread?: string[];
  /** A network's own copy, when the networks' differ; an empty one removes it. */
  threads?: Partial<Record<Service, string[]>>;
  /** A network's own placement by photo URL, a photo it leaves out missing; an empty one removes it. */
- networkPhotoPosts?: Partial<Record<Service, Record<string, number>>> }
+ networkPhotoPosts?: Partial<Record<Service, Record<string, number>>>;
+ /** Mastodon's own content warning; null goes back to the site's. */
+ warnings?: Partial<Record<'mastodon', string | null>> }
 /**
  * Save the social links on the post. `edits` also saves alt text, the thread, and which
  * post each photo goes on, as edited while syndicating, in the same commit.
@@ -210,7 +214,7 @@ export async function recordSyndicationResults(config: PublishingConfig, event: 
   const parts = receipt?.status === 'sent' && receipt.url === url ? receipt.parts?.map(part => part.url) ?? [] : [];
   urls.push(url, ...parts.filter(part => part !== url));
  }
- if (!urls.length && !edits.alts && !edits.thread && !edits.photoPosts && !edits.threads && !edits.networkPhotoPosts) return true;
+ if (!urls.length && !edits.alts && !edits.thread && !edits.photoPosts && !edits.threads && !edits.networkPhotoPosts && !edits.warnings) return true;
  if (!event.sourcePath) return false;
  const store = createGitHubStore(config, fetcher);
  const head = await store.head();
@@ -249,6 +253,11 @@ export async function recordSyndicationResults(config: PublishingConfig, event: 
   const at = edits.networkPhotoPosts?.[service];
   const next = at && (Object.keys(at).length ? stored.map(photo => at[photo.url] ?? -1) : []);
   if (next && JSON.stringify(next) !== JSON.stringify(properties[NETWORK_PHOTO_POST_PROPERTIES[service]] ?? [])) copies.networkPhotoPosts = { ...copies.networkPhotoPosts, [service]: next };
+ }
+ // A content warning is stored only when it differs from what the post has.
+ const warnings = storedWarnings(properties);
+ for (const [network, warning] of Object.entries(edits.warnings ?? {}) as ['mastodon', string | null | undefined][]) {
+  if (warning !== undefined && warning !== (warnings[network] ?? null)) copies.warnings = { ...copies.warnings, [network]: warning };
  }
  const copied = Object.keys(copies).length > 0;
  if (!missing.length && !changedAlts && !copied) return true;

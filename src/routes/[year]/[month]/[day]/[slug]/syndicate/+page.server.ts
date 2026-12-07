@@ -70,6 +70,8 @@ export const actions: Actions = {
   // Each network's field repeats once per post of its thread.
   const drafts = { bluesky: values.getAll('bluesky'), mastodon: values.getAll('mastodon') };
   const photos = photoChoice(values.get('photos'));
+  // Mastodon's content warning, as written on the page; missing, the post's stays.
+  const warning = values.get('warning-mastodon') ?? undefined;
   try {
    await validateEditorSubmission(request, session, values.get('csrf'));
    const config = publishingConfig(platform?.env);
@@ -80,13 +82,13 @@ export const actions: Actions = {
    const targets = values.getAll('targets');
    const shown = Object.fromEntries((['bluesky', 'mastodon'] as const).filter(service => !targets.length || targets.includes(service)).map(service => [service, drafts[service]]));
    const message = values.get('intent') === 'save'
-    ? await saveEditorThread(config, post, values.get('revision') ?? '', shown, photos, fetch)
-    : await sendEditorDrafts(config, post, values.get('revision') ?? '', values.getAll('targets'), drafts, { gitFetch: fetch, syncOnly: values.get('intent') === 'sync', photos });
-   return { message, drafts, photos: formPhotos(photos), linked: values.has('linked'), targets: values.getAll('targets') };
+    ? await saveEditorThread(config, post, values.get('revision') ?? '', shown, photos, fetch, warning)
+    : await sendEditorDrafts(config, post, values.get('revision') ?? '', values.getAll('targets'), drafts, { gitFetch: fetch, syncOnly: values.get('intent') === 'sync', photos, warning });
+   return { message, drafts, photos: formPhotos(photos), linked: values.has('linked'), targets: values.getAll('targets'), warning };
   } catch (cause) {
-   if (cause instanceof ProtocolError) return fail(cause.status, { message: cause.message, drafts, photos: formPhotos(photos), linked: values.has('linked'), targets: values.getAll('targets') });
+   if (cause instanceof ProtocolError) return fail(cause.status, { message: cause.message, drafts, photos: formPhotos(photos), linked: values.has('linked'), targets: values.getAll('targets'), warning });
    console.warn(JSON.stringify({ event: 'syndication_editor_failed' }));
-   return fail(503, { message: 'Syndication is temporarily unavailable. Reload before trying again.', drafts, photos: formPhotos(photos), linked: values.has('linked'), targets: values.getAll('targets') });
+   return fail(503, { message: 'Syndication is temporarily unavailable. Reload before trying again.', drafts, photos: formPhotos(photos), linked: values.has('linked'), targets: values.getAll('targets'), warning });
   }
  }
 };
