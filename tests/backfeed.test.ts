@@ -62,6 +62,9 @@ function networks(seen: string[] = []) {
 			return ok([account('ann'), account('bo')], { link: '<https://social.coop/api/v1/statuses/100/favourited_by?limit=80&max_id=9>; rel="next"' });
 		}
 		if (url.pathname === '/api/v1/statuses/100/reblogged_by') return ok([account('bo')]);
+		// The thread's second post: Bo liked both posts, Gus only this one.
+		if (url.pathname === '/api/v1/statuses/101/favourited_by') return ok([account('bo'), account('gus')]);
+		if (url.pathname === '/api/v1/statuses/101/reblogged_by') return ok([account('gus')]);
 		if (url.pathname.endsWith('/app.bsky.feed.getPostThread')) {
 			return ok({ thread: node(bpost('3root', me, 'root'), [
 				node(bpost('3dee', author('dee'), 'first!'), [node(bpost('3me', me, 'thanks dee'), [node(bpost('3eve', author('eve'), 'deep'))])]),
@@ -69,8 +72,9 @@ function networks(seen: string[] = []) {
 				{ $type: 'app.bsky.feed.defs#blockedPost', uri: 'at://x' }
 			]) });
 		}
-		if (url.pathname.endsWith('/app.bsky.feed.getLikes')) return ok({ likes: [{ actor: author('dee'), createdAt: '2026-07-11T16:00:00Z' }] });
-		if (url.pathname.endsWith('/app.bsky.feed.getRepostedBy')) return ok({ repostedBy: [author('fay')] });
+		const later = url.searchParams.get('uri') === `at://${DID}/app.bsky.feed.post/3two`;
+		if (url.pathname.endsWith('/app.bsky.feed.getLikes')) return ok({ likes: later ? [{ actor: author('dee') }, { actor: author('hal') }] : [{ actor: author('dee'), createdAt: '2026-07-11T16:00:00Z' }] });
+		if (url.pathname.endsWith('/app.bsky.feed.getRepostedBy')) return ok({ repostedBy: later ? [] : [author('fay')] });
 		return new Response('not found', { status: 404 });
 	}) as unknown as typeof fetch;
 }
@@ -114,8 +118,36 @@ describe('reading a post’s responses', () => {
 		expect(eve.id).toBe(nativeId(eve.url));
 		expect(eve.id).toBeGreaterThanOrEqual(NATIVE_ID_BASE);
 
+		// Gus liked and boosted only the second Mastodon post of the thread.
+		expect(responses.filter((r) => r.kind === 'like').map((r) => r.author.name).sort()).toEqual(['ANN', 'BO', 'DEE', 'GUS', 'PAGE2']);
+		expect(responses.filter((r) => r.kind === 'repost').map((r) => r.author.name).sort()).toEqual(['BO', 'FAY', 'GUS']);
+	});
+
+	test('reads likes and reposts on every post of a thread, once per person', async () => {
+		const seen: string[] = [];
+		const thread = { ...target, syndication: [...target.syndication, 'https://bsky.app/profile/caseyagollan.com/post/3two'] };
+		const responses = await readTarget(thread, DID, networks(seen));
+		const names = (kind: string, network: string) => responses.filter((r) => r.kind === kind && r.network === network).map((r) => r.author.name).sort();
+		expect(names('like', 'mastodon')).toEqual(['ANN', 'BO', 'GUS', 'PAGE2']);
+		expect(names('repost', 'mastodon')).toEqual(['BO', 'GUS']);
+		expect(names('like', 'bluesky')).toEqual(['DEE', 'HAL']);
+		expect(names('repost', 'bluesky')).toEqual(['FAY']);
+		// A like on a later post is addressed as Bridgy addresses it, and Bo's stays on the first.
+		expect(responses.find((r) => r.author.name === 'GUS' && r.kind === 'like')?.url).toBe('https://social.coop/@caseyg/101#favorited-by-gus');
+		expect(responses.find((r) => r.author.name === 'BO' && r.kind === 'like')?.url).toBe('https://social.coop/@caseyg/100#favorited-by-bo');
+		expect(responses.find((r) => r.author.name === 'HAL')?.url).toBe('https://bsky.app/profile/caseyagollan.com/post/3two#liked_by_did:plc:hal');
+		// Replies are still read once, from the first post.
+		expect(seen.filter((url) => url.includes('/context') || url.includes('getPostThread')).length).toBe(2);
+	});
+
+	test('a later thread post that fails keeps the rest', async () => {
+		const base = networks();
+		const failing = (async (input: string | URL | Request) => {
+			if (String(input).includes('/statuses/101/')) throw new Error('down');
+			return base(input as string);
+		}) as unknown as typeof fetch;
+		const responses = await readTarget(target, DID, failing);
 		expect(responses.filter((r) => r.kind === 'like').map((r) => r.author.name).sort()).toEqual(['ANN', 'BO', 'DEE', 'PAGE2']);
-		expect(responses.filter((r) => r.kind === 'repost').map((r) => r.author.name).sort()).toEqual(['BO', 'FAY']);
 	});
 
 	test('the cron reads due posts, stores them, and waits before reading again', async () => {
@@ -172,7 +204,7 @@ describe('combining with Webmentions', () => {
 		expect(mentions.filter((m) => m.kind === 'like' && m.author.url === 'https://mastodon.example/@ann').map((m) => m.id)).toEqual([5]);
 		const counts = await readCounts(store);
 		expect(counts?.[PATH]).toEqual(countMentions(mentions));
-		expect(counts?.[PATH].like).toBe(4);
+		expect(counts?.[PATH].like).toBe(5);
 	});
 });
 
