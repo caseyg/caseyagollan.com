@@ -72,6 +72,9 @@ export const actions: Actions = {
   const photos = photoChoice(values.get('photos'));
   // Mastodon's content warning, as written on the page; missing, the post's stays.
   const warning = values.get('warning-mastodon') ?? undefined;
+  // Only Post sends. A form that doesn't say which button was pressed sends nothing.
+  const intent = values.getAll('intent').find(Boolean);
+  if (intent !== 'save' && intent !== 'send' && intent !== 'sync') return fail(422, { message: 'Choose Save thread or Post.', drafts, photos: formPhotos(photos), linked: values.has('linked'), targets: values.getAll('targets'), warning });
   try {
    await validateEditorSubmission(request, session, values.get('csrf'));
    const config = publishingConfig(platform?.env);
@@ -81,9 +84,9 @@ export const actions: Actions = {
    // Save keeps the chosen networks' copies on the post for other clients without sending.
    const targets = values.getAll('targets');
    const shown = Object.fromEntries((['bluesky', 'mastodon'] as const).filter(service => !targets.length || targets.includes(service)).map(service => [service, drafts[service]]));
-   const message = values.get('intent') === 'save'
+   const message = intent === 'save'
     ? await saveEditorThread(config, post, values.get('revision') ?? '', shown, photos, fetch, warning)
-    : await sendEditorDrafts(config, post, values.get('revision') ?? '', values.getAll('targets'), drafts, { gitFetch: fetch, syncOnly: values.get('intent') === 'sync', photos, warning });
+    : await sendEditorDrafts(config, post, values.get('revision') ?? '', values.getAll('targets'), drafts, { gitFetch: fetch, syncOnly: intent === 'sync', photos, warning });
    return { message, drafts, photos: formPhotos(photos), linked: values.has('linked'), targets: values.getAll('targets'), warning };
   } catch (cause) {
    if (cause instanceof ProtocolError) return fail(cause.status, { message: cause.message, drafts, photos: formPhotos(photos), linked: values.has('linked'), targets: values.getAll('targets'), warning });
