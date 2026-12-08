@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-07T10:23:45.357Z",
+  "updatedAt": "2026-12-08T10:23:39.225Z",
   "accounts": [
     {
       "service": "mastodon",
@@ -3597,6 +3597,11 @@
       "name": "maxliboiron"
     },
     {
+      "service": "bluesky",
+      "handle": "maya.land",
+      "name": "maya"
+    },
+    {
       "service": "mastodon",
       "handle": "Mayameme@mastodon.social",
       "name": "Frau Dr Auntie Occident"
@@ -5915,6 +5920,11 @@
       "service": "bluesky",
       "handle": "usablelearning.bsky.social",
       "name": "Julie Dirksen"
+    },
+    {
+      "service": "bluesky",
+      "handle": "v21.bsky.social",
+      "name": "v buckenham"
     },
     {
       "service": "bluesky",
