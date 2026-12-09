@@ -63,6 +63,9 @@
 		<Avatar src="/author-avatar.webp" name="Casey Gollan" />
 		<Avatar name="Example reader" />
 		<Avatar name="Example reader" size="sm" />
+		<Avatar name="Example reader" size="xs" />
+		<!-- A count on the corner: someone who liked four posts of a thread. -->
+		<Avatar src="/author-avatar.webp" name="Casey Gollan" badge="4×" />
 	</div>
 </Story>
 

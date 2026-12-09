@@ -17,13 +17,28 @@
 	interface Props {
 		/** Names the chart: its visible title. */
 		title: string;
-		/** One name per series. With two or more they are stacked and a legend names them. */
-		series?: string[];
+		/**
+		 * One per series, stacked from the baseline in this order. With two or more a legend names them.
+		 * Each is told apart by a look of its own in the one ink: strengths, then hatching, stripes and an
+		 * outline. A series `aside` (other people's posts, say) is drawn in the dark ink instead, apart from the rest.
+		 */
+		series?: (string | { name: string; aside?: boolean })[];
 		/** Equal spans of time, oldest first. */
 		buckets: Bucket[];
 	}
 
-	let { title, series = [], buckets }: Props = $props();
+	let { title, series: given = [], buckets }: Props = $props();
+
+	/** How many looks there are in each ink; series past them share the last. */
+	const LOOKS = { ink: 7, aside: 3 };
+	const series = $derived.by(() => {
+		const seen = { ink: 0, aside: 0 };
+		return given.map((one) => {
+			const { name, aside } = typeof one === 'string' ? { name: one, aside: false } : one;
+			const ink = aside ? 'aside' : 'ink';
+			return { name, look: `${ink}-${Math.min(seen[ink]++, LOOKS[ink] - 1)}` };
+		});
+	});
 
 	const total = (bucket: Bucket) => bucket.values.reduce((sum, value) => sum + value, 0);
 	/** A round figure at or above the tallest bar, and the lines under it. */
@@ -77,6 +92,8 @@
 		return () => document.removeEventListener('pointerdown', away);
 	});
 	const shown = $derived(active === undefined ? undefined : buckets[active]);
+	// Where there are many series, the tooltip names only those the bar has.
+	const present = $derived(shown ? shown.values.map((_, index) => index).filter((index) => series.length < 3 || shown.values[index]) : []);
 	const place = $derived(active === undefined ? 0 : ((active + 0.5) / Math.max(1, buckets.length)) * 100);
 </script>
 
@@ -86,14 +103,15 @@
 	pressing it (or Enter) follows its `href`. On a touch screen the first tap says, the second goes:
 	the link is laid over the bar being read, so a tap that starts on the chart is not yet a press
 	of it. The same figures follow as a table for assistive technology, each row linked the same
-	way. Series differ by strength of the one ink, not by hue.
+	way. Series differ by strength of the one ink, and by hatching and
+	stripes, not by hue; series `aside` are drawn in the dark ink.
 -->
 <figure class="bar-chart">
 	<figcaption>
 		<span class="title">{title}</span>
 		{#if series.length > 1}
 			<span class="legend">
-				{#each series as name, index (name)}<span class="key"><span class="swatch series-{index}"></span>{name}</span>{/each}
+				{#each series as { name, look } (name)}<span class="key"><span class="swatch look-{look}"></span>{name}</span>{/each}
 			</span>
 		{/if}
 	</figcaption>
@@ -117,7 +135,7 @@
 			{#each buckets as bucket, index (index)}
 				<span class="bar" class:active={index === active}>
 					{#each bucket.values as value, at (at)}
-						{#if value}<span class="segment series-{at}" style:height="{(100 * value) / axis.top}%"></span>{/if}
+						{#if value}<span class="segment look-{series[at]?.look ?? 'ink-0'}" style:height="{(100 * value) / axis.top}%"></span>{/if}
 					{/each}
 				</span>
 			{/each}
@@ -127,11 +145,12 @@
 				<a class="go" bind:this={link} href={shown.href} onclick={go} tabindex="-1" aria-label={shown.label} style:left="{(100 * (active ?? 0)) / buckets.length}%" style:width="{100 / buckets.length}%"></a>
 			{/if}
 			<div class="tip" use:roomAbove={active} style:left={place > 50 ? undefined : `${place}%`} style:right={place > 50 ? `${100 - place}%` : undefined}>
-				<ChartTip title={shown.label} groups={shown.values.map((_, index) => shown.tips?.[index] ?? { items: [], more: 0 })}>
-					{#snippet figure(index: number)}
+				<ChartTip title={shown.label} groups={present.map((index) => shown.tips?.[index] ?? { items: [], more: 0 })}>
+					{#snippet figure(at: number)}
+						{@const index = present[at]}
 						<span class="tip-row">
-							{#if series.length > 1}<span class="swatch series-{index}"></span>{/if}
-							<span>{series[index] ?? title}</span>
+							{#if series.length > 1}<span class="swatch look-{series[index]?.look}"></span>{/if}
+							<span>{series[index]?.name ?? title}</span>
 							<span class="tip-value">{count(shown.values[index])}</span>
 						</span>
 					{/snippet}
@@ -145,7 +164,7 @@
 	<table class="visually-hidden">
 		<caption>{title}</caption>
 		<thead>
-			<tr><th scope="col"></th>{#each series.length ? series : [title] as name (name)}<th scope="col">{name}</th>{/each}</tr>
+			<tr><th scope="col"></th>{#each series.length ? series.map(({ name }) => name) : [title] as name (name)}<th scope="col">{name}</th>{/each}</tr>
 		</thead>
 		<tbody>
 			{#each buckets as bucket, index (index)}
@@ -157,8 +176,8 @@
 
 <style>
 	.bar-chart {
-		--series-0: var(--text-primary);
-		--series-1: var(--border-strong);
+		--ink: var(--chart-ink);
+		--aside: var(--chart-aside);
 		margin: 0;
 		font-size: var(--fs-xs);
 		line-height: var(--lh-snug);
@@ -195,13 +214,22 @@
 
 	.swatch {
 		flex: none;
-		width: 0.625rem;
-		height: 0.625rem;
+		width: 0.75rem;
+		height: 0.75rem;
 		border-radius: 2px;
 	}
 
-	.series-0 { background: var(--series-0); }
-	.series-1 { background: var(--series-1); }
+	/* Each series' look: strengths of the ink, then hatching, stripes and an outline, so that many stay apart without a hue. */
+	.look-ink-0 { background: var(--ink); }
+	.look-ink-1 { background: color-mix(in srgb, var(--ink) 62%, transparent); }
+	.look-ink-2 { background: repeating-linear-gradient(135deg, var(--ink) 0 1.5px, transparent 1.5px 4px), color-mix(in srgb, var(--ink) 18%, transparent); }
+	.look-ink-3 { background: color-mix(in srgb, var(--ink) 36%, transparent); }
+	.look-ink-4 { background: repeating-linear-gradient(0deg, var(--ink) 0 1px, color-mix(in srgb, var(--ink) 22%, transparent) 1px 3px); }
+	.look-ink-5 { background: color-mix(in srgb, var(--ink) 10%, transparent); box-shadow: inset 0 0 0 1px var(--ink); }
+	.look-ink-6 { background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--ink) 70%, transparent) 0 1px, transparent 1px 3px); }
+	.look-aside-0 { background: var(--aside); }
+	.look-aside-1 { background: repeating-linear-gradient(135deg, var(--aside) 0 1.5px, transparent 1.5px 4px), color-mix(in srgb, var(--aside) 35%, transparent); }
+	.look-aside-2 { background: color-mix(in srgb, var(--aside) 55%, transparent); }
 
 	.plot {
 		position: relative;

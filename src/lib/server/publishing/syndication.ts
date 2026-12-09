@@ -26,7 +26,12 @@ export interface SyndicationPost {url:string;text:string;title?:string;published
   * set about adult and graphic media, and `bot` is for automated accounts), so there it leads
   * the text of a copy nobody rewrote.
   */
- warning?:string}
+ warning?:string;
+ /**
+  * Mastodon's own warning for each post of the thread, in place of `warning`; a post past the end
+  * takes the last one, and an empty one goes out with none.
+  */
+ postWarnings?:string[]}
 /**
  * One key per social post. Bluesky links name the same post by DID or by handle
  * (bsky.app/profile/did:plc:…/post/X and bsky.app/profile/caseyagollan.com/post/X),
@@ -157,7 +162,8 @@ export async function syndicate(service:'mastodon'|'bluesky',post:SyndicationPos
    try {
     const body=new URLSearchParams({status:texts[index],visibility:'public'});
     if(index) body.set('in_reply_to_id',parts[index-1].id);
-    if(post.warning) body.set('spoiler_text',post.warning);
+    const warning=post.postWarnings?.length ? post.postWarnings[Math.min(index,post.postWarnings.length-1)] : post.warning;
+    if(warning) body.set('spoiler_text',warning);
     // Text is checked before photos upload, so a draft that is too long uploads nothing.
     const media=mediaFor(post,index,texts.length);
     for(const id of media.length ? await uploadMastodonMedia(base,account.token,media,send) : []) body.append('media_ids[]',id);

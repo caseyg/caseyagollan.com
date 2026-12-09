@@ -8,13 +8,12 @@ const pull = (number: number, ref: string, overrides: Record<string, unknown> = 
 	head: { ref, repo: { full_name: 'caseyg/test-content' } }, base: { ref: 'main' }, ...overrides
 });
 
-/** A content repository with files per branch, open pull requests and a code search index. */
-function github(options: { branches: Record<string, Record<string, string>>; pulls?: ReturnType<typeof pull>[]; changed?: Record<number, { filename: string; status: string }[]>; search?: string[]; fail?: RegExp; merge?: number }) {
+/** A content repository with files per branch and open pull requests. `fail` matches a URL, or the request body for GraphQL reads. */
+function github(options: { branches: Record<string, Record<string, string>>; pulls?: ReturnType<typeof pull>[]; changed?: Record<number, { filename: string; status: string }[]>; fail?: RegExp; merge?: number }) {
 	const requests: { url: string; method: string; body?: unknown }[] = [];
 	const fetcher = async (url: string, init: RequestInit) => {
 		requests.push({ url, method: init.method ?? 'GET', body: init.body ? JSON.parse(init.body as string) : undefined });
-		if (options.fail?.test(url)) return new Response(null, { status: 500 });
-		if (url.includes('/search/code')) return Response.json({ items: (options.search ?? []).map(path => ({ path })) });
+		if (options.fail?.test(url) || (url.endsWith('/graphql') && options.fail?.test(String(init.body)))) return new Response(null, { status: 500 });
 		if (url.endsWith('/merges')) return new Response(options.merge === 201 ? '{}' : null, { status: options.merge ?? 201 });
 		const files = url.match(/\/pulls\/(\d+)\/files/);
 		if (files) return Response.json(options.changed?.[Number(files[1])] ?? []);
@@ -49,11 +48,11 @@ describe('content repository drafts', () => {
 				},
 				'claude/changelog': { 'articles/2026-11-26-changelog.md': post('title: Changelog\ndraft: true'), 'articles/2026-11-20-done.md': post('title: Done') }
 			},
-			search: ['articles/2025-09-07-testing.md', 'notes/2026-11-01-status.md', 'notes/2026-10-01-published.md', 'README.md'],
 			pulls: [pull(21, 'claude/changelog')],
 			changed: { 21: [{ filename: 'articles/2026-11-26-changelog.md', status: 'added' }, { filename: 'articles/2026-11-20-done.md', status: 'modified' }, { filename: 'articles/2026-11-19-gone.md', status: 'removed' }] }
 		});
-		const result = await listContentDrafts(config, fetcher);
+		// The paths the build found marked draft; each is read again, so one no longer a draft drops out.
+		const result = await listContentDrafts(config, fetcher, ['articles/2025-09-07-testing.md', 'notes/2026-11-01-status.md', 'notes/2026-10-01-published.md', 'README.md']);
 		expect(result.error).toBeUndefined();
 		expect(result.drafts).toEqual([
 			// The permalink's day is the post's local date, not the filename's.
@@ -62,6 +61,7 @@ describe('content repository drafts', () => {
 			{ path: '/2025/09/07/testing/', folder: 'articles', title: 'Testing iA Writer', date: '2025-09-07T14:09:09.524Z' }
 		]);
 		expect(requests.every(request => request.method === 'GET' || request.url.endsWith('/graphql'))).toBe(true);
+		expect(requests.some(request => request.url.includes('/search/'))).toBe(false);
 	});
 
 	test('skips pull requests from forks and into other branches', async () => {
@@ -76,10 +76,10 @@ describe('content repository drafts', () => {
 
 	test('one source failing still lists the other', async () => {
 		const { fetcher } = github({
-			branches: { draft: { 'notes/2026-11-25-kept.md': post('draft: true', 'Kept') } }, fail: /search\/code/,
+			branches: { draft: { 'notes/2026-11-25-kept.md': post('draft: true', 'Kept') } }, fail: /"main:/,
 			pulls: [pull(7, 'draft')], changed: { 7: [{ filename: 'notes/2026-11-25-kept.md', status: 'added' }] }
 		});
-		const result = await listContentDrafts(config, fetcher);
+		const result = await listContentDrafts(config, fetcher, ['notes/2026-11-01-status.md']);
 		expect(result.drafts.map(draft => draft.path)).toEqual(['/2026/11/25/kept/']);
 		expect(result.error).toBe('Drafts on the published branch could not be loaded.');
 	});

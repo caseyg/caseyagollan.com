@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-06T10:23:13.524Z",
+  "updatedAt": "2026-12-09T10:27:29.769Z",
   "accounts": [
     {
       "service": "mastodon",
@@ -29,6 +29,11 @@
     {
       "service": "bluesky",
       "handle": "404media.co",
+      "name": "404 Media"
+    },
+    {
+      "service": "mastodon",
+      "handle": "404mediaco@mastodon.social",
       "name": "404 Media"
     },
     {
@@ -435,6 +440,11 @@
       "service": "mastodon",
       "handle": "aparrish@friend.camp",
       "name": "allison"
+    },
+    {
+      "service": "mastodon",
+      "handle": "aphyr@woof.group",
+      "name": "École des Bro-Arts"
     },
     {
       "service": "bluesky",
@@ -1393,6 +1403,11 @@
     },
     {
       "service": "bluesky",
+      "handle": "defensecharts.xpost.bot",
+      "name": "Defense Charts (mirror bot)"
+    },
+    {
+      "service": "bluesky",
       "handle": "delibdemjournal.bsky.social",
       "name": "Journal of Deliberative Democracy"
     },
@@ -1648,6 +1663,16 @@
     },
     {
       "service": "bluesky",
+      "handle": "emanuelmaiberg.bsky.social",
+      "name": "Emanuel Maiberg"
+    },
+    {
+      "service": "mastodon",
+      "handle": "emanuelmaiberg@mastodon.social",
+      "name": "Emanuel Maiberg"
+    },
+    {
+      "service": "bluesky",
       "handle": "emerkita.bsky.social",
       "name": "エマーソン北村"
     },
@@ -1765,6 +1790,11 @@
       "service": "bluesky",
       "handle": "ethicistforhire.bsky.social",
       "name": "Nolen Gertz"
+    },
+    {
+      "service": "mastodon",
+      "handle": "evacide@hachyderm.io",
+      "name": "evacide"
     },
     {
       "service": "bluesky",
@@ -2149,11 +2179,6 @@
     {
       "service": "bluesky",
       "handle": "handle.invalid",
-      "name": "Defense Charts (mirror bot)"
-    },
-    {
-      "service": "bluesky",
-      "handle": "handle.invalid",
       "name": "Zeve Sanderson"
     },
     {
@@ -2445,6 +2470,16 @@
       "service": "bluesky",
       "handle": "jakedowsmith.bsky.social",
       "name": "Jake Dow-Smith"
+    },
+    {
+      "service": "bluesky",
+      "handle": "jakegiltsoff.bsky.social",
+      "name": "Jake"
+    },
+    {
+      "service": "mastodon",
+      "handle": "jakegiltsoff@mastodon.social",
+      "name": "Jake Giltsoff"
     },
     {
       "service": "bluesky",
@@ -2860,6 +2895,11 @@
       "service": "bluesky",
       "handle": "jzhao.xyz",
       "name": "Jacky"
+    },
+    {
+      "service": "bluesky",
+      "handle": "kagi.com",
+      "name": "Kagi HQ"
     },
     {
       "service": "bluesky",
@@ -3567,6 +3607,11 @@
       "name": "maxliboiron"
     },
     {
+      "service": "bluesky",
+      "handle": "maya.land",
+      "name": "maya"
+    },
+    {
       "service": "mastodon",
       "handle": "Mayameme@mastodon.social",
       "name": "Frau Dr Auntie Occident"
@@ -3860,6 +3905,11 @@
       "service": "bluesky",
       "handle": "morphss.bsky.social",
       "name": "MORPHSS"
+    },
+    {
+      "service": "bluesky",
+      "handle": "moving-castle.bsky.social",
+      "name": "erin, food elf"
     },
     {
       "service": "mastodon",
@@ -5403,6 +5453,11 @@
     },
     {
       "service": "bluesky",
+      "handle": "susanschorn.bsky.social",
+      "name": "Susan (George) Schorn"
+    },
+    {
+      "service": "bluesky",
       "handle": "svelte.dev",
       "name": "Svelte"
     },
@@ -5888,6 +5943,11 @@
     },
     {
       "service": "bluesky",
+      "handle": "v21.bsky.social",
+      "name": "v buckenham"
+    },
+    {
+      "service": "bluesky",
       "handle": "vanessahistory.bsky.social",
       "name": "Vanessa Ogle"
     },
@@ -6060,6 +6120,11 @@
       "service": "mastodon",
       "handle": "writefreelyhost@musing.studio",
       "name": "WriteFreely.host"
+    },
+    {
+      "service": "bluesky",
+      "handle": "writer.ia.net",
+      "name": "iA Writer"
     },
     {
       "service": "mastodon",

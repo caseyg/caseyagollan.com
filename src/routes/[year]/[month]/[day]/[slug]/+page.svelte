@@ -10,15 +10,16 @@
 	import { getPostAction } from '$lib/utils/post-details';
 	import { renderContentSync } from '$lib/utils/renderContent';
 	import { pageLead } from '$lib/post-lead';
-	import { aiDisclosure, postAttribution } from '$lib/authorship';
+	import { aiDisclosure } from '$lib/authorship';
+	import { postAiStatement } from '$lib/post-ai';
 
 	let { data }: { data: PageData } = $props();
 	const creator = fediverseHandle();
 	// An article's pictures from its metadata go above its title, unless its text already shows them.
 	const lead = $derived(pageLead(data.post));
 
-	// Words marked as an AI's give the post its AI Attribution statement, unless one is written on it.
-	const attribution = $derived(postAttribution(renderContentSync(data.post.content, data.post.contentFormat), data.post.properties?.['ai-attribution']));
+	// Words marked as an AI's, or a statement written on the post, give it its AI label.
+	const ai = $derived(postAiStatement(data.post));
 	// The same, in the W3C AI Content Disclosure report's terms, for the page's meta element and the article.
 	const disclosure = $derived(aiDisclosure(renderContentSync(data.post.content, data.post.contentFormat), data.post.properties?.['ai-attribution']));
 	const named = $derived({ ...(disclosure?.model && { 'ai-model': disclosure.model }), ...(disclosure?.provider && { 'ai-provider': disclosure.provider }) });
@@ -64,7 +65,7 @@
 			syndication={data.post.syndication}
 			category={data.post.category}
 			action={getPostAction(data.post)}
-			{attribution}
+			{ai}
 		/>
 
 		<PostTitle post={data.post} context="page" />
@@ -82,7 +83,7 @@
 
 		<RespondBar url="https://caseyagollan.com{permalink}" title={data.post.title} syndication={data.post.syndication} />
 
-		<Webmentions url={permalink} previous={data.post.previousUrls} />
+		<Webmentions url={permalink} previous={data.post.previousUrls} syndication={data.post.syndication} />
 	</article>
 </PostsLayout>
 

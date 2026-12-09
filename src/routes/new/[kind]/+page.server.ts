@@ -6,6 +6,7 @@ import { ProtocolError } from '$lib/server/publishing/auth';
 import { entryFromFields, fieldsFromForm, fieldsFromQuery, publishEntry, readForm } from '$lib/server/publishing/composer';
 import { COMPOSER_HEADERS, composerContext } from '$lib/server/publishing/composer-route';
 import { listContentDrafts } from '$lib/server/publishing/content-drafts';
+import { bundledDraftPaths } from '$lib/server/bundled-drafts';
 import { readPostingSettings } from '$lib/server/publishing/posting-settings';
 import { syndicationTargets } from '$lib/server/publishing/delivery';
 import { validateEditorSubmission } from '$lib/server/publishing/syndication-editor';
@@ -44,7 +45,7 @@ export const load: PageServerLoad = async ({ request, params, url, platform, set
 	try { if (drafts) list = await drafts.list(); }
 	catch (cause) { draftsError = cause instanceof ProtocolError ? cause.message : 'Drafts could not be loaded.'; }
 	// Streamed: the composer is usable while GitHub is searched for posts marked draft.
-	const contentDrafts = listContentDrafts(config).catch(() => ({ drafts: [], error: 'Drafts in the content repository could not be loaded.' }));
+	const contentDrafts = listContentDrafts(config, fetch, bundledDraftPaths()).catch(() => ({ drafts: [], error: 'Drafts in the content repository could not be loaded.' }));
 	const { format: defaultFormat } = await readPostingSettings(platform?.env?.PUBLISHING_STATE);
 	return {
 		signedIn: true as const, kind: params.kind, csrf: context.session.csrf, fields, defaultFormat, draft, drafts: list, draftsError, contentDrafts,
@@ -137,8 +138,10 @@ export const actions: Actions = {
 		const kind = isComposerKind(params.kind) ? params.kind : 'note';
 		const context = await composerContext(request, platform?.env);
 		if (!context) return fail(401, { message: 'Sign in to manage drafts.' });
+		let back = '';
 		try {
 			const values = await readForm(request, 16 * 1024);
+			back = values.get('return') ?? '';
 			await validateEditorSubmission(request, context.session, values.get('csrf'));
 			if (!context.drafts) throw new ProtocolError(503, 'temporarily_unavailable', 'Drafts are not configured.');
 			const found = await context.drafts.read(values.get('id') ?? '');
@@ -148,6 +151,7 @@ export const actions: Actions = {
 			if (cause instanceof ProtocolError) return fail(cause.status, { message: cause.message });
 			throw cause;
 		}
-		redirect(303, `/new/${kind}/?deleted=1`);
+		// The drafts page sends its deletes here too, and goes back to itself.
+		redirect(303, back === '/posts/edit/' ? '/posts/edit/?deleted=1' : `/new/${kind}/?deleted=1`);
 	}
 };

@@ -17,6 +17,13 @@
 		{ key: 'd', label: 'A draft with a very long title that has to be cut short somewhere', x: 50 },
 		{ key: 'e', label: 'Nearly out the door', x: 100 }
 	];
+	const lost: HillChartDot[] = [
+		{ key: 'a', label: 'Started', x: 4 },
+		{ key: 'b', label: 'Lost', x: 30 },
+		{ key: 'c', label: 'More lost', x: 55 },
+		{ key: 'd', label: 'Found it again', x: 80 },
+		{ key: 'e', label: 'Sent', x: 97 }
+	];
 </script>
 
 <script lang="ts">
@@ -28,7 +35,7 @@
 <!-- What a visitor sees: dots only. Hover, focus or tap one for its label. -->
 <Story name="Read only" args={{ dots: start, label: 'Drafts in progress' }} />
 
-<!-- Editable: drag a dot along the hill, or focus it and press Left and Right (Shift for bigger steps, Home and End for the feet). A press without a drag follows the dot's link; a right-click reports `onmenu`. -->
+<!-- Editable: drag a dot along the scribble (it keeps to its strand where strands cross, so it winds through the loops), or focus it and press Left and Right (Shift for bigger steps, Home and End for the ends). A press without a drag follows the dot's link; a right-click reports `onmenu`. -->
 <Story asChild name="Editable">
 	<HillChart {dots} label="Drafts" editable onmove={move} onmenu={(key) => (last = `menu for ${key}`)} />
 	<p class="said">Last: {last}</p>
@@ -37,11 +44,14 @@
 <!-- The one the page is about is larger, with a stronger label. -->
 <Story name="Current" args={{ dots: start.map((dot) => ({ ...dot, current: dot.key === 'b' })), label: 'Drafts', editable: true }} />
 
-<!-- Dots at one place stack upward; long labels are cut; labels past the top read back toward the middle. -->
+<!-- Dots at one place stack upward; long labels are cut; labels past the middle read back toward it. -->
 <Story name="Stacked and long" args={{ dots: stacked, label: 'Drafts', editable: true }} />
 
 <!-- Less height, for a panel. -->
 <Story name="Compact" args={{ dots: start, label: 'Drafts', editable: true, compact: true }} />
+
+<!-- One draft at each stretch: the idea, deep in the tangle, and on the way out. -->
+<Story name="Along the way" args={{ dots: lost, label: 'Drafts', editable: true }} />
 
 <Story name="Empty" args={{ dots: [], label: 'Drafts' }} />
 

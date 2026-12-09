@@ -11,9 +11,15 @@
 	 * networks, and starts as the post's own text; on the syndicate page it is the page.
 	 * Linked (the chain button), every network gets one text, measured by the tighter limit.
 	 * Unlinked, each has its own text and thread, side by side where there is room, and with
-	 * `mentions` each copy's mentions become that network's handles. Type @ for mention suggestions.
+	 * `mentions` each copy's mentions become that network's handles. Linked, the text is written once
+	 * and each network is sent its own copy: a table under it shows each mention's handle on each
+	 * network, filled from `mentions`, and any of them can be changed by hand. Type @ for mention suggestions.
 	 * With `photos`, every post shows the photos on it: drag one to any post of either thread, or
 	 * use a post's image button. A shared text carries one placement for both networks.
+	 * With `upload`, a post also takes pictures from the device: drop one on it, paste one into
+	 * it, or add one from its image button. They are the copies' alone.
+	 * With `warnings`, each post of a network that has content warnings (Mastodon) gets a button that
+	 * opens its own warning over its text; the warning counts toward that post's characters.
 	 */
 	const { Story } = defineMeta({ title: 'Composer/SocialCopies', component: SocialCopies, tags: ['!autodocs'] });
 	const both = [COPY_NETWORKS.bluesky, COPY_NETWORKS.mastodon];
@@ -43,13 +49,24 @@
 	let beside = $state({ bluesky: ['Three days in Lisbon. cc @caseyagollan.com', 'The stairwell at the hostel.', 'And the houses at dusk.'], mastodon: ['Three days in Lisbon, with more room to say so here: the harbour in the morning, the stairwell at the hostel. cc @caseyg@social.coop', 'And the houses at dusk.'] });
 	let besideLinked = $state(false);
 	let besidePhotos = $state(startPhotos(SAMPLE_PHOTOS.map((photo, index) => ({ ...photo, on: { bluesky: [0, 1, undefined, 2, undefined][index], mastodon: [0, 0, undefined, 1, undefined][index] } }))));
-	let swap = $state({ bluesky: ['How do you handle @ mentions when you POSSE? cc @caseyagollan.com'], mastodon: ['How do you handle @ mentions when you POSSE? cc @caseyagollan.com'] });
+	let swap = $state({ bluesky: ['How do you handle @ mentions when you POSSE? cc @caseyagollan.com and @indieweb.bsky.social'], mastodon: ['How do you handle @ mentions when you POSSE? cc @caseyagollan.com and @indieweb.bsky.social'] });
 	let swapLinked = $state(true);
 	let onePhoto = $state({ bluesky: ['The harbour this morning.'], mastodon: ['The harbour this morning.'] });
 	let onePhotoLinked = $state(true);
 	let onePhotos = $state(startPhotos(SAMPLE_PHOTOS.slice(0, 1)));
 	let more = $state({ bluesky: ['Following up: I ended up keeping a table of who is who on each network.', 'It is working well so far.'], mastodon: [''] });
 	let moreLinked = $state(true);
+	let warned = $state({ bluesky: ['Some AI\n\nNotes from the IndieWeb meetup, tidied up.', 'The slides are on the site.'], mastodon: ['Notes from the IndieWeb meetup, tidied up.', 'The slides are on the site.', 'Thanks to everyone who came.'] });
+	let warnedLinked = $state(false);
+	let warnedWarnings = $state({ mastodon: ['Some AI', '', 'Some AI'] });
+	let shots = $state({ bluesky: ['What the new settings look like.', 'And where to find them.'], mastodon: ['What the new settings look like.', 'And where to find them.'] });
+	let shotsLinked = $state(false);
+	let shotPhotos = $state(startPhotos(SAMPLE_PHOTOS.slice(0, 1).map(photo => ({ ...photo, on: {} }))));
+	// Stands in for the site's media host: the picture is read back as a data URL after a moment.
+	const upload = (file: File) => new Promise<string>((resolve) => { const reader = new FileReader(); reader.onload = () => setTimeout(() => resolve(String(reader.result)), 600); reader.readAsDataURL(file); });
+	let unwarned = $state({ bluesky: [note], mastodon: [note] });
+	let unwarnedLinked = $state(true);
+	let unwarnedWarnings = $state({ mastodon: [''] });
 </script>
 
 <Story name="One text for both">
@@ -100,6 +117,18 @@
 
 <Story asChild name="Mentions become each network's own">
 	<form class="wide"><SocialCopies networks={both} bind:threads={swap} bind:linked={swapLinked} {accounts} mentions={pairs} /></form>
+</Story>
+
+<Story asChild name="Adding your own pictures">
+	<form class="wide"><SocialCopies networks={both} bind:threads={shots} bind:linked={shotsLinked} bind:photos={shotPhotos} {upload} altLimit={1500} {accounts} /></form>
+</Story>
+
+<Story asChild name="Mastodon content warning">
+	<form class="wide"><SocialCopies networks={both} bind:threads={warned} bind:linked={warnedLinked} bind:warnings={warnedWarnings} warningDefaults={{ mastodon: 'Some AI' }} {accounts} /></form>
+</Story>
+
+<Story asChild name="Shared text, no content warning yet">
+	<form class="narrow"><SocialCopies networks={both} bind:threads={unwarned} bind:linked={unwarnedLinked} bind:warnings={unwarnedWarnings} warningDefaults={{ mastodon: 'Some AI' }} {accounts} /></form>
 </Story>
 
 <style>

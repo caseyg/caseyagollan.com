@@ -16,13 +16,17 @@
 		hideTitle?: boolean;
 		/** Which edge of the trigger the panel lines up with. */
 		align?: 'start' | 'end';
+		/** Which side of the trigger the panel opens on; it turns to the other where there is no room. */
+		side?: 'top' | 'bottom';
+		/** Keeps the panel's content in the page while it is closed, for form fields that are sent either way. */
+		keepMounted?: boolean;
 		open?: boolean;
 		/** Classes for the caller's sizing of the trigger and panel (use `:global`). */
 		triggerClass?: string;
 		panelClass?: string;
 	}
 
-	let { trigger, anchor, children, label, hideTitle = true, align = 'start', open = $bindable(false), triggerClass = '', panelClass = '' }: Props = $props();
+	let { trigger, anchor, children, label, hideTitle = true, align = 'start', side = 'bottom', keepMounted = false, open = $bindable(false), triggerClass = '', panelClass = '' }: Props = $props();
 
 	// In a toolbar the trigger is one of its buttons: the same tab stop, reached with the arrow keys.
 	const inToolbar = getContext('ui:toolbar') === true;
@@ -48,7 +52,7 @@
 	{:else if trigger}
 		<PopoverTrigger class="popover-trigger {triggerClass}" aria-label={label} title={label}>{@render trigger()}</PopoverTrigger>
 	{/if}
-	<PopoverContent class="popover-panel {panelClass}" side="bottom" {align} sideOffset={4} collisionPadding={8} anchor={anchor ?? undefined} finalFocus={trigger ? undefined : 'none'} onclick={onPanelClick}>
+	<PopoverContent class="popover-panel {panelClass}" {side} {align} {keepMounted} sideOffset={4} collisionPadding={8} anchor={anchor ?? undefined} finalFocus={trigger ? undefined : 'none'} onclick={onPanelClick}>
 		<PopoverTitle class={hideTitle ? 'visually-hidden' : 'popover-title'}>{label}</PopoverTitle>
 		{@render children()}
 	</PopoverContent>

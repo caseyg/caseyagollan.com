@@ -37,6 +37,8 @@ export interface Post {
 	/** Link cards for the post's own shared links, e.g. a Bluesky external embed. */
 	linkPreviews?: LinkPreview[];
 	properties?: Record<string, unknown[]>;
+	/** The statement the post's AI label is read from, worked out ahead where a list carries only the start of the post (`postAiStatement`). */
+	aiStatement?: string;
 	/** Sizes in pixels of the post's pictures, by address, measured when the site is built: an article's main image has one. */
 	imageSizes?: Record<string, { width: number; height: number }>;
 	indexActivities?: { type: 'like' | 'repost'; date: string; permalink: string; target?: string; network?: string; author?: string; dateSource?: string }[];

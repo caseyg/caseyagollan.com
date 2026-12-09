@@ -1,7 +1,7 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import WebmentionList from './WebmentionList.svelte';
-	import { backfeedThread, longWebmentionReply, webmentions } from '$lib/storybook/fixtures';
+	import { backfeedThread, longWebmentionReply, syndicatedThread, syndicatedThreadLinks, webmentions } from '$lib/storybook/fixtures';
 
 	const { Story } = defineMeta({ title: 'Site/Webmentions', component: WebmentionList, parameters: { docs: { story: { height: '640px' } } } });
 </script>
@@ -32,6 +32,13 @@
 <Story name="Bluesky thread" args={{ mentions: backfeedThread }} />
 
 <Story name="Bluesky thread with Webmentions" args={{ mentions: [...webmentions, ...backfeedThread] }} />
+
+<!-- A post sent as a thread: Casey's later posts in order and numbered, those nobody answered folded away. -->
+<Story name="Syndicated thread" args={{ mentions: syndicatedThread, syndication: syndicatedThreadLinks }} />
+
+<Story name="Syndicated thread open" args={{ mentions: syndicatedThread, syndication: syndicatedThreadLinks, threadOpen: true }} />
+
+<Story name="Syndicated thread, phone" args={{ mentions: syndicatedThread, syndication: syndicatedThreadLinks }} parameters={{ viewport: { defaultViewport: 'mobile1' } }} />
 
 <Story name="Long reply" args={{ mentions: [longWebmentionReply] }} />
 

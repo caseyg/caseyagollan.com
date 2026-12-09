@@ -14,6 +14,7 @@
 	import { contentDraftKey } from '$lib/draft-hill';
 	import Button from '$lib/components/ui/Button.svelte';
 	import ComposerToolbar from '$lib/components/composer/ComposerToolbar.svelte';
+	import WritingCount from '$lib/components/composer/WritingCount.svelte';
 	import PostOptions from '$lib/components/composer/PostOptions.svelte';
 	import FrontmatterProperties from '$lib/components/editor/FrontmatterProperties.svelte';
 	import MarkdownSource from '$lib/components/editor/MarkdownSource.svelte';
@@ -70,7 +71,8 @@
 	// Photos are shown as on the post; only their alt text is edited here.
 	let photos = $state(untrack(() => editor.photos.map((photo, index) => ({ ...photo, alt: initial.photoAlts?.[index] ?? photo.alt }))));
 	let slug = $state(untrack(() => initial.slug ?? decodeURIComponent(base.split('/')[4] ?? '')));
-	let showOptions = $state(untrack(() => initial.format !== 'markdown'));
+	let showOptions = $state(false);
+	let postOptions = $state<PostOptions>();
 	// The textarea stays the form field; the rich editor is a view over it, loaded in the browser only.
 	let Editor = $state<typeof import('$lib/components/MarkdownEditor.svelte').default>();
 	let source = $state(false);
@@ -192,7 +194,7 @@
 
 <svelte:head><title>Edit {kindLabel} — Casey Gollan</title></svelte:head>
 
-<ComposerBar close={{ href: editor.pull ? '/new/' : base, label: editor.pull ? 'Back to the composer' : 'Back to the post' }} title={editor.retype ? undefined : `Edit ${kindLabel}`} icon={kindIcon}>
+<ComposerBar close={{ href: editor.pull ? '/posts/edit/' : base, label: editor.pull ? 'Back to drafts' : 'Back to the post' }} title={editor.retype ? undefined : `Edit ${kindLabel}`} icon={kindIcon}>
 	{#if editor.retype}<PostTypeMenu kind={editor.retype.kind} verb="Edit" notes={typeNotes} onchange={retype} />{/if}
 	{#snippet tools()}
 		{#if unpublished}<HillMenu currentKey={contentDraftKey(base)} fresh={savedHere || !!form?.saved} />{/if}
@@ -221,7 +223,7 @@
 	{#if !reaction}
 		<input class="title" class:small={!name && kindLabel !== 'article'} name="name" bind:value={name} placeholder={kindLabel === 'article' ? 'Title' : 'Title (optional)'} aria-label="Title" autocomplete="off" />
 	{/if}
-	<FrontmatterProperties bind:properties bind:status bind:slug {savedSlug} address={base.slice(0, base.lastIndexOf('/', base.length - 2) + 1)} suggestedSlug={name} readOnly={editor.readOnly} published={editor.published} updated={editor.updated} />
+	<FrontmatterProperties bind:properties bind:status bind:slug {savedSlug} {photos} address={base.slice(0, base.lastIndexOf('/', base.length - 2) + 1)} suggestedSlug={name} readOnly={editor.readOnly} published={editor.published} updated={editor.updated} />
 	<AttachedPhotos bind:photos />
 	{#if rich && Editor}
 		<div class="rich"><Editor bind:this={richEditor} bind:value={content} label="Content" bare upload={reaction ? undefined : send} bind:uploading={placing} onerror={message => { uploadError = message; }} bind:mainImage={() => (picksMain ? properties.featured?.[0] ?? '' : undefined), src => { if (src) properties.featured = [src]; else { const { featured: _, ...rest } = properties; properties = rest; } }} /></div>
@@ -231,17 +233,15 @@
 	</div>
 	{#if editor.convertedFromHtml}<p class="hint">This post was stored as HTML. It opens as Markdown, and saving stores it as Markdown.</p>
 	{:else if format === 'html'}<p class="hint">This post uses HTML that has no Markdown equivalent, so it stays HTML.</p>{/if}
-	<div hidden={!showOptions}>
-		<PostOptions bind:format bind:source={() => (Editor ? source : undefined), next => { source = !!next; }} marked={/<ai[\s>]/.test(content)}
+	<PostOptions bind:this={postOptions} bind:open={showOptions} bind:format bind:source={() => (Editor ? source : undefined), next => { source = !!next; }} marked={/<ai[\s>]/.test(content)}
 			bind:attribution={() => properties['ai-attribution']?.[0] ?? '', next => { if (next) properties['ai-attribution'] = [next]; else { const { 'ai-attribution': _, ...rest } = properties; properties = rest; } }} />
-	</div>
 	<ComposerToolbar label="Post options">
 		{#if !reaction}
 			<Button variant="icon" icon="image" label="Add images" onclick={() => imageInput?.click()} />
 			<input bind:this={imageInput} class="visually-hidden" tabindex="-1" type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/avif" multiple onchange={event => { addPictures(event.currentTarget.files); event.currentTarget.value = ''; }} />
 		{/if}
-		<Button variant="icon" icon="sliders" label="Format" pressed={showOptions} onclick={() => { showOptions = !showOptions; }} />
-		{#snippet end()}<span class="count">{content.length || ''}</span>{/snippet}
+		<Button variant="icon" icon="sliders" label="Format" pressed={showOptions} {...postOptions?.trigger} />
+		{#snippet end()}<WritingCount text={content} />{/snippet}
 	</ComposerToolbar>
 </form>
 <p class="hint footer">
@@ -260,7 +260,6 @@
 	.title { font-size: var(--fs-2xl); font-weight: var(--fw-semibold); line-height: var(--lh-tight); letter-spacing: var(--tracking-tight); }
 	.title.small { font-size: var(--fs-lg); font-weight: var(--fw-regular); }
 	.rich { margin: var(--space-1) 0; }
-	.count { min-width: 2.5rem; color: var(--text-muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; text-align: right; }
 	.hint { margin: var(--space-1) 0; color: var(--text-muted); font-size: var(--fs-sm); line-height: var(--lh-normal); }
 	.footer { margin-top: var(--space-4); font-size: var(--fs-xs); }
 </style>

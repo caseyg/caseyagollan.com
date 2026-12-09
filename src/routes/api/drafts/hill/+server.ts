@@ -5,6 +5,7 @@ import { ProtocolError } from '$lib/server/publishing/auth';
 import { createDraftStore } from '$lib/server/publishing/composer';
 import { draftsConfig, publishingConfig } from '$lib/server/publishing/config';
 import { listContentDrafts } from '$lib/server/publishing/content-drafts';
+import { bundledDraftPaths } from '$lib/server/bundled-drafts';
 import { editorSession, validateEditorSubmission } from '$lib/server/publishing/syndication-editor';
 
 const PRIVATE = { 'cache-control': 'no-store', vary: 'Cookie' };
@@ -28,7 +29,7 @@ export const GET: RequestHandler = async ({ request, url, platform }) => {
 		const drafts = draftsConfig(env);
 		const store = drafts ? createDraftStore(drafts) : undefined;
 		const before = JSON.stringify(file.items);
-		({ file, error } = await refreshHill(file, { composer: store ? () => store.list() : undefined, content: () => listContentDrafts(config) }));
+		({ file, error } = await refreshHill(file, { composer: store ? () => store.list() : undefined, content: () => listContentDrafts(config, fetch, bundledDraftPaths()) }));
 		if (!error || JSON.stringify(file.items) !== before) await writeHill(bucket, file);
 	}
 	return Response.json({ owner: true, canSave: !!bucket, csrf: session.csrf, items: file.items, ...(error ? { error } : {}) }, { headers: PRIVATE });

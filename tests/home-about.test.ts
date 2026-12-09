@@ -102,3 +102,15 @@ describe('the homepage sections in the content repository', () => {
 		expect(same.puts).toEqual([]);
 	});
 });
+
+describe('the Mastodon profile', () => {
+	test('is found by its address, whatever its label says', async () => {
+		const { mastodonProfile, fediverseHandle } = await import('../src/lib/identity');
+		const identity = { name: 'Casey', url: 'https://caseyagollan.com/', photo: '', note: '', profiles: [
+			{ label: '🦋 Bluesky', href: 'https://bsky.app/profile/caseyagollan.com' },
+			{ label: '🐘 Mastodon', href: 'https://social.coop/@caseyg' }
+		] };
+		expect(mastodonProfile(identity as never)).toEqual({ href: 'https://social.coop/@caseyg', origin: 'https://social.coop', host: 'social.coop', user: 'caseyg' });
+		expect(fediverseHandle(identity as never)).toBe('@caseyg@social.coop');
+	});
+});

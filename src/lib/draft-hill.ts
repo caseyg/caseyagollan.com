@@ -1,6 +1,6 @@
 /**
- * The drafts hill chart: where each unpublished post stands, from "figuring it out" (left of the
- * top) to "getting it done" (right of it), as Basecamp draws scopes of work. Casey sets the
+ * The drafts hill chart, drawn as a messy middle: where each unpublished post stands on the way
+ * from "had an idea", through a tangle of loops, to "send tweet". Casey sets the
  * places by hand; visitors see dots and, on hover, titles. Everything here is pure.
  */
 
@@ -15,7 +15,7 @@ export interface HillDraft {
 
 /** A draft with its place on the hill. The list's order is the owner's order. */
 export interface HillItem extends HillDraft {
-	/** 0 (just started) to 100 (done); 50 is the top. */
+	/** 0 (just started) to 100 (done): how far along the scribble. */
 	x: number;
 	hidden: boolean;
 }
@@ -37,11 +37,107 @@ const MAX_KEY = 300;
 
 export const clampX = (x: number): number => Math.round(Math.min(100, Math.max(0, Number.isFinite(x) ? x : 0)) * 10) / 10;
 
-/** The hill's height (0 to 1) at a place: a smooth bell that meets the ground at both ends. */
-export const hillHeight = (x: number): number => 0.5 - 0.5 * Math.cos((2 * Math.PI * clampX(x)) / 100);
+/** The box the messy middle is drawn in: four times as wide as it is high. */
+export const MESS_W = 400;
+export const MESS_H = 100;
 
-/** Which side of the hill a place is on, in words. */
-export const hillSide = (x: number): string => (x < 50 ? 'figuring it out' : x > 50 ? 'getting it done' : 'at the top');
+/** The three stops along the way, in order. */
+export const MESS_LABELS = ['Had an idea', 'No fucking idea what I was even trying to say', 'Send tweet'] as const;
+
+const TAU = 2 * Math.PI;
+const smooth = (from: number, to: number, t: number): number => {
+	const u = Math.min(1, Math.max(0, (t - from) / (to - from)));
+	return u * u * (3 - 2 * u);
+};
+
+/**
+ * The scribble, sampled densely in the box: a wobbly line out of the idea, a tangle of loops that
+ * doubles back on itself (two wheels turning against each other at drifting speeds), then a clean
+ * run to the end. Fixed, so a place always lands on the same spot.
+ */
+function scribble(samples = 2400): [number, number][] {
+	const raw: [number, number][] = [];
+	let slow = 0;
+	let fast = 0;
+	for (let i = 0; i <= samples; i++) {
+		const s = i / samples;
+		const mess = smooth(0.1, 0.24, s) * (1 - smooth(0.78, 0.9, s));
+		const back = s > 0.2 && s < 0.8 ? Math.sin((TAU * (s - 0.2)) / 0.6) : 0;
+		const cx = 6 + 388 * s - 55 * back;
+		const cy = 58 - 18 * s + 1.5 * (1 - mess) * Math.sin(TAU * 11 * s) + mess * (12 * Math.sin(TAU * 1.7 * s + 0.8) + 6 * Math.sin(TAU * 4.6 * s + 2));
+		slow += (TAU / samples) * (3 + 15 * mess);
+		fast += (TAU / samples) * (3 + 40 * mess * (0.8 + 0.4 * Math.sin(TAU * 2.2 * s)) * (1 + 0.7 * Math.exp(-(((s - 0.5) / 0.09) ** 2))));
+		const r1 = mess * (16 + 6 * Math.sin(TAU * 1.9 * s + 1));
+		const r2 = mess * (9 + 5 * Math.sin(TAU * 3.3 * s + 2));
+		raw.push([cx + 1.3 * (r1 * Math.sin(slow) - r2 * Math.sin(fast)), cy - r1 * Math.cos(slow) + r2 * Math.cos(fast)]);
+	}
+	const ys = raw.map(([, y]) => y);
+	const low = Math.min(...ys);
+	const high = Math.max(...ys);
+	return raw.map(([x, y]) => [x, 8 + ((y - low) / (high - low)) * (MESS_H - 16)]);
+}
+
+let track: [number, number][] | undefined;
+/**
+ * The scribble at every tenth of a place (1001 points). The idea is the first tenth, the mess the
+ * next eight, sending it the last tenth; within each, places are evenly spaced along the line, so
+ * dragging moves at one speed.
+ */
+export function messTrack(): [number, number][] {
+	if (track) return track;
+	const raw = scribble(2400);
+	const along = [0];
+	for (let i = 1; i < raw.length; i++) along.push(along[i - 1] + Math.hypot(raw[i][0] - raw[i - 1][0], raw[i][1] - raw[i - 1][1]));
+	// Where the tangle starts and stops, as lengths along the line (the scribble's tenth and ninth tenths).
+	const stops = [0, along[240], along[2160], along[2400]];
+	const out: [number, number][] = [];
+	let at = 0;
+	for (let step = 0; step <= 1000; step++) {
+		const stage = step <= 100 ? 0 : step < 900 ? 1 : 2;
+		const [first, last] = [[0, 100], [100, 900], [900, 1000]][stage];
+		const want = stops[stage] + ((step - first) / (last - first)) * (stops[stage + 1] - stops[stage]);
+		while (at < raw.length - 2 && along[at + 1] < want) at++;
+		const span = along[at + 1] - along[at] || 1;
+		const t = Math.min(1, Math.max(0, (want - along[at]) / span));
+		out.push([raw[at][0] + (raw[at + 1][0] - raw[at][0]) * t, raw[at][1] + (raw[at + 1][1] - raw[at][1]) * t]);
+	}
+	return (track = out);
+}
+
+/** Where a place (0 to 100) is drawn, in the box. */
+export function messPoint(x: number): { x: number; y: number } {
+	const [px, py] = messTrack()[Math.round(clampX(x) * 10)];
+	return { x: px, y: py };
+}
+
+/** The scribble as an SVG path, scaled to a box of this size. */
+export function messPath(width = MESS_W, height = MESS_H, every = 2): string {
+	const points = messTrack().filter((_, index) => index % every === 0 || index === 1000);
+	return points.map(([x, y], index) => `${index ? 'L' : 'M'}${((x / MESS_W) * width).toFixed(1)} ${((y / MESS_H) * height).toFixed(1)}`).join(' ');
+}
+
+/**
+ * The place on the scribble a pointer at (px, py), in the box, most likely means. Where strands
+ * cross, it keeps to the strand the dot is already on (`from`), so a drag winds through the loops;
+ * a strand clearly nearer the pointer still wins, so a long pull can cut across the tangle.
+ */
+export function nearestPlace(px: number, py: number, from: number): number {
+	const points = messTrack();
+	let best = clampX(from);
+	let cost = Infinity;
+	points.forEach(([x, y], index) => {
+		const place = index / 10;
+		const here = Math.hypot(x - px, y - py) + 0.35 * Math.abs(place - from);
+		if (here < cost) {
+			cost = here;
+			best = place;
+		}
+	});
+	return clampX(best);
+}
+
+/** Which stretch a place is on: 0 the idea, 1 the mess, 2 sending it. */
+export const messStage = (x: number): 0 | 1 | 2 => (x < 10 ? 0 : x > 90 ? 2 : 1);
 
 export const composerDraftKey = (id: string): string => `c:${id}`;
 export const contentDraftKey = (path: string): string => `p:${path}`;

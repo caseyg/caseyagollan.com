@@ -90,3 +90,34 @@ export const widePicture = { url: stand(1438, 312), alt: 'A screenshot of a para
 export const tallPicture = { url: stand(695, 909), alt: 'A tall drawing', width: 695, height: 909 };
 /** A wide picture whose size nobody measured: the browser finds it out. */
 export const unmeasuredPicture = { url: stand(1200, 400), alt: 'A wide picture' };
+
+/** A post that went out as a six-post thread on both networks, as Bridgy and the direct read send it back. */
+const threadText = ['', 'I wrote about collecting typefaces: https://caseyagollan.com/2026/01/10/storybook-note/', 'In a world of sameness, I’ve found myself craving ransom notes.', 'Cut-and-paste notes were, in the movies, a way to avoid the individuality of handwriting.', 'So I tried to collect a typeface from every AI lab.', 'As it turns out, an agent can’t steal fonts from an AI lab. Others refused too.', 'Ultimately, one was my willing accomplice. So I guess it makes sense.'];
+const threadCopy = (network: 'bluesky' | 'mastodon', index: number): StoredMention => {
+	const url = network === 'bluesky' ? `https://bsky.app/profile/caseyagollan.com/post/3t${index}` : `https://social.coop/@caseyg/90${index}`;
+	return {
+		id: 300 - index - (network === 'mastodon' ? 10 : 0), kind: 'reply', target: '/2026/01/10/storybook-note/', url, source: `https://brid.gy/comment/${network}/${index}`,
+		author: { name: 'Casey Gollan', url: network === 'bluesky' ? 'https://bsky.app/profile/caseyagollan.com' : 'https://social.coop/@caseyg', photo: '' },
+		published: '2026-01-11T09:00:00-05:00', html: `<p>${threadText[index]}</p>`
+	};
+};
+export const syndicatedThreadLinks = [1, 2, 3, 4, 5, 6].flatMap((i) => [`https://bsky.app/profile/caseyagollan.com/post/3t${i}`]).concat([1, 2, 3, 4, 5, 6].map((i) => `https://social.coop/@caseyg/90${i}`));
+/** Favorites and reposts on particular thread posts, addressed as Bridgy and the direct read write them. */
+const reactionOn = (id: number, kind: 'like' | 'repost', name: string, network: 'bluesky' | 'mastodon', index: number): StoredMention => {
+	const post = threadCopy(network, index).url;
+	const handle = name.toLowerCase().replace(/\W/g, '');
+	const fragment = network === 'bluesky' ? `#${kind === 'like' ? 'liked_by' : 'reposted_by'}_did:plc:${handle}` : `#${kind === 'like' ? 'favorited-by' : 'reblogged-by'}-${id}`;
+	return { ...nativeOf(id, network, kind, name), url: `${post}${fragment}`, source: `${post}${fragment}` };
+};
+const threadReactions = [
+	reactionOn(40, 'like', 'Grant Ink', 'bluesky', 1), reactionOn(41, 'like', 'Grant Ink', 'bluesky', 3), reactionOn(42, 'like', 'Grant Ink', 'bluesky', 4), reactionOn(43, 'like', 'Grant Ink', 'bluesky', 5),
+	reactionOn(44, 'repost', 'Grant Ink', 'bluesky', 1), reactionOn(45, 'like', 'Jo Park', 'bluesky', 1), reactionOn(46, 'like', 'Lou Grant', 'mastodon', 6), reactionOn(47, 'repost', 'Pia Lund', 'mastodon', 5)
+];
+const threadReply = nativeReply(31, 'bluesky', 'Mo Diaz', 'The ransom note bit is great. Which lab said yes?', threadCopy('bluesky', 5));
+export const syndicatedThread: StoredMention[] = [
+	...[1, 2, 3, 4, 5, 6].flatMap((i) => [{ ...threadCopy('bluesky', i), network: 'bluesky' as const, thread: i }, { ...threadCopy('mastodon', i), network: 'mastodon' as const, thread: i }]),
+	threadReply,
+	nativeReply(32, 'bluesky', 'Casey Gollan', 'You’ll have to read to the end 🙂', threadReply),
+	nativeReply(33, 'mastodon', 'Nia Shah', 'Love this one.'),
+	...threadReactions
+];

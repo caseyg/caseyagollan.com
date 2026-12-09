@@ -432,3 +432,72 @@ test('a post sent before the site kept ids is found again from its link, and an 
  expect(statuses).toEqual(['Two<55', 'Three<61']);
  expect((readDocument(app.content()).properties.syndication as string[])).toEqual(['https://social.coop/@caseyg/55', 'https://social.coop/@caseyg/61', 'https://social.coop/@caseyg/62']);
 });
+
+test('Mastodon’s content warning can be written on each post, kept on the post, sent, and taken off', async () => {
+ const { saveEditorThread } = await import('../src/lib/server/publishing/syndication-editor');
+ const ai = '---\ndate: 2026-11-06T12:00:00-05:00\n---\nMine, all of these words. <ai by="Claude Fable 5.2">Not mine.</ai>';
+ const app = setup(ai), original = parsePost(ai, 'notes', '2026-11-06-note.md');
+ const publication = await publicationForPost(original, app.config.me);
+ // The page starts from the site's own warning, in the AI label's words, on every post.
+ const mastodon = (await editorDestinations(app.config, original)).find(d => d.service === 'mastodon')!;
+ expect(mastodon.warning).toBe('Some AI');
+ expect(mastodon.warnings).toEqual(['Some AI']);
+ expect(mastodon.draft).not.toContain('Some AI');
+ expect((await editorDestinations(app.config, original)).find(d => d.service === 'bluesky')!.warnings).toBeUndefined();
+ // Left as it was on every post, nothing is stored.
+ await saveEditorThread(app.config, original, publication.revision, { mastodon: ['A', 'B'] }, undefined, app.gitFetch, ['Some AI', 'Some AI']);
+ expect(readDocument(app.content()).properties['syndication-content-warning-mastodon']).toBeUndefined();
+ // One per post when they differ; the same on every post is kept once.
+ await saveEditorThread(app.config, original, publication.revision, { mastodon: ['A', 'B', 'C'] }, undefined, app.gitFetch, ['  Spoilers:\n the ending ', '', '']);
+ expect(readDocument(app.content()).properties['syndication-content-warning-mastodon']).toEqual(['Spoilers: the ending', '']);
+ const saved = parsePost(app.content(), 'notes', '2026-11-06-note.md');
+ const kept = await publicationForPost(saved, app.config.me);
+ expect(kept.revision).toBe(publication.revision);
+ expect(kept.warnings).toEqual({ mastodon: ['Spoilers: the ending', ''] });
+ // Each post of the thread shows its own, a post past the end taking the last.
+ expect((await editorDestinations(app.config, parsePost(app.content().replace('---\nMine', 'syndication-thread-mastodon:\n  - A\n  - B\n  - C\n---\nMine'), 'notes', '2026-11-06-note.md'))).find(d => d.service === 'mastodon')!.warnings).toEqual(['Spoilers: the ending', '', '']);
+ await saveEditorThread(app.config, saved, publication.revision, { mastodon: ['A', 'B'] }, undefined, app.gitFetch, ['CW', 'CW']);
+ expect(readDocument(app.content()).properties['syndication-content-warning-mastodon']).toEqual(['CW']);
+ // Sent as written, post by post.
+ const bodies: URLSearchParams[] = [];
+ const publicFetch = async (_url: string, init?: RequestInit) => { bodies.push(new URLSearchParams(String(init?.body))); return Response.json({ id: `m${bodies.length}`, url: `https://social.coop/@caseyg/${bodies.length}` }); };
+ const fresh = setup(ai);
+ await sendEditorDrafts(fresh.config, original, publication.revision, ['mastodon'], { mastodon: ['One', 'Two', 'Three'] }, { publicFetch, gitFetch: fresh.gitFetch, warning: ['Spoilers', '', 'Some AI'] });
+ expect(bodies.map(body => body.get('spoiler_text'))).toEqual(['Spoilers', null, 'Some AI']);
+ expect(readDocument(fresh.content()).properties['syndication-content-warning-mastodon']).toEqual(['Spoilers', '', 'Some AI']);
+ // A warning counts toward its own post's 500 characters.
+ const long = setup(ai);
+ await expect(sendEditorDrafts(long.config, original, publication.revision, ['mastodon'], { mastodon: ['ok', 'x'.repeat(490)] }, { publicFetch: async () => Response.json({}), gitFetch: long.gitFetch, warning: ['', 'Twenty characters ok'] })).rejects.toMatchObject({ status: 422 });
+ const fits = setup(ai);
+ await sendEditorDrafts(fits.config, original, publication.revision, ['mastodon'], { mastodon: ['x'.repeat(490), 'ok'] }, { publicFetch, gitFetch: fits.gitFetch, warning: ['', 'Twenty characters ok'] });
+});
+
+test('automatic delivery sends the post’s own Mastodon warnings, and Bluesky keeps the site’s', async () => {
+ const { warningsFor } = await import('../src/lib/server/publishing/delivery');
+ const event = { warning: 'Some AI', warnings: { mastodon: ['Spoilers', ''] } };
+ expect(warningsFor(event, 'mastodon')).toEqual(['Spoilers', '']);
+ expect(warningsFor(event, 'bluesky')).toBeUndefined();
+ expect(warningsFor({}, 'mastodon')).toBeUndefined();
+ // A post past the end takes the last warning; an empty one sends none.
+ const sent: URLSearchParams[] = [];
+ await syndicate('mastodon', { url: 'https://example.com/a/', text: 'x', published: '2026-11-06', idempotencyKey: 'k', thread: ['1', '2', '3'], warning: 'Some AI', postWarnings: ['', 'Spoilers'] }, { mastodon: { instance: 'https://social.coop', token: 't' } }, async (_url, init) => { sent.push(new URLSearchParams(String(init?.body))); return Response.json({ id: String(sent.length), url: `https://social.coop/@caseyg/${sent.length}` }); });
+ expect(sent.map(body => body.get('spoiler_text'))).toEqual([null, 'Spoilers', 'Spoilers']);
+});
+
+test('a picture uploaded for the copies alone is placed, kept with them, and offered again', async () => {
+ const { saveEditorThread, ownMedia } = await import('../src/lib/server/publishing/syndication-editor');
+ const app = setup(), publication = await publicationForPost(post, app.config.me);
+ const config = { ...app.config, mediaBaseUrl: 'https://files.example.com/publishing/' };
+ const shot = 'https://files.example.com/publishing/2026/12/shot.png';
+ expect(ownMedia(config)(shot)).toBe(true);
+ for (const other of ['https://elsewhere.example/shot.png', 'https://files.example.com/other/shot.png', 'http://files.example.com/publishing/shot.png', `${shot}?x=1`]) expect(ownMedia(config)(other)).toBe(false);
+ await saveEditorThread(config, post, publication.revision, { bluesky: ['A', 'B'], mastodon: ['A', 'B'] }, [{ url: shot, alt: 'The settings screen', on: { bluesky: 1, mastodon: 1 } }], app.gitFetch);
+ const properties = readDocument(app.content()).properties;
+ expect(properties['syndication-photo']).toEqual([{ value: shot, alt: 'The settings screen' }]);
+ expect(properties['syndication-photo-post']).toEqual([1]);
+ expect(properties.photo).toBeUndefined();
+ const saved = await publicationForPost(parsePost(app.content(), 'notes', '2026-11-06-note.md'), app.config.me);
+ expect(saved.photos).toEqual([{ url: shot, alt: 'The settings screen', post: 1 }]);
+ // A picture from anywhere else is refused.
+ await expect(saveEditorThread(config, post, publication.revision, { bluesky: ['A'] }, [{ url: 'https://elsewhere.example/shot.png', alt: '', on: { bluesky: 0 } }], app.gitFetch)).rejects.toMatchObject({ status: 422 });
+});

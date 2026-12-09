@@ -10,6 +10,8 @@ export type DeliveryEvent = {
  thread?: string[];
  /** Said over each social copy when an AI wrote some of the post's words. */
  warning?: string;
+ /** A network's own content warning for each post, sent there in place of `warning`; an empty one means none. */
+ warnings?: Partial<Record<'mastodon', string[]>>;
  /** A network's own stored copy, sent there in place of `thread`. */
  threads?: Partial<Record<'mastodon' | 'bluesky', string[]>>;
 };

@@ -2,6 +2,7 @@
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import PostOptions from './PostOptions.svelte';
 	import AttributionOptions from '$lib/storybook/AttributionOptions.svelte';
+	import FloatingOptions from '$lib/storybook/FloatingOptions.svelte';
 
 	const { Story } = defineMeta({ title: 'Composer/PostOptions', component: PostOptions, tags: ['!autodocs'] });
 </script>
@@ -13,6 +14,11 @@
 
 <Story asChild name="With a slug and a date">
 	<div style="max-width: 40rem"><PostOptions format="markdown" source slug="mentions-across-sites" published="2026-12-03T11:26" timeZone="America/New_York" /></div>
+</Story>
+
+<!-- In the composers the options float over the page from the sliders button, wherever the page is scrolled to. -->
+<Story asChild name="Floating">
+	<FloatingOptions />
 </Story>
 
 <!-- The post's AI Attribution statement, asked one question at a time: each row appears once the one before it has an answer, and "Entirely human" asks nothing more. Under the options, what the answers write as they change: the YAML line, the toolkit's icons, the hashtag, and the chip on the post. -->

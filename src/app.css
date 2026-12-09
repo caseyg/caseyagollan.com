@@ -201,6 +201,9 @@
 	--surface-2: rgb(255 255 255 / 0.15);
 	--surface-3: rgb(255 255 255 / 0.22);
 	--surface-sunken: rgb(0 0 0 / 0.18);
+	/* Charts: the white ink for what is Casey's own, a dark one for what is set apart, such as other people's posts. */
+	--chart-ink: var(--text-primary);
+	--chart-aside: rgb(0 0 0 / 0.28);
 
 	/* Type */
 	--font-sans: ff-dagny-web-pro, 'Dagny Fallback', system-ui, -apple-system, sans-serif;

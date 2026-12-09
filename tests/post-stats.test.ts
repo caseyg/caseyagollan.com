@@ -58,19 +58,33 @@ describe('postStats', () => {
 
 	test('a month per bucket from the first post to this month', () => {
 		expect(stats.months).toHaveLength(36);
-		expect(stats.months[0]).toMatchObject({ label: 'January 2024', tick: '2024', values: [2, 1] });
-		expect(stats.months.at(-1)).toMatchObject({ label: 'December 2026', values: [1, 1] });
+		// One series per kind, own kinds first in a fixed order, then other people's posts set aside.
+		expect(stats.series).toEqual([{ name: 'Photos' }, { name: 'Notes' }, { name: 'Quotes' }, { name: 'Articles' }, { name: 'Likes', aside: true }, { name: 'Reposts', aside: true }]);
+		expect(stats.months[0]).toMatchObject({ label: 'January 2024', tick: '2024', values: [0, 0, 1, 1, 0, 1] });
+		expect(stats.months.at(-1)).toMatchObject({ label: 'December 2026', values: [0, 1, 0, 0, 1, 0] });
 		expect(stats.months.at(-1)!.tick).toBeUndefined();
 		expect(stats.months.filter((m) => m.tick).map((m) => m.tick)).toEqual(['2024', '2025', '2026']);
-		expect(stats.wordMonths[0].values).toEqual([906]);
+		expect(stats.wordSeries).toEqual([{ name: 'Photos' }, { name: 'Notes' }, { name: 'Quotes' }, { name: 'Articles' }]);
+		expect(stats.wordMonths[0].values).toEqual([0, 0, 6, 900]);
 	});
 
 	test('a bar names its posts, newest first, and opens its month in the archive', () => {
 		// The repost has no words of its own to show here, so it is counted, not named.
-		expect(stats.months[0]).toMatchObject({ href: '/2024/01/', tips: [{ items: [{ icon: '❝', text: 'D' }, { icon: '📄', text: 'C' }], more: 0 }, { items: [], more: 1 }] });
-		expect(stats.wordMonths[0].tips).toEqual([{ items: [{ icon: '❝', text: 'D' }, { icon: '📄', text: 'C' }], more: 0 }]);
+		const none = { items: [], more: 0 };
+		expect(stats.months[0]).toMatchObject({ href: '/2024/01/', tips: [none, none, { items: [{ icon: '❝', text: 'D' }], more: 0 }, { items: [{ icon: '📄', text: 'C' }], more: 0 }, none, { items: [], more: 1 }] });
+		expect(stats.wordMonths[0].tips).toEqual([none, none, { items: [{ icon: '❝', text: 'D' }], more: 0 }, { items: [{ icon: '📄', text: 'C' }], more: 0 }]);
 		// A month with no posts has nothing to open.
-		expect(stats.months[1]).toEqual({ label: 'February 2024', values: [0, 0] });
+		expect(stats.months[1]).toEqual({ label: 'February 2024', values: [0, 0, 0, 0, 0, 0] });
+	});
+
+	test('kinds past the named ones share a series, or keep their name when alone', () => {
+		const one = postStats({ ...data, entries: [...data.entries, entry('2026-12-01', 'video', { w: 3 })] }, NOW);
+		expect(one.series.map(({ name }) => name)).toEqual(['Photos', 'Notes', 'Quotes', 'Articles', 'Videos', 'Likes', 'Reposts']);
+		const two = postStats({ ...data, entries: [...data.entries, entry('2026-12-01', 'video'), entry('2026-12-02', 'checkin')] }, NOW);
+		expect(two.series.map(({ name }) => name)).toContain('Other');
+		expect(two.months.at(-1)!.values[4]).toBe(2);
+		// Kinds with no words stay out of the words chart.
+		expect(two.wordSeries.map(({ name }) => name)).not.toContain('Other');
 	});
 
 	test('a row’s strip has a mark for each month with posts', () => {

@@ -438,6 +438,13 @@ describe('Micropub post list (q=source without url)', () => {
     expect((await app.send({ properties: { content: ['x'], 'syndication-photo-post-bluesky': [-2] } })).status).toBe(400);
     // Pictures from the text that the copies carry: an https URL, or one with its alt text.
     expect((await app.send({ action: 'update', url, replace: { 'syndication-photo': ['https://files.example.com/x.png', { value: 'https://files.example.com/y.png', alt: 'Y' }] } })).status).toBe(204);
+    // Mastodon's own content warning, one per post: an empty one sends that post with no warning.
+    expect((await app.send({ action: 'update', url, replace: { 'syndication-content-warning-mastodon': ['Spoilers'] } })).status).toBe(204);
+    expect(readDocument(app.files.get('notes/2026-11-06-thread.md')!.content).properties['syndication-content-warning-mastodon']).toEqual(['Spoilers']);
+    expect((await app.send({ action: 'update', url, replace: { 'syndication-content-warning-mastodon': [''] } })).status).toBe(204);
+    expect(readDocument(app.files.get('notes/2026-11-06-thread.md')!.content).properties['syndication-content-warning-mastodon']).toEqual(['']);
+    expect((await app.send({ action: 'update', url, replace: { 'syndication-content-warning-mastodon': ['Spoilers', ''] } })).status).toBe(204);
+    for (const bad of [[], Array(21).fill('a'), ['x'.repeat(501)], [{ html: 'x' }]]) expect((await app.send({ properties: { content: ['x'], 'syndication-content-warning-mastodon': bad } })).status).toBe(400);
     for (const bad of [['http://files.example.com/x.png'], ['not a url'], [{ alt: 'no address' }]]) expect((await app.send({ properties: { content: ['x'], 'syndication-photo': bad } })).status).toBe(400);
     for (const bad of [{ 'syndication-thread': [''] }, { 'syndication-thread': Array(21).fill('x') }, { 'syndication-thread': [{ html: 'x' }] }, { 'syndication-photo-post': [-1] }, { 'syndication-photo-post': ['first'] }])
       expect((await app.send({ properties: { content: ['x'], ...bad } })).status).toBe(400);

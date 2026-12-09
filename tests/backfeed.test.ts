@@ -48,7 +48,7 @@ function networks(seen: string[] = []) {
 		if (url.pathname === '/api/v1/statuses/100/context') {
 			const ann = account('ann');
 			return ok({ descendants: [
-				// Casey's own next thread post is the post, not a reply; its replies move to the top.
+				// Casey's own next thread post is numbered as the thread, and its replies sit under it.
 				status('101', '100', casey, 'https://social.coop/@caseyg/101'),
 				status('200', '100', ann),
 				status('201', '200', casey, 'https://social.coop/@caseyg/201'),
@@ -62,6 +62,9 @@ function networks(seen: string[] = []) {
 			return ok([account('ann'), account('bo')], { link: '<https://social.coop/api/v1/statuses/100/favourited_by?limit=80&max_id=9>; rel="next"' });
 		}
 		if (url.pathname === '/api/v1/statuses/100/reblogged_by') return ok([account('bo')]);
+		// The thread's second post: Bo liked both posts, Gus only this one.
+		if (url.pathname === '/api/v1/statuses/101/favourited_by') return ok([account('bo'), account('gus')]);
+		if (url.pathname === '/api/v1/statuses/101/reblogged_by') return ok([account('gus')]);
 		if (url.pathname.endsWith('/app.bsky.feed.getPostThread')) {
 			return ok({ thread: node(bpost('3root', me, 'root'), [
 				node(bpost('3dee', author('dee'), 'first!'), [node(bpost('3me', me, 'thanks dee'), [node(bpost('3eve', author('eve'), 'deep'))])]),
@@ -69,8 +72,9 @@ function networks(seen: string[] = []) {
 				{ $type: 'app.bsky.feed.defs#blockedPost', uri: 'at://x' }
 			]) });
 		}
-		if (url.pathname.endsWith('/app.bsky.feed.getLikes')) return ok({ likes: [{ actor: author('dee'), createdAt: '2026-07-11T16:00:00Z' }] });
-		if (url.pathname.endsWith('/app.bsky.feed.getRepostedBy')) return ok({ repostedBy: [author('fay')] });
+		const later = url.searchParams.get('uri') === `at://${DID}/app.bsky.feed.post/3two`;
+		if (url.pathname.endsWith('/app.bsky.feed.getLikes')) return ok({ likes: later ? [{ actor: author('dee') }, { actor: author('hal') }] : [{ actor: author('dee'), createdAt: '2026-07-11T16:00:00Z' }] });
+		if (url.pathname.endsWith('/app.bsky.feed.getRepostedBy')) return ok({ repostedBy: later ? [] : [author('fay')] });
 		return new Response('not found', { status: 404 });
 	}) as unknown as typeof fetch;
 }
@@ -95,9 +99,11 @@ describe('social copies', () => {
 });
 
 describe('reading a post’s responses', () => {
-	test('nests replies, skips Casey’s own thread posts, private and hidden replies', async () => {
+	test('nests replies, numbers Casey’s own thread posts, skips private and hidden replies', async () => {
 		const responses = await readTarget(target, DID, networks());
-		const replies = responses.filter((r) => r.kind === 'reply');
+		const thread = responses.filter((r) => r.thread);
+		expect(thread.map((r) => [r.url, r.thread, r.parent])).toEqual([['https://social.coop/@caseyg/101', 2, undefined]]);
+		const replies = responses.filter((r) => r.kind === 'reply' && !r.thread);
 		const urls = replies.map((r) => r.url);
 		expect(urls).not.toContain('https://social.coop/@caseyg/101');
 		expect(urls).not.toContain('https://mastodon.example/@cy/204');
@@ -106,16 +112,62 @@ describe('reading a post’s responses', () => {
 		expect(byUrl.get('https://mastodon.example/@ann/200')?.parent).toBeUndefined();
 		expect(byUrl.get('https://social.coop/@caseyg/201')?.parent).toBe('https://mastodon.example/@ann/200');
 		expect(byUrl.get('https://mastodon.example/@ann/202')?.parent).toBe('https://social.coop/@caseyg/201');
-		// A reply to Casey's second thread post is a reply to the post.
-		expect(byUrl.get('https://mastodon.example/@bo/203')?.parent).toBeUndefined();
+		// A reply to Casey's second thread post sits under that post.
+		expect(byUrl.get('https://mastodon.example/@bo/203')?.parent).toBe('https://social.coop/@caseyg/101');
 		const eve = replies.find((r) => r.url.endsWith('/3eve'))!;
 		expect(eve.parent).toBe('https://bsky.app/profile/caseyagollan.com/post/3me');
 		expect(eve).toMatchObject({ network: 'bluesky', author: { name: 'EVE', url: 'https://bsky.app/profile/eve.bsky.social' } });
 		expect(eve.id).toBe(nativeId(eve.url));
 		expect(eve.id).toBeGreaterThanOrEqual(NATIVE_ID_BASE);
 
+		// Bo liked both Mastodon posts and keeps a like on each; Gus liked and boosted only the second.
+		expect(responses.filter((r) => r.kind === 'like').map((r) => r.author.name).sort()).toEqual(['ANN', 'BO', 'BO', 'DEE', 'GUS', 'PAGE2']);
+		expect(responses.filter((r) => r.kind === 'repost').map((r) => r.author.name).sort()).toEqual(['BO', 'FAY', 'GUS']);
+		expect(countMentions(responses).like).toBe(6);
+	});
+
+	test('reads likes and reposts on every post of a thread, each kept with its post', async () => {
+		const seen: string[] = [];
+		const thread = { ...target, syndication: [...target.syndication, 'https://bsky.app/profile/caseyagollan.com/post/3two'] };
+		const responses = await readTarget(thread, DID, networks(seen));
+		const names = (kind: string, network: string) => responses.filter((r) => r.kind === kind && r.network === network).map((r) => r.author.name).sort();
+		expect(names('like', 'mastodon')).toEqual(['ANN', 'BO', 'BO', 'GUS', 'PAGE2']);
+		expect(names('repost', 'mastodon')).toEqual(['BO', 'GUS']);
+		expect(names('like', 'bluesky')).toEqual(['DEE', 'DEE', 'HAL']);
+		expect(names('repost', 'bluesky')).toEqual(['FAY']);
+		// A like on a later post is addressed as Bridgy addresses it, so each sits with its post.
+		expect(responses.find((r) => r.author.name === 'GUS' && r.kind === 'like')?.url).toBe('https://social.coop/@caseyg/101#favorited-by-gus');
+		expect(responses.filter((r) => r.author.name === 'BO' && r.kind === 'like').map((r) => r.url).sort()).toEqual(['https://social.coop/@caseyg/100#favorited-by-bo', 'https://social.coop/@caseyg/101#favorited-by-bo']);
+		expect(responses.find((r) => r.author.name === 'HAL')?.url).toBe('https://bsky.app/profile/caseyagollan.com/post/3two#liked_by_did:plc:hal');
+		// Replies are still read once, from the first post.
+		expect(seen.filter((url) => url.includes('/context') || url.includes('getPostThread')).length).toBe(2);
+	});
+
+	test('keeps the thread’s first post, and reads on where Bluesky cuts a long thread off', async () => {
+		const two = { ...bpost('3two', me, 'second'), replyCount: 1 };
+		const fetcher = (async (input: string | URL | Request) => {
+			const url = new URL(String(input));
+			const ok = (data: unknown) => new Response(JSON.stringify(data));
+			if (url.pathname.endsWith('getPostThread')) {
+				return url.searchParams.get('uri')!.endsWith('/3two')
+					? ok({ thread: node(two, [node(bpost('3late', author('dee'), 'answer to two'))]) })
+					: ok({ thread: node(bpost('3root', me, 'first'), [{ $type: 'app.bsky.feed.defs#threadViewPost', post: two }]) });
+			}
+			return ok({ likes: [], repostedBy: [] });
+		}) as unknown as typeof fetch;
+		const responses = await readTarget({ path: PATH, published: target.published, syndication: [`https://bsky.app/profile/caseyagollan.com/post/3root`, `https://bsky.app/profile/caseyagollan.com/post/3two`] }, DID, fetcher);
+		expect(responses.filter((r) => r.thread).map((r) => [r.thread, r.text])).toEqual([[1, 'first'], [2, 'second']]);
+		expect(responses.find((r) => r.text === 'answer to two')?.parent).toBe('https://bsky.app/profile/caseyagollan.com/post/3two');
+	});
+
+	test('a later thread post that fails keeps the rest', async () => {
+		const base = networks();
+		const failing = (async (input: string | URL | Request) => {
+			if (String(input).includes('/statuses/101/')) throw new Error('down');
+			return base(input as string);
+		}) as unknown as typeof fetch;
+		const responses = await readTarget(target, DID, failing);
 		expect(responses.filter((r) => r.kind === 'like').map((r) => r.author.name).sort()).toEqual(['ANN', 'BO', 'DEE', 'PAGE2']);
-		expect(responses.filter((r) => r.kind === 'repost').map((r) => r.author.name).sort()).toEqual(['BO', 'FAY']);
 	});
 
 	test('the cron reads due posts, stores them, and waits before reading again', async () => {
@@ -172,7 +224,7 @@ describe('combining with Webmentions', () => {
 		expect(mentions.filter((m) => m.kind === 'like' && m.author.url === 'https://mastodon.example/@ann').map((m) => m.id)).toEqual([5]);
 		const counts = await readCounts(store);
 		expect(counts?.[PATH]).toEqual(countMentions(mentions));
-		expect(counts?.[PATH].like).toBe(4);
+		expect(counts?.[PATH].like).toBe(6);
 	});
 });
 

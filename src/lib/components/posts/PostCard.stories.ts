@@ -33,3 +33,9 @@ export const FeaturedArticleWithAWidePicture: Story = { name: 'Featured article 
 export const FeaturedArticleWithATallPicture: Story = { name: 'Featured article with a tall picture', args: { featured: true, post: { ...article, photo: [tallPicture] } } };
 export const CompactArticleWithAWidePicture: Story = { name: 'Compact article with a wide picture', args: { compact: true, post: { ...article, photo: [widePicture] } } };
 export const WidePictureOnAPhone: Story = { name: 'Article with a wide picture on a phone', globals: { viewport: { value: 'mobile1' } }, args: { post: { ...article, photo: [widePicture] } } };
+/** A post with words an AI wrote carries its AI label on its card, in every list. */
+const someAi = { ...article, content: 'Mine, mostly. <ai by="Claude Fable 5.2">And one sentence of its own.</ai> Then mine again, for a good while longer than that.' };
+export const ArticleWithAnAiLabel: Story = { name: 'Article with an AI label', args: { post: someAi } };
+export const FeaturedArticleWithAnAiLabel: Story = { name: 'Featured article with an AI label', args: { featured: true, post: someAi } };
+export const CompactArticleWithAnAiLabel: Story = { name: 'Compact article with an AI label', args: { compact: true, post: { ...someAi, properties: { 'ai-attribution': ['AIA PAI Nc Hin R Claude Fable 5.2 v1.0'] } } } };
+export const NoteWithAnAiLabel: Story = { name: 'Note with an AI label', args: { post: { ...note, content: someAi.content } } };

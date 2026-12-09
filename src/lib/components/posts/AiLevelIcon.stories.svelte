@@ -77,9 +77,3 @@
 	<SignComposer />
 </Story>
 
-<!-- On a post the label comes first, the toolkit's statement after it. -->
-<Story asChild name="On the chip">
-	<div style="display: grid; gap: var(--space-3); justify-items: start">
-		{#each statements as statement (statement)}<div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3)"><AiLabel {statement} /><Chip><AttributionIcons {statement} level={false} /> {statement}</Chip></div>{/each}
-	</div>
-</Story>

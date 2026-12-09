@@ -95,10 +95,16 @@ describe('private drafts store', () => {
 		const files = new Map<string, { content: string; sha: string }>();
 		let n = 0;
 		const calls: string[] = [];
+		/** When each file was last committed, by path, for the commits API. */
+		const committed = new Map<string, string>();
 		const fetcher = async (url: string, init: RequestInit) => {
 			calls.push(`${init.method ?? 'GET'} ${url}`);
 			if (!url.startsWith('https://api.github.com/repos/caseyg/caseyagollan-drafts')) throw new Error(`Unexpected request to ${url}`);
 			if (url === 'https://api.github.com/repos/caseyg/caseyagollan-drafts') return Response.json({ private: true });
+			if (new URL(url).pathname.endsWith('/commits')) {
+				const date = committed.get(new URL(url).searchParams.get('path') ?? '');
+				return Response.json(date ? [{ commit: { committer: { date } } }] : []);
+			}
 			const path = new URL(url).pathname.split('/contents/')[1];
 			if (path === 'drafts' && (init.method ?? 'GET') === 'GET') {
 				const listed = [...files.keys()].filter(key => key.startsWith('drafts/'));
@@ -115,7 +121,7 @@ describe('private drafts store', () => {
 			if (init.method === 'DELETE') { if (!found || body.sha !== found.sha) return new Response(null, { status: 409 }); files.delete(path); return Response.json({}); }
 			return found ? Response.json({ sha: found.sha, encoding: 'base64', content: b64(found.content) }) : new Response(null, { status: 404 });
 		};
-		return { files, calls, fetcher };
+		return { files, calls, committed, fetcher };
 	}
 	const settings = { owner: 'caseyg', repo: 'caseyagollan-drafts', branch: 'main', token: 'd' };
 
@@ -146,9 +152,11 @@ describe('private drafts store', () => {
 		repo.files.set('drafts/the-only-secure-computer-2ff69ef4.md', { sha: 'a', content: '---\ntype: article\ntitle: "The only secure computer"\ntags: ["security"]\npublished: "2026-12-05T15:05:21-05:00"\nsyndicate-to: ["https://caseyagollan.com/syndication/mastodon"]\nvisibility: "private"\nfields:\n  "p3k-content-type": "text/markdown"\n  "summary": "Unplug it"\nattachments:\n  - file: "media/2ff69ef4-aaaa.png"\n    type: "image/png"\n  - file: "media/2ff69ef4-bbbb.png"\n    type: "image/png"\n    alt: "A magnet"\n    url: "https://files.caseyagollan.com/a.png"\nsite: "https://caseyagollan.com/"\n---\n\nSomebody said…\n' });
 		repo.files.set('drafts/note-96d8069f.md', { sha: 'b', content: '---\ntype: note\nedits: "https://caseyagollan.com/2018/02/23/1/"\n---\n\nAn edit waiting in the app\n' });
 		repo.files.set('drafts/weight-12345678.md', { sha: 'c', content: '---\ntype: weight\n---\n' });
+		// The app writes no date; the file's last commit stands in for it.
+		repo.committed.set('drafts/the-only-secure-computer-2ff69ef4.md', '2026-12-05T20:05:30Z');
 		const store = createDraftStore(settings, { fetcher: repo.fetcher, now: () => new Date('2026-12-05T21:00:00Z') });
 		// A pending edit to a published post is not offered: the composer would publish it as a second post.
-		expect(await store.list()).toEqual([{ id: 'the-only-secure-computer-2ff69ef4', kind: 'article', title: 'The only secure computer', updated: '' }]);
+		expect(await store.list()).toEqual([{ id: 'the-only-secure-computer-2ff69ef4', kind: 'article', title: 'The only secure computer', updated: '2026-12-05T20:05:30Z' }]);
 		const found = (await store.read('the-only-secure-computer-2ff69ef4'))!;
 		expect(found.draft.fields).toEqual({ summary: 'Unplug it', name: 'The only secure computer', category: 'security', published: '2026-12-05T15:05', 'syndicate-to': ['https://caseyagollan.com/syndication/mastodon'], photo: ['https://files.caseyagollan.com/a.png'], 'photo-alt': ['A magnet'], content: 'Somebody said…', format: 'markdown' });
 		const saved = await store.save('article', { ...found.draft.fields, content: 'Somebody said more' }, found);

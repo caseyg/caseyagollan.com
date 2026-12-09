@@ -7,12 +7,13 @@
 	import ComposerToolbar from '$lib/components/composer/ComposerToolbar.svelte';
 	import OwnerSignIn from '$lib/components/composer/OwnerSignIn.svelte';
 	import SyndicationList from '$lib/components/composer/SyndicationList.svelte';
-	import { Chip, Notice, Page, PageHeader, CheckboxGroup, ToggleChip } from '$lib/components/ui';
+	import { Notice, Page, PageHeader, CheckboxGroup, ToggleChip } from '$lib/components/ui';
 	import SocialCopies from '$lib/components/composer/SocialCopies.svelte';
-	import { copyMeasure } from '$lib/social-copies';
+	import { copyMeasure, type CopyWarnings } from '$lib/social-copies';
 	import { altLength, PHOTO_LIMITS, type SocialService } from '$lib/social-text';
 	import { chosenPhotos, startPhotos } from '$lib/thread-photos';
 	import { swapMentions } from '$lib/mention-swap';
+	import { mediaUpload } from '$lib/inline-image';
 	import type { PageData, ActionData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -31,8 +32,12 @@
 	const initial = untrack(() => form?.drafts ?? Object.fromEntries(destinations.map(d => [d.service, d.thread])));
 	// Start with every open network chosen: sending is what this page is for, and Post confirms it.
 	let targets = $state<string[]>(untrack(() => form?.targets ?? ready.map(d => d.service)));
-	// Each network starts with its own copy, side by side; the chain button makes them one text.
-	let linked = $state(untrack(() => (form && 'linked' in form ? form.linked : false) ?? false));
+	// One text for both while the copies differ only in their handles; side by side once they differ more.
+	let linked = $state(untrack(() => {
+		if (form && 'linked' in form) return form.linked ?? false;
+		const copies = Object.entries(initial).map(([, posts]) => (posts.length ? posts : ['']).map(text => data.signedIn ? swapMentions(text, 'bluesky', data.mentions) : text));
+		return copies.length < 2 || copies.every(copy => JSON.stringify(copy) === JSON.stringify(copies[0]));
+	}));
 	// Each network's thread, one entry per post. Linked, both start from Bluesky's, the shorter limit.
 	let threads = $state<Record<string, string[]>>(untrack(() => {
 		// A mention written once in the post goes out under each network's own handle for that person.
@@ -42,22 +47,33 @@
 		return linked ? { ...own, bluesky: [...first], mastodon: [...first] } : own;
 	}));
 	const chosen = $derived(ready.filter(d => targets.includes(d.service)));
+	// Mastodon's content warning on each post, as the post has them or as they were last sent from here; empty for none.
+	let warnings = $state<CopyWarnings>(untrack(() => Object.fromEntries(ready.filter(d => d.warnings).map(d => [d.service, form && Array.isArray(form.warning) ? form.warning : d.warnings!]))));
+	const warningDefaults = $derived(Object.fromEntries(ready.filter(d => d.warning).map(d => [d.service, d.warning!])));
 	// One shared thread while linked: the first chosen network's, sent to every chosen network.
 	const shared = $derived(linked && chosen.length > 1);
 	const editors = $derived(shared ? [chosen[0]] : chosen);
-	const fitsFor = (service: SocialService) => copyMeasure(shared ? chosen : chosen.filter(d => d.service === service)).fits;
+	const fitsFor = (service: SocialService) => copyMeasure(shared ? chosen : chosen.filter(d => d.service === service), warnings).fits;
 	const thread = (service: SocialService) => threads[service] ?? [''];
 	const fullText = $derived(data.signedIn ? data.source : { text: '', link: '', stored: false });
 	// Saving keeps the thread on the post, where Micropub clients read and edit it too.
 	const canSave = $derived(fullText.stored || editors.some(d => thread(d.service).length > 1));
-	const over = $derived(editors.some(d => thread(d.service).some(text => !text.trim() || !fitsFor(d.service)(text))));
+	const over = $derived(editors.some(d => thread(d.service).some((text, index) => !text.trim() || !fitsFor(d.service)(text, index))));
 
 	// The post's photos, each on a post of each network's thread; after a failed send, where they were then.
-	let photos = $state(untrack(() => startPhotos((data.signedIn ? data.photos : []).map(photo => {
-		if (!form?.photos) return photo;
-		const sent = form.photos.find(item => item.url === photo.url);
-		return { url: photo.url, alt: sent?.alt ?? photo.alt, on: sent ? sent.on ?? { bluesky: sent.post ?? 0, mastodon: sent.post ?? 0 } : {} };
-	}))));
+	// Pictures uploaded here before a failed send come back too.
+	let photos = $state(untrack(() => {
+		const own = data.signedIn ? data.photos : [];
+		const restore = (photo: { url: string; alt: string; post?: number; on?: Partial<Record<SocialService, number>> }) => {
+			const sent = form?.photos?.find(item => item.url === photo.url);
+			return { url: photo.url, alt: sent?.alt ?? photo.alt, on: sent ? sent.on ?? { bluesky: sent.post ?? 0, mastodon: sent.post ?? 0 } : {} };
+		};
+		if (!form?.photos) return startPhotos(own);
+		return startPhotos([...own.map(restore), ...form.photos.filter(item => !own.some(photo => photo.url === item.url)).map(restore)]);
+	}));
+	// Pictures from the device go to the site's media host, then onto the post they were added to.
+	const upload = $derived(data.signedIn ? mediaUpload(data.csrf) : undefined);
+	let uploadError = $state('');
 	// Alt text fits every network it goes to.
 	const altLimit = $derived(Math.min(...(chosen.length ? chosen : ready).map(d => PHOTO_LIMITS[d.service].alt)));
 	const going = $derived(chosenPhotos(photos, chosen.map(d => d.service), Object.fromEntries(chosen.map(d => [d.service, thread(shared ? chosen[0].service : d.service).length]))));
@@ -77,6 +93,8 @@
 	});
 
 	let sending = $state(false);
+	// The button pressed. Buttons turn disabled while the form goes, and a browser leaves a disabled button's value out, so it is sent in a field of its own.
+	let intent = $state('');
 	onMount(() => { if (data.signedIn) rememberOwner(true); });
 </script>
 
@@ -91,15 +109,17 @@
 			{#snippet tools()}<Button variant="icon" icon="article" label="Edit {kind}" href="{postHref}edit/" />{/snippet}
 			{#snippet actions()}
 				{#if adding}
-					<Button variant="primary" type="submit" form="syndicate" name="intent" value="extend" disabled={sending || moreOver}>{sending ? 'Posting…' : 'Post'}</Button>
-				{:else if ready.length && canSave}<Button type="submit" form="syndicate" name="intent" value="save" disabled={sending || over}>Save thread</Button>{/if}
+					<Button variant="primary" type="submit" form="syndicate" name="intent" value="extend" disabled={sending || moreOver}>{sending && intent === 'extend' ? 'Posting…' : 'Post'}</Button>
+				{:else if ready.length && canSave}<Button type="submit" form="syndicate" name="intent" value="save" disabled={sending || over}>{sending && intent === 'save' ? 'Saving…' : 'Save thread'}</Button>{/if}
 				{#if ready.length && !adding}
-					<Button variant="primary" type="submit" form="syndicate" name="intent" value="send" disabled={sending || !chosen.length || over || altOver}>{sending ? 'Posting…' : 'Post'}</Button>
+					<Button variant="primary" type="submit" form="syndicate" name="intent" value="send" disabled={sending || !chosen.length || over || altOver}>{sending && intent === 'send' ? 'Posting…' : 'Post'}</Button>
 				{/if}
 			{/snippet}
 		</ComposerBar>
 		{#if form?.message}<Notice>{form.message}</Notice>{/if}
-		<form id="syndicate" class="composer" method="POST" onsubmit={() => { sending = true; }}>
+		{#if uploadError}<Notice>{uploadError}</Notice>{/if}
+		<form id="syndicate" class="composer" method="POST" onsubmit={(event) => { intent = (event.submitter as HTMLButtonElement | null)?.value || 'send'; sending = true; }}>
+			<input type="hidden" name="intent" value={intent} />
 			<input type="hidden" name="csrf" value={data.csrf} />
 			<input type="hidden" name="revision" value={data.revision} />
 			{#if linked}<input type="hidden" name="linked" value="on" />{/if}
@@ -117,7 +137,7 @@
 			{#if adding}
 				<SocialCopies networks={extendable} bind:threads={more} bind:linked={moreLinked} names={service => `more-${service}`} id="more" mentions={data.mentions} framed onremove={() => { adding = false; }} />
 			{:else if ready.length}
-				<SocialCopies networks={chosen} bind:threads bind:linked bind:photos {altLimit} source={fullText} mentions={data.mentions} />
+				<SocialCopies networks={chosen} bind:threads bind:linked bind:photos {upload} onuploaderror={(message) => { uploadError = message; }} {altLimit} bind:warnings {warningDefaults} source={fullText} mentions={data.mentions} />
 				{#if photos.length}<input type="hidden" name="photos" value={photoField} />{/if}
 				<ComposerToolbar label="Post to">
 					<CheckboxGroup layout="row" label="Post to" name="targets" bind:value={targets}>
@@ -125,7 +145,6 @@
 							<ToggleChip value={destination.service} title="Post to {destination.name}">{destination.name}</ToggleChip>
 						{/each}
 					</CheckboxGroup>
-					{#each chosen as destination (destination.service)}{#if destination.warning}<Chip title="{destination.name} content warning">CW: {destination.warning}</Chip>{/if}{/each}
 				</ComposerToolbar>
 			{/if}
 		</form>

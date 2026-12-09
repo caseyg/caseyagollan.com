@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { fromHtml } from 'hast-util-from-html';
-import { AI_MODELS, aiDisclosure, aiDisclosureValue, aiLabel, aiModel, aiWarning, attributionParts, attributionStatement, attribution, authorship, postAttribution, statedAttribution } from '../src/lib/authorship';
+import { AI_MODELS, aiLevel, aiDisclosure, aiDisclosureValue, aiLabel, aiModel, aiWarning, attributionParts, attributionStatement, attribution, authorship, postAttribution, statedAttribution } from '../src/lib/authorship';
 import { renderContent } from '../src/lib/utils/renderContent';
 import { htmlToMarkdown } from '../src/lib/utils/htmlToMarkdown';
 import { readableText } from '../src/lib/server/publishing/readable-text';
@@ -84,12 +84,16 @@ describe('models with a look of their own', () => {
 
 	test('a social copy of a post with an AI\'s words goes out under a warning', async () => {
 		expect(aiWarning('<p>All mine.</p>')).toBeUndefined();
-		expect(aiWarning('<p>Mine. <ai by="Claude Fable 5.2">Not mine.</ai> <ai by="gpt-5">Nor this.</ai></p>')).toBe('Partly written by AI: Claude Fable 5.2, gpt-5');
-		expect(aiWarning('<ai><p>None of it mine.</p></ai>')).toBe('Written by AI');
+		// In the AI label's words: how much of it, from the marks or the statement written on the post.
+		expect(aiWarning('<p>Mine. <ai by="Claude Fable 5.2">Not mine.</ai> <ai by="gpt-5">Nor this.</ai></p>')).toBe('Mostly AI');
+		expect(aiWarning('<p>Mine, all of these words. <ai>Not mine.</ai></p>')).toBe('Some AI');
+		expect(aiWarning('<ai><p>None of it mine.</p></ai>')).toBe('AI Slop');
+		expect(aiWarning('<p>All mine.</p>', 'AIA Ph Nc Hin R Claude v1.0')).toBe('Some AI');
+		expect(aiWarning('<p>All mine.</p>', 'AIA Eh v1.0')).toBeUndefined();
 
 		const post = parsePost('---\ndate: 2026-12-06\n---\nMine. <ai by="Claude Fable 5.2">Not mine.</ai>', 'notes', '2026-12-06-mixed.md');
 		const publication = await publicationForPost(post);
-		expect(publication.warning).toBe('Partly written by AI: Claude Fable 5.2');
+		expect(publication.warning).toBe('Mostly AI');
 		expect((await publicationForPost(parsePost('---\ndate: 2026-12-06\n---\nAll mine.', 'notes', '2026-12-06-mine.md'))).warning).toBeUndefined();
 
 		// Mastodon carries it as the content warning; the text is as it was.
@@ -99,12 +103,12 @@ describe('models with a look of their own', () => {
 			sent = new URLSearchParams(String(init?.body));
 			return Response.json({ url: 'https://mastodon.social/@casey/1', id: '1' });
 		});
-		expect(sent?.get('spoiler_text')).toBe('Partly written by AI: Claude Fable 5.2');
-		expect(sent?.get('status')).not.toContain('written by AI');
+		expect(sent?.get('spoiler_text')).toBe('Mostly AI');
+		expect(sent?.get('status')).not.toContain('Mostly AI');
 
 		// Bluesky has no label for it, so a copy nobody rewrote opens with it, inside the limit.
 		const blue = syndicationText(copy, 300, 3000, 'bluesky');
-		expect(blue.startsWith('Partly written by AI: Claude Fable 5.2\n\nMine. Not mine.')).toBe(true);
+		expect(blue.startsWith('Mostly AI\n\nMine. Not mine.')).toBe(true);
 		expect(syndicationText({ ...copy, text: 'word '.repeat(200) }, 300, 3000, 'bluesky').length).toBeLessThanOrEqual(300);
 		expect(syndicationText({ ...copy, draft: 'Rewritten.' }, 300, 3000, 'bluesky')).toBe('Rewritten.');
 	});
@@ -214,5 +218,36 @@ describe('W3C AI content disclosure', () => {
 		expect(renderContent('<ai ai-disclosure="ai-autonomous" ai-model="x" onclick="y">Unread.</ai>')).toContain('<ai ai-disclosure="ai-autonomous">');
 		expect(renderContent('<ai ai-disclosure="human-only">No.</ai>')).toContain('<ai ai-disclosure="ai-assisted">');
 		expect(renderContent('No marks.')).not.toContain('ai-disclosure');
+	});
+});
+
+describe('AI label on cards and in feeds', () => {
+	test('a post with no marks and no statement has no label, and is not rendered to find out', async () => {
+		const { postAiStatement } = await import('../src/lib/post-ai');
+		expect(postAiStatement({ content: 'All mine. The word <aim> is not a mark.', contentFormat: 'markdown' })).toBeUndefined();
+	});
+
+	test('marks give a card its label, and a statement written on the post wins', async () => {
+		const { postAiStatement } = await import('../src/lib/post-ai');
+		const content = 'Mine, mostly, and at some length. <ai by="Claude Fable 5.2">One of its own.</ai> Then mine again for a while.';
+		expect(aiLevel(postAiStatement({ content, contentFormat: 'markdown' }))).toBe('some');
+		expect(aiLevel(postAiStatement({ content, contentFormat: 'markdown', properties: { 'ai-attribution': ['AIA PAI Nc Hin R Claude v1.0'] } }))).toBe('mostly');
+		expect(aiLevel(postAiStatement({ content: 'No marks here.', contentFormat: 'markdown', properties: { 'ai-attribution': ['AIA Eh v1.0'] } }))).toBe('none');
+	});
+
+	test('a list that carries only the start of a post sends the label worked out from all of it', async () => {
+		const { postAiStatement } = await import('../src/lib/post-ai');
+		const content = `${'Mine. '.repeat(200)}<ai by="Claude">Its own, far past the cut.</ai>`;
+		const aiStatement = postAiStatement({ content, contentFormat: 'markdown' });
+		expect(aiLevel(aiStatement)).toBe('some');
+		expect(postAiStatement({ content: content.slice(0, 600), contentFormat: 'markdown', aiStatement })).toBe(aiStatement);
+	});
+
+	test('the label in words names the step and the models, never the statement', async () => {
+		const { aiLabelText } = await import('../src/lib/authorship');
+		expect(aiLabelText('AIA Ph Nc Hin R Claude Fable 5.2 v1.0')).toBe('Some AI: Anthropic · Claude Fable 5.2');
+		expect(aiLabelText('AIA EAI v1.0')).toBe('AI Slop');
+		expect(aiLabelText('AIA Hin R v1.0')).toBe('');
+		expect(aiLabelText(undefined)).toBe('');
 	});
 });

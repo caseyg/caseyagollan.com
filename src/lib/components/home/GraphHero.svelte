@@ -24,8 +24,8 @@
     import { cleanSources, HOME_BIO } from "$lib/home-insights";
 
     interface Props {
-        /** `screen` fills the window, as the homepage's first screen does; `band` is a shorter strip further down a page. */
-        size?: "screen" | "band";
+        /** `screen` fills the window, as the homepage's first screen does; `band` is a shorter strip further down a page; `tile` fills the box it is given, as one piece among others, the graph over the bio where the box is narrow. */
+        size?: "screen" | "band" | "tile";
         /** The text the bio starts from, before topics rewrite it. */
         intro?: string;
         /** Lets the owner edit the bio from a right-click or a held finger. */
@@ -836,6 +836,37 @@
 
     .graph-hero--band {
         height: 80dvh;
+    }
+
+    .graph-hero--tile {
+        height: 100%;
+        min-height: 26rem;
+        border-block: 0;
+        container-type: inline-size;
+    }
+
+    .graph-hero--tile .pane-bio {
+        font-size: var(--fs-sm);
+    }
+
+    .graph-hero--tile .pane-insights {
+        padding: var(--space-3);
+    }
+
+    @container (max-width: 44rem) {
+        .graph-hero--tile .panes {
+            grid-template-columns: 1fr;
+            grid-template-rows: minmax(16rem, 1fr) auto;
+        }
+
+        .graph-hero--tile .pane-graph {
+            border-right: 0;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .graph-hero--tile .pane-bio {
+            max-height: 14rem;
+        }
     }
 
     .panes {

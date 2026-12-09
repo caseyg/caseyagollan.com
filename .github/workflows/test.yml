@@ -6,6 +6,7 @@ on:
     paths-ignore: [content]
 permissions:
   contents: read
+  pull-requests: read
 concurrency:
   group: test-${{ github.ref }}
   cancel-in-progress: true
@@ -14,6 +15,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # Only the content sync moves the content pointer. A pull request that carries one sets the
+      # site's posts back to whatever its branch had checked out, once merged.
+      - name: Content pointer is left alone
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          page=1
+          while :; do
+            files=$(gh api "repos/${{ github.repository }}/pulls/$PR/files?per_page=100&page=$page" --jq '.[].filename')
+            if printf '%s\n' "$files" | grep -qx content; then
+              echo "::error::This pull request changes the content submodule pointer. Take it out: git checkout origin/main -- content"
+              exit 1
+            fi
+            [ "$(printf '%s\n' "$files" | grep -c .)" -lt 100 ] && break
+            page=$((page + 1))
+          done
       - uses: actions/checkout@v4
         with:
           submodules: recursive

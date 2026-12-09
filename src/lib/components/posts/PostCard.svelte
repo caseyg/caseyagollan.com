@@ -13,6 +13,7 @@
 	import { articleLead } from '$lib/post-lead';
 	import { postPreview } from '$lib/post-preview';
 	import { imageShape, type ImageSize } from '$lib/image-size';
+	import { postAiStatement } from '$lib/post-ai';
 
 	interface Props {
 		post: Post;
@@ -56,6 +57,7 @@
 		{activeTag}
 		indexActivities={post.indexActivities}
 		action={getPostAction(post)}
+		ai={postAiStatement(post)}
 		packed={beside}
 	/>
 	{#if lead.length && above}{@render picture()}{/if}

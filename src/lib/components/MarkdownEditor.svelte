@@ -221,14 +221,22 @@
 		border-color: var(--text-primary);
 	}
 
-	/* One line: on a narrow screen it scrolls sideways instead of wrapping. */
+	/*
+	 * One line: on a narrow screen it scrolls sideways instead of wrapping. It stays in view while
+	 * the page scrolls through a long post, under the composer's bar where there is one.
+	 */
 	.markdown-editor :global(.toolbar) {
+		position: sticky;
+		top: var(--composer-bar-height, 0px);
+		z-index: 2;
 		display: flex;
 		align-items: center;
 		gap: var(--space-1);
 		padding: var(--space-1);
 		overflow-x: auto;
 		border-bottom: 1px solid var(--border);
+		border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+		background: var(--surface-sunken);
 		scrollbar-width: none;
 	}
 
@@ -296,7 +304,9 @@
 
 	.bare :global(.toolbar) {
 		border-bottom: 1px solid var(--border-subtle);
+		border-radius: 0;
 		padding: 0 0 var(--space-1);
+		background: var(--bg-primary);
 	}
 
 	.bare :global(.md-editable) {

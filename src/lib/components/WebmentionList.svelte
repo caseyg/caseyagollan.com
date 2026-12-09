@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { Avatar, Button, Heading, Notice } from '$lib/components/ui';
+	import { Avatar, Button, Chip, Heading, Notice } from '$lib/components/ui';
 	import ContextMenu, { type ContextMenuItem } from '$lib/components/ui/ContextMenu.svelte';
-	import { authorKey, authorLabel, emptyModeration, groupMentions, threadReplies, type MentionModeration, type ModerationAction, type ReplyNode } from '$lib/webmentions';
+	import { authorKey, authorLabel, byPerson, emptyModeration, groupMentions, markThread, reactedPost, replyKey, threadShape, type MentionModeration, type ModerationAction, type ReplyNode, type ThreadPost } from '$lib/webmentions';
 	import type { MentionsMode, ShownMention } from '$lib/webmentions-client';
+	import { SITE_IDENTITY } from '$lib/identity';
 
 	interface Props {
 		mentions: ShownMention[];
@@ -14,16 +15,58 @@
 		/** Starts with hidden mentions and their menus showing, as after pressing Moderate. */
 		moderating?: boolean;
 		loading?: boolean;
+		/**
+		 * The post's own social copies, each network's thread in order. Casey's later thread posts
+		 * among the mentions show as that thread, numbered, with the replies to each under it.
+		 */
+		syndication?: string[];
+		/** Shows every post of the thread; otherwise those between the first and last that nobody answered are folded away. */
+		threadOpen?: boolean;
 		/** Rejects with a message to show. */
 		onModerate?: (change: ModerationAction) => Promise<unknown> | unknown;
 	}
 
-	let { mentions, mode = 'visitor', moderation = emptyModeration(), moderating = $bindable(false), loading = false, onModerate }: Props = $props();
+	let { mentions, mode = 'visitor', moderation = emptyModeration(), moderating = $bindable(false), loading = false, syndication = [], threadOpen = false, onModerate }: Props = $props();
 
 	const canModerate = $derived(mode !== 'visitor');
 	const showing = $derived(canModerate && moderating ? mentions : mentions.filter((mention) => !mention.hidden));
-	const groups = $derived(groupMentions(showing));
-	const thread = $derived(threadReplies(groups.replies));
+	const groups = $derived(groupMentions(markThread(showing, syndication)));
+	const shape = $derived(threadShape(groups.thread, groups.replies, syndication));
+	const thread = $derived(shape.replies);
+	const size = (nodes: ReplyNode<ShownMention>[]): number => nodes.reduce((sum, node) => sum + 1 + size(node.replies), 0);
+	const replyCount = $derived(size(thread) + groups.links.length);
+
+	type ThreadRow = { post: ThreadPost<ShownMention> } | { folded: ThreadPost<ShownMention>[] };
+	/**
+	 * The thread as shown: every post when open; otherwise its first and last posts and any that
+	 * were answered, with each run between them folded into one dotted row.
+	 */
+	function threadRows(posts: ThreadPost<ShownMention>[], open: boolean): ThreadRow[] {
+		const rows: ThreadRow[] = [];
+		posts.forEach((post, i) => {
+			const last = rows.at(-1);
+			if (open || answered(post) || i === 0 || i === posts.length - 1) rows.push({ post });
+			else if (last && 'folded' in last) last.folded.push(post);
+			else rows.push({ folded: [post] });
+		});
+		// A fold hiding a single post saves nothing.
+		return rows.flatMap((row) => ('folded' in row && row.folded.length === 1 ? [{ post: row.folded[0] }] : [row]));
+	}
+	/** A thread post's own favorites and reposts, from either network's copy of it. */
+	function reactions(post: ThreadPost<ShownMention>) {
+		const keys = new Set(post.copies.map((copy) => replyKey(copy.url)));
+		const on = (mention: ShownMention) => keys.has(reactedPost(mention));
+		return { likes: groups.likes.filter(on), reposts: groups.reposts.filter(on) };
+	}
+	/** Posts anyone replied to, favorited or reposted stay in view when the thread is folded. */
+	const answered = (post: ThreadPost<ShownMention>) => {
+		const { likes, reposts } = reactions(post);
+		return post.replies.length > 0 || likes.length > 0 || reposts.length > 0;
+	};
+	/** Each network's thread opens and folds on its own. */
+	let opened = $state<Record<string, boolean>>({});
+	const isOpen = (network = 'both') => opened[network] ?? threadOpen;
+	const foldable = (posts: ThreadPost<ShownMention>[]) => threadRows(posts, false).some((row) => 'folded' in row);
 	const hiddenCount = $derived(mentions.filter((mention) => mention.hidden).length);
 	const any = $derived(showing.length > 0);
 
@@ -38,6 +81,7 @@
 	const where = (mention: ShownMention) => (mention.network ? NETWORK[mention.network] : new URL(mention.url).hostname.replace(/^www\./, ''));
 
 	const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+	const threadLabel = (network: keyof typeof NETWORK | undefined, total: number) => `Thread${network ? ` on ${NETWORK[network]}` : ''} · ${total} posts`;
 	const noun = (mention: ShownMention) => (mention.kind === 'like' ? 'favorite' : mention.kind === 'repost' ? 'repost' : mention.kind === 'reply' ? 'reply' : 'mention');
 
 	const items = $derived.by<ContextMenuItem[]>(() => {
@@ -88,27 +132,44 @@
 	<Button variant="icon" size="sm" icon="more" label="Moderate {noun(mention)} from {authorLabel(mention)}" onclick={(event: MouseEvent) => openMenu(mention, event)} />
 {/snippet}
 
-{#snippet facepile(kind: 'like' | 'repost', icon: string, label: string, people: ShownMention[])}
+{#snippet facepile(kind: 'like' | 'repost', icon: string, word: string, mentions: ShownMention[])}
+	<!-- Each person once, with a count when they gave several (one per post of a thread). Moderating lists every one, so each can be hidden. -->
+	{@const people = canModerate && moderating ? mentions.map((mention) => ({ mention, all: [mention] })) : byPerson(mentions)}
 	<div class="facepile">
-		<Heading level={4} size="label"><span aria-hidden="true">{icon}</span> {label}</Heading>
+		<Heading level={4} size="label"><span aria-hidden="true">{icon}</span> {plural(mentions.length, word)}</Heading>
 		<ul class="faces">
-			{#each people as person (person.id)}
+			{#each people as { mention: person, all } (person.id)}
+				{@const badge = all.length > 1 ? `${all.length}×` : undefined}
+				{@const title = all.length > 1 ? `${authorLabel(person)}, on ${all.length} posts` : authorLabel(person)}
 				<li class="{kind === 'like' ? 'p-like' : 'p-repost'} h-cite" class:hidden={person.hidden}>
 					{#if canModerate && moderating}
 						<button type="button" class="face-button" aria-label="Moderate {noun(person)} from {authorLabel(person)}{person.hidden ? ' (hidden)' : ''}" title={authorLabel(person)} onclick={(event) => openMenu(person, event)}>
 							<Avatar src={person.author.photo} name={person.author.name} />
 						</button>
 					{:else}
-						<a class="p-author h-card u-url" href={person.author.url || person.url} target="_blank" rel="noopener" title={authorLabel(person)}>
-							<Avatar src={person.author.photo} name={person.author.name} class="u-photo" />
+						<a class="p-author h-card u-url" href={person.author.url || person.url} target="_blank" rel="noopener" {title} aria-label={title}>
+							<Avatar src={person.author.photo} name={person.author.name} class="u-photo" {badge} />
 							<data class="p-name" value={person.author.name}></data>
 						</a>
 					{/if}
-					<data class="u-url" value={person.url}></data>
+					{#each all as each (each.id)}<data class="u-url" value={each.url}></data>{/each}
 				</li>
 			{/each}
 		</ul>
 	</div>
+{/snippet}
+
+{#snippet postReactions(icon: string, word: string, mentions: ShownMention[])}
+	{#if mentions.length}
+		<div class="post-reactions" role="group" aria-label={plural(mentions.length, word)}>
+			<span aria-hidden="true">{icon}</span>
+			<ul class="faces faces--small">
+				{#each mentions as mention (mention.id)}
+					<li><a href={mention.author.url || mention.url} target="_blank" rel="noopener" title={authorLabel(mention)} aria-label={authorLabel(mention)}><Avatar src={mention.author.photo} name={mention.author.name} size="xs" /></a></li>
+				{/each}
+			</ul>
+		</div>
+	{/if}
 {/snippet}
 
 {#snippet replyItem(node: ReplyNode<ShownMention>, depth: number)}
@@ -144,6 +205,52 @@
 	</li>
 {/snippet}
 
+{#snippet threadItem(post: ThreadPost<ShownMention>)}
+	<!-- One network's copy throughout (Bluesky first), so the date doesn't switch post to post. -->
+	{@const shown = post.copies[0]}
+	{@const links = [...new Map(post.copies.map((copy) => [copy.url, copy])).values()]}
+	<li class="thread-item reply-item">
+		<div class="reply" class:hidden={post.copies.every((copy) => copy.hidden)}>
+			<!-- Casey's own posts wear the site's own picture, not whichever network's profile sent the copy. -->
+			<Avatar src={SITE_IDENTITY.photo} name={SITE_IDENTITY.name} size="md" />
+			<div class="reply-body">
+				<div class="reply-author">
+					<a href="/">{SITE_IDENTITY.name}</a>
+					<Chip variant="soft" size="xs" aria-label="Post {post.index} of {post.total}">{post.index}/{post.total}</Chip>
+				</div>
+				<div class="reply-content">
+					{#if shown.html}{@html shown.html}{:else}{shown.text}{/if}
+				</div>
+				<footer class="reply-meta">
+					{#if shown.published}
+						<time datetime={shown.published}>{new Date(shown.published).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</time>
+					{/if}
+					{#each links as copy, i (copy.id)}
+						{#if shown.published || i}<span aria-hidden="true">·</span>{/if}
+						<a href={copy.url} target="_blank" rel="noopener">{where(copy)}</a>
+					{/each}
+				</footer>
+				{#if !(canModerate && moderating)}
+					{@const own = reactions(post)}
+					{#if own.likes.length || own.reposts.length}
+						<div class="post-reaction-row">
+							{@render postReactions('⭐', 'favorite', own.likes)}
+							{@render postReactions('🔁', 'repost', own.reposts)}
+						</div>
+					{/if}
+				{/if}
+			</div>
+		</div>
+		{#if post.replies.length}
+			<ol class="reply-list reply-children" aria-label="Replies to post {post.index}">
+				{#each post.replies as child (child.reply.id)}
+					{@render replyItem(child, 1)}
+				{/each}
+			</ol>
+		{/if}
+	</li>
+{/snippet}
+
 {#if any || (canModerate && hiddenCount)}
 	<section class="webmentions" id="webmentions">
 		<header class="webmentions-header">
@@ -158,17 +265,39 @@
 		{#if groups.likes.length || groups.reposts.length}
 			<div class="facepiles">
 				{#if groups.likes.length}
-					{@render facepile('like', '⭐', plural(groups.likes.length, 'favorite'), groups.likes)}
+					{@render facepile('like', '⭐', 'favorite', groups.likes)}
 				{/if}
 				{#if groups.reposts.length}
-					{@render facepile('repost', '🔁', plural(groups.reposts.length, 'repost'), groups.reposts)}
+					{@render facepile('repost', '🔁', 'repost', groups.reposts)}
 				{/if}
 			</div>
 		{/if}
 
-		{#if groups.replies.length || groups.links.length}
+		{#each shape.threads as t (t.network ?? 'both')}
+			<div class="thread">
+				<div class="thread-header">
+					<Heading level={4} size="label"><span aria-hidden="true">🧵</span> {threadLabel(t.network, t.total)}</Heading>
+					{#if foldable(t.posts)}
+						<Button variant="quiet" size="sm" pressed={isOpen(t.network)} onclick={() => (opened[t.network ?? 'both'] = !isOpen(t.network))}>{isOpen(t.network) ? 'Fold thread' : 'Show full thread'}</Button>
+					{/if}
+				</div>
+				<ol class="reply-list thread-list">
+					{#each threadRows(t.posts, isOpen(t.network)) as row, i (i)}
+						{#if 'post' in row}
+							{@render threadItem(row.post)}
+						{:else}
+							<li class="thread-item reply-item thread-folded">
+								<Button variant="quiet" size="sm" onclick={() => (opened[t.network ?? 'both'] = true)}>{plural(row.folded.length, 'more post')}</Button>
+							</li>
+						{/if}
+					{/each}
+				</ol>
+			</div>
+		{/each}
+
+		{#if replyCount}
 			<div class="replies">
-				<Heading level={4} size="label"><span aria-hidden="true">💬</span> {plural(groups.replies.length + groups.links.length, 'reply', 'replies')}</Heading>
+				<Heading level={4} size="label"><span aria-hidden="true">💬</span> {plural(replyCount, 'reply', 'replies')}</Heading>
 				<ol class="reply-list">
 					{#each thread as node (node.reply.id)}
 						{@render replyItem(node, 0)}
@@ -197,6 +326,7 @@
 
 <style>
 	.webmentions {
+		scroll-margin-top: calc(var(--nav-lane) + var(--space-4));
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-5);
@@ -244,6 +374,26 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-2);
+	}
+
+	/* A thread post's own favorites and reposts: small faces under it. */
+	.post-reaction-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1) var(--space-4);
+		margin-top: var(--space-2);
+	}
+
+	.post-reactions {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		font-size: var(--fs-xs);
+	}
+
+	.faces--small {
+		margin: 0;
+		gap: var(--space-1);
 	}
 
 	.faces a,
@@ -313,6 +463,56 @@
 		margin-left: 0;
 		padding-left: 0;
 		border-left: 0;
+	}
+
+	.thread-header {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2);
+	}
+
+	.thread-item {
+		position: relative;
+	}
+
+	/* One line joins the thread's posts, avatar to avatar, as on Bluesky and Mastodon. */
+	.thread-item:not(:last-child)::before {
+		content: '';
+		position: absolute;
+		top: calc(var(--reply-avatar) + var(--space-1));
+		bottom: calc(var(--space-1) - var(--space-5));
+		left: calc(var(--reply-avatar) / 2 - 1px);
+		border-left: 2px solid var(--border);
+	}
+
+	/* Folded posts: a dotted stretch of the line, and a button to open the whole thread. */
+	.thread-folded {
+		display: flex;
+		align-items: center;
+		min-height: var(--reply-avatar);
+		padding-left: calc(var(--reply-avatar) + var(--space-1));
+	}
+
+	.thread-folded::before,
+	.thread-folded:not(:last-child)::before {
+		content: '';
+		position: absolute;
+		top: 0;
+		bottom: calc(var(--space-1) - var(--space-5));
+		left: calc(var(--reply-avatar) / 2 - 2px);
+		border-left: 4px dotted var(--text-muted);
+	}
+
+	.thread-folded:last-child::before {
+		bottom: 0;
+	}
+
+	.reply-author :global(.chip) {
+		margin-left: var(--space-2);
+		font-weight: var(--fw-normal);
+		vertical-align: 0.1em;
 	}
 
 	.reply {
