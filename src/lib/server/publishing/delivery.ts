@@ -122,6 +122,8 @@ export interface SyndicationReceipt {
  thread?: string[];
  /** The thread's posts sent so far, so a retry continues instead of starting over. */
  parts?: SentPart[];
+ /** Set when posts were added to a thread already sent: the first added post, and when. */
+ continued?: { from: number; at: string };
  /** The photos chosen for this copy, so a retry sends the same ones. */
  photos?: SyndicationPhoto[];
 }
@@ -172,7 +174,7 @@ export async function syndicationOnce(bucket: R2Bucket, event: DeliveryEvent, se
  const original = receipt?.thread?.length ? { thread: receipt.thread } : receipt?.draft !== undefined ? { draft: receipt.draft } : offered;
  // Read and fit the photos before claiming, so a photo that cannot be sent leaves nothing to review.
  const media = photos.length ? (choice.prepared && choice.photos === photos ? choice.prepared : await preparePhotos(service, photos, choice.sources ?? {})) : undefined;
- const kept = { ...original, ...(photos.length ? { photos } : {}) };
+ const kept = { ...original, ...(photos.length ? { photos } : {}), ...(receipt?.continued ? { continued: receipt.continued } : {}) };
  let parts = receipt?.parts ?? [];
  let claim = await bucket.put(key, JSON.stringify({ status: 'sending', startedAt, leaseUntil: now() + 300_000, ...kept, ...(parts.length ? { parts } : {}) }), { onlyIf: stored ? { etagMatches: stored.etag } : { etagDoesNotMatch: '*' } });
  if (!claim) throw new DeliveryError('Syndication claim raced', true);
@@ -185,7 +187,7 @@ export async function syndicationOnce(bucket: R2Bucket, event: DeliveryEvent, se
  } };
  // A copy nobody reviewed is written from the owner's template for this network.
  const template = (await readTemplates(bucket))[service];
- const url = await syndicate(service, { url: event.source, text: event.text, title: event.title, published: event.published, idempotencyKey: identity, template, ...original, media, ...(event.warning ? { warning: event.warning } : {}), ...(warningsFor(event, service) ? { postWarnings: warningsFor(event, service) } : {}) }, config, fetcher, progress);
+ const url = await syndicate(service, { url: event.source, text: event.text, title: event.title, published: event.published, idempotencyKey: identity, template, ...original, ...(receipt?.continued ? { continued: receipt.continued } : {}), media, ...(event.warning ? { warning: event.warning } : {}), ...(warningsFor(event, service) ? { postWarnings: warningsFor(event, service) } : {}) }, config, fetcher, progress);
  const saved = await bucket.put(key, JSON.stringify({ status: 'sent', startedAt, leaseUntil: 0, url, ...kept, ...(parts.length ? { parts } : {}) }), { onlyIf: { etagMatches: claim.etag } });
  if (!saved) throw new DeliveryError('Syndication receipt raced', true);
  return url;

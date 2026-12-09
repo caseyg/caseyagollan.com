@@ -231,6 +231,7 @@ On this site every post of Mastodon's thread on the syndicate page has a button 
 - `src/lib/server/publishing/micropub.ts`: validates the properties on create and update, and advertises them in `q=config`.
 - `src/lib/server/publishing/syndication.ts`: sends a thread as a reply chain (Bluesky `reply.root`/`reply.parent`, Mastodon `in_reply_to_id`), resuming after the last sent post.
 - `src/lib/server/publishing/delivery.ts`: automatic sends use the stored thread and photo placement, and save every post's URL to `syndication`.
+- `src/lib/server/publishing/syndication-extend.ts`: adds posts to a thread already sent (the syndicate page's Add to thread), as replies to its last post; their URLs join `syndication` like any other part. This is the site's own page for now, not something a Micropub client can ask for.
 - `src/lib/server/publishing/pesos/importer.ts`: skips every post of a syndicated thread.
 
 ## Open questions

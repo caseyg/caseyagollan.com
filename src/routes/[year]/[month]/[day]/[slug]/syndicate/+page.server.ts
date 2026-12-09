@@ -9,6 +9,7 @@ import { readPeople } from '$lib/server/people';
 import { mentionPairs } from '$lib/mention-swap';
 import type { FollowedAccount } from '$lib/social-text';
 import follows from '$lib/data/social-follows.json';
+import { extendEditorThreads } from '$lib/server/publishing/syndication-extend';
 import { editorSession, editorDestinations, postPhotos, saveEditorThread, sendEditorDrafts, threadSource, validateEditorSubmission, type ChosenPhoto } from '$lib/server/publishing/syndication-editor';
 
 export const prerender = false;
@@ -70,11 +71,14 @@ export const actions: Actions = {
   // Each network's field repeats once per post of its thread.
   const drafts = { bluesky: values.getAll('bluesky'), mastodon: values.getAll('mastodon') };
   const photos = photoChoice(values.get('photos'));
+  // Posts to add to copies already sent; a network left blank gets none.
+  const more = { bluesky: values.getAll('more-bluesky'), mastodon: values.getAll('more-mastodon') };
   // Mastodon's content warning for each post, as written on the page; missing, the post's stay.
   const warning = values.has('warning-mastodon') ? values.getAll('warning-mastodon') : undefined;
   // Only Post sends. A form that doesn't say which button was pressed sends nothing.
   const intent = values.getAll('intent').find(Boolean);
-  if (intent !== 'save' && intent !== 'send' && intent !== 'sync') return fail(422, { message: 'Choose Save thread or Post.', drafts, photos: formPhotos(photos), linked: values.has('linked'), targets: values.getAll('targets'), warning });
+  const adding = intent === 'extend';
+  if (!adding && intent !== 'save' && intent !== 'send' && intent !== 'sync') return fail(422, { message: 'Choose Save thread or Post.', drafts, photos: formPhotos(photos), linked: values.has('linked'), targets: values.getAll('targets'), warning });
   try {
    await validateEditorSubmission(request, session, values.get('csrf'));
    const config = publishingConfig(platform?.env);
@@ -84,14 +88,15 @@ export const actions: Actions = {
    // Save keeps the chosen networks' copies on the post for other clients without sending.
    const targets = values.getAll('targets');
    const shown = Object.fromEntries((['bluesky', 'mastodon'] as const).filter(service => !targets.length || targets.includes(service)).map(service => [service, drafts[service]]));
+   if (adding) return { message: await extendEditorThreads(config, post, values.get('revision') ?? '', { bluesky: more.bluesky.filter(text => text.trim()), mastodon: more.mastodon.filter(text => text.trim()) }, { gitFetch: fetch }), drafts, photos: formPhotos(photos), linked: values.has('linked'), targets: values.getAll('targets') };
    const message = intent === 'save'
     ? await saveEditorThread(config, post, values.get('revision') ?? '', shown, photos, fetch, warning)
     : await sendEditorDrafts(config, post, values.get('revision') ?? '', values.getAll('targets'), drafts, { gitFetch: fetch, syncOnly: intent === 'sync', photos, warning });
    return { message, drafts, photos: formPhotos(photos), linked: values.has('linked'), targets: values.getAll('targets'), warning };
   } catch (cause) {
-   if (cause instanceof ProtocolError) return fail(cause.status, { message: cause.message, drafts, photos: formPhotos(photos), linked: values.has('linked'), targets: values.getAll('targets'), warning });
+   if (cause instanceof ProtocolError) return fail(cause.status, { message: cause.message, drafts, photos: formPhotos(photos), linked: values.has('linked'), targets: values.getAll('targets'), warning, ...(adding ? { more } : {}) });
    console.warn(JSON.stringify({ event: 'syndication_editor_failed' }));
-   return fail(503, { message: 'Syndication is temporarily unavailable. Reload before trying again.', drafts, photos: formPhotos(photos), linked: values.has('linked'), targets: values.getAll('targets'), warning });
+   return fail(503, { message: 'Syndication is temporarily unavailable. Reload before trying again.', drafts, photos: formPhotos(photos), linked: values.has('linked'), targets: values.getAll('targets'), warning, ...(adding ? { more } : {}) });
   }
  }
 };

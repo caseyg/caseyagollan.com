@@ -80,6 +80,18 @@
 	const photoField = $derived(JSON.stringify(going));
 	const altOver = $derived(going.some(photo => altLength(photo.alt.trim()) > altLimit));
 
+	// Adding to copies already sent: new posts go out as replies to the last post on each network.
+	const extendable = $derived(destinations.filter(d => d.available && d.links.length && (!d.pending || d.continuing)));
+	// A failed try, or an addition that stopped partway, shows its posts again.
+	const unsent: Partial<Record<string, string[]>> = untrack(() => (form && 'more' in form ? form.more : undefined) ?? Object.fromEntries(destinations.filter(d => d.continuing).map(d => [d.service, d.continuing!])));
+	let adding = $state(Object.values(unsent).some(posts => posts?.some(text => text.trim())));
+	let more = $state<Record<string, string[]>>({ bluesky: unsent.bluesky?.length ? [...unsent.bluesky] : [''], mastodon: unsent.mastodon?.length ? [...unsent.mastodon] : [''] });
+	let moreLinked = $state(JSON.stringify(unsent.bluesky ?? unsent.mastodon ?? []) === JSON.stringify(unsent.mastodon ?? unsent.bluesky ?? []));
+	const moreOver = $derived.by(() => {
+		const written = (moreLinked ? extendable.slice(0, 1) : extendable).map(d => ({ d, posts: (more[d.service] ?? []).filter(text => text.trim()) }));
+		return !written.some(({ posts }) => posts.length) || written.some(({ d, posts }) => posts.some(text => !copyMeasure(moreLinked ? extendable : [d]).fits(text)));
+	});
+
 	let sending = $state(false);
 	// The button pressed. Buttons turn disabled while the form goes, and a browser leaves a disabled button's value out, so it is sent in a field of its own.
 	let intent = $state('');
@@ -88,7 +100,7 @@
 
 <svelte:head><title>Syndicate {kind} — Casey Gollan</title><meta name="robots" content="noindex,nofollow" /></svelte:head>
 
-<Page as="main" class="compose-page {editors.length > 1 ? 'compose-wide' : ''}">
+<Page as="main" class="compose-page {(adding ? (moreLinked ? 1 : extendable.length) : editors.length) > 1 ? 'compose-wide' : ''}">
 	{#if !data.signedIn}
 		<PageHeader trail={[{ label: 'Posts', href: '/posts/', icon: '📡' }, { label: 'Original post', href: postHref }]} />
 		<OwnerSignIn title="Sign in to syndicate this post" />
@@ -96,8 +108,10 @@
 		<ComposerBar close={{ href: postHref, label: 'Back to the post' }} title="Syndicate {kind}" icon="share">
 			{#snippet tools()}<Button variant="icon" icon="article" label="Edit {kind}" href="{postHref}edit/" />{/snippet}
 			{#snippet actions()}
-				{#if ready.length && canSave}<Button type="submit" form="syndicate" name="intent" value="save" disabled={sending || over}>{sending && intent === 'save' ? 'Saving…' : 'Save thread'}</Button>{/if}
-				{#if ready.length}
+				{#if adding}
+					<Button variant="primary" type="submit" form="syndicate" name="intent" value="extend" disabled={sending || moreOver}>{sending && intent === 'extend' ? 'Posting…' : 'Post'}</Button>
+				{:else if ready.length && canSave}<Button type="submit" form="syndicate" name="intent" value="save" disabled={sending || over}>{sending && intent === 'save' ? 'Saving…' : 'Save thread'}</Button>{/if}
+				{#if ready.length && !adding}
 					<Button variant="primary" type="submit" form="syndicate" name="intent" value="send" disabled={sending || !chosen.length || over || altOver}>{sending && intent === 'send' ? 'Posting…' : 'Post'}</Button>
 				{/if}
 			{/snippet}
@@ -116,10 +130,13 @@
 					{#if unrecorded}
 						<Button variant="quiet" type="submit" name="intent" value="sync" disabled={sending}>Save links to the post</Button>
 					{/if}
+					{#if extendable.length && !adding}<Button variant="quiet" icon="plus" onclick={() => { adding = true; }}>Add to thread</Button>{/if}
 				</SyndicationList>
 			{/if}
 
-			{#if ready.length}
+			{#if adding}
+				<SocialCopies networks={extendable} bind:threads={more} bind:linked={moreLinked} names={service => `more-${service}`} id="more" mentions={data.mentions} framed onremove={() => { adding = false; }} />
+			{:else if ready.length}
 				<SocialCopies networks={chosen} bind:threads bind:linked bind:photos {upload} onuploaderror={(message) => { uploadError = message; }} {altLimit} bind:warnings {warningDefaults} source={fullText} mentions={data.mentions} />
 				{#if photos.length}<input type="hidden" name="photos" value={photoField} />{/if}
 				<ComposerToolbar label="Post to">

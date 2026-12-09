@@ -16,6 +16,8 @@ export interface SyndicationPost {url:string;text:string;title?:string;published
  template?:string;
  /** A reviewed thread: each entry is one post, sent as a reply to the one before. */
  thread?:string[];
+ /** A thread carried on later: posts from `from` on are dated from `at`, not from when the post was published. */
+ continued?:{from:number;at:string};
  /** Photos fitted to this network, uploaded with their alt text, each on the post of the thread it names. */
  media?:PreparedPhoto[];
  /**
@@ -121,11 +123,13 @@ async function blueskyRecordKey(key:string,published:number):Promise<string> {
 async function sendBlueskyPost(agent:BlueskyAgent,post:SyndicationPost,texts:string[],index:number,parts:SentPart[],published:number,fetcher:PublicFetcher,resolved:Map<string,string>):Promise<SentPart> {
  const base=origin(agent.service);
  const text=texts[index];
- const rkey=await blueskyRecordKey(partKey(post.idempotencyKey,index),published+index);
+ // Posts added to a thread later are dated when they were added, so they read as new.
+ const time=post.continued && index>=post.continued.from ? Date.parse(post.continued.at) : published;
+ const rkey=await blueskyRecordKey(partKey(post.idempotencyKey,index),time+index);
  const facets=await blueskyFacets(text,base,fetcher,resolved);
  // Replies point at the thread's first post and the post right before them.
  const reply=index?{root:{uri:parts[0].id,cid:parts[0].cid},parent:{uri:parts[index-1].id,cid:parts[index-1].cid}}:undefined;
- const createdAt=index?new Date(published+index).toISOString():post.published;
+ const createdAt=index?new Date(time+index).toISOString():post.published;
  const media=mediaFor(post,index,texts.length);
  const embed=media.length ? await blueskyImagesEmbed(base,agent.fetch,media) : undefined;
  const response=await agent.fetch(base+'/xrpc/com.atproto.repo.putRecord',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({repo:agent.did,collection:'app.bsky.feed.post',rkey,validate:true,record:{$type:'app.bsky.feed.post',text,createdAt,facets,...(reply?{reply}:{}),...(embed?{embed}:{})}})});
