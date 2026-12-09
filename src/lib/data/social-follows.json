@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-08T10:23:39.225Z",
+  "updatedAt": "2026-12-09T10:27:29.769Z",
   "accounts": [
     {
       "service": "mastodon",
@@ -440,6 +440,11 @@
       "service": "mastodon",
       "handle": "aparrish@friend.camp",
       "name": "allison"
+    },
+    {
+      "service": "mastodon",
+      "handle": "aphyr@woof.group",
+      "name": "École des Bro-Arts"
     },
     {
       "service": "bluesky",
@@ -1398,6 +1403,11 @@
     },
     {
       "service": "bluesky",
+      "handle": "defensecharts.xpost.bot",
+      "name": "Defense Charts (mirror bot)"
+    },
+    {
+      "service": "bluesky",
       "handle": "delibdemjournal.bsky.social",
       "name": "Journal of Deliberative Democracy"
     },
@@ -2169,11 +2179,6 @@
     {
       "service": "bluesky",
       "handle": "handle.invalid",
-      "name": "Defense Charts (mirror bot)"
-    },
-    {
-      "service": "bluesky",
-      "handle": "handle.invalid",
       "name": "Zeve Sanderson"
     },
     {
@@ -2890,6 +2895,11 @@
       "service": "bluesky",
       "handle": "jzhao.xyz",
       "name": "Jacky"
+    },
+    {
+      "service": "bluesky",
+      "handle": "kagi.com",
+      "name": "Kagi HQ"
     },
     {
       "service": "bluesky",
@@ -3895,6 +3905,11 @@
       "service": "bluesky",
       "handle": "morphss.bsky.social",
       "name": "MORPHSS"
+    },
+    {
+      "service": "bluesky",
+      "handle": "moving-castle.bsky.social",
+      "name": "erin, food elf"
     },
     {
       "service": "mastodon",
@@ -5435,6 +5450,11 @@
       "service": "bluesky",
       "handle": "susanpowter.bsky.social",
       "name": "susanpowter.bsky.social"
+    },
+    {
+      "service": "bluesky",
+      "handle": "susanschorn.bsky.social",
+      "name": "Susan (George) Schorn"
     },
     {
       "service": "bluesky",
