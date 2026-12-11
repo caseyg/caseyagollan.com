@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-10T10:27:33.228Z",
+  "updatedAt": "2026-12-11T10:26:48.546Z",
   "accounts": [
     {
       "service": "mastodon",
@@ -2170,11 +2170,6 @@
       "service": "mastodon",
       "handle": "hakanto@social.coop",
       "name": "H. H. Hakanto"
-    },
-    {
-      "service": "bluesky",
-      "handle": "handle.invalid",
-      "name": "Zeve Sanderson"
     },
     {
       "service": "bluesky",
@@ -6255,6 +6250,11 @@
       "service": "bluesky",
       "handle": "zettlr.com",
       "name": "Zettlr"
+    },
+    {
+      "service": "bluesky",
+      "handle": "zevesanderson.bsky.social",
+      "name": "Zeve Sanderson"
     },
     {
       "service": "bluesky",
