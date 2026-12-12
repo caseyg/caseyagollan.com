@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-11T10:26:48.546Z",
+  "updatedAt": "2026-12-12T10:24:48.476Z",
   "accounts": [
     {
       "service": "mastodon",
@@ -3899,7 +3899,7 @@
     {
       "service": "bluesky",
       "handle": "moving-castle.bsky.social",
-      "name": "erin, food elf"
+      "name": "food elf"
     },
     {
       "service": "mastodon",
