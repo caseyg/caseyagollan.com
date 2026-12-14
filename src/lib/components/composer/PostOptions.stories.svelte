@@ -12,6 +12,11 @@
 	<div style="max-width: 40rem"><PostOptions format="markdown" source={false} slug="" published="" timeZone="America/New_York" /></div>
 </Story>
 
+<!-- The slug the post will get, from its title or first words, until another is typed. -->
+<Story asChild name="Suggested slug">
+	<div style="max-width: 40rem"><PostOptions format="markdown" source={false} slug="" suggestedSlug="had-the-best-coffee-at" published="" timeZone="America/New_York" /></div>
+</Story>
+
 <Story asChild name="With a slug and a date">
 	<div style="max-width: 40rem"><PostOptions format="markdown" source slug="mentions-across-sites" published="2026-12-03T11:26" timeZone="America/New_York" /></div>
 </Story>

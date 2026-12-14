@@ -15,6 +15,8 @@
 		headline?: string;
 		/** The last part of the post's address, sent as `slug`. Leave out where the address is set elsewhere. */
 		slug?: string;
+		/** The slug the post gets while `slug` is empty, made from its title or first words. Shown in the field until one is typed. */
+		suggestedSlug?: string;
 		/** The date the post carries, as a `datetime-local` value; empty is the moment it is published. Sent as `published`. */
 		published?: string;
 		/** The zone the date is read in, for the time a date starts from. */
@@ -33,7 +35,7 @@
 		open?: boolean;
 	}
 
-	let { format = $bindable(), source = $bindable(), headline = $bindable(), slug = $bindable(), published = $bindable(), timeZone, attribution = $bindable(), marked = false, open = $bindable() }: Props = $props();
+	let { format = $bindable(), source = $bindable(), headline = $bindable(), slug = $bindable(), suggestedSlug = '', published = $bindable(), timeZone, attribution = $bindable(), marked = false, open = $bindable() }: Props = $props();
 
 	const ID = $props.id();
 
@@ -115,7 +117,7 @@
 				<Row title="Headline" fill>{#snippet action()}<TextField bare label="Headline" name="name" bind:value={headline} placeholder="None" autocomplete="off" />{/snippet}</Row>
 			{/if}
 			{#if slug !== undefined}
-				<Row title="Slug" fill>{#snippet action()}<TextField bare label="Slug" name="slug" bind:value={slug} placeholder="From the title" autocomplete="off" autocapitalize="off" spellcheck="false" />{/snippet}</Row>
+				<Row title="Slug" fill>{#snippet action()}<TextField bare label="Slug" bind:value={() => slug || suggestedSlug, next => { slug = next === suggestedSlug ? '' : next; }} placeholder="From the title" autocomplete="off" autocapitalize="off" spellcheck="false" /><input type="hidden" name="slug" value={slug} />{/snippet}</Row>
 			{/if}
 			{#if published !== undefined}
 				<Row title="Published">

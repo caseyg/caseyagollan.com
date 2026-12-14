@@ -7,7 +7,7 @@ import { queuePublication, requestedSyndication, syndicationTargets } from './de
 import type { SyndicationConfig } from './syndication';
 import { authorize, profileUrl, ProtocolError, type AuthConfig, type Fetcher } from './auth';
 import { createDocument, readDocument, updateDocument, documentMetadata, documentPreviousUrls, setDocumentPreviousUrls, type Properties, type UpdateOperations } from './document';
-import { postPath, SLUG_PATTERN } from '../../post-slug';
+import { postPath, readableSlug, SLUG_PATTERN } from '../../post-slug';
 import { createGitHubStore, GitHubStoreError } from './github';
 import { validPostParams } from '../github-posts';
 import { POST_TYPE_PLURALS } from '../../posts-types';
@@ -15,6 +15,18 @@ import { channels, channelValue, CITATIONS, POST_TYPE_SPECS, postFolder, QUILL_T
 import { decodeCursor, encodeCursor, listedFiles, listPosts, postTypeFolders, type ReadPost } from './micropub-list';
 import { invalidThreadProperty, threadConfig } from './syndication-thread';
 import { boundedBody, mediaKind, storeMedia } from './media';
+
+/** Where a post's name sits when it is inside what the post is about, such as a checkin's place. */
+const NAMED_INSIDE = ['checkin', 'ate', 'drank', 'item', 'exercise', ...CITATIONS];
+
+/** A readable slug for a new post: its name, a name inside it, or the first words of its text. */
+function postSlug(properties: Properties): string {
+	const words = (value: unknown): string => typeof value === 'string' ? value
+		: value && typeof value === 'object' ? String((value as Record<string, unknown>).markdown ?? (value as Record<string, unknown>).value ?? (value as Record<string, unknown>).html ?? '') : '';
+	const inner = NAMED_INSIDE.map(key => properties[key]?.[0]).find(value => value && typeof value === 'object' && 'properties' in value) as { properties?: Properties } | undefined;
+	const title = words(properties.name?.[0]) || words(inner?.properties?.name?.[0]) || words(inner?.properties?.activity?.[0]);
+	return readableSlug(title, words(properties.content?.[0]) || words(properties.summary?.[0]));
+}
 
 export interface PublishingConfig extends AuthConfig {
 	owner: string; repo: string; branch: string; token: string; timeZone: string; mediaBucket?: R2Bucket; mediaEnabled?: boolean; images?: ImagesBinding; mediaBaseUrl?: string; state?: R2Bucket; syndication?: SyndicationConfig;
@@ -288,13 +300,24 @@ export function createMicropubHandler(config?: PublishingConfig, dependencies: D
 				if (requested.length) properties.syndicationTargets = requested;
 				const published = dated(properties.published?.[0] ?? timestamp(now, config.timeZone));
 				properties.published = [published];
-				const id = dependencies.id?.() ?? crypto.randomUUID().slice(0, 8);
-				const title = typeof properties.name?.[0] === 'string' ? properties.name[0].normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 80) : '';
 				if (requestedSlug !== undefined && (!Array.isArray(requestedSlug) || requestedSlug.length !== 1 || typeof requestedSlug[0] !== 'string')) throw bad('Use one slug');
-				const slug = requestedSlug?.[0] ?? `${title ? `${title}-` : ''}${id}`;
-				if (typeof slug !== 'string' || slug.length > 120) throw bad('Invalid slug');
-				const target = location(`${new URL(me).origin}/${published.slice(0, 10).replaceAll('-', '/')}/${encodeURIComponent(slug)}/`, me);
-				if ((await find(target.url)).file) throw new ProtocolError(409, 'invalid_request', 'Post URL already exists');
+				const day = `${new URL(me).origin}/${published.slice(0, 10).replaceAll('-', '/')}/`;
+				let slug: string, target: ReturnType<typeof location>;
+				if (requestedSlug !== undefined) {
+					slug = requestedSlug[0] as string;
+					if (slug.length > 120) throw bad('Invalid slug');
+					target = location(`${day}${encodeURIComponent(slug)}/`, me);
+					if ((await find(target.url)).file) throw new ProtocolError(409, 'invalid_request', 'Post URL already exists');
+				} else {
+					// Made from the post's title or first words; a second post that day with the same words gets -2, -3, …
+					const words = postSlug(properties) || (dependencies.id?.() ?? crypto.randomUUID().slice(0, 8));
+					for (let count = 1; ; count++) {
+						slug = count === 1 ? words : `${words}-${count}`;
+						target = location(`${day}${encodeURIComponent(slug)}/`, me);
+						if (!(await find(target.url)).file) break;
+						if (count >= 50) throw new ProtocolError(409, 'invalid_request', 'Post URL already exists');
+					}
+				}
 				const folder = postFolder(properties, root);
 				if (!['content','name','bookmark-of','in-reply-to','like-of','repost-of','photo','video','audio','item','itinerary','ate','drank','checkin','exercise',...CITATIONS].some(key => properties[key]?.length)) throw bad('Post is empty');
 				const path = `${folder}/${target.date}-${slug}.md`;

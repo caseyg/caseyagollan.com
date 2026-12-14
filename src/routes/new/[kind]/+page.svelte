@@ -10,6 +10,7 @@
 	import { CITE_KINDS, COMPOSER_KINDS, fieldsFromForm, isCiteKind, isComposerKind, type ComposerFields, type ComposerKind, type LegFields } from '$lib/composer-kinds';
 	import { convertFields } from '$lib/post-type-change';
 	import { formEntries, postEntries } from '$lib/post-form';
+	import { readableSlug } from '$lib/post-slug';
 	import PostTypeMenu from '$lib/components/composer/PostTypeMenu.svelte';
 	import OwnerSignIn from '$lib/components/composer/OwnerSignIn.svelte';
 	import Icon, { type IconName } from '$lib/components/ui/Icon.svelte';
@@ -154,6 +155,15 @@
 		open.copies = true;
 		await tick();
 		document.getElementById(`copy-${networks[0]?.service}-0`)?.focus();
+	}
+	/** The fields that name a post, first found first: a slug is made from the first one filled in. */
+	const TITLE_FIELDS = ['name', 'venue-name', 'cite-name', 'item-name', 'food-name', 'activity'];
+	const titleOf = (entries: [string, string][]) => TITLE_FIELDS.map(key => entries.find(([name]) => name === key)?.[1].trim()).find(Boolean) ?? '';
+	let titled = $state(titleOf(TITLE_FIELDS.map(key => [key, value(key)])));
+	const suggestedSlug = $derived(readableSlug(titled, content));
+	function typed(event: Event) {
+		keep.touch();
+		if (TITLE_FIELDS.includes((event.target as HTMLInputElement | null)?.name ?? '')) titled = titleOf(formEntries('composer'));
 	}
 	const published = $derived(page.url.searchParams.get('published'));
 	// What the delete question calls the open draft.
@@ -326,7 +336,7 @@
 		{:else if page.url.searchParams.has('saved')}<Notice>Draft saved.</Notice>
 		{:else if page.url.searchParams.has('deleted')}<Notice>{page.url.searchParams.get('deleted') === 'post' ? 'Post deleted.' : 'Draft deleted.'}</Notice>{/if}
 
-		<form id="composer" class="composer" method="POST" action="?/submit" oninput={keep.touch} onchange={keep.touch} onsubmit={submit}>
+		<form id="composer" class="composer" method="POST" action="?/submit" oninput={typed} onchange={keep.touch} onsubmit={submit}>
 			{#if intent}<input type="hidden" name="intent" value={intent} />{/if}
 			<input type="hidden" name="csrf" value={data.csrf} />
 			{#if draft}
@@ -535,7 +545,7 @@
 			<div class="panel" hidden={!open.tags}>
 				<TagsField label="Tags" icon="hash" id="field-tags" name="category" bind:value={tags} suggestions={knownTags} placeholder="Add tags" />
 			</div>
-			<PostOptions bind:this={postOptions} bind:open={open.options} bind:format={() => (hasContent ? format : undefined), next => { if (next) format = next; }} bind:source={() => (Editor && hasContent ? source : undefined), next => { source = !!next; }} headline={kind === 'review' ? value('name') : undefined} slug={value('slug')} published={value('published')} timeZone={data.timeZone} attribution={hasContent ? value('ai-attribution') : undefined} />
+			<PostOptions bind:this={postOptions} bind:open={open.options} bind:format={() => (hasContent ? format : undefined), next => { if (next) format = next; }} bind:source={() => (Editor && hasContent ? source : undefined), next => { source = !!next; }} headline={kind === 'review' ? value('name') : undefined} slug={value('slug')} {suggestedSlug} published={value('published')} timeZone={data.timeZone} attribution={hasContent ? value('ai-attribution') : undefined} />
 
 			{#if copies}
 				<div class="panel" hidden={!open.copies}>
