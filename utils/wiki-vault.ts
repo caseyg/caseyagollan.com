@@ -22,9 +22,15 @@ function pathKey(path: string) {
 	}).join('/');
 }
 
-/** The published Markdown pages, as the sitemap lists them. Pages missing from the sitemap aren't public. */
+/**
+ * The published Markdown pages, as the sitemap lists them. Pages missing from the sitemap aren't public.
+ * Obsidian Publish sometimes serves an empty sitemap (2026-12-14, for hours); a sitemap listing nothing at
+ * all says nothing about any one page, so then every page the vault publishes is taken, at the address
+ * Obsidian Publish gives it (spaces as `+`).
+ */
 export function wikiPages(cache: Record<string, WikiMetadata | null>, sitemap: string) {
-	const urls = new Map([...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => new URL(match[1].replace(/&amp;/g, '&'))).filter((url) => url.origin === new URL(site).origin).map((url) => [pathKey(url.pathname), url.href]));
+	const listed = new Map([...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => new URL(match[1].replace(/&amp;/g, '&'))).filter((url) => url.origin === new URL(site).origin).map((url) => [pathKey(url.pathname), url.href]));
+	const urls = listed.size ? listed : { get: (key: string) => new URL(key.split('/').map((segment) => encodeURIComponent(segment).replace(/%20/g, '+')).join('/'), site).href };
 	return Object.entries(cache).flatMap(([path, entry]) => {
 		if (!path.endsWith('.md') || entry?.frontmatter?.publish === false) return [];
 		const metadata = entry?.frontmatter ?? {};
