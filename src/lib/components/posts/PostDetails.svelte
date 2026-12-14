@@ -1,20 +1,23 @@
 <script lang="ts">
  import SocialCard from './SocialCard.svelte';
  import SavedSocialPost from './SavedSocialPost.svelte';
+ import PostFacts from './facts/PostFacts.svelte';
  import type { Post } from '$lib/posts-types';
  import { postDetailSnapshots, renderPostDetails } from '$lib/utils/post-details';
  import { localizeLinks } from '$lib/wiki/links';
  // The meta line already says what was liked, reposted or replied to, so only the saved post is shown here.
  // Notes and replies draw their context inside their own card, so they get only the remaining details.
+ // Structured details (an event's time and place, an RSVP, a checkin, a book) are drawn by PostFacts.
  let { post }: { post: Post } = $props();
  const own = $derived(post.type === 'note' || post.type === 'reply');
  const snapshots = $derived(own ? [] : postDetailSnapshots(post));
- const details = $derived(renderPostDetails(post,{omitQuotations:own,omitReply:own || post.type === 'rsvp' || post.type === 'issue',omitLinkPreviews:own,omitReactionLabel:true,omitSnapshots:true}));
+ const details = $derived(renderPostDetails(post,{omitQuotations:own,omitReply:own || post.type === 'rsvp' || post.type === 'issue',omitLinkPreviews:own,omitReactionLabel:true,omitSnapshots:true,omitFacts:true}));
 </script>
 
 {#each snapshots as snapshot (snapshot.url)}
  <SocialCard><SavedSocialPost {snapshot} /></SocialCard>
 {/each}
+<PostFacts {post} />
 {#if details}
  <div class="post-details social-card-scope">{@html localizeLinks(details)}</div>
 {/if}

@@ -31,3 +31,6 @@ export { default as PostStats } from './PostStats.svelte';
 export { default as PostStatsLive } from './PostStatsLive.svelte';
 export { default as PostIndex } from './PostIndex.svelte';
 export { default as PostsSwitch } from './PostsSwitch.svelte';
+export { default as PostFacts } from './facts/PostFacts.svelte';
+export { default as FactCard } from './facts/FactCard.svelte';
+export { default as DateBadge } from './facts/DateBadge.svelte';

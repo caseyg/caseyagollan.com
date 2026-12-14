@@ -12,6 +12,8 @@
 	import { pageLead } from '$lib/post-lead';
 	import { aiDisclosure } from '$lib/authorship';
 	import { postAiStatement } from '$lib/post-ai';
+	import { postHeadline } from '$lib/post-facts';
+	import { COMPOSER_KINDS, isComposerKind } from '$lib/composer-kinds';
 
 	let { data }: { data: PageData } = $props();
 	const creator = fediverseHandle();
@@ -23,6 +25,9 @@
 	// The same, in the W3C AI Content Disclosure report's terms, for the page's meta element and the article.
 	const disclosure = $derived(aiDisclosure(renderContentSync(data.post.content, data.post.contentFormat), data.post.properties?.['ai-attribution']));
 	const named = $derived({ ...(disclosure?.model && { 'ai-model': disclosure.model }), ...(disclosure?.provider && { 'ai-provider': disclosure.provider }) });
+
+	// A post with no title is called by what it did ("Going to …", "Checked in at …"), else by its kind.
+	const headline = $derived(postHeadline(data.post) ?? (isComposerKind(data.post.type) ? COMPOSER_KINDS[data.post.type].label : data.post.type));
 
 	const permalink = `/${data.year}/${data.month}/${data.day}/${data.post.slug}/`;
 	// The description is the post's visible text, not its Markdown or HTML source, and not its pictures' captions.
@@ -37,7 +42,7 @@
 
 <svelte:head>
 	<meta name="publishing-revision" content={data.revision} />
-	<title>{data.post.title || data.post.type} - Casey Gollan</title>
+	<title>{headline} - Casey Gollan</title>
 	<meta name="description" content={description} />
 	<link rel="canonical" href="https://caseyagollan.com{permalink}" />
 	<!-- Mastodon credits links to this post to the author's account. -->

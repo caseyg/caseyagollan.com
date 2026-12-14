@@ -75,3 +75,4 @@ export type { SubscribeOutcome } from './SubscribeForm.svelte';
 export type { MenuOption } from './SelectMenu.svelte';
 export type { CommandOption, CommandSection } from './CommandPalette.svelte';
 export { default as MermaidDiagram } from './MermaidDiagram.svelte';
+export { default as Stars } from './Stars.svelte';
