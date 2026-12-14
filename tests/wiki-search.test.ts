@@ -52,3 +52,8 @@ test('client errors are not retried', async () => {
  // The page list, the sitemap and the site options are each asked for once.
  expect(calls).toBe(3);
 });
+
+test('an empty sitemap falls back to every page the vault publishes', () => {
+ const pages = wikiPages({'Dog Names Overheard.md': null, 'Now.md': {frontmatter: {permalink: 'now'}}, 'Secret.md': {frontmatter: {publish: false}}, 'image.png': null}, '<?xml version="1.0"?><urlset></urlset>');
+ expect(pages.map(page => page.url)).toEqual(['https://cag.wiki/Dog+Names+Overheard', 'https://cag.wiki/now']);
+});
