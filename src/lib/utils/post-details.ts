@@ -165,31 +165,10 @@ export function postDetailSnapshots(post: Post): SocialSnapshot[] {
  return [...new Set(found)];
 }
 /** `omitSnapshots` leaves out the saved posts that postDetailSnapshots returns, and the reply label when its post is among them. */
-export function renderPostDetails(post: Post, options:{omitQuotations?:boolean;omitReply?:boolean;omitReactionLabel?:boolean;omitLinkPreviews?:boolean;omitSnapshots?:boolean}={}): string {
+/** Structured details as HTML, for feeds and syndication. */
+function renderFacts(post: Post): string {
  const p = post.properties ?? {};
  let html = '';
- const reactions = new Map<string, {labels: string[]; classes: string[]}>();
- for (const [key,label] of [['like-of','Liked'],['repost-of','Reposted']]) for (const value of p[key] ?? []) if (typeof value === 'string') {
-  const reaction = reactions.get(value) ?? {labels:[],classes:[]};
-  if (!reaction.labels.includes(label)) { reaction.labels.push(label); reaction.classes.push(`u-${key}`); }
-  reactions.set(value,reaction);
- }
- if (post.indexActivities) {
-  const snapshot = post.socialSnapshots?.[0];
-  const target = snapshot?.url ?? post.indexActivities[0].target ?? [...reactions.keys()][0];
-  const kinds = new Set(post.indexActivities.map(activity=>activity.type));
-  const label = kinds.has('like') ? kinds.has('repost') ? 'Liked and reposted' : 'Liked' : 'Reposted';
-  const classes = [...reactions.keys()].length === 1 ? [...reactions.values()][0].classes.join(' ') : '';
-  if (!options.omitReactionLabel) html += `<p>${label} ${link(target,snapshot ? 'post' : target,classes)}</p>`;
-  if (snapshot && !options.omitSnapshots) html += renderSocialSnapshot(snapshot);
- } else for (const [value,reaction] of reactions) {
-  const snapshot = post.socialSnapshots?.find(snapshot => snapshot.url === value);
-  const label = reaction.labels.join(' and ').replace('and Reposted','and reposted');
-  if (!options.omitReactionLabel) html += `<p>${label} ${link(value, snapshot ? 'post' : value, reaction.classes.join(' '))}</p>`;
-  if (snapshot && !options.omitSnapshots) html += renderSocialSnapshot(snapshot);
- }
- if (!options.omitReply && !options.omitSnapshots) html += renderReplyContext(post);
- else if (!options.omitReply && !post.socialSnapshots?.some(s => s.url === (post.inReplyTo || text(p, 'in-reply-to')))) html += renderReplyLabel(post);
  if (p.rsvp) html += `<p><data class="p-rsvp" value="${escape(text(p, 'rsvp'))}">${escape(RSVP_LABELS[text(p, 'rsvp')] ?? text(p, 'rsvp'))}</data></p>`;
  for (const value of p.checkin ?? []) html += `<p>Checked in at ${location(value, 'p-checkin')}</p>`;
  if (post.microformatType === 'h-card') {
@@ -218,6 +197,35 @@ export function renderPostDetails(post: Post, options:{omitQuotations?:boolean;o
   html += `<section class="p-itinerary h-leg"><p>${['transit-type','operator','number'].map(key => text(leg,key) ? `<span class="p-${key}">${escape(text(leg,key))}</span>` : '').filter(Boolean).join(' ')} · <span class="p-origin">${escape(text(leg,'origin'))}</span> → <span class="p-destination">${escape(text(leg,'destination'))}</span></p><p>${time(text(leg,'departure'),'departure')} – ${time(text(leg,'arrival'),'arrival')}</p></section>`;
  }
  for (const [key,label] of [['ate','Ate'],['drank','Drank']]) for (const value of p[key] ?? []) html += `<p>${label}: <span class="p-${key} h-food"><span class="p-name">${escape(text(properties(value),'name'))}</span></span></p>`;
+ return html;
+}
+/** `omitFacts` leaves out the structured details `postFacts` gives (events, RSVPs, places, citations, reviews, recipes, legs, workouts, food, collections), for pages that draw them with `posts/PostFacts`. */
+export function renderPostDetails(post: Post, options:{omitQuotations?:boolean;omitReply?:boolean;omitReactionLabel?:boolean;omitLinkPreviews?:boolean;omitSnapshots?:boolean;omitFacts?:boolean}={}): string {
+ const p = post.properties ?? {};
+ let html = '';
+ const reactions = new Map<string, {labels: string[]; classes: string[]}>();
+ for (const [key,label] of [['like-of','Liked'],['repost-of','Reposted']]) for (const value of p[key] ?? []) if (typeof value === 'string') {
+  const reaction = reactions.get(value) ?? {labels:[],classes:[]};
+  if (!reaction.labels.includes(label)) { reaction.labels.push(label); reaction.classes.push(`u-${key}`); }
+  reactions.set(value,reaction);
+ }
+ if (post.indexActivities) {
+  const snapshot = post.socialSnapshots?.[0];
+  const target = snapshot?.url ?? post.indexActivities[0].target ?? [...reactions.keys()][0];
+  const kinds = new Set(post.indexActivities.map(activity=>activity.type));
+  const label = kinds.has('like') ? kinds.has('repost') ? 'Liked and reposted' : 'Liked' : 'Reposted';
+  const classes = [...reactions.keys()].length === 1 ? [...reactions.values()][0].classes.join(' ') : '';
+  if (!options.omitReactionLabel) html += `<p>${label} ${link(target,snapshot ? 'post' : target,classes)}</p>`;
+  if (snapshot && !options.omitSnapshots) html += renderSocialSnapshot(snapshot);
+ } else for (const [value,reaction] of reactions) {
+  const snapshot = post.socialSnapshots?.find(snapshot => snapshot.url === value);
+  const label = reaction.labels.join(' and ').replace('and Reposted','and reposted');
+  if (!options.omitReactionLabel) html += `<p>${label} ${link(value, snapshot ? 'post' : value, reaction.classes.join(' '))}</p>`;
+  if (snapshot && !options.omitSnapshots) html += renderSocialSnapshot(snapshot);
+ }
+ if (!options.omitReply && !options.omitSnapshots) html += renderReplyContext(post);
+ else if (!options.omitReply && !post.socialSnapshots?.some(s => s.url === (post.inReplyTo || text(p, 'in-reply-to')))) html += renderReplyLabel(post);
+ if (!options.omitFacts) html += renderFacts(post);
  if(!options.omitLinkPreviews)html+=(post.linkPreviews ?? []).map(renderLinkPreview).join('');
  if(!options.omitQuotations)html+=renderPostQuotations(post);
  return sanitizePublishingHtml(html);

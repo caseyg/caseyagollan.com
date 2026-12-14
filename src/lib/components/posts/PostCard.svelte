@@ -62,7 +62,7 @@
 	/>
 	{#if lead.length && above}{@render picture()}{/if}
 
-	<PostTitle {post} href={isArticle ? permalink : undefined} size={featured ? 'display' : 'subtitle'} />
+	<PostTitle {post} href={post.type === 'bookmark' ? undefined : permalink} size={featured ? 'display' : 'subtitle'} />
 
 	<PostDetails {post} />
 	{#if post.indexActivities}

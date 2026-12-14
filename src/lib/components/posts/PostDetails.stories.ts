@@ -22,3 +22,7 @@ export const Collection: Story = { args: { post: examples.collection } };
 export const Issue: Story = { args: { post: examples.issue } };
 export const Exercise: Story = { args: { post: examples.exercise } };
 export const Recipe: Story = { args: { post: examples.recipe } };
+export const Event: Story = { args: { post: examples.event } };
+export const Review: Story = { args: { post: examples.review } };
+export const Itinerary: Story = { args: { post: examples.itinerary } };
+export const Food: Story = { args: { post: examples.food } };
