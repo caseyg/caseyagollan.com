@@ -1,4 +1,5 @@
 /** Private delivery state: bind only to the private publishing-state bucket. */
+import type { StandardDocument } from './publication';
 export type DeliveryEvent = {
  source: string; revision: string; generation?: string; action: 'publish' | 'remove'; targets: string[];
  syndicateTo: ('mastodon' | 'bluesky')[]; text: string; title?: string; published: string; sourcePath?: string;
@@ -14,6 +15,8 @@ export type DeliveryEvent = {
  warnings?: Partial<Record<'mastodon', string[]>>;
  /** A network's own stored copy, sent there in place of `thread`. */
  threads?: Partial<Record<'mastodon' | 'bluesky', string[]>>;
+ /** Articles: the Standard.site document, which their Bluesky post's card names. */
+ document?: StandardDocument;
 };
 export interface DeliveryProgress {
  webmentions: string[];

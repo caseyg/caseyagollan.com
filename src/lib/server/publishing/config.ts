@@ -22,6 +22,8 @@ export interface PublishingEnvironment extends IndieAuthEnvironment {
 	PUBLISHING_BLUESKY_PASSWORD?: string;
 	/** "false" turns Bluesky OAuth off, leaving only the app password. */
 	PUBLISHING_BLUESKY_OAUTH?: string;
+	/** "true" writes the site's AT Protocol records (Standard.site publication and documents, bookmarks) to the Bluesky account. */
+	PUBLISHING_ATPROTO?: string;
 	PUBLISHING_ME?: string;
 	PUBLISHING_INTROSPECTION_ENDPOINT?: string;
 	PUBLISHING_INTROSPECTION_TOKEN?: string;
@@ -92,7 +94,7 @@ export function publishingConfig(env: PublishingEnvironment = {}): PublishingCon
 	const masto = mastodon(env, config.me!);
 	const syndication = {
 		...(masto ? { mastodon: masto } : {}),
-		...(blue ? { bluesky: blue } : {})
+		...(blue ? { bluesky: blue, ...(env.PUBLISHING_ATPROTO === 'true' ? { atproto: true } : {}) } : {})
 	};
 	return { ...config, ...(store ? { introspect: (token: string) => store.invoke('introspectToken', { token }) } : {}), state: env.PUBLISHING_STATE, syndication, mediaBucket: env.PUBLISHING_MEDIA, mediaEnabled: Boolean(env.PUBLISHING_MEDIA), mediaBaseUrl: env.PUBLISHING_MEDIA_BASE_URL, images: env.IMAGES, introspectionToken: env.PUBLISHING_INTROSPECTION_TOKEN } as PublishingConfig;
 }

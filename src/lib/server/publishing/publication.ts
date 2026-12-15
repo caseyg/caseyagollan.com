@@ -8,6 +8,51 @@ import { isPublicPost } from '../parse-post';
 import { readableText, typedBullet } from './readable-text';
 import { storedCopyPhotos, storedNetworkPhotoPosts, storedNetworkThreads, storedPhotoPosts, storedThread, storedWarnings } from './syndication-thread';
 import { altInText } from '../../post-lead';
+import { atprotoEventUri, isBookmarkRecord, isEventRecord, isRsvpRecord, isStandardDocument, recordKey, RSVP_STATUS } from '../../atproto';
+import { place, safeHref, type Place } from '../../post-facts';
+
+/** What a Standard.site document record says about an article (see `atproto-records.ts`). */
+export interface StandardDocument {
+ rkey: string;
+ /** The page's path, joined to the publication URL. */
+ path: string;
+ title: string;
+ description?: string;
+ tags?: string[];
+ publishedAt: string;
+ updatedAt?: string;
+ /** The article's Bluesky post, once it has one, so readers can find the conversation. */
+ bskyPost?: string;
+}
+/** What a `community.lexicon.bookmarks.bookmark` record says about a bookmark post. */
+export interface BookmarkRecord {
+ rkey: string;
+ subject: string;
+ createdAt: string;
+ tags?: string[];
+}
+/** What a `community.lexicon.calendar.event` record says about an event post. */
+export interface EventRecord {
+ rkey: string;
+ name: string;
+ description?: string;
+ createdAt: string;
+ startsAt?: string;
+ endsAt?: string;
+ mode?: string;
+ /** `community.lexicon.location.*` objects and `#uri` entries, each with its `$type`. */
+ locations?: Record<string, unknown>[];
+ uris: { uri: string; name?: string }[];
+}
+/** What a `community.lexicon.calendar.rsvp` record says about an RSVP post. */
+export interface RsvpRecord {
+ rkey: string;
+ /** The event answered: the page it was posted about, and its AT-URI when the event is a record. */
+ event: string;
+ eventUri?: string;
+ status: string;
+ createdAt: string;
+}
 
 export interface Publication {
  url: string;
@@ -30,6 +75,14 @@ export interface Publication {
  warnings?: Partial<Record<'mastodon', string[]>>;
  /** A network's own copy, from `syndication-thread-<network>`; it wins over `thread` there. */
  threads?: Partial<Record<'bluesky' | 'mastodon', string[]>>;
+ /** Articles only: the post's Standard.site document. */
+ document?: StandardDocument;
+ /** Bookmarks only: the post's AT Protocol bookmark record. */
+ bookmark?: BookmarkRecord;
+ /** Events only: the post's AT Protocol calendar event. */
+ event?: EventRecord;
+ /** RSVPs only: the post's AT Protocol RSVP. */
+ rsvp?: RsvpRecord;
 }
 const CANONICAL = 'https://caseyagollan.com';
 
@@ -87,6 +140,69 @@ export function copyPhotos(post: Pick<Post, 'photo' | 'properties' | 'content' |
  return photos;
 }
 
+const iso = (value?: string) => { const time = value ? Date.parse(value) : NaN; return Number.isFinite(time) ? new Date(time).toISOString() : undefined; };
+const tagsOf = (post: Pick<Post, 'category'>) => [...new Set([post.category ?? []].flat().map(tag => String(tag).replace(/^#/, '').trim()).filter(Boolean))];
+/** A description for cards: the summary, or the opening of the text cut at a word. */
+function excerpt(text: string, limit = 300): string {
+ const flat = text.replace(/\s+/g, ' ').trim();
+ if (flat.length <= limit) return flat;
+ const cut = flat.slice(0, limit); const space = cut.lastIndexOf(' ');
+ return `${(space > limit / 2 ? cut.slice(0, space) : cut).replace(/[\s.,;:!?-]+$/, '')}…`;
+}
+export function standardDocument(post: Post, text: string): StandardDocument | undefined {
+ if (!isStandardDocument(post)) return;
+ const tags = tagsOf(post);
+ const description = post.summary?.trim() ? post.summary.replace(/\s+/g, ' ').trim() : text ? excerpt(text) : '';
+ const bskyPost = post.syndication?.find(url => url.startsWith('https://bsky.app/'));
+ const updatedAt = iso(post.updated);
+ return {
+  rkey: recordKey(post), path: getPostPermalink(post), title: post.title!.trim(), publishedAt: iso(post.date)!,
+  ...(description ? { description } : {}), ...(tags.length ? { tags } : {}), ...(updatedAt ? { updatedAt } : {}), ...(bskyPost ? { bskyPost } : {})
+ };
+}
+export function bookmarkRecord(post: Post): BookmarkRecord | undefined {
+ if (!isBookmarkRecord(post)) return;
+ const tags = tagsOf(post);
+ return { rkey: recordKey(post), subject: new URL(post.bookmarkOf!).href, createdAt: iso(post.date)!, ...(tags.length ? { tags } : {}) };
+}
+
+/** A datetime the lexicon accepts: one that says its own offset. A date or a time with no zone is left out. */
+const zoned = (value: unknown) => typeof value === 'string' && /(?:Z|[+-]\d{2}:?\d{2})$/.test(value.trim()) ? iso(value.trim()) : undefined;
+/** A place as the lexicon's locations: an address with a country code, a coordinate, and its address. */
+function locations(where: Place | undefined): Record<string, unknown>[] {
+ if (!where) return [];
+ const part = (key: string) => where.address.find(item => item.key === key)?.value;
+ const found: Record<string, unknown>[] = [];
+ const country = part('country-name');
+ if (country && country.length >= 2 && country.length <= 10) found.push({ $type: 'community.lexicon.location.address', country, ...(where.name ? { name: where.name } : {}), ...(part('street-address') ? { street: part('street-address') } : {}), ...(part('locality') ? { locality: part('locality') } : {}), ...(part('region') ? { region: part('region') } : {}), ...(part('postal-code') ? { postalCode: part('postal-code') } : {}) });
+ if (where.latitude && where.longitude) found.push({ $type: 'community.lexicon.location.geo', latitude: where.latitude, longitude: where.longitude, ...(where.name ? { name: where.name } : {}) });
+ if (where.url) found.push({ $type: 'community.lexicon.calendar.event#uri', uri: where.url, ...(where.name ? { name: where.name } : {}) });
+ return found;
+}
+export function eventRecord(post: Post, text: string, url: string): EventRecord | undefined {
+ if (!isEventRecord(post)) return;
+ const p = post.properties ?? {};
+ const where = (p.location ?? []).map(place).find(Boolean);
+ const found = locations(where);
+ const online = !!where?.url && !where.address.length && !where.latitude;
+ const links = [['url', 'Event page'], ['slides', 'Slides'], ['video-link', 'Video']].flatMap(([key, name]) => (p[key] ?? []).map(safeHref).filter((link): link is string => !!link && link !== url).map(uri => ({ uri, name })));
+ const startsAt = zoned(p.start?.[0]), endsAt = zoned(p.end?.[0]);
+ const description = post.summary?.trim() ? post.summary.replace(/\s+/g, ' ').trim() : text.trim();
+ return {
+  rkey: recordKey(post), name: (post.title?.trim() || String(p.name?.[0] ?? '').trim()), createdAt: iso(post.date)!,
+  ...(description ? { description } : {}), ...(startsAt ? { startsAt } : {}), ...(endsAt ? { endsAt } : {}),
+  ...(online ? { mode: 'community.lexicon.calendar.event#virtual' } : found.length ? { mode: 'community.lexicon.calendar.event#inperson' } : {}),
+  ...(found.length ? { locations: found } : {}),
+  uris: [{ uri: url, name: 'On caseyagollan.com' }, ...links]
+ };
+}
+export function rsvpRecord(post: Post): RsvpRecord | undefined {
+ if (!isRsvpRecord(post)) return;
+ const event = String(post.inReplyTo ?? post.properties?.['in-reply-to']?.[0]);
+ const eventUri = atprotoEventUri(event);
+ return { rkey: recordKey(post), event, ...(eventUri ? { eventUri } : {}), status: RSVP_STATUS[String(post.properties!.rsvp![0])], createdAt: iso(post.date)! };
+}
+
 export async function publicationForPost(post: Post, origin = CANONICAL): Promise<Publication> {
  const site = new URL(origin).origin;
  const tree = fromHtml(renderContentSync(post.content, post.contentFormat) + renderPostDetails({ ...post, socialSnapshots: undefined }), { fragment: true });
@@ -106,6 +222,11 @@ export async function publicationForPost(post: Post, origin = CANONICAL): Promis
  const thread = storedThread(post.properties);
  const threads = storedNetworkThreads(post.properties);
  const warnings = storedWarnings(post.properties);
+ const document = standardDocument(post, text);
+ const bookmark = bookmarkRecord(post);
+ const permalink = new URL(getPostPermalink(post), site).href;
+ const event = eventRecord(post, text, permalink);
+ const rsvp = rsvpRecord(post);
  if (post.inReplyTo) addTarget(post.inReplyTo);
  if (post.bookmarkOf) addTarget(post.bookmarkOf);
  return {
@@ -117,6 +238,10 @@ export async function publicationForPost(post: Post, origin = CANONICAL): Promis
   ...(Object.keys(warnings).length ? { warnings } : {}),
   ...(thread ? { thread } : {}),
   ...(Object.keys(threads).length ? { threads } : {}),
+  ...(document ? { document } : {}),
+  ...(bookmark ? { bookmark } : {}),
+  ...(event ? { event } : {}),
+  ...(rsvp ? { rsvp } : {}),
   ...(post.previousUrls?.length ? { previousUrls: post.previousUrls.map(path => new URL(path, site).href) } : {}),
   // Imported activities may carry historical destination metadata. Never let a
   // polling import or later snapshot refresh trigger another automatic POSSE send.
