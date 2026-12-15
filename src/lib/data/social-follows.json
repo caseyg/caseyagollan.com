@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-14T10:27:12.245Z",
+  "updatedAt": "2026-12-15T10:27:01.782Z",
   "accounts": [
     {
       "service": "mastodon",
@@ -338,6 +338,11 @@
     },
     {
       "service": "mastodon",
+      "handle": "andy_matuschak@toot.io",
+      "name": "Andy Matuschak"
+    },
+    {
+      "service": "mastodon",
       "handle": "andybaio@xoxo.zone",
       "name": "Andy Baio"
     },
@@ -365,6 +370,11 @@
       "service": "mastodon",
       "handle": "andypressman@friend.camp",
       "name": "andy pressman"
+    },
+    {
+      "service": "bluesky",
+      "handle": "anew.social",
+      "name": "A New Social"
     },
     {
       "service": "mastodon",
@@ -520,6 +530,11 @@
       "service": "bluesky",
       "handle": "aspirationtech.bsky.social",
       "name": "Aspiration"
+    },
+    {
+      "service": "bluesky",
+      "handle": "atmosphere.community",
+      "name": "Atmosphere Community"
     },
     {
       "service": "bluesky",
@@ -742,9 +757,19 @@
       "name": "Blue 🟦"
     },
     {
+      "service": "bluesky",
+      "handle": "bmann.ca",
+      "name": "Boris"
+    },
+    {
       "service": "mastodon",
       "handle": "bmann.ca@bsky.brid.gy",
       "name": "Boris"
+    },
+    {
+      "service": "bluesky",
+      "handle": "bnewbold.net",
+      "name": "bryan newbold"
     },
     {
       "service": "bluesky",
@@ -1465,6 +1490,11 @@
       "service": "mastodon",
       "handle": "disco_coop@social.coop",
       "name": "DisCO"
+    },
+    {
+      "service": "bluesky",
+      "handle": "disperse.social",
+      "name": "Disperse"
     },
     {
       "service": "bluesky",
@@ -3297,6 +3327,11 @@
       "name": "Leah Lockhart"
     },
     {
+      "service": "bluesky",
+      "handle": "lonlon.bsky.social",
+      "name": "Dillon Reisman"
+    },
+    {
       "service": "mastodon",
       "handle": "loops@pixelfed.social",
       "name": "loops"
@@ -4637,6 +4672,11 @@
       "name": "Queer in AI"
     },
     {
+      "service": "bluesky",
+      "handle": "quillmatiq.com",
+      "name": "Anuj Ahooja"
+    },
+    {
       "service": "mastodon",
       "handle": "rachsmith@mastodon.social",
       "name": "Rach Smith"
@@ -5538,6 +5578,11 @@
     },
     {
       "service": "bluesky",
+      "handle": "teal.fm",
+      "name": "teal.fm"
+    },
+    {
+      "service": "bluesky",
       "handle": "tealtan.bsky.social",
       "name": "Allen Tan"
     },
@@ -5870,6 +5915,11 @@
       "service": "bluesky",
       "handle": "twcnewsletter.bsky.social",
       "name": "TWC Newsletter"
+    },
+    {
+      "service": "bluesky",
+      "handle": "tynanpurdy.com",
+      "name": "Tynan Purdy ⁂"
     },
     {
       "service": "bluesky",
