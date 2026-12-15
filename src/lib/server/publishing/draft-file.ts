@@ -60,6 +60,12 @@ export function draftFileId(kind: ComposerKind, fields: ComposerFields, created:
 }
 
 export function draftToMarkdown(draft: Draft): string {
+	const { front, body } = draftToFront(draft);
+	return `---\n${stringify(front, { lineWidth: 0 })}---\n${body ? `\n${body}\n` : ''}`;
+}
+
+/** A draft as front matter and body, the parts of its file (and of its document on the drafts hub). */
+export function draftToFront(draft: Draft): { front: Record<string, Json>; body: string } {
 	const { kind, fields } = draft;
 	const text = (key: string) => lines(string(fields[key])).trim();
 	const front: Record<string, Json> = { type: kind };
@@ -94,8 +100,7 @@ export function draftToMarkdown(draft: Draft): string {
 	for (const [key, value] of Object.entries(draft.extra ?? {})) if (!KNOWN.has(key)) front[key] = value;
 	put('created', draft.created);
 	put('updated', draft.updated);
-	const body = lines(string(fields.content)).replace(/^\n+|\s+$/g, '');
-	return `---\n${stringify(front, { lineWidth: 0 })}---\n${body ? `\n${body}\n` : ''}`;
+	return { front, body: lines(string(fields.content)).replace(/^\n+|\s+$/g, '') };
 }
 
 /** Reads a draft file, whichever app wrote it. Throws when it is not a draft the composer can open. */
@@ -104,7 +109,11 @@ export function draftFromMarkdown(id: string, markdown: string): Draft {
 	if (!match) throw new Error('No front matter');
 	const yaml = parseDocument(match[1], { schema: 'core', uniqueKeys: true });
 	if (yaml.errors.length || !isMap(yaml.contents)) throw new Error('Invalid front matter');
-	const front = yaml.toJS({ maxAliasCount: 0 }) as Record<string, Json>;
+	return draftFromFront(id, yaml.toJS({ maxAliasCount: 0 }) as Record<string, Json>, markdown.slice(match[0].length));
+}
+
+/** A draft from its front matter and body. Throws when it is not a draft the composer can open. */
+export function draftFromFront(id: string, front: Record<string, Json>, markdown: string): Draft {
 	const kind = front.type;
 	if (typeof kind !== 'string' || !isComposerKind(kind)) throw new Error('Unknown post type');
 	const fields: ComposerFields = {};
@@ -133,7 +142,7 @@ export function draftFromMarkdown(id: string, markdown: string): Draft {
 		else photos.push({ url, alt: string(attachment?.alt) });
 	}
 	if (photos.length) { fields.photo = photos.map(photo => photo.url); fields['photo-alt'] = photos.map(photo => photo.alt); }
-	const body = lines(markdown.slice(match[0].length)).replace(/^\n+|\s+$/g, '');
+	const body = lines(markdown).replace(/^\n+|\s+$/g, '');
 	if (body) fields.content = body;
 	fields.format = front.html === true ? 'html' : other['p3k-content-type'] === 'text/markdown' ? 'markdown' : 'text';
 	const extra: Record<string, Json> = Object.fromEntries(Object.entries(front).filter(([key]) => !KNOWN.has(key)));

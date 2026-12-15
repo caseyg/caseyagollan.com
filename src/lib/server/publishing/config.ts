@@ -36,6 +36,10 @@ export interface PublishingEnvironment extends IndieAuthEnvironment {
 	PUBLISHING_DRAFTS_GITHUB_REPO?: string;
 	PUBLISHING_DRAFTS_GITHUB_BRANCH?: string;
 	PUBLISHING_DRAFTS_GITHUB_TOKEN?: string;
+	/** The Otso drafts hub's address; with it, composer drafts live on the hub (drafts-hub.ts). */
+	DRAFTS_HUB_URL?: string;
+	/** A service binding to the hub's Worker, which the site reaches without going out to the internet. */
+	DRAFTS_HUB?: { fetch(request: Request): Promise<Response> };
 }
 
 /**

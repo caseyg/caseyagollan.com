@@ -68,10 +68,11 @@ export const actions: Actions = {
 			const draftId = values.get('draft-id') || undefined;
 			const existing = draftId && context.drafts ? await context.drafts.read(draftId) : null;
 			if (draftId && !existing) throw new ProtocolError(404, 'invalid_request', 'This draft was published or discarded elsewhere.');
-			if (existing && existing.sha !== values.get('draft-sha')) throw new ProtocolError(409, 'invalid_request', 'The draft changed since you opened it. Reload to see the latest version.');
+			// A draft on the drafts hub is saved as a change from the version opened, merging what changed since.
+			if (existing && existing.sha !== values.get('draft-sha') && !(intent === 'save' && existing.document)) throw new ProtocolError(409, 'invalid_request', 'The draft changed since you opened it. Reload to see the latest version.');
 			if (intent === 'save') {
 				if (!context.drafts) throw new ProtocolError(503, 'temporarily_unavailable', 'Drafts are not configured.');
-				const saved = await context.drafts.save(kind, fields, existing ?? undefined);
+				const saved = await context.drafts.save(kind, fields, existing ?? undefined, values.get('draft-sha') ?? undefined);
 				redirect(303, `/new/${kind}/?draft=${encodeURIComponent(saved.id)}&saved=1`);
 			}
 			if (intent !== 'publish') throw new ProtocolError(400, 'invalid_request', 'Choose Publish or Save draft.');
@@ -104,8 +105,8 @@ export const actions: Actions = {
 			const draftId = values.get('draft-id') || undefined;
 			const existing = draftId ? await context.drafts.read(draftId) : null;
 			if (draftId && !existing) throw new ProtocolError(404, 'invalid_request', 'This draft was published or discarded elsewhere.');
-			if (existing && existing.sha !== values.get('draft-sha')) throw new ProtocolError(409, 'invalid_request', 'The draft changed since you opened it. Reload to see the latest version.');
-			const saved = await context.drafts.save(kind, fields, existing ?? undefined);
+			if (existing && !existing.document && existing.sha !== values.get('draft-sha')) throw new ProtocolError(409, 'invalid_request', 'The draft changed since you opened it. Reload to see the latest version.');
+			const saved = await context.drafts.save(kind, fields, existing ?? undefined, values.get('draft-sha') ?? undefined);
 			return { draft: { id: saved.id, sha: saved.sha, kind, title: draftTitle(kind, fields), created: existing?.draft.created ?? new Date().toISOString(), updated: new Date().toISOString() } };
 		} catch (cause) {
 			if (cause instanceof ProtocolError) return fail(cause.status, { message: cause.message });
