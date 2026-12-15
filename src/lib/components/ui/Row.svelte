@@ -11,12 +11,14 @@
 		children?: Snippet;
 		/** The row's control, at its end. */
 		action?: Snippet;
+		/** A line under the title and control, across the whole row, such as a preview of what they make. */
+		below?: Snippet;
 		/** Gives the control the room the title leaves, for a field to type in. */
 		fill?: boolean;
 		[key: string]: unknown;
 	}
 
-	let { title, detail, href, children, action, fill = false, ...rest }: Props = $props();
+	let { title, detail, href, children, action, below, fill = false, ...rest }: Props = $props();
 </script>
 
 {#snippet text()}
@@ -31,7 +33,7 @@
 	{#if href}
 		<a class="row-body row-link" {href} {...rest}>{@render text()}<span class="row-arrow" aria-hidden="true">→</span></a>
 	{:else}
-		<div class="row-body" class:fill>{@render text()}{#if action}<span class="row-action">{@render action()}</span>{/if}</div>
+		<div class="row-body" class:fill>{@render text()}{#if action}<span class="row-action">{@render action()}</span>{/if}{#if below}<div class="row-below">{@render below()}</div>{/if}</div>
 	{/if}
 </li>
 
@@ -43,8 +45,10 @@
 	.row-body {
 		display: flex;
 		align-items: center;
+		/* A control too wide to sit beside the title goes under it. */
+		flex-wrap: wrap;
 		justify-content: space-between;
-		gap: var(--space-4);
+		gap: var(--space-2) var(--space-4);
 		padding: var(--space-3) 0;
 		color: inherit;
 		text-decoration: none;
@@ -72,6 +76,13 @@
 
 	.row-action {
 		flex: none;
+		max-width: 100%;
+		margin-inline-start: auto;
+	}
+
+	.row-below {
+		flex: 1 0 100%;
+		min-width: 0;
 	}
 
 	.fill .row-text {
