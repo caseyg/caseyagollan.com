@@ -320,7 +320,13 @@ export async function publishEntry(config: PublishingConfig, entry: MicropubEntr
 }
 
 export interface DraftStoreConfig { owner: string; repo: string; branch: string; token: string; timeZone?: string }
-export interface StoredDraft { draft: Draft; sha: string; /** The file's name in the drafts folder. */ file: string }
+export interface StoredDraft {
+	draft: Draft; sha: string;
+	/** The file's name in the drafts folder; empty for a draft on the drafts hub. */
+	file: string;
+	/** The draft's Automerge document as the drafts hub had it, for a draft there. */
+	document?: Uint8Array;
+}
 
 const DRAFT_FILE = /^[a-z0-9][a-z0-9-]{7,99}\.(?:md|json)$/;
 /** How drafts were named while they were JSON files: the UTC day, run together, and eight random characters. */
@@ -402,8 +408,11 @@ export function createDraftStore(config: DraftStoreConfig, dependencies: Depende
 
 	return {
 		read,
-		async list(): Promise<DraftSummary[]> {
-			const drafts = await Promise.all((await names()).slice(0, 100).map(name => readFile(name).catch(() => null)));
+		names,
+		removeFile,
+		/** `skip` leaves files out by name, such as the drafts hub's own snapshots. */
+		async list(skip: (file: string) => boolean = () => false): Promise<DraftSummary[]> {
+			const drafts = await Promise.all((await names()).filter(name => !skip(name)).slice(0, 100).map(name => readFile(name).catch(() => null)));
 			const listed = await Promise.all(drafts.flatMap(item => item && !item.draft.extra?.edits ? [item] : []).map(async item => ({
 				id: item.draft.id, kind: item.draft.kind, title: item.draft.title,
 				// Quill and Otso write no date: the file's last commit says when it was last saved.
@@ -412,7 +421,7 @@ export function createDraftStore(config: DraftStoreConfig, dependencies: Depende
 			return listed.sort((a, b) => b.updated.localeCompare(a.updated));
 		},
 		/** `existing` is the draft as it was read, so its file is replaced and what the form has no field for is kept. */
-		async save(kind: ComposerKind, fields: ComposerFields, existing?: StoredDraft): Promise<{ id: string; sha: string }> {
+		async save(kind: ComposerKind, fields: ComposerFields, existing?: StoredDraft, _base?: string): Promise<{ id: string; sha: string }> {
 			const now = dependencies.now?.() ?? new Date();
 			const legacy = existing?.file.endsWith('.json');
 			const created = existing ? existing.draft.created : now.toISOString();

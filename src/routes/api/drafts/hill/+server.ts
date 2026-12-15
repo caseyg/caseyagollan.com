@@ -2,8 +2,8 @@ import type { RequestHandler } from './$types';
 import { applyHillAction, parseHillAction, publicDots } from '$lib/draft-hill';
 import { HILL_FRESH_MS, readHill, refreshHill, writeHill } from '$lib/server/draft-hill';
 import { ProtocolError } from '$lib/server/publishing/auth';
-import { createDraftStore } from '$lib/server/publishing/composer';
-import { draftsConfig, publishingConfig } from '$lib/server/publishing/config';
+import { draftStore } from '$lib/server/publishing/composer-route';
+import { publishingConfig } from '$lib/server/publishing/config';
 import { listContentDrafts } from '$lib/server/publishing/content-drafts';
 import { bundledDraftPaths } from '$lib/server/bundled-drafts';
 import { editorSession, validateEditorSubmission } from '$lib/server/publishing/syndication-editor';
@@ -26,8 +26,7 @@ export const GET: RequestHandler = async ({ request, url, platform }) => {
 	let error: string | undefined;
 	const config = publishingConfig(env);
 	if (config && bucket && (url.searchParams.has('fresh') || Date.now() - file.listed > HILL_FRESH_MS)) {
-		const drafts = draftsConfig(env);
-		const store = drafts ? createDraftStore(drafts) : undefined;
+		const store = draftStore(env);
 		const before = JSON.stringify(file.items);
 		({ file, error } = await refreshHill(file, { composer: store ? () => store.list() : undefined, content: () => listContentDrafts(config, fetch, bundledDraftPaths()) }));
 		if (!error || JSON.stringify(file.items) !== before) await writeHill(bucket, file);

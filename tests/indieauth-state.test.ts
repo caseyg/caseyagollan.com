@@ -645,3 +645,21 @@ test("a code's token comes with a refresh token that renews it once, and revokin
   await state.invoke("revokeToken", { token: third.access_token });
   await expect(state.invoke("refreshToken", { token: third.refresh_token! })).rejects.toThrow("invalid_grant");
 });
+test("the site's own token: one per name, introspects, renewed before it runs out or once ended", async () => {
+  const { state, owner, advance } = await enrolled();
+  const first = await state.invoke("siteToken", { name: "Drafts hub", scope: ["create"] });
+  expect(await state.invoke("siteToken", { name: "Drafts hub", scope: ["create"] })).toEqual(first);
+  expect(await state.invoke("introspectToken", { token: first.token })).toMatchObject({ active: true, me: "https://example/", scope: "create", client_id: "https://auth.example/" });
+  const list = await state.invoke("listTokens", { session: owner.sessionToken });
+  expect(list.map((token) => token.name)).toEqual(["Drafts hub"]);
+  await state.invoke("revokeTokenById", { session: owner.sessionToken, csrf: owner.csrf, id: list[0].id });
+  expect(await state.invoke("introspectToken", { token: first.token })).toEqual({ active: false });
+  const second = await state.invoke("siteToken", { name: "Drafts hub", scope: ["create"] });
+  expect(second.token).not.toEqual(first.token);
+  expect(await state.invoke("introspectToken", { token: second.token })).toMatchObject({ active: true });
+  advance(29.5 * 86400000);
+  const third = await state.invoke("siteToken", { name: "Drafts hub", scope: ["create"] });
+  expect(third.token).not.toEqual(second.token);
+  expect(await state.invoke("introspectToken", { token: second.token })).toEqual({ active: false });
+  await expect(state.invoke("siteToken", { name: "Drafts hub", scope: ["root"] })).rejects.toThrow("invalid_scope");
+});

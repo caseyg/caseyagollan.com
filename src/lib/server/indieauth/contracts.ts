@@ -46,6 +46,8 @@ export interface AuthOperations {
  revokeToken: { input: { token: string; clientId?: string }; output: boolean };
  listTokens: { input: { session: string }; output: { id: string; clientId: string; name?: string; scope: string; createdAt: number; expiresAt: number }[] };
  revokeTokenById: { input: { id: string; session: string; csrf: string }; output: boolean };
+ /** A token the site's own Worker sends to a service that checks it here, such as the Otso drafts hub. Only the Worker can ask for it. */
+ siteToken: { input: { name: string; scope: string[] }; output: { token: string } };
  personalToken: { input: { session: string; csrf: string; scope: string[]; name?: string }; output: TokenResponse };
  listCredentials: { input: { session: string }; output: { id: string; createdAt: number; deviceType?: string; backedUp?: boolean }[] };
  removeCredential: { input: { id: string; session: string; csrf: string }; output: boolean };

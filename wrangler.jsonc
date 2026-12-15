@@ -58,6 +58,7 @@
 		"PUBLISHING_GITHUB_BRANCH": "main",
 		"PUBLISHING_DRAFTS_GITHUB_REPO": "caseyagollan-drafts",
 		"PUBLISHING_DRAFTS_GITHUB_BRANCH": "main",
+		"DRAFTS_HUB_URL": "https://drafts.caseyagollan.com",
 		"PUBLISHING_TIMEZONE": "America/New_York",
 		"PUBLISHING_MASTODON_INSTANCE": "https://social.coop",
 		"PUBLISHING_BLUESKY_SERVICE": "https://bsky.social",
@@ -148,7 +149,12 @@
 	 * Storybook is its own Worker (wrangler.storybook.jsonc), built only when code changes,
 	 * and worker.mjs forwards /storybook/ to it. Content publishes skip building it.
 	 */
-	"services": [{ "binding": "STORYBOOK", "service": "caseyagollan-storybook" }],
+	/**
+	 * DRAFTS_HUB is the Otso drafts hub (otso-run/otso, packages/otso-drafts-hub), deployed as the
+	 * Worker otso-drafts-hub at DRAFTS_HUB_URL: composer drafts live there as Automerge documents
+	 * (src/lib/server/publishing/drafts-hub.ts). Previews leave both out and keep the drafts repository.
+	 */
+	"services": [{ "binding": "STORYBOOK", "service": "caseyagollan-storybook" }, { "binding": "DRAFTS_HUB", "service": "otso-drafts-hub" }],
 	/**
 	 * Custom domain routing
 	 */

@@ -14,6 +14,7 @@ import { CHAT_OWNER_ONLY } from './src/lib/chat.ts';
 import { withPreviewOrigin } from './src/lib/server/indieauth/contracts.ts';
 import { voiceListen } from './src/lib/server/voice.ts';
 import { VOICE_LISTEN_PATH } from './src/lib/voice.ts';
+import { draftLiveSocket, isLiveDraftPath } from './src/lib/server/publishing/drafts-live.ts';
 
 export { IndieAuthStore } from './src/lib/server/indieauth/store.ts';
 export { ChatThread } from './src/lib/server/chat/agent.ts';
@@ -47,6 +48,8 @@ export default {
     if (env.STORYBOOK && (pathname === '/storybook' || pathname.startsWith('/storybook/'))) return env.STORYBOOK.fetch(request);
     // Dictating into the chat: the owner's microphone, as a WebSocket straight to the speech model.
     if (pathname === VOICE_LISTEN_PATH) return voiceListen(request, env, async () => !!(await chatViewer(request, env))?.owner);
+    // Writing a draft on the Otso drafts hub live: the owner's socket, passed to the hub signed in as the site.
+    if (isLiveDraftPath(pathname)) return draftLiveSocket(request, env);
     if (pathname.startsWith('/agents/')) return chatAgentRequest(request, env).then((response) => response ?? new Response('Not found', { status: 404 }));
     return application.fetch(request, env, context);
   },

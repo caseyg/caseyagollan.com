@@ -19,6 +19,7 @@
 	import HillMenu from '$lib/components/composer/HillMenu.svelte';
 	import ComposerMore from '$lib/components/composer/ComposerMore.svelte';
 	import { composerDraftKey } from '$lib/draft-hill';
+	import { LiveDraft, isHubDraft, liveDraftPath } from '$lib/drafts-live';
 	import { autosaver, blankFields, composerKey, dropLocalDraft, markSent, pruneComposerDrafts, readLocalDraft, sentAccepted, takeSent, writeLocalDraft } from '$lib/local-draft';
 	import { DEFAULT_POSTING_SETTINGS } from '$lib/posting-settings';
 	import Button from '$lib/components/ui/Button.svelte';
@@ -109,8 +110,8 @@
 	let uploading = $state(0);
 	// Pictures on their way into the text.
 	let placing = $state(0);
-	let richEditor = $state<{ insertFiles: (files: File[]) => void }>();
-	let sourceField = $state<{ insertFiles: (files: File[]) => unknown }>();
+	let richEditor = $state<{ insertFiles: (files: File[]) => void; replace: (markdown: string) => void }>();
+	let sourceField = $state<{ insertFiles: (files: File[]) => unknown; replace: (text: string, move: (offset: number) => number) => void }>();
 	// Save draft, done without leaving the page.
 	let saving = $state<'no' | 'saving' | 'saved'>('no');
 	let failure = $state('');
@@ -163,6 +164,7 @@
 	const suggestedSlug = $derived(readableSlug(titled, content));
 	function typed(event: Event) {
 		keep.touch();
+		live?.touch();
 		if (TITLE_FIELDS.includes((event.target as HTMLInputElement | null)?.name ?? '')) titled = titleOf(formEntries('composer'));
 	}
 	const published = $derived(page.url.searchParams.get('published'));
@@ -180,14 +182,59 @@
 	let watching = false;
 	$effect(() => {
 		JSON.stringify([content, format, location, tags, replyTo, featured, rating, syndicateTo, photos, videos, audio, children, legs]);
-		if (watching) keep.touch();
+		if (watching) { keep.touch(); live?.touch(); }
 	});
+
+	/**
+	 * A draft on the Otso drafts hub is written live (src/lib/drafts-live.ts): its title and words
+	 * sync with every other device that has it open as they are typed, and the form's version
+	 * (`draft-sha`) follows, so Save draft and Publish build on what this page shows.
+	 */
+	let live: LiveDraft | undefined;
+	let liveFor = '';
+	const titleField = () => document.querySelector<HTMLInputElement>('#composer input[name="name"]');
+	async function goLive(id: string | undefined, version: string | undefined) {
+		if (!browser || !data.signedIn || !data.liveDrafts || !isHubDraft(id) || !version || liveFor === id) return;
+		live?.stop();
+		live = undefined;
+		liveFor = id;
+		let automerge: Awaited<ReturnType<typeof import('$lib/drafts-live-browser').loadAutomerge>>;
+		try { automerge = await (await import('$lib/drafts-live-browser')).loadAutomerge(); }
+		catch { liveFor = ''; return; }
+		if (liveFor !== id) return;
+		const address = new URL(liveDraftPath(id), window.location.href);
+		address.protocol = address.protocol === 'https:' ? 'wss:' : 'ws:';
+		live = new LiveDraft({
+			automerge, version,
+			connect: () => new WebSocket(address),
+			read: () => ({ title: titleField()?.value, body: content }),
+			apply: (text, moves) => {
+				const title = titleField();
+				if (title && text.title !== undefined && title.value !== text.title) {
+					const focused = document.activeElement === title;
+					const { selectionStart, selectionEnd } = title;
+					title.value = text.title;
+					if (focused) title.setSelectionRange(moves.title(selectionStart ?? 0), moves.title(selectionEnd ?? 0));
+					titled = titleOf(formEntries('composer'));
+				}
+				if (text.body !== content) {
+					if (rich && richEditor) { content = text.body; richEditor.replace(text.body); }
+					else if (sourceField) sourceField.replace(text.body, moves.body);
+					else content = text.body;
+				}
+				keep.touch();
+			},
+			onversion: next => { if (draft?.id === id && next) draft.sha = next; }
+		}).start();
+	}
+	onMount(() => () => { live?.stop(); liveFor = ''; });
 
 	onMount(() => {
 		if (!data.signedIn) return;
 		rememberOwner(true);
 		if (elsewhere) { window.location.replace(`/new/${elsewhere}/`); return; }
 		if (data.draftsEnabled && !data.draftsError) pruneComposerDrafts(data.drafts.map(draft => draft.id));
+		void goLive(draft?.id, draft?.sha);
 		if (copies) void import('$lib/utils/renderContent').then(module => { render = module.renderContentSync; });
 		void tick().then(() => {
 			watching = true;
@@ -242,6 +289,8 @@
 	async function saveDraft() {
 		if (!data.signedIn || saving === 'saving') return;
 		keep.cancel();
+		// What was typed reaches the hub first, so the version sent is one it holds.
+		if (live) { saving = 'saving'; await live.settle(); await tick(); }
 		const entries = formEntries('composer').filter(([name]) => name !== 'intent');
 		const sent = JSON.stringify(fieldsFromForm(new URLSearchParams(entries)));
 		clearTimeout(saved);
@@ -269,11 +318,20 @@
 		try { replaceState(`${window.location.pathname}?draft=${encodeURIComponent(id)}`, page.state); } catch { /* The address is rewritten by the next save. */ }
 		saving = 'saved';
 		saved = setTimeout(() => { saving = 'no'; }, 2000);
+		void goLive(id, sha);
 	}
 
+	let liveSettled = false;
 	function submit(event: SubmitEvent) {
 		const pressed = (event.submitter as HTMLButtonElement | null)?.value ?? 'publish';
 		if (pressed === 'save') { event.preventDefault(); void saveDraft(); return; }
+		// Publishing a live draft waits until the hub has what was typed, then posts the form as pressed.
+		if (live && !liveSettled) {
+			event.preventDefault();
+			const form = event.currentTarget as HTMLFormElement, submitter = event.submitter as HTMLElement | null;
+			void live.settle().then(() => tick()).then(() => { liveSettled = true; form.requestSubmit(submitter); liveSettled = false; });
+			return;
+		}
 		keep.flush();
 		markSent({ key: localKey, from: window.location.href, base: draft?.sha });
 		intent = pressed;

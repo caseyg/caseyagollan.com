@@ -67,6 +67,11 @@ type Database = {
       tokenId: string;
     }
   >;
+  /**
+   * Tokens the site holds for itself, by name, to sign in to services that check tokens here
+   * (the Otso drafts hub). Kept in the clear so the Worker can send them; never leave this object.
+   */
+  own?: Record<string, { token: string; tokenId: string }>;
 };
 /** How long a client that stays away can still renew its access without Casey approving it again. */
 const REFRESH_TTL = 90 * 86400000;
@@ -114,7 +119,7 @@ export const PREVIEW_CREDENTIAL = "indieauth-preview";
 /** What a preview never does: hold passkeys, take setup, or act as an IndieAuth server. */
 const PREVIEW_REFUSED = new Set<keyof AuthOperations>([
   "registrationOptions", "registrationVerify", "authenticationOptions", "authenticationVerify",
-  "createRequest", "approveRequest", "exchangeCode", "refreshToken", "personalToken", "removeCredential",
+  "createRequest", "approveRequest", "exchangeCode", "refreshToken", "personalToken", "removeCredential", "siteToken",
 ]);
 export type WebAuthn = Pick<
   typeof import("@simplewebauthn/server"),
@@ -187,6 +192,9 @@ export class IndieAuthState {
       if (!this.knownCredential(db, session.credentialId))
         delete db.sessions[id];
     }
+    // A site token that ran out or was ended is not kept in the clear.
+    for (const [name, own] of Object.entries(db.own ?? {}))
+      if (!db.tokens[own.tokenId]) delete db.own![name];
   }
   private knownCredential(db: Database, credentialId: string) {
     if (credentialId === PREVIEW_CREDENTIAL) return !!this.settings.previewIssuer;
@@ -531,6 +539,16 @@ export class IndieAuthState {
       case "personalToken":
         await this.owner(db, a);
         return this.token(db, this.settings.me, a.scope, tokenName(a.name));
+      case "siteToken": {
+        // Renewed a day before it runs out, or once Casey ends it on /account.
+        const own = (db.own ??= {}), name = tokenName(a.name) ?? "Site";
+        const kept = own[name], current = kept && db.tokens[kept.tokenId];
+        if (kept && current && current.scope === a.scope.join(" ") && current.expiresAt - this.now() > 86400000) return { token: kept.token };
+        if (kept) delete db.tokens[kept.tokenId];
+        const issued = await this.token(db, this.settings.issuer, a.scope, name);
+        own[name] = { token: issued.access_token, tokenId: await hash(issued.access_token) };
+        return { token: issued.access_token };
+      }
       case "introspectToken": {
         const token = db.tokens[await hash(a.token)];
         return token

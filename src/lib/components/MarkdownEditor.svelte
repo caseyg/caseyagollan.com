@@ -24,7 +24,7 @@
 		toggleBold, toggleItalic, toggleStrikethrough, formatParagraph, formatHeading, formatBulletList, formatNumberedList, formatQuote, formatCode, undo, redo,
 		type EditorState, type LexicalEditor
 	} from 'svelte-lexical';
-	import { exportMarkdown, importMarkdown, keepSpelling, nodes, transformersFor } from '$lib/markdown-editor';
+	import { $replaceMarkdown as replaceMarkdown, exportMarkdown, importMarkdown, keepSpelling, nodes, transformersFor } from '$lib/markdown-editor';
 	import { Prose } from '$lib/components/ui';
 
 	interface Props {
@@ -56,6 +56,13 @@
 	let images: ImagePlugin | undefined = $state();
 	/** Puts pictures into the text where the cursor is. */
 	export function insertFiles(files: File[]) { images?.insertFiles(files); }
+	/** Shows words that changed elsewhere (another device writing the same draft), the caret kept in the words it was in. */
+	export function replace(markdown: string) {
+		run(editor => {
+			const focused = !!editor.getRootElement()?.contains(document.activeElement);
+			editor.update(() => replaceMarkdown(markdown, transformers, focused), { tag: 'live' });
+		});
+	}
 
 	// Figures are drawn by the editor, outside this component's markup, so they read this from context.
 	if (untrack(() => mainImage) !== undefined) setMainImage({ get src() { return mainImage ?? ''; }, set(src) { mainImage = src ?? ''; } });

@@ -1,5 +1,5 @@
 import {
-	$getSelection, $isParagraphNode, $isRangeSelection, $parseSerializedNode, $getRoot, $createTextNode,
+	$getSelection, $isElementNode, $isParagraphNode, $isRangeSelection, $isTextNode, $parseSerializedNode, $getRoot, $createTextNode,
 	createEditor, type EditorState, type LexicalNode, type RangeSelection, type SerializedLexicalNode
 } from 'lexical';
 import type { ElementTransformer, TextFormatTransformer, Transformer } from '@lexical/markdown';
@@ -39,6 +39,56 @@ export const nodes = [HeadingNode, QuoteNode, QuoteBlockNode, ListNode, ListItem
 
 export function importMarkdown(markdown: string, list = transformersFor(markdown)): void {
 	convertFromMarkdownString(markdown.replace(/\r\n?/g, '\n'), list);
+}
+
+/** Where the caret is, as a top-level block and a place in its words, which outlives reading the Markdown again. */
+export interface TextPlace { block: number; text: string; offset: number }
+
+export function $textPlace(): TextPlace | null {
+	const selection = $getSelection();
+	if (!$isRangeSelection(selection)) return null;
+	const node = selection.anchor.getNode();
+	const top = node.getTopLevelElement();
+	if (!top) return null;
+	let offset = 0;
+	if ($isTextNode(node)) {
+		for (const text of top.getAllTextNodes()) {
+			if (text.is(node)) { offset += selection.anchor.offset; break; }
+			offset += text.getTextContentSize();
+		}
+	}
+	return { block: top.getIndexWithinParent(), text: top.getTextContent(), offset };
+}
+
+/** Puts the caret back at a place: in the block whose words match nearest where it was, else the block that is there now. */
+export function $restorePlace(place: TextPlace): void {
+	const blocks = $getRoot().getChildren();
+	if (!blocks.length) return;
+	// The block with the same words, else one whose words up to the caret are the same, nearest where it was.
+	const nearest = (fits: (text: string) => boolean) => blocks.reduce((found, block, index) =>
+		fits(block.getTextContent()) && (found < 0 || Math.abs(index - place.block) < Math.abs(found - place.block)) ? index : found, -1);
+	const before = place.text.slice(0, place.offset);
+	let found = nearest(text => text === place.text);
+	if (found < 0 && before.trim()) found = nearest(text => text.startsWith(before));
+	const top = blocks[found >= 0 ? found : Math.min(place.block, blocks.length - 1)];
+	if (!$isElementNode(top)) { top.selectNext(0, 0); return; }
+	let left = place.offset;
+	for (const text of top.getAllTextNodes()) {
+		const size = text.getTextContentSize();
+		if (left <= size) { text.select(left, left); return; }
+		left -= size;
+	}
+	top.selectEnd();
+}
+
+/**
+ * Shows Markdown that changed elsewhere (another device writing the same draft) in place of
+ * the editor's, with the caret kept in the words it was in. Run inside `editor.update`.
+ */
+export function $replaceMarkdown(markdown: string, list: Transformer[], keepCaret: boolean): void {
+	const place = keepCaret ? $textPlace() : null;
+	importMarkdown(markdown, list);
+	if (place) $restorePlace(place);
 }
 
 const escape = (value: string) => value.replace(/[*_~]/g, '\\$&');
