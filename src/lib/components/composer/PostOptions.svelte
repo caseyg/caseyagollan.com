@@ -4,6 +4,7 @@
 	import { Button, CheckboxGroup, ChoiceMenu, Popover, Row, RowList, SegmentedPill, Switch, TextField, ToggleChip } from '$lib/components/ui';
 	import { ATTRIBUTION_CHOICES, attributionParts, attributionStatement, type AttributionParts } from '$lib/authorship';
 	import ModelField from '$lib/components/ModelField.svelte';
+	import AiLabel from '$lib/components/posts/AiLabel.svelte';
 	import { POST_FORMATS } from '$lib/posting-settings';
 
 	interface Props {
@@ -98,6 +99,9 @@
 	}
 </script>
 
+<!-- The post's AI label, as the post will show it. -->
+{#snippet aiLabel()}<span class="ai-label"><AiLabel statement={attribution ?? ''} look="beside" /></span>{/snippet}
+
 <!-- What sits behind the composer's sliders button: one row for each thing, its control at the end. -->
 {#snippet options()}
 	<div class="post-options" class:floating={open !== undefined}>
@@ -134,7 +138,7 @@
 				</Row>
 			{/if}
 			{#if attribution !== undefined}
-				<Row title="AI attribution">
+				<Row title="AI attribution" below={parts.proportion && attribution ? aiLabel : undefined}>
 					{#snippet action()}
 						<ChoiceMenu label="How much of this an AI made" text choices={proportions} value={parts.proportion ?? AUTO} onchange={(value) => stated({ proportion: value === AUTO ? undefined : value })} />
 						<input type="hidden" name="ai-attribution" value={attribution} />
@@ -207,6 +211,24 @@
 		color: var(--text-secondary);
 		font-weight: var(--fw-regular);
 		white-space: nowrap;
+	}
+
+	/* The label as the post shows it. */
+	.ai-label {
+		display: block;
+		color: var(--text-primary);
+		font-size: var(--fs-sm);
+	}
+
+	/* A menu's chevron, not its hover ground, lines up with the controls above. */
+	.post-options :global(.choice-menu-text) {
+		position: relative;
+		inset-inline-end: calc(-1 * var(--space-2));
+	}
+
+	/* Chips that go under their title keep to the end of the row. */
+	.post-options :global(.checkbox-group--row) {
+		justify-content: flex-end;
 	}
 
 	.date {
