@@ -188,7 +188,7 @@ export async function syndicationOnce(bucket: R2Bucket, event: DeliveryEvent, se
  } };
  // A copy nobody reviewed is written from the owner's template for this network.
  const template = (await readTemplates(bucket))[service];
- const card = await articleCard(bucket, event, service, config, fetcher, parts.length > 0);
+ const card = await articleCard(bucket, event, service, config, fetcher, parts.length > 0, choice.sources);
  const url = await syndicate(service, { url: event.source, text: event.text, title: event.title, published: event.published, idempotencyKey: identity, template, ...original, ...(receipt?.continued ? { continued: receipt.continued } : {}), media, ...(card ? { card } : {}), ...(event.warning ? { warning: event.warning } : {}), ...(warningsFor(event, service) ? { postWarnings: warningsFor(event, service) } : {}) }, config, fetcher, progress);
  const saved = await bucket.put(key, JSON.stringify({ status: 'sent', startedAt, leaseUntil: 0, url, ...kept, ...(parts.length ? { parts } : {}) }), { onlyIf: { etagMatches: claim.etag } });
  if (!saved) throw new DeliveryError('Syndication receipt raced', true);
@@ -199,10 +199,10 @@ export async function syndicationOnce(bucket: R2Bucket, event: DeliveryEvent, se
  * An article's Bluesky post carries a card naming its Standard.site records, written first.
  * If the records can't be written, the post still goes out with a plain link card.
  */
-async function articleCard(bucket: R2Bucket, event: DeliveryEvent, service: Service, config: SyndicationConfig, fetcher: PublicFetcher, resuming: boolean): Promise<LinkCard | undefined> {
+async function articleCard(bucket: R2Bucket, event: DeliveryEvent, service: Service, config: SyndicationConfig, fetcher: PublicFetcher, resuming: boolean, sources?: PhotoSources): Promise<LinkCard | undefined> {
  const document = event.document;
  if (service !== 'bluesky' || !config.atproto || !config.bluesky || !document || resuming) return;
- return standardSiteCard(bucket, config.bluesky, { url: event.source, text: event.text, document }, { fetcher }).catch(() => {
+ return standardSiteCard(bucket, config.bluesky, { url: event.source, document }, { fetcher, photos: sources }).catch(() => {
   console.warn(JSON.stringify({ event: 'standard_site_card_fallback' }));
   return { uri: event.source, title: document.title, description: document.description ?? '' };
  });
@@ -384,7 +384,7 @@ export async function clearDeliveryQueue(bucket: R2Bucket, now = Date.now()): Pr
 export async function processAtproto(config?: PublishingConfig, dependencies: { publicFetch?: PublicFetcher } = {}): Promise<{ skipped: true } | Awaited<ReturnType<typeof syncAtprotoRecords>>> {
  if (!config?.state || !config.syndication?.atproto || !config.syndication.bluesky) return { skipped: true };
  const fetcher = dependencies.publicFetch ?? safePublicFetch;
- return syncAtprotoRecords(config.state, config.syndication.bluesky, await publicManifest(config.me, fetcher), { fetcher });
+ return syncAtprotoRecords(config.state, config.syndication.bluesky, await publicManifest(config.me, fetcher), { fetcher, photos: photoSources(config) });
 }
 
 export async function processPublishing(config?: PublishingConfig, dependencies: { publicFetch?: PublicFetcher; gitFetch?: typeof fetch; now?: () => number } = {}): Promise<{ processed: number; failed: number }> {

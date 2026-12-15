@@ -63,7 +63,7 @@ test('only public titled articles are documents, and only public bookmarks of we
 	expect(isBookmarkRecord({ ...bookmark, bookmarkOf: 'mailto:someone@example.com' })).toBe(false);
 	expect(isBookmarkRecord({ ...bookmark, draft: true })).toBe(false);
 	const publication = await publicationForPost(article);
-	expect(publication.document).toEqual({ rkey: recordKey(article), path: '/2026/11/14/changelog/', title: '2026-11-14 Changelog', description: 'A composer at /new.', tags: ['changelog'], publishedAt: '2026-11-15T01:00:00.000Z' });
+	expect(publication.document).toEqual({ rkey: recordKey(article), path: '/2026/11/14/changelog/', title: '2026-11-14 Changelog', description: 'A composer at /new.', tags: ['changelog'], publishedAt: '2026-11-15T01:00:00.000Z', textContent: 'Wrote a composer.', markdown: 'Wrote a composer.' });
 	expect(publication.bookmark).toBeUndefined();
 	expect((await publicationForPost(bookmark)).bookmark).toEqual({ rkey: recordKey(bookmark), subject: 'https://aworkinglibrary.com/writing/against-disliteracy', createdAt: '2026-11-13T15:04:13.000Z', tags: ['reading'] });
 	const note = await publicationForPost(parsePost('---\ndate: 2026-11-14T20:00:00-05:00\n---\nHi', 'notes', '2026-11-14-hi.md'));
@@ -79,7 +79,7 @@ test('sync writes the publication once and each record when it changes, then rem
 	const [site, document, mark] = server.writes();
 	expect(site).toMatchObject({ repo: ATPROTO_DID, collection: 'site.standard.publication', rkey: PUBLICATION_RKEY, record: { url: 'https://caseyagollan.com', name: 'Casey Gollan', icon: { ref: { $link: 'bafyicon' } } } });
 	expect(site.validate).toBeUndefined();
-	expect(document).toMatchObject({ collection: 'site.standard.document', rkey: publication.document!.rkey, record: { $type: 'site.standard.document', site: PUBLICATION_URI, path: '/2026/11/14/changelog/', title: '2026-11-14 Changelog', textContent: 'Wrote a composer.', publishedAt: '2026-11-15T01:00:00.000Z' } });
+	expect(document).toMatchObject({ collection: 'site.standard.document', rkey: publication.document!.rkey, record: { $type: 'site.standard.document', site: PUBLICATION_URI, path: '/2026/11/14/changelog/', title: '2026-11-14 Changelog', textContent: 'Wrote a composer.', content: { $type: 'at.markpub.markdown', flavor: 'gfm', text: { $type: 'at.markpub.text', markdown: 'Wrote a composer.' } }, publishedAt: '2026-11-15T01:00:00.000Z' } });
 	expect(mark).toEqual({ repo: ATPROTO_DID, collection: 'community.lexicon.bookmarks.bookmark', rkey: saved.bookmark!.rkey, record: { $type: 'community.lexicon.bookmarks.bookmark', subject: 'https://aworkinglibrary.com/writing/against-disliteracy', createdAt: '2026-11-13T15:04:13.000Z', tags: ['reading'] } });
 	// Nothing posts to a timeline.
 	expect(server.writes().some(write => write.collection === 'app.bsky.feed.post')).toBe(false);
@@ -164,13 +164,53 @@ test('event posts become calendar events, with their time and place', async () =
 	const publication = await publicationForPost({ ...event, type: 'event' });
 	expect(publication.event).toMatchObject({
 		rkey: recordKey(event), name: 'Zine cataloging meetup', createdAt: '2026-12-01T14:00:00.000Z',
-		startsAt: '2026-12-16T19:00:00.000Z', endsAt: '2026-12-16T20:00:00.000Z', mode: 'community.lexicon.calendar.event#inperson',
+		startsAt: '2026-12-16T19:00:00.000Z', endsAt: '2026-12-16T20:00:00.000Z', mode: 'community.lexicon.calendar.event#inperson', status: 'community.lexicon.calendar.event#scheduled',
 		locations: [
 			{ $type: 'community.lexicon.location.address', country: 'US', name: 'Barnard Zine Library', street: '3009 Broadway', locality: 'New York', region: 'NY' },
 			{ $type: 'community.lexicon.location.geo', latitude: '40.8090', longitude: '-73.9637', name: 'Barnard Zine Library' }
 		],
 		uris: [{ uri: publication.url, name: 'On caseyagollan.com' }]
 	});
+});
+
+test('an event with a place and a link is hybrid; one without a start is planned', async () => {
+	const both = parsePost('---\ndate: 2026-12-01T09:00:00-05:00\ntitle: Reading group\nlocation:\n  - type: [h-card]\n    properties:\n      name: [Library]\n      locality: [New York]\n      country-name: [US]\n      url: [https://meet.example/reading]\n---\nJoin.', 'events', '2026-12-01-reading-group.md');
+	const record = (await publicationForPost({ ...both, type: 'event' })).event!;
+	expect(record.mode).toBe('community.lexicon.calendar.event#hybrid');
+	expect(record.status).toBe('community.lexicon.calendar.event#planned');
+	expect(record.locations?.at(-1)).toEqual({ $type: 'community.lexicon.calendar.event#uri', uri: 'https://meet.example/reading', name: 'Library' });
+});
+
+test('documents carry plain text, the Markdown with whole links, a cover image, and fit the lexicon’s lengths', async () => {
+	const long = parsePost(`---\ndate: 2026-11-14T20:00:00-05:00\ntitle: ${'Long '.repeat(150)}\nfeatured:\n  - https://files.caseyagollan.com/publishing/cover.jpg\ncategory: ${'t'.repeat(200)}\n---\n> A quote with \`code\` and ~~struck~~ words.\n\n- one\n- [two](/2026/11/13/two/)\n\n---\n\n![A picture](/images/a.png)`, 'articles', '2026-11-14-long.md');
+	const document = (await publicationForPost(long)).document!;
+	expect([...new Intl.Segmenter().segment(document.title)].length).toBeLessThanOrEqual(500);
+	expect(document.title.endsWith('…')).toBe(true);
+	expect([...new Intl.Segmenter().segment(document.tags![0])].length).toBe(128);
+	expect(document.textContent).toBe('A quote with code and struck words.\n\n• one\n• two');
+	expect(document.markdown).toContain('[two](https://caseyagollan.com/2026/11/13/two/)');
+	expect(document.markdown).toContain('![A picture](https://caseyagollan.com/images/a.png)');
+	expect(document.cover).toEqual({ url: 'https://files.caseyagollan.com/publishing/cover.jpg' });
+
+	const { bucket } = memoryBucket(); const server = pds();
+	const jpeg = new Uint8Array([255, 216, 255, 224, 0, 16]);
+	const images = async (url: string, init?: RequestInit) => url.endsWith('/cover.jpg') ? new Response(jpeg, { headers: { 'content-type': 'image/jpeg' } }) : server.fetcher(url, init);
+	await syncAtprotoRecords(bucket, account, [await publicationForPost(long)], { fetcher: server.fetcher, imageFetcher: images });
+	const written = server.writes().find(write => write.collection === 'site.standard.document');
+	expect(written.record.coverImage).toEqual({ $type: 'blob', ref: { $link: 'bafyicon' }, mimeType: 'image/webp', size: 3 });
+	// The card reuses the uploaded cover as its picture instead of uploading it again.
+	const uploads = server.calls.filter(call => call.method === 'com.atproto.repo.uploadBlob').length;
+	const card = await standardSiteCard(bucket, account, await publicationForPost(long), { fetcher: server.fetcher, imageFetcher: images });
+	expect(card.thumb).toEqual(written.record.coverImage);
+	expect(server.calls.filter(call => call.method === 'com.atproto.repo.uploadBlob').length).toBe(uploads);
+});
+
+test('a cover that can’t be read leaves the document without one', async () => {
+	const pictured = parsePost('---\ndate: 2026-11-14T20:00:00-05:00\ntitle: Pictured\nfeatured:\n  - https://files.caseyagollan.com/publishing/gone.jpg\n---\nText.', 'articles', '2026-11-14-pictured.md');
+	const { bucket } = memoryBucket(); const server = pds();
+	const missing = async (url: string, init?: RequestInit) => url.endsWith('/gone.jpg') ? new Response('', { status: 404 }) : server.fetcher(url, init);
+	expect((await syncAtprotoRecords(bucket, account, [await publicationForPost(pictured)], { fetcher: server.fetcher, imageFetcher: missing })).documents).toBe(1);
+	expect(server.writes().find(write => write.collection === 'site.standard.document').record.coverImage).toBeUndefined();
 });
 
 test('RSVPs become calendar RSVPs only when their event is a record', async () => {

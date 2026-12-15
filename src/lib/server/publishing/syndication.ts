@@ -146,7 +146,7 @@ async function sendBlueskyPost(agent:BlueskyAgent,post:SyndicationPost,texts:str
 }
 /** A link card. Bluesky draws a Standard.site card when `associatedRefs` name a verified document. */
 export function externalEmbed(card:LinkCard) {
- return {$type:'app.bsky.embed.external',external:{uri:card.uri,title:card.title,description:card.description,...(card.associatedRefs?.length?{associatedRefs:card.associatedRefs}:{})}};
+ return {$type:'app.bsky.embed.external',external:{uri:card.uri,title:card.title,description:card.description,...(card.thumb?{thumb:card.thumb}:{}),...(card.associatedRefs?.length?{associatedRefs:card.associatedRefs}:{})}};
 }
 /** A thread post's photos: those naming it, with any past the end on the last post. */
 const mediaFor=(post:SyndicationPost,index:number,count:number)=>(post.media ?? []).filter(photo=>Math.min(photo.post ?? 0,count-1)===index);

@@ -24,10 +24,11 @@
  */
 import { DeliveryError, safePublicFetch, safePublicImageFetch, type PublicFetcher } from './public-fetch';
 import { checkDeliveryResponse } from './webmention';
+import { preparePhotos, type PhotoSources } from './syndication-photos';
 import { blueskyAgent, fallbackAgent, OAuthUnavailable, resolveDid, resolveHandle, type BlueskyAccount, type BlueskyAgent } from './bluesky-oauth';
 import type { BookmarkRecord, EventRecord, Publication, RsvpRecord, StandardDocument } from './publication';
 import { SITE_IDENTITY } from '../../identity';
-import { ATPROTO_DID, BOOKMARK_COLLECTION, DOCUMENT_COLLECTION, EVENT_COLLECTION, RSVP_COLLECTION, PUBLICATION_COLLECTION, PUBLICATION_RKEY, PUBLICATION_URI, PUBLICATION_URL } from '../../atproto';
+import { ATPROTO_DID, clampGraphemes, BOOKMARK_COLLECTION, DOCUMENT_COLLECTION, EVENT_COLLECTION, RSVP_COLLECTION, PUBLICATION_COLLECTION, PUBLICATION_RKEY, PUBLICATION_URI, PUBLICATION_URL } from '../../atproto';
 
 const STATE_KEY = 'private/atproto-records.json';
 /** The square image Bluesky shows beside the publication's name. */
@@ -38,7 +39,7 @@ export const WRITES_PER_RUN = 10;
 /** A record's address and content hash, as AT Protocol strong references carry them. */
 export interface StrongRef { uri: string; cid: string }
 /** A Bluesky link card. Bluesky draws a Standard.site card when `associatedRefs` name a verified document. */
-export interface LinkCard { uri: string; title: string; description: string; associatedRefs?: StrongRef[] }
+export interface LinkCard { uri: string; title: string; description: string; associatedRefs?: StrongRef[]; /** The document's cover image blob, shown as the card's picture. */ thumb?: unknown }
 
 interface Written { hash: string; cid: string; url: string }
 export interface AtprotoState {
@@ -47,6 +48,8 @@ export interface AtprotoState {
 	bookmarks: Record<string, Written>;
 	events: Record<string, Written>;
 	rsvps: Record<string, Written>;
+	/** Cover images already uploaded, by picture address: a blob is uploaded once and named again. */
+	covers?: Record<string, unknown>;
 	/** Bookmarks and RSVPs another app already saved for the same page or event, by this site's key: left alone. */
 	elsewhere?: Record<string, string>;
 }
@@ -55,6 +58,8 @@ const COLLECTIONS: Record<Kept, string> = { documents: DOCUMENT_COLLECTION, book
 export interface AtprotoDependencies {
 	fetcher?: PublicFetcher;
 	imageFetcher?: PublicFetcher;
+	/** Where cover images are read from and shrunk to fit (the media bucket, Cloudflare Images). */
+	photos?: PhotoSources;
 	/** Dry run: work out what would be written and write nothing, not even the state. */
 	dryRun?: boolean;
 	/** Writes allowed in this run; `WRITES_PER_RUN` by default, unlimited in a dry run. */
@@ -70,17 +75,26 @@ const basicTheme = { $type: 'site.standard.theme.basic', background: rgb(128, 12
 
 export function publicationRecord(icon?: unknown): Record<string, unknown> {
 	return {
-		$type: PUBLICATION_COLLECTION, url: PUBLICATION_URL, name: SITE_IDENTITY.name,
-		...(SITE_IDENTITY.note ? { description: SITE_IDENTITY.note } : {}),
+		$type: PUBLICATION_COLLECTION, url: PUBLICATION_URL, name: clampGraphemes(SITE_IDENTITY.name, 500),
+		...(SITE_IDENTITY.note ? { description: clampGraphemes(SITE_IDENTITY.note, 3000) } : {}),
 		basicTheme, preferences: { showInDiscover: true }, ...(icon ? { icon } : {})
 	};
 }
 
-export function documentRecord(document: StandardDocument, textContent: string, bskyPostRef?: StrongRef): Record<string, unknown> {
+/**
+ * Every field of `site.standard.document` the site has something for. `content` carries the
+ * Markdown as written, as `at.markpub.markdown` (the open union has no standard Markdown type yet;
+ * markpub is the one Standard.site points to). Not written: `labels` (self-labels are only about
+ * adult and graphic media), `links` (no link types are defined yet) and `contributors` (for people
+ * other than the repository's owner, and every article is Casey's).
+ */
+export function documentRecord(document: StandardDocument, bskyPostRef?: StrongRef, coverImage?: unknown): Record<string, unknown> {
 	return {
 		$type: DOCUMENT_COLLECTION, site: PUBLICATION_URI, path: document.path, title: document.title,
 		...(document.description ? { description: document.description } : {}),
-		...(textContent ? { textContent } : {}),
+		...(coverImage ? { coverImage } : {}),
+		...(document.markdown ? { content: { $type: 'at.markpub.markdown', flavor: 'gfm', text: { $type: 'at.markpub.text', markdown: document.markdown } } } : {}),
+		...(document.textContent ? { textContent: document.textContent } : {}),
 		...(document.tags?.length ? { tags: document.tags } : {}),
 		publishedAt: document.publishedAt,
 		...(document.updatedAt ? { updatedAt: document.updatedAt } : {}),
@@ -174,6 +188,23 @@ class Writer {
 		if (!result.blob || typeof result.blob !== 'object') throw new DeliveryError('The PDS did not return a blob', true);
 		return result.blob;
 	}
+	/**
+	 * An article's cover image as a blob: read from the media bucket or the web, shrunk under the
+	 * lexicon's 1 MB like a Bluesky photo, and uploaded once.
+	 */
+	async cover(cover: { url: string; alt?: string } | undefined): Promise<unknown> {
+		if (!cover) return;
+		if (this.state.covers?.[cover.url]) return this.state.covers[cover.url];
+		if (this.dryRun) return { $type: 'blob', ref: 'dry-run', url: cover.url };
+		const [photo] = await preparePhotos('bluesky', [{ url: cover.url, alt: cover.alt ?? '' }], { ...this.dependencies.photos, fetcher: this.dependencies.photos?.fetcher ?? this.dependencies.imageFetcher });
+		const agent = await this.signIn();
+		const response = await agent.fetch(`${agent.service}/xrpc/com.atproto.repo.uploadBlob`, { method: 'POST', headers: { 'content-type': photo.type }, body: photo.bytes });
+		checkDeliveryResponse(response);
+		const result = await response.json() as { blob?: unknown };
+		if (!result.blob || typeof result.blob !== 'object') throw new DeliveryError('The PDS did not return a blob', true);
+		this.state.covers = { ...this.state.covers, [cover.url]: result.blob };
+		return result.blob;
+	}
 	/** The post's own Bluesky copy as a strong reference. */
 	private async bskyPostRef(url: string | undefined): Promise<StrongRef | undefined> {
 		const match = url?.match(/^https:\/\/bsky\.app\/profile\/([^/]+)\/post\/([a-z2-7]{13})\/?$/);
@@ -232,19 +263,23 @@ class Writer {
 		return { ref: { uri: PUBLICATION_URI, cid }, wrote: true };
 	}
 	/** Writes an article's document if it's missing or has changed. */
-	async document(publication: Pick<Publication, 'url' | 'text' | 'document'>): Promise<{ ref: StrongRef; wrote: boolean }> {
+	async document(publication: Pick<Publication, 'url' | 'document'>): Promise<{ ref: StrongRef; wrote: boolean; cover?: unknown }> {
 		const document = publication.document!;
 		const uri = `at://${ATPROTO_DID}/${DOCUMENT_COLLECTION}/${document.rkey}`;
-		// The Bluesky link is part of the hash, so a post that gains one is written again with its reference.
-		const hash = await sha(documentRecord(document, publication.text, document.bskyPost ? { uri: document.bskyPost, cid: '' } : undefined));
+		// The Bluesky link and the cover's address are part of the hash, so either changing writes it again.
+		const hash = await sha(documentRecord(document, document.bskyPost ? { uri: document.bskyPost, cid: '' } : undefined, document.cover?.url));
 		const known = this.state.documents[document.rkey];
-		if (known?.hash === hash) return { ref: { uri, cid: known.cid }, wrote: false };
+		if (known?.hash === hash) return { ref: { uri, cid: known.cid }, wrote: false, cover: document.cover && this.state.covers?.[document.cover.url] };
 		await this.publication();
 		const ref = await this.bskyPostRef(document.bskyPost);
-		const cid = await this.put(DOCUMENT_COLLECTION, document.rkey, documentRecord(document, publication.text, ref));
-		this.state.documents[document.rkey] = { hash, cid, url: publication.url };
+		// A picture that can't be read or shrunk leaves the document without a cover, not unwritten;
+		// one that failed for a passing reason is tried again on the next run.
+		let retryCover = false;
+		const cover = await this.cover(document.cover).catch(error => { retryCover = !(error instanceof DeliveryError) || error.retryable; return undefined; });
+		const cid = await this.put(DOCUMENT_COLLECTION, document.rkey, documentRecord(document, ref, cover));
+		this.state.documents[document.rkey] = { hash: retryCover ? `${hash}:retry-cover` : hash, cid, url: publication.url };
 		await this.save();
-		return { ref: { uri, cid }, wrote: true };
+		return { ref: { uri, cid }, wrote: true, cover };
 	}
 	/** Writes a bookmark if it's missing or has changed, unless another app already saved that page. */
 	async bookmark(publication: Pick<Publication, 'url' | 'bookmark'>): Promise<boolean> {
@@ -355,10 +390,10 @@ export async function syncAtprotoRecords(bucket: R2Bucket, account: BlueskyAccou
  * The link card for an article's Bluesky post. The document and publication are written first,
  * so the card can name them; Bluesky draws its richer Standard.site card from those references.
  */
-export async function standardSiteCard(bucket: R2Bucket, account: BlueskyAccount, publication: Pick<Publication, 'url' | 'text' | 'document'>, dependencies: AtprotoDependencies = {}): Promise<LinkCard> {
+export async function standardSiteCard(bucket: R2Bucket, account: BlueskyAccount, publication: Pick<Publication, 'url' | 'document'>, dependencies: AtprotoDependencies = {}): Promise<LinkCard> {
 	const document = publication.document!;
 	const writer = await Writer.open(bucket, account, dependencies);
-	const { ref } = await writer.document(publication);
+	const { ref, cover } = await writer.document(publication);
 	const { ref: site } = await writer.publication();
-	return { uri: publication.url, title: document.title, description: document.description ?? '', associatedRefs: [ref, site] };
+	return { uri: publication.url, title: document.title, description: document.description ?? '', associatedRefs: [ref, site], ...(cover ? { thumb: cover } : {}) };
 }

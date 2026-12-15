@@ -44,6 +44,15 @@ function fnv(text: string): number {
 }
 
 /** Fixed, so the publication's address never changes. */
+/** Text cut to a lexicon's `maxGraphemes`, at a word when one is near, with an ellipsis. */
+export function clampGraphemes(text: string, limit: number): string {
+	const segments = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].map(part => part.segment);
+	if (segments.length <= limit) return text;
+	const cut = segments.slice(0, limit - 1).join('');
+	const space = cut.lastIndexOf(' ');
+	return `${(space > cut.length / 2 ? cut.slice(0, space) : cut).replace(/[\s.,;:!?-]+$/, '')}…`;
+}
+
 export const PUBLICATION_RKEY = tid(BigInt(Date.UTC(2026, 10, 18)) * 1000n, 0);
 export const PUBLICATION_URI = `at://${ATPROTO_DID}/${PUBLICATION_COLLECTION}/${PUBLICATION_RKEY}`;
 

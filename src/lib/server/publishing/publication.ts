@@ -7,8 +7,8 @@ import { renderContentSync } from '../../utils/renderContent';
 import { isPublicPost } from '../parse-post';
 import { readableText, typedBullet } from './readable-text';
 import { storedCopyPhotos, storedNetworkPhotoPosts, storedNetworkThreads, storedPhotoPosts, storedThread, storedWarnings } from './syndication-thread';
-import { altInText } from '../../post-lead';
-import { atprotoEventUri, isBookmarkRecord, isEventRecord, isRsvpRecord, isStandardDocument, recordKey, RSVP_STATUS } from '../../atproto';
+import { altInText, articleLead } from '../../post-lead';
+import { atprotoEventUri, clampGraphemes, isBookmarkRecord, isEventRecord, isRsvpRecord, isStandardDocument, recordKey, RSVP_STATUS } from '../../atproto';
 import { place, safeHref, type Place } from '../../post-facts';
 
 /** What a Standard.site document record says about an article (see `atproto-records.ts`). */
@@ -23,6 +23,12 @@ export interface StandardDocument {
  updatedAt?: string;
  /** The article's Bluesky post, once it has one, so readers can find the conversation. */
  bskyPost?: string;
+ /** The article's words with no marks at all, for search and reading time (`textContent`). */
+ textContent?: string;
+ /** The article as written, links made absolute, for readers that render Markdown (`content`, as `at.markpub.markdown`). */
+ markdown?: string;
+ /** The article's main picture (`featured`, else its first photo), uploaded as `coverImage`. */
+ cover?: { url: string; alt?: string };
 }
 /** What a `community.lexicon.bookmarks.bookmark` record says about a bookmark post. */
 export interface BookmarkRecord {
@@ -40,6 +46,7 @@ export interface EventRecord {
  startsAt?: string;
  endsAt?: string;
  mode?: string;
+ status?: string;
  /** `community.lexicon.location.*` objects and `#uri` entries, each with its `$type`. */
  locations?: Record<string, unknown>[];
  uris: { uri: string; name?: string }[];
@@ -149,15 +156,27 @@ function excerpt(text: string, limit = 300): string {
  const cut = flat.slice(0, limit); const space = cut.lastIndexOf(' ');
  return `${(space > limit / 2 ? cut.slice(0, space) : cut).replace(/[\s.,;:!?-]+$/, '')}…`;
 }
-export function standardDocument(post: Post, text: string): StandardDocument | undefined {
+/** Records past this size are refused by some PDSes; the Markdown is left out of an article that long. */
+const MARKDOWN_LIMIT = 200_000;
+/** A Markdown article's links and pictures with the site's own addresses written out, so they work off the site. */
+const absoluteMarkdown = (markdown: string, site: string) => markdown
+ .replace(/(\]\()(\/[^)\s]*)/g, (_, open: string, path: string) => open + new URL(path, site).href)
+ .replace(/(\s(?:src|href)=["'])(\/[^"']*)/g, (_, open: string, path: string) => open + new URL(path, site).href);
+export function standardDocument(post: Post, text: string, site = CANONICAL): StandardDocument | undefined {
  if (!isStandardDocument(post)) return;
- const tags = tagsOf(post);
- const description = post.summary?.trim() ? post.summary.replace(/\s+/g, ' ').trim() : text ? excerpt(text) : '';
+ const tags = tagsOf(post).map(tag => clampGraphemes(tag, 128));
+ const summary = post.summary?.trim() ? post.summary.replace(/\s+/g, ' ').trim() : text ? excerpt(text) : '';
+ const description = summary ? clampGraphemes(summary, 3000) : '';
  const bskyPost = post.syndication?.find(url => url.startsWith('https://bsky.app/'));
  const updatedAt = iso(post.updated);
+ const textContent = readableText(fromHtml(renderContentSync(post.content, post.contentFormat), { fragment: true }), { plain: true });
+ const markdown = post.contentFormat !== 'html' && post.contentFormat !== 'text' && post.content.trim() && post.content.length <= MARKDOWN_LIMIT ? absoluteMarkdown(post.content.trim(), site) : '';
+ const lead = articleLead(post).find(item => /^https:\/\//.test(item.url));
  return {
-  rkey: recordKey(post), path: getPostPermalink(post), title: post.title!.trim(), publishedAt: iso(post.date)!,
-  ...(description ? { description } : {}), ...(tags.length ? { tags } : {}), ...(updatedAt ? { updatedAt } : {}), ...(bskyPost ? { bskyPost } : {})
+  rkey: recordKey(post), path: getPostPermalink(post), title: clampGraphemes(post.title!.trim(), 500), publishedAt: iso(post.date)!,
+  ...(description ? { description } : {}), ...(tags.length ? { tags } : {}), ...(updatedAt ? { updatedAt } : {}), ...(bskyPost ? { bskyPost } : {}),
+  ...(textContent ? { textContent } : {}), ...(markdown ? { markdown } : {}),
+  ...(lead ? { cover: { url: lead.url, ...(lead.alt?.trim() ? { alt: lead.alt.trim() } : {}) } } : {})
  };
 }
 export function bookmarkRecord(post: Post): BookmarkRecord | undefined {
@@ -184,14 +203,18 @@ export function eventRecord(post: Post, text: string, url: string): EventRecord 
  const p = post.properties ?? {};
  const where = (p.location ?? []).map(place).find(Boolean);
  const found = locations(where);
- const online = !!where?.url && !where.address.length && !where.latitude;
+ // A place with an address or a point is in person; with a link as well, it's both.
+ const physical = !!where && (where.address.length > 0 || !!where.latitude);
+ const mode = where?.url ? (physical ? 'hybrid' : 'virtual') : physical ? 'inperson' : undefined;
  const links = [['url', 'Event page'], ['slides', 'Slides'], ['video-link', 'Video']].flatMap(([key, name]) => (p[key] ?? []).map(safeHref).filter((link): link is string => !!link && link !== url).map(uri => ({ uri, name })));
  const startsAt = zoned(p.start?.[0]), endsAt = zoned(p.end?.[0]);
  const description = post.summary?.trim() ? post.summary.replace(/\s+/g, ' ').trim() : text.trim();
  return {
   rkey: recordKey(post), name: (post.title?.trim() || String(p.name?.[0] ?? '').trim()), createdAt: iso(post.date)!,
   ...(description ? { description } : {}), ...(startsAt ? { startsAt } : {}), ...(endsAt ? { endsAt } : {}),
-  ...(online ? { mode: 'community.lexicon.calendar.event#virtual' } : found.length ? { mode: 'community.lexicon.calendar.event#inperson' } : {}),
+  ...(mode ? { mode: `community.lexicon.calendar.event#${mode}` } : {}),
+  // A post with a start is a set date; one without is still being planned.
+  status: `community.lexicon.calendar.event#${startsAt ? 'scheduled' : 'planned'}`,
   ...(found.length ? { locations: found } : {}),
   uris: [{ uri: url, name: 'On caseyagollan.com' }, ...links]
  };
@@ -222,7 +245,7 @@ export async function publicationForPost(post: Post, origin = CANONICAL): Promis
  const thread = storedThread(post.properties);
  const threads = storedNetworkThreads(post.properties);
  const warnings = storedWarnings(post.properties);
- const document = standardDocument(post, text);
+ const document = standardDocument(post, text, site);
  const bookmark = bookmarkRecord(post);
  const permalink = new URL(getPostPermalink(post), site).href;
  const event = eventRecord(post, text, permalink);

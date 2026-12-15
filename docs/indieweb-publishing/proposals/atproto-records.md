@@ -13,14 +13,25 @@ account beside the real one.
 
 | Site post (microformats) | AT Protocol record | Notes |
 | --- | --- | --- |
-| the site (`h-card` + feeds) | `site.standard.publication` | One record, fixed key. `/.well-known/site.standard.publication` returns its AT-URI; every page has `<link rel="site.standard.publication">`. |
-| article (`h-entry` with `p-name`) | `site.standard.document` | `path`, `title`, `description` (summary or opening), `textContent`, `tags` (categories), `publishedAt`, `updatedAt`, `bskyPostRef` once syndicated. The article page has `<link rel="site.standard.document">`. |
+| the site (`h-card` + feeds) | `site.standard.publication` | One record, fixed key: `url` (no trailing slash), `name`, `description` (the h-card note), `icon` (the author photo, under 1 MB), `basicTheme` (the site's gray, white and blue; accent contrast 8.6:1), `preferences.showInDiscover`. `/.well-known/site.standard.publication` returns its AT-URI; every page has `<link rel="site.standard.publication">`. |
+| article (`h-entry` with `p-name`) | `site.standard.document` | `path`, `title`, `description` (summary or opening), `coverImage` (the article's main picture, `featured` else its first photo, shrunk under 1 MB like a Bluesky photo and uploaded once), `content` (the Markdown as written, links made absolute, as `at.markpub.markdown`), `textContent` (plain words: no quote, code, strike or rule marks; bullets as "•"), `tags` (categories), `publishedAt`, `updatedAt`, `bskyPostRef` once syndicated. `title`, `description` and each tag are cut to the lexicon's 500, 3,000 and 128 graphemes. The article page has `<link rel="site.standard.document">`. |
 | bookmark (`u-bookmark-of`) | `community.lexicon.bookmarks.bookmark` | `subject` is the bookmarked address, `tags` the categories. A page already bookmarked from another app (kipclip etc.) is left alone. |
-| event (`h-event`) | `community.lexicon.calendar.event` | `name`, `description`, `startsAt`/`endsAt` (only when the stored time has an offset), `locations` from `p-location` (`location.address` when the country is a code, `location.geo` for coordinates, an `#uri` for an online place), `mode`, and `uris` back to the post, slides and video. |
-| RSVP (`p-rsvp` + `u-in-reply-to`) | `community.lexicon.calendar.rsvp` | Only when the event is itself a record: one of the site's own events, an `at://` event, or a Smoke Signal page. `yes` → `#going`, `no` → `#notgoing`, `maybe`/`interested` → `#interested`. An RSVP to an ordinary web page stays a Webmention, since the lexicon's `subject` must be a strong reference. |
+| event (`h-event`) | `community.lexicon.calendar.event` | `name`, `description`, `startsAt`/`endsAt` (only when the stored time has an offset), `locations` from `p-location` (`location.address` when the country is a code, `location.geo` for coordinates, an `#uri` for an online place), `mode` (`#inperson` for an address or point, `#virtual` for a link only, `#hybrid` for both), `status` (`#scheduled` with a start, `#planned` without), and `uris` back to the post, slides and video. |
+| RSVP (`p-rsvp` + `u-in-reply-to`) | `community.lexicon.calendar.rsvp` | Only when the event is itself a record: one of the site's own events, an `at://` event, or a Smoke Signal page. `yes` → `#going`, `no` → `#notgoing`, `maybe`/`interested` → `#interested`. `createdAt` is written too, as atmo.rsvp and Smoke Signal do, though the lexicon doesn't list it. An RSVP to an ordinary web page stays a Webmention, since the lexicon's `subject` must be a strong reference. |
 | note, photo, reply, quote… | `app.bsky.feed.post` | Unchanged: syndication ("Also post to"), one new post as it is published. Nothing is backfilled to anyone's timeline. Articles' Bluesky posts get an `app.bsky.embed.external` card whose `associatedRefs` name the document and publication. |
 
 Not mapped, on purpose:
+
+- Document `labels`: self-labels are Bluesky's fixed set about adult and graphic media; the site's
+  AI-authorship warning has no label, so it stays in the text and on Mastodon's content warning.
+- Document `links` and `contributors`: no link types are defined yet, and contributors are people
+  other than the repository's owner; every article is Casey's.
+- `content`: the union is open and no Markdown type is standard yet. `at.markpub.markdown`
+  (markpub.at) is the one Standard.site's discussion points to; readers that don't know it fall back
+  to `textContent`. Leaflet, pckt and Offprint each use their own block types instead.
+- Event `rsvpExpected`: the site's event posts don't say.
+- Event `fsq` and `hthree` locations: the site stores addresses and coordinates, not Foursquare ids
+  or H3 cells.
 
 - Likes and reposts: Casey's are of Bluesky and Mastodon posts, and the Bluesky ones already exist
   natively as `app.bsky.feed.like`/`repost` (PESOS imports them from there).
@@ -40,6 +51,11 @@ renamed post keeps its record. State is `private/atproto-records.json` in `PUBLI
 
 Writes use the Bluesky agent: OAuth when connected and its scope covers the collections (the
 scope now asks for them; reconnect on `/account#bluesky` to grant it), otherwise the app password.
+The scope names each collection (`repo:site.standard.document` and so on) rather than the
+permission sets `include:site.standard.authFull` and
+`include:community.lexicon.bookmarks.authManageBookmarks`: those would also grant Standard.site
+subscriptions and recommends, which the site never writes, and depend on the PDS resolving each
+set's lexicon over DNS.
 It refuses to write to any DID but the site's.
 
 `bun utils/atproto-records.ts [--summary]` prints every record it would write from `content/`,
