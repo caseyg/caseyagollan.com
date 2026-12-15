@@ -15,6 +15,7 @@ import { altText, editorPhotos, photosWithAlts } from './photo-properties';
 import { COPY_PHOTO_PROPERTY, NETWORK_PHOTO_POST_PROPERTIES, storedCopyPhotos, storedPhotoPosts, storedThread, storedWarnings, threadUpdate, type ThreadEdits } from './syndication-thread';
 import { photosFor } from '../../thread-photos';
 import { readTemplates } from './syndication-templates';
+import { standardSiteCard, syncAtprotoRecords, type LinkCard } from './atproto-records';
 
 type Service = 'mastodon' | 'bluesky';
 const services = ['mastodon', 'bluesky'] as const;
@@ -35,7 +36,7 @@ const splitPath = (path: string) => { const index = path.indexOf('/'); return [p
 const visible = (post: ReturnType<typeof parsePost>) => !post.draft && isPublicPost(post);
 const hash = async (text: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), byte => byte.toString(16).padStart(2,'0')).join('');
 function eventFor(publication: Publication, previous?: Publication, action: 'publish' | 'remove' = 'publish', generation?: string): DeliveryEvent {
- return { source: publication.url, revision: publication.revision, generation, action, targets: [...new Set([...publication.targets, ...(previous?.targets ?? [])])], syndicateTo: action === 'publish' ? publication.syndicateTo.filter((service): service is Service => services.includes(service as Service)) : [], text: publication.text, title: publication.title, published: publication.published, sourcePath: publication.sourcePath, ...(publication.previousUrls?.length ? { previousSources: publication.previousUrls } : {}), ...(action === 'publish' && publication.photos?.length ? { photos: publication.photos } : {}), ...(action === 'publish' && publication.thread ? { thread: publication.thread } : {}), ...(action === 'publish' && publication.threads ? { threads: publication.threads } : {}), ...(action === 'publish' && publication.warning ? { warning: publication.warning } : {}), ...(action === 'publish' && publication.warnings ? { warnings: publication.warnings } : {}) };
+ return { source: publication.url, revision: publication.revision, generation, action, targets: [...new Set([...publication.targets, ...(previous?.targets ?? [])])], syndicateTo: action === 'publish' ? publication.syndicateTo.filter((service): service is Service => services.includes(service as Service)) : [], text: publication.text, title: publication.title, published: publication.published, sourcePath: publication.sourcePath, ...(publication.previousUrls?.length ? { previousSources: publication.previousUrls } : {}), ...(action === 'publish' && publication.photos?.length ? { photos: publication.photos } : {}), ...(action === 'publish' && publication.thread ? { thread: publication.thread } : {}), ...(action === 'publish' && publication.threads ? { threads: publication.threads } : {}), ...(action === 'publish' && publication.warning ? { warning: publication.warning } : {}), ...(action === 'publish' && publication.warnings ? { warnings: publication.warnings } : {}), ...(action === 'publish' && publication.document ? { document: publication.document } : {}) };
 }
 
 /** The request path and manifest recovery share a durable transition before enqueue.
@@ -187,10 +188,24 @@ export async function syndicationOnce(bucket: R2Bucket, event: DeliveryEvent, se
  } };
  // A copy nobody reviewed is written from the owner's template for this network.
  const template = (await readTemplates(bucket))[service];
- const url = await syndicate(service, { url: event.source, text: event.text, title: event.title, published: event.published, idempotencyKey: identity, template, ...original, ...(receipt?.continued ? { continued: receipt.continued } : {}), media, ...(event.warning ? { warning: event.warning } : {}), ...(warningsFor(event, service) ? { postWarnings: warningsFor(event, service) } : {}) }, config, fetcher, progress);
+ const card = await articleCard(bucket, event, service, config, fetcher, parts.length > 0, choice.sources);
+ const url = await syndicate(service, { url: event.source, text: event.text, title: event.title, published: event.published, idempotencyKey: identity, template, ...original, ...(receipt?.continued ? { continued: receipt.continued } : {}), media, ...(card ? { card } : {}), ...(event.warning ? { warning: event.warning } : {}), ...(warningsFor(event, service) ? { postWarnings: warningsFor(event, service) } : {}) }, config, fetcher, progress);
  const saved = await bucket.put(key, JSON.stringify({ status: 'sent', startedAt, leaseUntil: 0, url, ...kept, ...(parts.length ? { parts } : {}) }), { onlyIf: { etagMatches: claim.etag } });
  if (!saved) throw new DeliveryError('Syndication receipt raced', true);
  return url;
+}
+
+/**
+ * An article's Bluesky post carries a card naming its Standard.site records, written first.
+ * If the records can't be written, the post still goes out with a plain link card.
+ */
+async function articleCard(bucket: R2Bucket, event: DeliveryEvent, service: Service, config: SyndicationConfig, fetcher: PublicFetcher, resuming: boolean, sources?: PhotoSources): Promise<LinkCard | undefined> {
+ const document = event.document;
+ if (service !== 'bluesky' || !config.atproto || !config.bluesky || !document || resuming) return;
+ return standardSiteCard(bucket, config.bluesky, { url: event.source, document }, { fetcher, photos: sources }).catch(() => {
+  console.warn(JSON.stringify({ event: 'standard_site_card_fallback' }));
+  return { uri: event.source, title: document.title, description: document.description ?? '' };
+ });
 }
 
 /** What the syndicate page edits on the post: alt text and thread post by photo URL, and the thread. */
@@ -358,6 +373,18 @@ export async function clearDeliveryQueue(bucket: R2Bucket, now = Date.now()): Pr
  let cleared = 0;
  for (const job of await listQueue(bucket)) if (await setAsideJob(bucket, job.id, now) === 'changed') cleared++;
  return cleared;
+}
+
+/**
+ * Keep the site's AT Protocol records in step with the live site's posts: the Standard.site
+ * publication and a document per article, and a bookmark record per bookmark. Runs on the same
+ * cron as delivery, from the same `/publishing.json` each build writes, but on its own switch
+ * (`PUBLISHING_ATPROTO`), since it posts nothing to anyone's timeline.
+ */
+export async function processAtproto(config?: PublishingConfig, dependencies: { publicFetch?: PublicFetcher } = {}): Promise<{ skipped: true } | Awaited<ReturnType<typeof syncAtprotoRecords>>> {
+ if (!config?.state || !config.syndication?.atproto || !config.syndication.bluesky) return { skipped: true };
+ const fetcher = dependencies.publicFetch ?? safePublicFetch;
+ return syncAtprotoRecords(config.state, config.syndication.bluesky, await publicManifest(config.me, fetcher), { fetcher, photos: photoSources(config) });
 }
 
 export async function processPublishing(config?: PublishingConfig, dependencies: { publicFetch?: PublicFetcher; gitFetch?: typeof fetch; now?: () => number } = {}): Promise<{ processed: number; failed: number }> {

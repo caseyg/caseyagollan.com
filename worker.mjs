@@ -1,7 +1,7 @@
 // Source entrypoint: keep SvelteKit's fetch handler and add background publishing work.
 import application from './.svelte-kit/cloudflare/_worker.js';
 import { publishingConfig } from './src/lib/server/publishing/config.ts';
-import { processPublishing } from './src/lib/server/publishing/delivery.ts';
+import { processAtproto, processPublishing } from './src/lib/server/publishing/delivery.ts';
 import { processPesos } from './src/lib/server/publishing/pesos/importer.ts';
 import { syncWebmentions } from './src/lib/server/webmentions.ts';
 import { publishFeedUpdates } from './src/lib/server/websub.ts';
@@ -58,6 +58,15 @@ export default {
     } catch {
       // Provider/network errors and credentials must not enter Worker logs.
       console.error(JSON.stringify({ event: 'publishing_delivery_scan_failed' }));
+      failed = true;
+    }
+    // Keep the site's AT Protocol records (Standard.site, bookmarks) in step with the posts; off
+    // until PUBLISHING_ATPROTO is "true".
+    try {
+      const result = await processAtproto(publishingConfig(env));
+      if (!result.skipped) console.log(JSON.stringify({ event: 'atproto_records_sync', ...result }));
+    } catch {
+      console.error(JSON.stringify({ event: 'atproto_records_sync_failed' }));
       failed = true;
     }
     // Tell the WebSub hub when this deploy changed the feeds, so readers get new posts pushed.

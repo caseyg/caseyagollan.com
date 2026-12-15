@@ -13,10 +13,13 @@
 	import { aiDisclosure } from '$lib/authorship';
 	import { postAiStatement } from '$lib/post-ai';
 	import { postHeadline } from '$lib/post-facts';
+	import { documentUri, isStandardDocument } from '$lib/atproto';
 	import { COMPOSER_KINDS, isComposerKind } from '$lib/composer-kinds';
 
 	let { data }: { data: PageData } = $props();
 	const creator = fediverseHandle();
+	// An article's Standard.site document on the site's AT Protocol repository, named before it is written.
+	const atDocument = $derived(isStandardDocument(data.post) ? documentUri(data.post) : undefined);
 	// An article's pictures from its metadata go above its title, unless its text already shows them.
 	const lead = $derived(pageLead(data.post));
 
@@ -48,6 +51,7 @@
 	<!-- Mastodon credits links to this post to the author's account. -->
 	{#if disclosure}<meta name="ai-disclosure" content={disclosure.value} {...named} />{/if}
 	{#if creator}<meta name="fediverse:creator" content={creator} />{/if}
+	{#if atDocument}<link rel="site.standard.document" href={atDocument} />{/if}
 	<!-- schema.org for search engines; the page's microformats carry the same data for IndieWeb tools. -->
 	{@html jsonLd}
 </svelte:head>

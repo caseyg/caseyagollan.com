@@ -6,6 +6,7 @@
 	import { freshenOnReturn } from '$lib/fresh-page';
 	import { SITE_FEEDS, SITE_URL, type ScopedFeeds } from '$lib/feeds';
 	import { SITE_IDENTITY } from '$lib/identity';
+	import { PUBLICATION_URI } from '$lib/atproto';
 	import { OPENSEARCH_PATH, OPENSEARCH_TITLE } from '$lib/opensearch';
 	import WikiPreviews from '$lib/components/wiki/WikiPreviews.svelte';
 	import AuthorTips from '$lib/components/AuthorTips.svelte';
@@ -48,6 +49,8 @@
 
 <svelte:head>
 	<link rel="icon" type="image/png" sizes="128x128" href={favicon} />
+	<!-- Standard.site: the site's publication record on its AT Protocol repository. -->
+	<link rel="site.standard.publication" href={PUBLICATION_URI} />
 	{#if scoped}
 		{#each scoped.feeds as feed (feed.path)}
 			<link rel="alternate" type={feed.mime} title="Casey Gollan: {scoped.title} ({feed.label})" href="{SITE_URL}{feed.path}" />

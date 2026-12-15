@@ -4,12 +4,15 @@ import { DEFAULT_TEMPLATE, renderTemplate } from '../../syndication-template';
 import { checkDeliveryResponse } from './webmention';
 import { blueskyImagesEmbed, uploadMastodonMedia, type PreparedPhoto } from './syndication-photos';
 import { blueskyAgent, fallbackAgent, notePosted, OAuthUnavailable, type BlueskyAccount, type BlueskyAgent } from './bluesky-oauth';
+import type { LinkCard } from './atproto-records';
 import { mastodonCredentials, mastodonFallback, MastodonOAuthRefused, notePosted as noteMastodonPosted, noteRefused, refusable, type MastodonAccount } from './mastodon-oauth';
 export interface SyndicationConfig {
  /** OAuth when connected (`oauth`), with the static token as the fallback. */
  mastodon?: MastodonAccount;
  /** OAuth when connected (`oauth`), with the app password as the fallback. */
  bluesky?: BlueskyAccount;
+ /** Write the site's AT Protocol records (Standard.site, bookmarks) to the Bluesky account, and give articles' Bluesky posts the card that names them. */
+ atproto?: boolean;
 }
 export interface SyndicationPost {url:string;text:string;title?:string;published:string;idempotencyKey:string;draft?:string;
  /** How the copy is written when no draft was reviewed: the owner's template for this network. */
@@ -31,7 +34,9 @@ export interface SyndicationPost {url:string;text:string;title?:string;published
   * Mastodon's own warning for each post of the thread, in place of `warning`; a post past the end
   * takes the last one, and an empty one goes out with none.
   */
- postWarnings?:string[]}
+ postWarnings?:string[];
+ /** Bluesky only: a link card on the first post. `associatedRefs` name the Standard.site records behind it. */
+ card?:LinkCard}
 /**
  * One key per social post. Bluesky links name the same post by DID or by handle
  * (bsky.app/profile/did:plc:…/post/X and bsky.app/profile/caseyagollan.com/post/X),
@@ -131,12 +136,17 @@ async function sendBlueskyPost(agent:BlueskyAgent,post:SyndicationPost,texts:str
  const reply=index?{root:{uri:parts[0].id,cid:parts[0].cid},parent:{uri:parts[index-1].id,cid:parts[index-1].cid}}:undefined;
  const createdAt=index?new Date(time+index).toISOString():post.published;
  const media=mediaFor(post,index,texts.length);
- const embed=media.length ? await blueskyImagesEmbed(base,agent.fetch,media) : undefined;
+ // Photos chosen for the first post win over the link card, since only one embed fits.
+ const embed=media.length ? await blueskyImagesEmbed(base,agent.fetch,media) : !index && post.card ? externalEmbed(post.card) : undefined;
  const response=await agent.fetch(base+'/xrpc/com.atproto.repo.putRecord',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({repo:agent.did,collection:'app.bsky.feed.post',rkey,validate:true,record:{$type:'app.bsky.feed.post',text,createdAt,facets,...(reply?{reply}:{}),...(embed?{embed}:{})}})});
  checkDeliveryResponse(response);
  let result:Record<string,unknown>;try{result=await response.json() as Record<string,unknown>;}catch{throw new DeliveryError('Invalid provider response',true);}
  if(index<texts.length-1 && typeof result.cid!=='string') throw new DeliveryError('Bluesky did not return a record CID',true);
  return {url:`https://bsky.app/profile/${agent.handle}/post/${rkey}`,id:`at://${agent.did}/app.bsky.feed.post/${rkey}`,...(typeof result.cid==='string'?{cid:result.cid}:{})};
+}
+/** A link card. Bluesky draws a Standard.site card when `associatedRefs` name a verified document. */
+export function externalEmbed(card:LinkCard) {
+ return {$type:'app.bsky.embed.external',external:{uri:card.uri,title:card.title,description:card.description,...(card.thumb?{thumb:card.thumb}:{}),...(card.associatedRefs?.length?{associatedRefs:card.associatedRefs}:{})}};
 }
 /** A thread post's photos: those naming it, with any past the end on the last post. */
 const mediaFor=(post:SyndicationPost,index:number,count:number)=>(post.media ?? []).filter(photo=>Math.min(photo.post ?? 0,count-1)===index);

@@ -19,7 +19,13 @@ import { clientAssertion, dpopProof, generateSigningKey, publicJwk, randomToken,
  * Asked for: post records (create, and update so a retried send rewrites the same
  * record) and image uploads. Nothing else on the account.
  */
-export const BLUESKY_SCOPE = 'atproto repo:app.bsky.feed.post?action=create&action=update blob:image/*';
+/**
+ * Posts (create, update) and image uploads for syndication, and the site's own records
+ * (`src/lib/server/publishing/atproto-records.ts`): Standard.site, bookmarks, calendar events and RSVPs, which it also deletes
+ * when their post goes. A connection made before these were added keeps working for posts; the
+ * records then go out with the app password until the owner reconnects.
+ */
+export const BLUESKY_SCOPE = 'atproto repo:app.bsky.feed.post?action=create&action=update repo:site.standard.publication repo:site.standard.document repo:community.lexicon.bookmarks.bookmark repo:community.lexicon.calendar.event repo:community.lexicon.calendar.rsvp blob:image/*';
 /** Declared in the client metadata as well, so the scope can widen without a new client. */
 const DECLARED_SCOPE = `${BLUESKY_SCOPE} transition:generic`;
 const PREFIX = 'private/bluesky-oauth/';

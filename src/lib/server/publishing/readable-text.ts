@@ -19,6 +19,12 @@ export interface ReadableOptions {
 	bullet?: string;
 	/** Called with every link's address, in reading order. */
 	onLink?: (href: string) => void;
+	/**
+	 * Plain text, for readers that take no marks at all (Standard.site's `textContent`): quotes,
+	 * code, struck words and rules go out as their words alone, a bulleted item under "•", a task
+	 * without its box.
+	 */
+	plain?: boolean;
 }
 
 const SKIPPED = new Set(['script', 'style', 'template', 'noscript', 'head', 'title']);
@@ -31,7 +37,8 @@ const isBlock = (node: Nodes): boolean => isElement(node) && (BLOCKS.has(node.ta
 const hang = (mark: string, text: string) => mark + text.replace(/\n(?=[^\n])/g, `\n${' '.repeat(mark.length)}`);
 
 export function readableText(tree: Nodes, options: ReadableOptions = {}): string {
-	const bullet = options.bullet ?? '-';
+	const plain = options.plain === true;
+	const bullet = plain ? '•' : options.bullet ?? '-';
 
 	/** Everything written under a node, exactly as it is: for code blocks. */
 	function raw(node: Nodes): string {
@@ -45,9 +52,10 @@ export function readableText(tree: Nodes, options: ReadableOptions = {}): string
 		if (!isElement(node)) return '';
 		if (SKIPPED.has(node.tagName)) return '';
 		if (node.tagName === 'br') return '\n';
-		if (node.tagName === 'input') return node.properties.type === 'checkbox' ? (node.properties.checked ? '[x] ' : '[ ] ') : '';
+		if (node.tagName === 'input') return node.properties.type === 'checkbox' && !plain ? (node.properties.checked ? '[x] ' : '[ ] ') : '';
 		if (node.tagName === 'a' && typeof node.properties.href === 'string') options.onLink?.(node.properties.href);
 		const text = node.children.map(inline).join('');
+		if (plain) return text;
 		if (node.tagName === 'code' && text.trim()) return `\`${text}\``;
 		if ((node.tagName === 'del' || node.tagName === 's') && text.trim()) return `~~${text.trim()}~~`;
 		return text;
@@ -101,9 +109,10 @@ export function readableText(tree: Nodes, options: ReadableOptions = {}): string
 		switch (node.tagName) {
 			case 'ul': case 'ol': return one(list(node));
 			case 'table': return one(table(node));
-			case 'hr': return ['---'];
+			case 'hr': return plain ? [] : ['---'];
 			case 'pre': return one(raw(node).replace(/^\n+|\s+$/g, ''));
-			case 'blockquote': return one(parts(node).join('\n\n').split('\n').map((line) => (line ? `> ${line}` : '>')).join('\n'));
+			case 'blockquote': if (plain) return parts(node);
+				return one(parts(node).join('\n\n').split('\n').map((line) => (line ? `> ${line}` : '>')).join('\n'));
 			// A term and what it means read as one entry.
 			case 'dl': return one(parts(node).join('\n'));
 			default: return parts(node);
