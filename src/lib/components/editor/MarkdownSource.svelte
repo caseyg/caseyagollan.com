@@ -46,6 +46,21 @@
 		field.dispatchEvent(new Event('input', { bubbles: true }));
 	}
 
+	/**
+	 * Shows words that changed elsewhere (another device writing the same draft), keeping the
+	 * cursor and selection in the words they were in: `move` says where each old place went.
+	 * No input event: nothing was typed here.
+	 */
+	export function replace(text: string, move: (offset: number) => number) {
+		value = text;
+		if (!field) return;
+		const { selectionStart, selectionEnd, selectionDirection, scrollTop } = field;
+		const focused = document.activeElement === field;
+		field.value = text;
+		if (focused) field.setSelectionRange(move(selectionStart), move(selectionEnd), selectionDirection ?? undefined);
+		field.scrollTop = scrollTop;
+	}
+
 	/** Puts pictures into the text at `at`, or at the cursor. Each shows as a line until its upload answers. */
 	export async function insertFiles(files: File[], at?: number) {
 		if (!files.length) return;

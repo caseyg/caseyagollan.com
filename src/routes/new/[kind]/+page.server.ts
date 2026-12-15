@@ -4,7 +4,7 @@ import { isComposerKind, type ComposerFields } from '$lib/composer-kinds';
 import { convertFields } from '$lib/post-type-change';
 import { ProtocolError } from '$lib/server/publishing/auth';
 import { entryFromFields, fieldsFromForm, fieldsFromQuery, publishEntry, readForm } from '$lib/server/publishing/composer';
-import { COMPOSER_HEADERS, composerContext } from '$lib/server/publishing/composer-route';
+import { COMPOSER_HEADERS, composerContext, hubConfig } from '$lib/server/publishing/composer-route';
 import { listContentDrafts } from '$lib/server/publishing/content-drafts';
 import { bundledDraftPaths } from '$lib/server/bundled-drafts';
 import { readPostingSettings } from '$lib/server/publishing/posting-settings';
@@ -49,7 +49,7 @@ export const load: PageServerLoad = async ({ request, params, url, platform, set
 	const { format: defaultFormat } = await readPostingSettings(platform?.env?.PUBLISHING_STATE);
 	return {
 		signedIn: true as const, kind: params.kind, csrf: context.session.csrf, fields, defaultFormat, draft, drafts: list, draftsError, contentDrafts,
-		syndication: syndicationTargets(config), mediaEnabled: !!config.mediaEnabled, draftsEnabled: !!drafts, timeZone: config.timeZone
+		syndication: syndicationTargets(config), mediaEnabled: !!config.mediaEnabled, draftsEnabled: !!drafts, liveDrafts: !!hubConfig(platform?.env), timeZone: config.timeZone
 	};
 };
 

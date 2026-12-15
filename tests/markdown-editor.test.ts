@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { $createParagraphNode, $createRangeSelection, $createTextNode, $getRoot, $getSelection, $isRangeSelection, $setSelection, createEditor, type ElementNode } from 'lexical';
 import { $isAiNode, $selectedAi, $setAi, $stepOutOfAi, $toggleAi } from '../src/lib/components/editor/ai-node';
-import { $insertMarkdown, $pasteMarkdown, exportMarkdown, hasFormatting, importMarkdown, joinEmphasisAroundLinks, keepSpelling, looksLikeMarkdown, nodes, roundTrips, transformersFor } from '../src/lib/markdown-editor';
+import { $insertMarkdown, $pasteMarkdown, $replaceMarkdown, exportMarkdown, hasFormatting, importMarkdown, joinEmphasisAroundLinks, keepSpelling, looksLikeMarkdown, nodes, roundTrips, transformersFor } from '../src/lib/markdown-editor';
 import { renderContent } from '../src/lib/utils/renderContent';
 import { $isFigureNode } from '../src/lib/components/editor/figure-node';
 import { $isQuoteBlockNode, $leaveQuoteOnEnter, $unquoteOnBackspace, $unquoteSelection } from '../src/lib/components/editor/quote-node';
@@ -320,5 +320,36 @@ describe('words an AI wrote', () => {
 		const { editor, write } = load('<ai>One two</ai>');
 		editor.update(() => { $selectText(7, 7); $stepOutOfAi(); $type(' three'); }, { discrete: true });
 		expect(write()).toBe('<ai>One two</ai> three');
+	});
+});
+
+describe('words changed elsewhere', () => {
+	test('replace the text and keep the caret in the words it was in', () => {
+		const list = transformersFor('');
+		const { editor, write } = load('Second paragraph here.');
+		editor.update(() => { $getRoot().getFirstChildOrThrow<ElementNode>().getAllTextNodes()[0]!.select(7, 7); }, { discrete: true });
+		editor.update(() => $replaceMarkdown('A new first one.\n\nSecond paragraph here, and more.', list, true), { discrete: true });
+		expect(write()).toBe('A new first one.\n\nSecond paragraph here, and more.');
+		editor.getEditorState().read(() => {
+			const selection = $getSelection();
+			expect($isRangeSelection(selection)).toBe(true);
+			if (!$isRangeSelection(selection)) return;
+			// The paragraph's words changed after the caret, so it is found by the words before it.
+			expect(selection.anchor.getNode().getTopLevelElementOrThrow().getIndexWithinParent()).toBe(1);
+			expect(selection.anchor.offset).toBe(7);
+		});
+	});
+
+	test('find the caret’s paragraph by its words when blocks come before it', () => {
+		const list = transformersFor('');
+		const { editor } = load('One.\n\nTwo.');
+		editor.update(() => { $getRoot().getChildren<ElementNode>()[1]!.getAllTextNodes()[0]!.select(2, 2); }, { discrete: true });
+		editor.update(() => $replaceMarkdown('Zero.\n\nOne.\n\nTwo.', list, true), { discrete: true });
+		editor.getEditorState().read(() => {
+			const selection = $getSelection();
+			if (!$isRangeSelection(selection)) throw new Error('no selection');
+			expect(selection.anchor.getNode().getTextContent()).toBe('Two.');
+			expect(selection.anchor.offset).toBe(2);
+		});
 	});
 });

@@ -1,39 +1,25 @@
 import { error } from '@sveltejs/kit';
-import { authStore } from '../indieauth/contracts';
 import { draftsConfig, publishingConfig, type PublishingEnvironment } from './config';
 import { createDraftStore } from './composer';
 import { createHubDraftStore, hubClient } from './drafts-hub';
+import { hubConfig } from './drafts-hub-config';
 import { editorSession } from './syndication-editor';
+
+export { hubConfig };
 
 /** Response headers for owner-only composer pages. */
 export const COMPOSER_HEADERS = { 'cache-control': 'no-store', 'content-security-policy': "frame-ancestors 'none'; base-uri 'self'; form-action 'self'", 'referrer-policy': 'same-origin', 'x-robots-tag': 'noindex, nofollow' };
 
-/** The site's token for the drafts hub, for a few minutes per isolate: the auth store renews it before it runs out. */
-let hubToken: { token: string; until: number } | undefined;
-
 /**
- * Where composer drafts are kept: the Otso drafts hub when `DRAFTS_HUB_URL` is set, signed in
- * with a token the site issues itself, with the drafts repository behind it for files the hub
- * doesn't hold yet; the drafts repository alone otherwise.
+ * Where composer drafts are kept: the Otso drafts hub when `DRAFTS_HUB_URL` is set, with the
+ * drafts repository behind it for files the hub doesn't hold yet; the drafts repository alone otherwise.
  */
 export function draftStore(env: PublishingEnvironment | undefined) {
 	const config = draftsConfig(env);
 	if (!config) return undefined;
 	const github = createDraftStore(config);
-	const url = env?.DRAFTS_HUB_URL?.trim();
-	const auth = env ? authStore(env) : undefined;
-	if (!url || !auth) return github;
-	const hub = hubClient({
-		url,
-		fetch: env?.DRAFTS_HUB ? request => env.DRAFTS_HUB!.fetch(request) : undefined,
-		token: async () => {
-			if (hubToken && hubToken.until > Date.now()) return hubToken.token;
-			const { token } = await auth.invoke('siteToken', { name: 'Drafts hub', scope: ['create'] });
-			hubToken = { token, until: Date.now() + 5 * 60_000 };
-			return token;
-		}
-	});
-	return createHubDraftStore(hub, github);
+	const hub = hubConfig(env);
+	return hub ? createHubDraftStore(hubClient(hub), github) : github;
 }
 
 export async function composerContext(request: Request, env: PublishingEnvironment | undefined) {
