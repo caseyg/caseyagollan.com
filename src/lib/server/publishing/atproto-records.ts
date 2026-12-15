@@ -57,6 +57,8 @@ export interface AtprotoDependencies {
 	imageFetcher?: PublicFetcher;
 	/** Dry run: work out what would be written and write nothing, not even the state. */
 	dryRun?: boolean;
+	/** Writes allowed in this run; `WRITES_PER_RUN` by default, unlimited in a dry run. */
+	budget?: number;
 	/** Called with each write a dry run would have made. */
 	onWrite?: (write: PlannedWrite) => void;
 }
@@ -321,7 +323,7 @@ export interface AtprotoSyncResult { publication: boolean; documents: number; bo
 export async function syncAtprotoRecords(bucket: R2Bucket, account: BlueskyAccount, publications: Publication[], dependencies: AtprotoDependencies = {}): Promise<AtprotoSyncResult> {
 	const writer = await Writer.open(bucket, account, dependencies);
 	const result: AtprotoSyncResult = { publication: false, documents: 0, bookmarks: 0, events: 0, rsvps: 0, removed: 0 };
-	let budget = dependencies.dryRun ? Infinity : WRITES_PER_RUN;
+	let budget = dependencies.budget ?? (dependencies.dryRun ? Infinity : WRITES_PER_RUN);
 	if ((await writer.publication()).wrote) { result.publication = true; budget--; }
 	const articles = publications.filter(publication => publication.document);
 	const bookmarks = publications.filter(publication => publication.bookmark);

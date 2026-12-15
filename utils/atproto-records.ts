@@ -5,11 +5,17 @@
  *   bun utils/atproto-records.ts            # every record, as JSON lines
  *   bun utils/atproto-records.ts --summary  # counts only
  *
+ * With `--write` it really writes them, signed in with an app password from the environment
+ * (`BLUESKY_APP_PASSWORD=… bun utils/atproto-records.ts --write`), keeping what it wrote in
+ * `.atproto-records.json` (ignored by git) so a second run only writes what changed. That lets the
+ * Bluesky card be tried before the Worker's switch is on; the Worker later rewrites the same
+ * records under the same keys, which changes nothing.
+ *
  * The live writes happen in the Worker's cron (`processAtproto` in delivery.ts), only while
  * `PUBLISHING_ATPROTO` is "true". This reads the public repository once, to leave alone the
  * bookmarks another app already saved there.
  */
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createPostReader } from '../src/lib/server/build-posts';
 import { createPublicationManifest } from '../src/lib/server/publishing/publication';
@@ -24,10 +30,19 @@ for (const folder of readdirSync(root, { withFileTypes: true })) {
 const posts = await createPostReader(files, false)();
 const { publications } = await createPublicationManifest(posts);
 
-/** A bucket with nothing in it: a dry run reads the state and never writes it. */
-const empty = { get: async () => null, put: async () => { throw new Error('dry run'); } } as unknown as R2Bucket;
+const write = process.argv.includes('--write');
+const stateFile = join(import.meta.dir, '..', '.atproto-records.json');
+/** A bucket of one file on disk for `--write`; a dry run starts from nothing and never writes. */
+let etag = 0;
+const bucket = {
+	get: async () => write && existsSync(stateFile) ? { etag: String(etag), json: async () => JSON.parse(readFileSync(stateFile, 'utf8')) } : null,
+	put: async (_key: string, data: string) => { if (!write) throw new Error('dry run'); writeFileSync(stateFile, data); return { etag: String(++etag) }; }
+} as unknown as R2Bucket;
+const password = process.env.BLUESKY_APP_PASSWORD;
+if (write && !password) throw new Error('Set BLUESKY_APP_PASSWORD to an app password for caseyagollan.com');
 const writes: PlannedWrite[] = [];
-const result = await syncAtprotoRecords(empty, { service: 'https://bsky.social' }, publications, { dryRun: true, fetcher: fetch, onWrite: write => writes.push(write) });
+const result = await syncAtprotoRecords(bucket, { service: 'https://bsky.social', identifier: 'caseyagollan.com', ...(password ? { password } : {}) }, publications, write ? { fetcher: fetch, imageFetcher: fetch, budget: 100 } : { dryRun: true, fetcher: fetch, onWrite: planned => writes.push(planned) });
+if (write) { console.log(JSON.stringify(result, null, 1)); process.exit(0); }
 
 if (process.argv.includes('--summary')) {
 	const count = (collection: string) => writes.filter(write => write.collection === collection).length;
