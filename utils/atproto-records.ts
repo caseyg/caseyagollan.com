@@ -11,6 +11,9 @@
  * Bluesky card be tried before the Worker's switch is on; the Worker later rewrites the same
  * records under the same keys, which changes nothing.
  *
+ * `--only <path>` limits it to one article (with the publication it belongs to), e.g.
+ * `--only /2026/12/06/stealing-fonts-from-ai-labs/`; nothing is removed in that mode.
+ *
  * The live writes happen in the Worker's cron (`processAtproto` in delivery.ts), only while
  * `PUBLISHING_ATPROTO` is "true". This reads the public repository once, to leave alone the
  * bookmarks another app already saved there.
@@ -28,7 +31,11 @@ for (const folder of readdirSync(root, { withFileTypes: true })) {
 	for (const file of readdirSync(join(root, folder.name))) if (file.endsWith('.md')) files[`/content/${folder.name}/${file}`] = readFileSync(join(root, folder.name, file), 'utf8');
 }
 const posts = await createPostReader(files, false)();
-const { publications } = await createPublicationManifest(posts);
+const { publications: all } = await createPublicationManifest(posts);
+const onlyAt = process.argv.indexOf('--only');
+const only = onlyAt > 0 ? process.argv[onlyAt + 1] : undefined;
+const publications = only ? all.filter(publication => new URL(publication.url).pathname === only && publication.document) : all;
+if (only && !publications.length) throw new Error(`No article at ${only}`);
 
 const write = process.argv.includes('--write');
 const stateFile = join(import.meta.dir, '..', '.atproto-records.json');
@@ -41,7 +48,7 @@ const bucket = {
 const password = process.env.BLUESKY_APP_PASSWORD;
 if (write && !password) throw new Error('Set BLUESKY_APP_PASSWORD to an app password for caseyagollan.com');
 const writes: PlannedWrite[] = [];
-const result = await syncAtprotoRecords(bucket, { service: 'https://bsky.social', identifier: 'caseyagollan.com', ...(password ? { password } : {}) }, publications, write ? { fetcher: fetch, imageFetcher: fetch, budget: 100 } : { dryRun: true, fetcher: fetch, onWrite: planned => writes.push(planned) });
+const result = await syncAtprotoRecords(bucket, { service: 'https://bsky.social', identifier: 'caseyagollan.com', ...(password ? { password } : {}) }, publications, write ? { fetcher: fetch, imageFetcher: fetch, budget: 100, removals: !only } : { dryRun: true, fetcher: fetch, removals: !only, onWrite: planned => writes.push(planned) });
 if (write) { console.log(JSON.stringify(result, null, 1)); process.exit(0); }
 
 if (process.argv.includes('--summary')) {

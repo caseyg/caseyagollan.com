@@ -64,6 +64,8 @@ export interface AtprotoDependencies {
 	dryRun?: boolean;
 	/** Writes allowed in this run; `WRITES_PER_RUN` by default, unlimited in a dry run. */
 	budget?: number;
+	/** False: write only, deleting nothing (a sync of a few chosen posts). */
+	removals?: boolean;
 	/** Called with each write a dry run would have made. */
 	onWrite?: (write: PlannedWrite) => void;
 }
@@ -379,7 +381,7 @@ export async function syncAtprotoRecords(bucket: R2Bucket, account: BlueskyAccou
 		documents: new Set(articles.map(item => item.document!.rkey)), bookmarks: new Set(bookmarks.map(item => item.bookmark!.rkey)),
 		events: new Set(events.map(item => item.event!.rkey)), rsvps: new Set(rsvps.map(item => item.rsvp!.rkey))
 	};
-	for (const kept of ['rsvps', 'events', 'documents', 'bookmarks'] as const) for (const rkey of Object.keys(writer.state[kept])) {
+	if (dependencies.removals !== false) for (const kept of ['rsvps', 'events', 'documents', 'bookmarks'] as const) for (const rkey of Object.keys(writer.state[kept])) {
 		if (budget <= 0) break;
 		if (!present[kept].has(rkey)) { await writer.remove(kept, rkey); result.removed++; budget--; }
 	}
