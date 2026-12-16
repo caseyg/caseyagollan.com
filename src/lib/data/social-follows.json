@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-15T10:27:01.782Z",
+  "updatedAt": "2026-12-16T10:22:37.781Z",
   "accounts": [
     {
       "service": "mastodon",
@@ -533,6 +533,11 @@
     },
     {
       "service": "bluesky",
+      "handle": "atmo.rsvp",
+      "name": "atmo.rsvp"
+    },
+    {
+      "service": "bluesky",
       "handle": "atmosphere.community",
       "name": "Atmosphere Community"
     },
@@ -555,11 +560,6 @@
       "service": "bluesky",
       "handle": "audreyt.org",
       "name": "⿻ Audrey Tang 唐鳳"
-    },
-    {
-      "service": "bluesky",
-      "handle": "audreywatters.bsky.social",
-      "name": "Audrey Watters"
     },
     {
       "service": "bluesky",
@@ -1028,6 +1028,11 @@
     },
     {
       "service": "bluesky",
+      "handle": "chaosgreml.in",
+      "name": "Bryan (they/them)"
+    },
+    {
+      "service": "bluesky",
       "handle": "charity.wtf",
       "name": "Charity Majors"
     },
@@ -1168,6 +1173,11 @@
     },
     {
       "service": "bluesky",
+      "handle": "cosmik.network",
+      "name": "Cosmik Network"
+    },
+    {
+      "service": "bluesky",
       "handle": "coudal.bsky.social",
       "name": "coudal.bsky.social"
     },
@@ -1260,6 +1270,11 @@
       "service": "bluesky",
       "handle": "daledesilva.bsky.social",
       "name": "Dale de Silva"
+    },
+    {
+      "service": "bluesky",
+      "handle": "dame.is",
+      "name": "dame"
     },
     {
       "service": "bluesky",
@@ -1435,6 +1450,11 @@
       "service": "bluesky",
       "handle": "delibdemjournal.bsky.social",
       "name": "Journal of Deliberative Democracy"
+    },
+    {
+      "service": "mastodon",
+      "handle": "DemocraticTechFund@social.democratictech.fund",
+      "name": "Democratic Tech Fund"
     },
     {
       "service": "bluesky",
@@ -2248,6 +2268,11 @@
     },
     {
       "service": "bluesky",
+      "handle": "hipstersmoothie.com",
+      "name": "Andrew Lisowski  💻"
+    },
+    {
+      "service": "bluesky",
       "handle": "histoftech.bsky.social",
       "name": "Mar Hicks"
     },
@@ -2893,6 +2918,11 @@
     },
     {
       "service": "bluesky",
+      "handle": "juprodh.me",
+      "name": "juprodh"
+    },
+    {
+      "service": "bluesky",
       "handle": "just-be.dev",
       "name": "Justin"
     },
@@ -3220,6 +3250,11 @@
       "service": "bluesky",
       "handle": "librarythingtim.bsky.social",
       "name": "LibraryThingTim"
+    },
+    {
+      "service": "bluesky",
+      "handle": "lichen.wiki",
+      "name": "lichen.wiki"
     },
     {
       "service": "bluesky",
@@ -4063,6 +4098,11 @@
     },
     {
       "service": "bluesky",
+      "handle": "news.lochner.tech",
+      "name": "Lochner Tech News"
+    },
+    {
+      "service": "bluesky",
       "handle": "newyorker.com",
       "name": "The New Yorker"
     },
@@ -4165,6 +4205,11 @@
       "service": "bluesky",
       "handle": "ntaylormullen.bsky.social",
       "name": "Taylor Mullen"
+    },
+    {
+      "service": "bluesky",
+      "handle": "ntm.bsky.social",
+      "name": "ntm"
     },
     {
       "service": "bluesky",
@@ -4468,6 +4513,11 @@
     },
     {
       "service": "bluesky",
+      "handle": "pds.dad",
+      "name": "Bailey Townsend 🦀"
+    },
+    {
+      "service": "bluesky",
       "handle": "penberg.org",
       "name": "Pekka Enberg"
     },
@@ -4565,6 +4615,11 @@
       "service": "bluesky",
       "handle": "pippinbarr.bsky.social",
       "name": "Pippin Barr 🤔"
+    },
+    {
+      "service": "mastodon",
+      "handle": "pjw@social.coop",
+      "name": "pjw"
     },
     {
       "service": "bluesky",
@@ -4748,6 +4803,11 @@
     },
     {
       "service": "bluesky",
+      "handle": "reams.ink",
+      "name": "Reams"
+    },
+    {
+      "service": "bluesky",
       "handle": "recurse.com",
       "name": "Recurse Center"
     },
@@ -4890,6 +4950,11 @@
       "service": "mastodon",
       "handle": "RonDeeGee@social.coop",
       "name": "RonDee  Gee"
+    },
+    {
+      "service": "bluesky",
+      "handle": "ronentk.me",
+      "name": "Ronen Tamari"
     },
     {
       "service": "bluesky",
@@ -5168,6 +5233,11 @@
     },
     {
       "service": "bluesky",
+      "handle": "semble.so",
+      "name": "Semble"
+    },
+    {
+      "service": "bluesky",
       "handle": "semiotexte.bsky.social",
       "name": "Semiotexte"
     },
@@ -5380,6 +5450,11 @@
       "service": "mastodon",
       "handle": "Stacco@social.coop",
       "name": "Stacco"
+    },
+    {
+      "service": "bluesky",
+      "handle": "standard.site",
+      "name": "Standard.site"
     },
     {
       "service": "mastodon",
@@ -5980,6 +6055,11 @@
       "service": "bluesky",
       "handle": "usablelearning.bsky.social",
       "name": "Julie Dirksen"
+    },
+    {
+      "service": "bluesky",
+      "handle": "userinput.app",
+      "name": "User Input"
     },
     {
       "service": "bluesky",
