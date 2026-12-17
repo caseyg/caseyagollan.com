@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-16T10:22:37.781Z",
+  "updatedAt": "2026-12-17T10:22:50.053Z",
   "accounts": [
     {
       "service": "mastodon",
@@ -450,11 +450,6 @@
       "service": "mastodon",
       "handle": "aparrish@friend.camp",
       "name": "allison"
-    },
-    {
-      "service": "mastodon",
-      "handle": "aphyr@woof.group",
-      "name": "École des Bro-Arts"
     },
     {
       "service": "bluesky",
@@ -1495,6 +1490,11 @@
       "service": "bluesky",
       "handle": "dgrigar.bsky.social",
       "name": "Dene Grigar"
+    },
+    {
+      "service": "bluesky",
+      "handle": "dholms.at",
+      "name": "daniel holmgren 🫠"
     },
     {
       "service": "mastodon",
@@ -6270,6 +6270,11 @@
       "service": "bluesky",
       "handle": "xiaochang.bsky.social",
       "name": "xiaochang"
+    },
+    {
+      "service": "bluesky",
+      "handle": "xkcd.com",
+      "name": "Randall Munroe"
     },
     {
       "service": "mastodon",
