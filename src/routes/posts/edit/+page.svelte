@@ -4,7 +4,8 @@
 	import OwnerSignIn from '$lib/components/composer/OwnerSignIn.svelte';
 	import { PostIndex, PostsLayout, PostsSwitch } from '$lib/components/posts';
 	import { POSTS_CRUMB } from '$lib/components/posts/trail';
-	import { Button, ConfirmDialog, PageHeader } from '$lib/components/ui';
+	import { DraftActions, DraftMenu } from '$lib/components/posts';
+	import { Notice, PageHeader } from '$lib/components/ui';
 	import { mergeDrafts, type IndexItem } from '$lib/post-index';
 
 	let { data }: { data: PageData } = $props();
@@ -22,17 +23,11 @@
 	let query = $state('');
 	let kinds = $state<string[]>([]);
 
-	let asking = $state<IndexItem>();
-	let askingTitle = $state('');
-	let form = $state<HTMLFormElement>();
-	function ask(item: IndexItem) { asking = item; askingTitle = item.title; }
-	function agree() {
-		if (!asking?.draftId) return;
-		// Sample drafts go from the page only.
-		if (data.signedIn && data.demo) { removed = [...removed, asking.key]; asking = undefined; return; }
-		form?.requestSubmit();
-		return new Promise(() => {});
-	}
+	let actions = $state<DraftActions>();
+	// Sample drafts change on the page only.
+	const sample = $derived(data.signedIn && data.demo);
+	let moved = $state<Record<string, string>>({});
+	const shown = $derived(items.map((item) => moved[item.key] ? { ...item, kind: moved[item.key]! } : item));
 </script>
 
 <svelte:head>
@@ -51,17 +46,13 @@
 	{:else}
 		<!-- Full page loads: a composer draft must open the form from the draft. -->
 		<div data-sveltekit-reload>
-			<PostIndex {items} label="Drafts" filters bind:query bind:kinds>
+			{#if data.draftsError}<Notice tone="error">{data.draftsError}</Notice>{/if}
+			<PostIndex items={shown} label="Drafts" filters sortable bind:query bind:kinds>
 				{#snippet action(item)}
-					{#if item.draftId}<Button variant="icon" size="sm" icon="close" label="Delete {item.title}" onclick={() => ask(item)} />{/if}
+					{#if item.draftId}<DraftMenu {item} ondelete={(one) => actions?.remove(one)} onmove={(one, kind) => actions?.move(one, kind)} />{/if}
 				{/snippet}
 			</PostIndex>
 		</div>
-		<ConfirmDialog bind:open={() => !!asking, (open) => { if (!open) asking = undefined; }} title="Delete this draft?" confirm="Delete" onconfirm={agree}>“{askingTitle}” will be deleted.</ConfirmDialog>
-		<form bind:this={form} method="POST" action="/new/note/?/discard" hidden>
-			<input type="hidden" name="csrf" value={data.csrf} />
-			<input type="hidden" name="id" value={asking?.draftId ?? ''} />
-			<input type="hidden" name="return" value="/posts/edit/" />
-		</form>
+		<DraftActions bind:this={actions} csrf={data.csrf} back="/posts/edit/" ondelete={sample ? (item) => { removed = [...removed, item.key]; } : undefined} onmove={sample ? (item, kind) => { moved = { ...moved, [item.key]: kind }; } : undefined} />
 	{/if}
 </PostsLayout>

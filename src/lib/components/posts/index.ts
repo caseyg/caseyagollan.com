@@ -34,3 +34,5 @@ export { default as PostsSwitch } from './PostsSwitch.svelte';
 export { default as PostFacts } from './facts/PostFacts.svelte';
 export { default as FactCard } from './facts/FactCard.svelte';
 export { default as DateBadge } from './facts/DateBadge.svelte';
+export { default as DraftMenu } from './DraftMenu.svelte';
+export { default as DraftActions } from './DraftActions.svelte';

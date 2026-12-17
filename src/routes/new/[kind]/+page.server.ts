@@ -16,6 +16,11 @@ import { dropHillDraft } from '$lib/server/draft-hill';
 
 export const prerender = false;
 
+/** Where a drafts list action goes back to: the composer or the drafts page, never elsewhere. */
+function safeReturn(value: string): string | undefined {
+	return /^\/(?:new\/[a-z]+\/|posts\/edit\/)(?:\?[\w=%&.-]*)?$/.test(value) ? value : undefined;
+}
+
 export const load: PageServerLoad = async ({ request, params, url, platform, setHeaders }) => {
 	setHeaders(COMPOSER_HEADERS);
 	if (!isComposerKind(params.kind)) error(404, 'Unknown post type');
@@ -42,7 +47,8 @@ export const load: PageServerLoad = async ({ request, params, url, platform, set
 		}
 	}
 	let list: Awaited<ReturnType<NonNullable<typeof drafts>['list']>> = [], draftsError = '';
-	try { if (drafts) list = await drafts.list(); }
+	// The hub out of reach still lists every draft, from its snapshots in the drafts folder.
+	try { if (drafts) { const listing = await drafts.list(); list = listing; draftsError = listing.unavailable ?? ''; } }
 	catch (cause) { draftsError = cause instanceof ProtocolError ? cause.message : 'Drafts could not be loaded.'; }
 	// Streamed: the composer is usable while GitHub is searched for posts marked draft.
 	const contentDrafts = listContentDrafts(config, fetch, bundledDraftPaths()).catch(() => ({ drafts: [], error: 'Drafts in the content repository could not be loaded.' }));
@@ -134,6 +140,34 @@ export const actions: Actions = {
 			if (cause instanceof ProtocolError) return fail(cause.status, { message: cause.message, fields });
 			throw cause;
 		}
+	},
+	/**
+	 * Changes a saved draft's type from a drafts list, without opening it: posted to the page of the
+	 * type it becomes, its fields converted as the post-type menu converts them, and saved.
+	 */
+	move: async ({ request, params, platform }) => {
+		if (!isComposerKind(params.kind)) error(404, 'Unknown post type');
+		const kind = params.kind;
+		const context = await composerContext(request, platform?.env);
+		if (!context) return fail(401, { message: 'Sign in to manage drafts.' });
+		let back = '';
+		try {
+			const values = await readForm(request, 16 * 1024);
+			back = values.get('return') ?? '';
+			await validateEditorSubmission(request, context.session, values.get('csrf'));
+			if (!context.drafts) throw new ProtocolError(503, 'temporarily_unavailable', 'Drafts are not configured.');
+			const found = await context.drafts.read(values.get('id') ?? '');
+			if (!found) throw new ProtocolError(404, 'invalid_request', 'This draft was published or discarded elsewhere.');
+			if (found.draft.kind !== kind) {
+				const { fields } = convertFields(found.draft.kind, kind, found.draft.fields);
+				const saved = await context.drafts.save(kind, fields, found, found.sha);
+				if (back === `/new/${found.draft.kind}/?draft=${found.draft.id}`) back = `/new/${kind}/?draft=${encodeURIComponent(saved.id)}`;
+			}
+		} catch (cause) {
+			if (cause instanceof ProtocolError) return fail(cause.status, { message: cause.message });
+			throw cause;
+		}
+		redirect(303, safeReturn(back) ?? `/new/${kind}/`);
 	},
 	discard: async ({ request, params, platform }) => {
 		const kind = isComposerKind(params.kind) ? params.kind : 'note';

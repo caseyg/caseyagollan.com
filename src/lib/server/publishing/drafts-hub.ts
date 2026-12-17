@@ -1,7 +1,7 @@
 import * as Automerge from '@automerge/automerge';
 import { isComposerKind, type ComposerFields, type ComposerKind } from '../../composer-kinds';
 import { ProtocolError } from './auth';
-import type { createDraftStore, DraftSummary, StoredDraft } from './composer';
+import type { createDraftStore, DraftListing, DraftSummary, StoredDraft } from './composer';
 import type { Json } from './document';
 import { draftFromFront, draftFromMarkdown, draftTitle, draftToFront, type Draft } from './draft-file';
 
@@ -206,11 +206,24 @@ export function createHubDraftStore(hub: ReturnType<typeof hubClient>, github: G
 			if (!found) return null;
 			// A file the hub has since taken over opens as the hub's draft.
 			const key = fileKey(found.file);
-			const moved = key ? (await hub.list()).find(item => !item.deleted && item.id.slice(0, 8).toLowerCase() === key) : undefined;
-			return moved ? (await readHub(moved.id)) ?? found : found;
+			// With the hub out of reach the file opens as it is: its snapshot of the draft.
+			const moved = key ? (await hub.list().catch(() => [] as HubSummary[])).find(item => !item.deleted && item.id.slice(0, 8).toLowerCase() === key) : undefined;
+			return moved ? (await readHub(moved.id).catch(() => null)) ?? found : found;
 		},
-		async list(): Promise<DraftSummary[]> {
-			const [summaries, files] = await Promise.all([hub.list(), github.names().catch(() => [] as string[])]);
+		/**
+		 * Every draft, last saved first. When the hub can't be reached the drafts folder is listed
+		 * instead, where the hub keeps a Markdown snapshot of each draft, so the list is never empty
+		 * because of the hub; `unavailable` then says why. Only the folder failing too throws.
+		 */
+		async list(): Promise<DraftListing> {
+			let summaries: HubSummary[];
+			try { summaries = await hub.list(); }
+			catch (cause) {
+				const why = cause instanceof Error ? cause.message : 'The drafts hub could not be reached.';
+				console.error('Drafts hub list failed; listing the drafts folder instead:', why);
+				return Object.assign(await github.list(), { unavailable: why });
+			}
+			const files = await github.names().catch(() => [] as string[]);
 			const held = new Set(summaries.map(item => item.id.slice(0, 8).toLowerCase()));
 			const live = summaries.filter(item => !item.deleted).sort((a, b) => b.modified - a.modified).slice(0, 100);
 			const fromHub = await Promise.all(live.map(async item => {

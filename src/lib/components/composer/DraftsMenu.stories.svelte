@@ -20,9 +20,9 @@
 </script>
 
 <!-- The menu opens from the composer's bar; press the drafts icon to see each state. -->
-{#snippet bar(args: Omit<import("svelte").ComponentProps<typeof DraftsMenu>, "csrf" | "ondelete">)}
+{#snippet bar(args: Omit<import("svelte").ComponentProps<typeof DraftsMenu>, "csrf" | "ondelete" | "onmove">)}
 	<ComposerBar close={{ href: '#', label: 'Close' }}>
-		{#snippet tools()}<DraftsMenu csrf="story" ondelete={() => {}} {...args} />{/snippet}
+		{#snippet tools()}<DraftsMenu csrf="story" ondelete={() => {}} onmove={() => {}} {...args} />{/snippet}
 		{#snippet actions()}
 			<Button>Save draft</Button>
 			<Button variant="primary">Publish</Button>
@@ -39,3 +39,5 @@
 <!-- A failed lookup lists what could be listed, with no error line. -->
 <Story name="GitHub unavailable" args={{ drafts: composer, content: { drafts: [], error: 'Drafts in the content repository could not be loaded.' } }} template={bar} />
 <Story name="Composer drafts only" args={{ drafts: composer }} template={bar} />
+<!-- The drafts hub out of reach: every draft still listed, from its snapshots in the drafts folder, and why. -->
+<Story name="Drafts hub unavailable" args={{ drafts: composer, content, error: 'The drafts hub did not accept the site’s sign-in.' }} template={bar} />

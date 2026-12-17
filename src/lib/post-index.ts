@@ -52,6 +52,39 @@ export function filterIndex(items: readonly IndexItem[], query: string, kinds: r
 	});
 }
 
+/** The orders a drafts list can be put in; `edited` is the order lists come in. */
+export const INDEX_ORDERS = [
+	{ value: 'edited', label: 'Last edited', short: 'Edited', icon: 'history' },
+	{ value: 'oldest', label: 'Oldest edit first', short: 'Oldest', icon: 'history' },
+	{ value: 'title', label: 'Title', short: 'Title', icon: 'type' },
+	{ value: 'kind', label: 'Type', short: 'Type', icon: 'layers' }
+] as const;
+export type IndexOrder = (typeof INDEX_ORDERS)[number]['value'];
+export const isIndexOrder = (value: unknown): value is IndexOrder => INDEX_ORDERS.some((order) => order.value === value);
+
+const ORDER_KEY = 'drafts-order';
+/** The order last chosen for a drafts list, kept in this browser. */
+export function keptOrder(): IndexOrder {
+	try { const kept = globalThis.localStorage?.getItem(ORDER_KEY); return isIndexOrder(kept) ? kept : 'edited'; } catch { return 'edited'; }
+}
+export function keepOrder(order: IndexOrder) {
+	try { if (order === 'edited') globalThis.localStorage?.removeItem(ORDER_KEY); else globalThis.localStorage?.setItem(ORDER_KEY, order); } catch { /* Private browsing: not kept. */ }
+}
+
+const byTitle = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
+
+/**
+ * The items in another order: last edited (as given), oldest edit first, by title, or by type
+ * (then last edited). Items with no date stay last in either date order.
+ */
+export function sortIndex(items: readonly IndexItem[], order: IndexOrder): IndexItem[] {
+	const list = [...items];
+	if (order === 'oldest') return list.sort((a, b) => !a.date === !b.date ? a.date.localeCompare(b.date) : a.date ? -1 : 1);
+	if (order === 'title') return list.sort((a, b) => byTitle.compare(a.title, b.title));
+	if (order === 'kind') return list.sort((a, b) => kindLabel(a.kind).localeCompare(kindLabel(b.kind)));
+	return list;
+}
+
 /** How many items of each type, most first. */
 export function kindCounts(items: readonly IndexItem[]): [string, number][] {
 	const counts = new Map<string, number>();

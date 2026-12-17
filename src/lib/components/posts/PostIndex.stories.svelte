@@ -1,7 +1,7 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
-	import Button from '../ui/Button.svelte';
 	import PostIndex from './PostIndex.svelte';
+	import DraftMenu from './DraftMenu.svelte';
 	import { DEMO_DRAFTS, type IndexItem } from '$lib/post-index';
 
 	const { Story } = defineMeta({ title: 'Posts/PostIndex', component: PostIndex, tags: ['!autodocs'] });
@@ -22,11 +22,11 @@
 <!-- /posts: every post, a line each under its year, with a search field and a chip per type. "#indieweb" searches tags. -->
 <Story name="Posts" args={{ items: posts, label: 'Posts', filters: true, years: true }} />
 
-<!-- /posts/edit/: every draft, wherever it is kept, with Delete on the composer's own. -->
+<!-- /posts/edit/: every draft, wherever it is kept, in the order chosen, with ⋯ (Change type, Delete) on the composer's own. -->
 <Story asChild name="Drafts">
-	<PostIndex items={DEMO_DRAFTS} label="Drafts" filters>
+	<PostIndex items={DEMO_DRAFTS} label="Drafts" filters sortable>
 		{#snippet action(item)}
-			{#if item.draftId}<Button variant="icon" size="sm" icon="close" label="Delete {item.title}" />{/if}
+			{#if item.draftId}<DraftMenu {item} ondelete={() => {}} onmove={() => {}} />{/if}
 		{/snippet}
 	</PostIndex>
 </Story>
