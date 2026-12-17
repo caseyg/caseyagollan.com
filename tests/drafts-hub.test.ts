@@ -175,6 +175,33 @@ describe('drafts on the Otso drafts hub', () => {
 		expect(String(hub.rooms.get(saved.id)!.doc.body)).toBe('Back again');
 	});
 
+	// Guards the drafts list on /new and /posts/edit going empty whenever the hub can't be reached
+	// (as when a deploy of the hub drops global_fetch_strictly_public and its sign-in check fails).
+	test('with the hub out of reach every draft is still listed and opened, from the drafts folder', async () => {
+		const repo = fakeRepo();
+		repo.files.set('drafts/on-the-hub-00000009.md', { sha: 's1', content: '---\ntype: article\ntitle: "On the hub"\n---\n\nKept in the snapshot\n' });
+		repo.files.set('drafts/2026-12-01-photo-7daf9577.md', { sha: 's2', content: '---\ntype: photo\ncreated: 2026-12-01T19:05:21.359Z\nupdated: 2026-12-01T19:05:33.338Z\n---\n\nA table\n' });
+		const github = createDraftStore({ owner: 'caseyg', repo: 'caseyagollan-drafts', branch: 'main', token: 'd' }, { fetcher: repo.fetcher });
+		for (const status of [401, 503, 'unreachable'] as const) {
+			const down = hubClient({ url: 'https://drafts.example/', fetch: async () => { if (status === 'unreachable') throw new TypeError('fetch failed'); return new Response(null, { status }); }, token: async () => 'site-token' });
+			const store = createHubDraftStore(down, github);
+			const listed = await store.list();
+			expect(listed.map(item => item.id).sort()).toEqual(['2026-12-01-photo-7daf9577', 'on-the-hub-00000009']);
+			expect(listed.unavailable).toBeTruthy();
+			const opened = (await store.read('on-the-hub-00000009'))!;
+			expect(opened.draft.title).toBe('On the hub');
+			expect(opened.draft.fields.content).toBe('Kept in the snapshot');
+		}
+	});
+
+	test('a list from a reachable hub says nothing is wrong', async () => {
+		const { store } = setup();
+		await store.save('note', { content: 'Here', format: 'markdown' });
+		const listed = await store.list();
+		expect(listed).toHaveLength(1);
+		expect(listed.unavailable).toBeUndefined();
+	});
+
 	test('a token the hub refuses is reported, never retried with anything else', async () => {
 		const hub = fakeHub('other');
 		const client = hubClient({ url: 'https://drafts.example', fetch: hub.fetch, token: async () => 'site-token' });

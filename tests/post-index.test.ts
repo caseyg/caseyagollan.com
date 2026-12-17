@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { byYear, editLinks, composerDraftItem, contentDraftItem, filterIndex, kindCounts, kindLabel, mergeDrafts, type IndexItem } from '../src/lib/post-index';
+import { byYear, editLinks, composerDraftItem, contentDraftItem, filterIndex, kindCounts, kindLabel, mergeDrafts, sortIndex, isIndexOrder, type IndexItem } from '../src/lib/post-index';
 
 const items: IndexItem[] = [
 	{ key: 'a', href: '/a/', kind: 'note', title: 'Café hours on Sunday', date: '2026-12-06', tags: ['food'] },
@@ -41,4 +41,18 @@ describe('post index', () => {
 		expect(editLinks([{ key: 'a', href: '/2026/12/06/slug/', kind: 'note', title: 'A', date: '2026-12-06' }, { key: 'b', href: '/2026/12/05/other', kind: 'note', title: 'B', date: '2026-12-05' }]).map((item) => item.href))
 			.toEqual(['/2026/12/06/slug/edit/', '/2026/12/05/other/edit/']);
 	});
+});
+
+describe('drafts list orders', () => {
+	const items: IndexItem[] = [
+		{ key: 'a', href: '#', kind: 'note', title: 'zebra', date: '2026-12-06T10:00:00Z' },
+		{ key: 'b', href: '#', kind: 'article', title: 'Apple 10', date: '2026-12-04T10:00:00Z' },
+		{ key: 'c', href: '#', kind: 'photo', title: 'apple 9', date: '' },
+		{ key: 'd', href: '#', kind: 'article', title: 'Mango', date: '2026-12-05T10:00:00Z' }
+	];
+	test('last edited keeps the order given', () => expect(sortIndex(items, 'edited').map((item) => item.key)).toEqual(['a', 'b', 'c', 'd']));
+	test('oldest edit first, undated last', () => expect(sortIndex(items, 'oldest').map((item) => item.key)).toEqual(['b', 'd', 'a', 'c']));
+	test('title, ignoring case, numbers in order', () => expect(sortIndex(items, 'title').map((item) => item.key)).toEqual(['c', 'b', 'd', 'a']));
+	test('type, then as given', () => expect(sortIndex(items, 'kind').map((item) => item.key)).toEqual(['b', 'd', 'a', 'c']));
+	test('orders are recognised', () => { expect(isIndexOrder('title')).toBe(true); expect(isIndexOrder('random')).toBe(false); });
 });

@@ -1,9 +1,10 @@
 <script lang="ts">
 	import Icon from '../ui/Icon.svelte';
-	import Button from '../ui/Button.svelte';
 	import Popover from '../ui/Popover.svelte';
-	import ConfirmDialog from '../ui/ConfirmDialog.svelte';
+	import Notice from '../ui/Notice.svelte';
 	import PostIndex from '../posts/PostIndex.svelte';
+	import DraftMenu from '../posts/DraftMenu.svelte';
+	import DraftActions from '../posts/DraftActions.svelte';
 	import type { ComposerKind } from '$lib/composer-kinds';
 	import { composerDraftItem, contentDraftItem, mergeDrafts, type ContentDraftSummary, type IndexItem } from '$lib/post-index';
 
@@ -14,7 +15,7 @@
 	interface Props {
 		/** Composer drafts. Leave out when the private drafts repository is not configured. */
 		drafts?: ComposerDraft[];
-		/** Why the composer drafts could not be listed. Not shown: the list holds what could be listed. */
+		/** Why the drafts came from the drafts folder rather than the drafts hub, shown above the list. */
 		error?: string;
 		/** Content repository drafts. A promise adds them to the list once it settles. */
 		content?: ContentDrafts | Promise<ContentDrafts>;
@@ -22,10 +23,13 @@
 		currentId?: string;
 		/** Sent with the delete form. */
 		csrf: string;
-		/** Called in place of posting the delete, for Storybook. */
+		/** The composer as it is, which the drafts' actions come back to. */
+		back?: string;
+		/** Called in place of posting a delete or a change of type, for Storybook. */
 		ondelete?: (id: string) => unknown;
+		onmove?: (id: string, kind: ComposerKind) => unknown;
 	}
-	let { drafts, content, currentId, csrf, ondelete }: Props = $props();
+	let { drafts, error, content, currentId, csrf, back = '/new/note/', ondelete, onmove }: Props = $props();
 
 	let loaded = $state<ContentDrafts>();
 	$effect(() => {
@@ -41,39 +45,26 @@
 	const items = $derived(mergeDrafts((drafts ?? []).map(composerDraftItem), (loaded?.drafts ?? []).map(contentDraftItem)));
 	const count = $derived(items.length);
 	let query = $state('');
-
-	// Deleting asks first. The question and its form sit outside the panel, which closes as the question opens.
-	let asking = $state<IndexItem>();
-	let askingTitle = $state('');
-	let form = $state<HTMLFormElement>();
-	function ask(draft: IndexItem) { asking = draft; askingTitle = draft.title; }
-	function agree() {
-		if (!asking?.draftId) return;
-		if (ondelete) { const id = asking.draftId; asking = undefined; return ondelete(id); }
-		// The page that answers replaces this one, so the question stays as it is until then.
-		form?.requestSubmit();
-		return new Promise(() => {});
-	}
+	let kinds = $state<string[]>([]);
+	let actions = $state<DraftActions>();
 </script>
 
 <Popover panelClass="drafts-panel" align="end" label="Drafts ({count})">
 	{#snippet trigger()}<Icon name="drafts" size={20} /><span class="count-badge">{count}</span>{/snippet}
 	<!-- Full page loads: opening a draft must start the form from the draft, not the current state. -->
 	<div class="draft-list" data-sveltekit-reload>
-		<PostIndex {items} label="Drafts" bind:query current={currentId ? `composer:${currentId}` : undefined}>
+		{#if error}<Notice tone="error">{error}</Notice>{/if}
+		<PostIndex {items} label="Drafts" filters sortable bind:query bind:kinds current={currentId ? `composer:${currentId}` : undefined}>
 			{#snippet action(item)}
-				{#if item.draftId}<Button variant="icon" size="sm" icon="close" label="Delete {item.title}" onclick={() => ask(item)} />{/if}
+				{#if item.draftId}<DraftMenu {item} ondelete={(one) => actions?.remove(one)} onmove={(one, kind) => actions?.move(one, kind)} />{/if}
 			{/snippet}
 		</PostIndex>
 	</div>
 </Popover>
-<ConfirmDialog bind:open={() => !!asking, (open) => { if (!open) asking = undefined; }} title="Delete this draft?" confirm="Delete" onconfirm={agree}>“{askingTitle}” will be deleted.</ConfirmDialog>
-<form bind:this={form} method="POST" action="?/discard" hidden>
-	<input type="hidden" name="csrf" value={csrf} />
-	<input type="hidden" name="id" value={asking?.draftId ?? ''} />
-</form>
+<DraftActions bind:this={actions} {csrf} {back} ondelete={ondelete ? (item) => ondelete(item.draftId!) : undefined} onmove={onmove ? (item, kind) => onmove(item.draftId!, kind) : undefined} />
 
 <style>
 	.count-badge { min-width: 1em; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 	.draft-list { padding: var(--space-1); }
+	.draft-list :global(.notice) { margin: 0 0 var(--space-2); }
 </style>

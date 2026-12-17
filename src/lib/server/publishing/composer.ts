@@ -11,6 +11,8 @@ import { ownerMicropub } from './post-editor';
 
 export interface MicropubEntry { type: string[]; properties: Properties; 'mp-slug'?: string[]; 'mp-syndicate-to'?: string[] }
 export interface DraftSummary { id: string; kind: ComposerKind; title: string; updated: string }
+/** A list of drafts; `unavailable` says why it came from the drafts folder rather than the drafts hub. */
+export type DraftListing = DraftSummary[] & { unavailable?: string };
 interface Dependencies { fetcher?: (url: string, init: RequestInit) => Promise<Response>; now?: () => Date; id?: () => string }
 
 const invalid = (message: string): never => { throw new ProtocolError(422, 'invalid_request', message); };
@@ -411,7 +413,7 @@ export function createDraftStore(config: DraftStoreConfig, dependencies: Depende
 		names,
 		removeFile,
 		/** `skip` leaves files out by name, such as the drafts hub's own snapshots. */
-		async list(skip: (file: string) => boolean = () => false): Promise<DraftSummary[]> {
+		async list(skip: (file: string) => boolean = () => false): Promise<DraftListing> {
 			const drafts = await Promise.all((await names()).filter(name => !skip(name)).slice(0, 100).map(name => readFile(name).catch(() => null)));
 			const listed = await Promise.all(drafts.flatMap(item => item && !item.draft.extra?.edits ? [item] : []).map(async item => ({
 				id: item.draft.id, kind: item.draft.kind, title: item.draft.title,

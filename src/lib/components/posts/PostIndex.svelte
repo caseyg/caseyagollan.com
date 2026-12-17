@@ -3,7 +3,8 @@
 	import Icon from '../ui/Icon.svelte';
 	import TextField from '../ui/TextField.svelte';
 	import ToggleChip from '../ui/ToggleChip.svelte';
-	import { byYear, filterIndex, kindCounts, kindIcon, kindLabel, type IndexItem } from '$lib/post-index';
+	import ChoiceMenu from '../ui/ChoiceMenu.svelte';
+	import { byYear, filterIndex, INDEX_ORDERS, kindCounts, kindIcon, kindLabel, sortIndex, keepOrder, keptOrder, type IndexItem, type IndexOrder } from '$lib/post-index';
 
 	interface Props {
 		/** The lines to list, newest first. */
@@ -24,11 +25,24 @@
 		action?: Snippet<[IndexItem]>;
 		/** Focus the search field when the list is shown, as in a menu. */
 		autofocus?: boolean;
+		/** Offer a choice of order beside the search field: last edited, oldest, title or type. */
+		sortable?: boolean;
+		/** The order chosen, remembered in this browser; `edited` keeps the items as given. */
+		order?: IndexOrder;
 	}
 
-	let { items, label, query = $bindable(''), kinds = $bindable([]), filters = false, years = false, current, action, autofocus = false }: Props = $props();
+	let { items, label, query = $bindable(''), kinds = $bindable([]), filters = false, years = false, current, action, autofocus = false, sortable = false, order = $bindable('edited') }: Props = $props();
 
-	const shown = $derived(filterIndex(items, query, kinds));
+	// The order chosen is kept in this browser, and restored once the page is running.
+	let restored = false;
+	$effect(() => {
+		const chosen = order;
+		if (!sortable) return;
+		if (!restored) { restored = true; order = keptOrder(); return; }
+		keepOrder(chosen);
+	});
+
+	const shown = $derived(filterIndex(sortable ? sortIndex(items, order) : items, query, kinds));
 	const counts = $derived(filters ? kindCounts(items) : []);
 	const groups = $derived(years ? byYear(shown) : [{ year: '', items: shown }]);
 
@@ -52,7 +66,10 @@
 <div class="post-index">
 	<div class="tools">
 		<!-- svelte-ignore a11y_autofocus -->
-		<TextField label="Search {label.toLowerCase()}" hideLabel type="search" placeholder="Search" bind:value={query} {autofocus} autocomplete="off" />
+		<div class="search">
+			<TextField label="Search {label.toLowerCase()}" hideLabel type="search" placeholder="Search" bind:value={query} {autofocus} autocomplete="off" />
+			{#if sortable}<ChoiceMenu label="Order of {label.toLowerCase()}" choices={[...INDEX_ORDERS]} bind:value={order} text />{/if}
+		</div>
 		{#if filters && counts.length > 1}
 			<div class="kinds" role="group" aria-label="Types">
 				{#each counts as [kind, count] (kind)}
@@ -86,6 +103,8 @@
 <style>
 	.post-index { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 	.tools { display: flex; flex-direction: column; gap: var(--space-2); }
+	.search { display: flex; align-items: center; gap: var(--space-2); }
+	.search > :global(:first-child) { flex: 1; min-width: 0; }
 	.kinds { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 	.kinds :global(.toggle-chip) { display: inline-flex; align-items: center; gap: var(--space-1); }
 	.count { color: var(--text-muted); font-variant-numeric: tabular-nums; }

@@ -375,7 +375,7 @@
 			<PostTypeMenu {kind} notes={to => convertFields(kind, to, fieldsFromForm(new URLSearchParams(formEntries('composer')))).notes} onchange={retype} />
 			{#snippet tools()}
 				<HillMenu currentKey={draft ? composerDraftKey(draft.id) : undefined} fresh={fresh || page.url.searchParams.has('saved')} />
-				<DraftsMenu drafts={data.draftsEnabled ? drafts : undefined} error={data.draftsError} content={data.contentDrafts} currentId={draft?.id} csrf={data.csrf} />
+				<DraftsMenu drafts={data.draftsEnabled ? drafts : undefined} error={data.draftsError} content={data.contentDrafts} currentId={draft?.id} csrf={data.csrf} back={draft?.id ? `/new/${data.kind}/?draft=${draft.id}` : `/new/${data.kind}/`} />
 				{#if draft}<ComposerMore draft={{ title: draftTitle }} remove={{ action: '?/discard', fields: { csrf: data.csrf, id: draft.id } }} />{/if}
 			{/snippet}
 			{#snippet actions()}
