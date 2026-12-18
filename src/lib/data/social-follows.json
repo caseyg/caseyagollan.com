@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T10:22:50.053Z",
+  "updatedAt": "2026-12-18T10:23:02.563Z",
   "accounts": [
     {
       "service": "mastodon",
@@ -3142,6 +3142,11 @@
       "name": "Adrian Gschwend"
     },
     {
+      "service": "mastodon",
+      "handle": "Lambo@openbiblio.social",
+      "name": "Lambert Heller"
+    },
+    {
       "service": "bluesky",
       "handle": "langealexandra.bsky.social",
       "name": "Alexandra Lange"
@@ -4018,6 +4023,11 @@
     },
     {
       "service": "bluesky",
+      "handle": "nancybaym.bsky.social",
+      "name": "Nancy Baym"
+    },
+    {
+      "service": "bluesky",
       "handle": "narrowd.bsky.social",
       "name": "narrowd.bsky.social"
     },
@@ -4609,6 +4619,11 @@
     {
       "service": "mastodon",
       "handle": "piper@vis.social",
+      "name": "Piper Haywood"
+    },
+    {
+      "service": "bluesky",
+      "handle": "piperhaywood.bsky.social",
       "name": "Piper Haywood"
     },
     {
