@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-23T10:23:46.069Z",
+  "updatedAt": "2026-12-24T10:23:57.538Z",
   "accounts": [
     {
       "service": "mastodon",
@@ -1515,6 +1515,11 @@
       "service": "mastodon",
       "handle": "disco_coop@social.coop",
       "name": "DisCO"
+    },
+    {
+      "service": "bluesky",
+      "handle": "disnetdev.com",
+      "name": "Tim Disney"
     },
     {
       "service": "bluesky",
@@ -5387,6 +5392,11 @@
       "name": "Sho Kuwamoto"
     },
     {
+      "service": "bluesky",
+      "handle": "skyreader.app",
+      "name": "Skyreader"
+    },
+    {
       "service": "mastodon",
       "handle": "slightlyoff@toot.cafe",
       "name": "Alex Russell"
@@ -6219,7 +6229,7 @@
     {
       "service": "mastodon",
       "handle": "willowbl00@hachyderm.io",
-      "name": "willowbl00"
+      "name": "willowbl00 -> 40c3"
     },
     {
       "service": "bluesky",
