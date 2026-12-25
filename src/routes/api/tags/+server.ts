@@ -1,6 +1,8 @@
 import type { RequestHandler } from './$types';
 import { cleanTagTree } from '$lib/tag-tree';
-import { commitTagTree } from '$lib/server/tag-tree';
+import { commitTagTree, type TaggedFile } from '$lib/server/tag-tree';
+import { getAllPosts } from '$lib/posts';
+import { bundledDraftPaths } from '$lib/server/bundled-drafts';
 import { ProtocolError } from '$lib/server/publishing/auth';
 import { publishingConfig } from '$lib/server/publishing/config';
 import { editorSession, validateEditorSubmission } from '$lib/server/publishing/syndication-editor';
@@ -30,10 +32,19 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 	const config = publishingConfig(env ?? {});
 	if (!config) return Response.json({ error: 'The tags can’t be saved here.' }, { status: 503, headers: PRIVATE });
 	try {
-		const commit = await commitTagTree(config, tree);
-		return Response.json({ tree, commit }, { headers: PRIVATE });
+		const commit = await commitTagTree(config, tree, await taggedFiles());
+		return Response.json({ tree, commit: commit?.commit ?? null, posts: commit?.posts ?? 0 }, { headers: PRIVATE });
 	} catch (cause) {
 		console.error('Tag file commit error:', cause);
 		return Response.json({ error: 'The tags weren’t saved. Try again in a moment.' }, { status: 502, headers: PRIVATE });
 	}
 };
+
+/** Every post the build holds with its tags, and the content repository's drafts, whose tags only GitHub knows. */
+async function taggedFiles(): Promise<TaggedFile[]> {
+	const posts = (await getAllPosts()).flatMap((post) => (post.filePath ? [{ path: post.filePath, tags: [post.category ?? []].flat() }] : []));
+	const known = new Set(posts.map((post) => post.path));
+	// A draft's tags aren't in the build's posts, so each counts as carrying every tag and is read to see.
+	const drafts = bundledDraftPaths().filter((path) => !known.has(path)).map((path) => ({ path, tags: ['*'] }));
+	return [...posts, ...drafts];
+}

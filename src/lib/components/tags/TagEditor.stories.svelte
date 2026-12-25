@@ -31,6 +31,7 @@
 	let tree = $state(withEveryTag(organized, uses, names));
 	let fresh = $state(withEveryTag(cleanTagTree({}), uses, names));
 	let picked = $state(withEveryTag(organized, uses, names));
+	let merging = $state(withEveryTag(organized, uses, names));
 </script>
 
 <!-- Organized tags first, then every other tag the posts and drafts use. A drafts count shows beside tags drafts carry; otso is used only by drafts. -->
@@ -45,4 +46,9 @@
 <!-- A tag chosen: its name, description, whether it shows in menus. -->
 <Story asChild name="A tag chosen">
 	<TagEditor bind:value={picked} {uses} {names} initial="webmention" pages={['webmention']} />
+</Story>
+
+<!-- Option-click picks tags to merge: the most used is the one they become, unless another is chosen. Merging rewrites the posts too when it is saved. -->
+<Story asChild name="Merging tags">
+	<TagEditor bind:value={merging} {uses} {names} initialPicked={['indieweb', 'webmention', 'otso']} />
 </Story>

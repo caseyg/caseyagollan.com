@@ -22,11 +22,16 @@
 		maxDepth?: number;
 		onrows?: (rows: TreeReorderRow[], details: SortableTreeChange) => void;
 		onselect?: (key: string | null) => void;
+		/** Rows picked besides the selected one, drawn as picked. */
+		picked?: string[];
+		/** An Option-click (Alt-click) on a row, or Option+Enter on the focused one: picks it without selecting or moving it. */
+		onpick?: (key: string) => void;
 		/** What a row shows, given its key and depth. Give an element `data-drag-handle` for touch: a finger drags only from it, so the list still scrolls. */
 		row: Snippet<[key: string, depth: number]>;
 	}
 
-	let { rows, value = null, label, maxDepth, onrows, onselect, row }: Props = $props();
+	let { rows, value = null, label, maxDepth, onrows, onselect, picked = [], onpick, row }: Props = $props();
+	const pickedSet = $derived(new Set(picked));
 
 	const id = $props.id();
 	const handle = usePrimitive(sortableTree, () => ({
@@ -42,6 +47,30 @@
 	const root = usePart(handle, 'root');
 	// While a row is moving this is the draft, so the others make room as it goes.
 	const follow = createSubscriber((update) => handle.instance.subscribe(update));
+	// Picking runs before the rows' own handlers, so an Option-click neither selects nor drags.
+	const keyOf = (event: Event) => (event.target as Element | null)?.closest<HTMLElement>('[data-key]')?.dataset.key;
+	function onpointerdowncapture(event: PointerEvent) {
+		const key = onpick && event.altKey && event.button === 0 ? keyOf(event) : undefined;
+		if (!key) return;
+		event.preventDefault();
+		event.stopPropagation();
+		onpick!(key);
+	}
+	// The press that picks must not also focus the row, which would select it.
+	function onmousedowncapture(event: MouseEvent) {
+		if (onpick && event.altKey && keyOf(event)) {
+			event.preventDefault();
+			event.stopPropagation();
+		}
+	}
+	const onclickcapture = onmousedowncapture;
+	function onkeydowncapture(event: KeyboardEvent) {
+		const key = onpick && event.altKey && event.key === 'Enter' ? keyOf(event) : undefined;
+		if (!key) return;
+		event.preventDefault();
+		event.stopPropagation();
+		onpick!(key);
+	}
 	const shown = $derived.by(() => {
 		follow();
 		// Read the props too, so a change from outside shows before the instance has it.
@@ -52,17 +81,24 @@
 
 {#snippet items()}
 	{#each shown as item (item.key)}
-		<Row value={item.key} class="sortable-tree-row" style="--depth: {item.depth}">
+		<Row value={item.key} class="sortable-tree-row" style="--depth: {item.depth}" data-key={item.key} data-picked={pickedSet.has(item.key) ? '' : undefined}>
 			{@render row(item.key, item.depth)}
 		</Row>
 	{/each}
 {/snippet}
 
 {#if root.present}
-	<Part tag="div" part={root} props={{ class: 'sortable-tree', 'aria-label': label, children: items }} />
+	<!-- Holds the picking handlers, which must run before the tree's own. -->
+	<div class="sortable-tree-picker" role="presentation" {onpointerdowncapture} {onmousedowncapture} {onclickcapture} {onkeydowncapture}>
+		<Part tag="div" part={root} props={{ class: 'sortable-tree', 'aria-label': label, children: items }} />
+	</div>
 {/if}
 
 <style>
+	.sortable-tree-picker {
+		display: contents;
+	}
+
 	:global(.sortable-tree) {
 		display: grid;
 		gap: 1px;
@@ -91,6 +127,11 @@
 
 	:global(.sortable-tree-row[aria-selected='true']) {
 		background: var(--surface-2);
+	}
+
+	:global(.sortable-tree-row[data-picked]) {
+		background: var(--surface-2);
+		box-shadow: inset 0 0 0 1px var(--focus-ring);
 	}
 
 	:global(.sortable-tree-row:focus-visible) {

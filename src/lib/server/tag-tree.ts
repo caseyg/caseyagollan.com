@@ -1,5 +1,6 @@
 import { TAG_TREE } from '../data/tag-tree';
-import { cleanTagTree, tagKey, tagSpeller, type TagTree, type TagUse } from '../tag-tree';
+import { cleanTagTree, EMPTY_TAG_TREE, tagKey, tagSpeller, type TagTree, type TagUse } from '../tag-tree';
+import { retagMarkdown } from './tag-retag';
 import { readTagTreeFile, TAG_TREE_PATH, tagTreeFile } from '../tag-tree-file';
 import { createGitHubStore } from './publishing/github';
 
@@ -18,14 +19,55 @@ export async function readTagTree(config: Config | null | undefined, fetcher?: F
 	}
 }
 
-/** Commits the tree to the content repository, which the site is next built from. Answers the commit, or null when nothing changed. */
-export async function commitTagTree(config: Config, tree: TagTree, fetcher?: Fetcher): Promise<string | null> {
+/** Where posts live in the content repository: a folder, then a dated file name. */
+const POST_PATH = /^[a-z-]+\/\d{4}-\d{2}-\d{2}-[^/]+\.md$/;
+
+/** A post the build holds: its path in the content repository and its tags as the build spelled them (`*` for a file whose tags aren't known, read to see). */
+export type TaggedFile = { path: string; tags: string[] };
+
+/**
+ * Commits the tree to the content repository, which the site is next built from. A tag renamed or
+ * merged since the last save is also renamed in the posts (and content drafts) that carry it, in
+ * the same commit, so one rebuild carries both. Answers the commit and how many posts changed, or
+ * null when nothing changed.
+ */
+export async function commitTagTree(config: Config, tree: TagTree, files: TaggedFile[] = [], fetcher?: Fetcher): Promise<{ commit: string; posts: number } | null> {
 	const store = createGitHubStore(config, fetcher);
-	const markdown = tagTreeFile(cleanTagTree(tree));
+	const clean = cleanTagTree(tree);
+	const markdown = tagTreeFile(clean);
 	const current = await store.read(TAG_TREE_PATH);
-	if (current?.content === markdown) return null;
-	const { commit } = await store.write(TAG_TREE_PATH, markdown, { ...(current ? { sha: current.sha } : {}), message: 'Update tags' });
-	return commit;
+	const before = current ? readTagTreeFile(current.content) : EMPTY_TAG_TREE;
+	// Old names newly renamed, and the tags they became: a post carrying either may need rewriting.
+	const fresh = Object.entries(clean.renamed).filter(([old, now]) => before.renamed[old] !== now);
+	const touched = new Set(fresh.flatMap(([old, now]) => [old, tagKey(now)]));
+	const candidates = touched.size ? files.filter((file) => file.tags.some((tag) => tag === '*' || touched.has(tagKey(tag)))).map((file) => file.path).filter((path) => POST_PATH.test(path)) : [];
+	const posts = candidates.length ? await retagged(store, candidates, clean) : [];
+	if (!posts.length) {
+		if (current?.content === markdown) return null;
+		const { commit } = await store.write(TAG_TREE_PATH, markdown, { ...(current ? { sha: current.sha } : {}), message: 'Update tags' });
+		return { commit, posts: 0 };
+	}
+	// One commit holds at most 200 files; a larger rename goes in several, the tag file in the first.
+	const batches: { path: string; content: string }[][] = [];
+	const all = current?.content === markdown ? posts : [{ path: TAG_TREE_PATH, content: markdown }, ...posts];
+	for (let at = 0; at < all.length; at += 200) batches.push(all.slice(at, at + 200));
+	let commit = '';
+	for (const files of batches) {
+		({ commit } = await store.writeMany(files, { expectedHead: await store.head(), message: 'Update tags', body: `Renamed tags in ${posts.length} ${posts.length === 1 ? 'post' : 'posts'}.` }));
+	}
+	return { commit, posts: posts.length };
+}
+
+/** The files among `paths` whose tags the tree renames, rewritten. */
+async function retagged(store: ReturnType<typeof createGitHubStore>, paths: string[], tree: TagTree) {
+	const files: { path: string; content: string }[] = [];
+	for (let at = 0; at < paths.length; at += 100) {
+		for (const file of await store.readMany(paths.slice(at, at + 100))) {
+			const content = retagMarkdown(file.content, tree);
+			if (content !== null) files.push({ path: file.path, content });
+		}
+	}
+	return files;
 }
 
 /**

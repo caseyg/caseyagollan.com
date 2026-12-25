@@ -15,6 +15,7 @@
 		type TagUse
 	} from '$lib/tag-tree';
 	import TagDetails from './TagDetails.svelte';
+	import TagMerge from './TagMerge.svelte';
 
 	interface Props {
 		/** Every tag, organized or not, in reading order. */
@@ -27,13 +28,19 @@
 		pages?: string[];
 		/** The tag selected to begin with. */
 		initial?: string | null;
+		/** Tags picked to merge to begin with. */
+		initialPicked?: string[];
 	}
 
-	let { value = $bindable(), uses, names, pages = [], initial = null }: Props = $props();
+	let { value = $bindable(), uses, names, pages = [], initial = null, initialPicked = [] }: Props = $props();
 
 	// svelte-ignore state_referenced_locally
 	let selected = $state<string | null>(initial);
 	let adding = $state('');
+	/** Tags Option-clicked to merge, the selected one among them. */
+	// svelte-ignore state_referenced_locally
+	let picked = $state<string[]>(initialPicked);
+	let into = $state<string | null>(null);
 
 	const now = $derived(usesFor(value, uses, names));
 	const rows = $derived(value.tags.map((tag) => ({ key: tagKey(tag.name), depth: tag.depth })));
@@ -51,6 +58,27 @@
 	}
 
 	const count = (use: TagUse | undefined) => (use ? use.posts : 0);
+
+	function pick(key: string) {
+		const with_ = picked.length ? picked : selected ? [selected] : [];
+		picked = with_.includes(key) ? with_.filter((one) => one !== key) : [...with_, key];
+		if (picked.length < 2) {
+			selected = picked[0] ?? selected;
+			picked = [];
+		}
+	}
+	// The tag most used is the one the others become, unless another is chosen.
+	const merging = $derived(picked.flatMap((key) => (tagEntry(value, key) ? [{ key, name: tagEntry(value, key)!.name, use: now[key] }] : [])));
+	const target = $derived(into && picked.includes(into) ? into : [...merging].sort((a, b) => count(b.use) * 1000 + (b.use?.drafts ?? 0) - (count(a.use) * 1000 + (a.use?.drafts ?? 0)))[0]?.key);
+
+	function merge() {
+		const goal = merging.find((tag) => tag.key === target);
+		if (!goal) return;
+		for (const tag of merging) if (tag.key !== goal.key) value = renameTag(value, tag.name, goal.name);
+		selected = goal.key;
+		picked = [];
+		into = null;
+	}
 </script>
 
 <div class="tag-editor">
@@ -59,7 +87,7 @@
 		<Button type="submit" icon="plus" disabled={!adding.trim()}>Add</Button>
 	</form>
 
-	<div class="panes" class:open={!!chosen}>
+	<div class="panes" class:open={!!chosen || merging.length > 1}>
 		<div class="tree">
 			<SortableTree
 				label="Tags"
@@ -67,7 +95,12 @@
 				value={selected}
 				maxDepth={MAX_TAG_DEPTH}
 				onrows={(next) => (value = arrangeTags(value, next))}
-				onselect={(key) => (selected = key)}
+				onselect={(key) => {
+					selected = key;
+					picked = [];
+				}}
+				{picked}
+				onpick={pick}
 			>
 				{#snippet row(key)}
 					{@const tag = tagEntry(value, key)}
@@ -84,7 +117,11 @@
 			</SortableTree>
 		</div>
 
-		{#if chosen && selected}
+		{#if merging.length > 1 && target}
+			<div class="details">
+				<TagMerge tags={merging} into={target} oninto={(key) => (into = key)} onmerge={merge} oncancel={() => (picked = [])} />
+			</div>
+		{:else if chosen && selected}
 			{@const key = selected}
 			{@const use = now[key]}
 			<div class="details">
