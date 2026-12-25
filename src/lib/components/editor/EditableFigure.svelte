@@ -33,7 +33,7 @@
 
 	let { figure, variant = 'figure', selected = false, onchange, onremove, onselect, main = false, onmain: chooseMain, onenter, uploading = false }: Props = $props();
 
-	// A video is drawn still, at its first frame, so a click selects it rather than playing it. It is never a main image.
+	// A video plays in place with its controls once it is uploaded; while it uploads it is drawn still. It is never a main image.
 	const video = $derived(!!figure.video || isVideoAddress(figure.src));
 	const onmain = $derived(video ? undefined : chooseMain);
 	// Safari draws a video's first frame only once it is asked to start a moment in.
@@ -127,14 +127,21 @@
 		<img class="photo-image" src={figure.src} alt={figure.alt} />
 	{:else}
 		<div class="frame">
-			<button type="button" class="image" class:holdable={!!onmain} aria-label={variant === 'image' ? `Select ${kindLabel}` : 'Select figure'} onclick={() => onselect?.()} oncontextmenu={contextmenu} use:hold>
-				{#if video}
-					<video src={still} aria-label={figure.alt || undefined} muted playsinline preload="metadata" tabindex="-1"></video>
-				{:else}
-					<img src={figure.src} alt={figure.alt} draggable={onmain ? false : undefined} />
-				{/if}
-				{#if uploading}<Spinner over label="Uploading" />{/if}
-			</button>
+			{#if video && !uploading}
+				<!-- A video plays in place with its own controls; a press on it also selects the figure (FigureBlock). -->
+				<div class="image playable">
+					<video src={still} aria-label={figure.alt || undefined} controls playsinline preload="metadata"></video>
+				</div>
+			{:else}
+				<button type="button" class="image" class:holdable={!!onmain} aria-label={variant === 'image' ? `Select ${kindLabel}` : 'Select figure'} onclick={() => onselect?.()} oncontextmenu={contextmenu} use:hold>
+					{#if video}
+						<video src={still} aria-label={figure.alt || undefined} muted playsinline preload="metadata" tabindex="-1"></video>
+					{:else}
+						<img src={figure.src} alt={figure.alt} draggable={onmain ? false : undefined} />
+					{/if}
+					{#if uploading}<Spinner over label="Uploading" />{/if}
+				</button>
+			{/if}
 			{#if selected}
 				<div class="controls" role="toolbar" aria-label={variant === 'image' ? (video ? 'Video' : 'Image') : 'Figure'}>
 					<SegmentedPill size="sm" label="Placement" {segments} value={figure.align} onValueChange={(align) => onchange?.({ align: align as FigureAlign })} />
@@ -250,7 +257,15 @@
 		height: auto;
 		border-radius: var(--radius-sm);
 		background: var(--surface-sunken);
+	}
+
+	/* Only while it uploads is a video a still picture that a press selects. */
+	button.image video {
 		pointer-events: none;
+	}
+
+	.image.playable {
+		cursor: auto;
 	}
 
 	/* Marks on the picture's bottom corner: its alt text, and whether it is the main image. */
@@ -261,6 +276,12 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-1);
+	}
+
+	/* A video's own controls run along its foot, so its marks sit on its top corner. */
+	.frame:has(.playable) .marks {
+		top: var(--space-2);
+		bottom: auto;
 	}
 
 	.marks :global(.main-mark) {
