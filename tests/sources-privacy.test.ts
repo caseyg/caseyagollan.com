@@ -4,8 +4,6 @@
  */
 import { describe, expect, test } from 'bun:test';
 import { readdir, readFile } from 'node:fs/promises';
-import { isOwnerTool } from '../src/lib/server/chat/tools';
-import { isPrivateTool } from '../src/lib/server/chat/projection';
 import { localBackend, sourceBackend, sourcesFor } from '../src/lib/server/sources/access';
 import { GET, POST } from '../src/routes/api/sources/+server';
 import { rawKey } from '../src/lib/server/sources/sync';
@@ -70,11 +68,6 @@ describe('the source cache is for the owner', () => {
 		expect((await owner.get('readwise:article'))!.allHighlights[0].note).toBe('private thought');
 	});
 
-	test('the chat tool that reads the cache is withheld from anyone but Casey, and its results stay out of the steps', () => {
-		expect(isOwnerTool('my_saves')).toBe(true);
-		expect(isPrivateTool('my_saves')).toBe(true);
-	});
-
 	test('the only endpoint refuses anyone who isn’t signed in as the owner, before touching the cache', async () => {
 		let touched = 0;
 		const env = { SOURCES: { idFromName: () => { touched++; return 'id'; }, get: () => { touched++; return {}; } } };
@@ -95,8 +88,8 @@ describe('the source cache is for the owner', () => {
 			const source = await readFile(file, 'utf8');
 			if (/server\/sources\/|private\/sources\/|env\.SOURCES|platform\?\.env\?\.SOURCES/.test(source)) reaching.push(file);
 		}
-		// The owner-only endpoint and the two local tools (a sync for trying things out, the chat replay). Adding to this list needs the same care.
-		expect(reaching.sort()).toEqual(['src/routes/api/sources/+server.ts', 'utils/chat-eval/run.ts', 'utils/sources/try.ts'].sort());
+		// The owner-only endpoint and the local tool for trying a sync out. Adding to this list needs the same care.
+		expect(reaching.sort()).toEqual(['src/routes/api/sources/+server.ts', 'utils/sources/try.ts'].sort());
 		// Raw records sit under `private/`, which nothing serves.
 		expect(rawKey('readwise', '01abc')).toBe('private/sources/readwise/01abc.json');
 		expect(rawKey('arena', '../../tables/x')).not.toContain('..');

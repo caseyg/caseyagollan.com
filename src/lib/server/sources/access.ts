@@ -4,8 +4,8 @@
  * request: it has to have decided who the reader is first.
  *
  * Rules, which `tests/sources-privacy.test.ts` holds to:
- * - `owner: true` only for the signed-in owner (the passkey session, or a chat run that is Casey's
- *   alone). Everyone else gets what the plugins marked public, and no places or tags.
+ * - `owner: true` only for the signed-in owner (the passkey session, or a `/mcp` token Casey
+ *   approved). Everyone else gets what the plugins marked public, and no places or tags.
  * - Nothing here is served to a browser except by `/api/sources`, which refuses anyone but the owner.
  */
 import { readPending, similar, READ_USAGE, type EmbedEnv, type ReadUsage, type SimilarOptions } from './embed';
@@ -54,7 +54,7 @@ export function sourceBackend(env: SourcesEnv | undefined): SourceBackend | null
 
 const picturesOf = (index: SourceIndex): PictureReading => ({ ...index.pictureCounts(), kept: index.keptCounts(), asked: 0, usage: index.state<ReadUsage>(READ_USAGE) ?? { pictures: 0, input: 0, output: 0 }, recent: index.recentImageText(20) });
 
-/** A database in this process as a backend: for tests and the chat replay. */
+/** A database in this process as a backend: for tests and the local try-out tool. */
 export function localBackend(index: SourceIndex, env: EmbedEnv & Record<string, unknown> = {}): SourceBackend {
 	return {
 		search: (options) => index.search(options), get: (wanted, options) => index.get(wanted, options), places: (options) => index.places(options),
@@ -63,7 +63,7 @@ export function localBackend(index: SourceIndex, env: EmbedEnv & Record<string, 
 	};
 }
 
-/** Binds the reader. `owner` must already have been established by the caller (a session check, or an owner-only chat run). */
+/** Binds the reader. `owner` must already have been established by the caller (a session check, or a `/mcp` token Casey approved). */
 export function sourcesFor(backend: SourceBackend | null, reader: { owner: boolean }): Sources | null {
 	if (!backend) return null;
 	const owner = reader.owner === true;

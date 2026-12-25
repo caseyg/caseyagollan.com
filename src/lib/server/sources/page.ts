@@ -1,11 +1,11 @@
 /**
  * Reads the page a thin link leads to, for the cache: its main text as Markdown (defuddle, as the
- * chat's `fetch_page` does), what it links to, and the picture it names for sharing. Only public
+ * `fetch_page` tool does), what it links to, and the picture it names for sharing. Only public
  * https addresses, through `safePublicFetch`, with a size limit and a timeout.
  */
 import Defuddle from 'defuddle';
 import { parseHTML } from 'linkedom';
-import { readableMarkdown } from '../chat/fetch-page';
+import { readableMarkdown } from '../site-tools/fetch-page';
 import { safePublicFetch, type PublicFetcher } from '../publishing/public-fetch';
 import { linksIn } from './plugins/http';
 import type { PageText } from './sync';

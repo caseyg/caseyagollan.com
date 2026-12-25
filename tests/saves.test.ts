@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { pickPlace, savedItem, savedList, savedPlaces, SavesError, type SavesDeps } from '../src/lib/server/saves';
-import { arenaAddress, chatExtension, isOwnerTool, savesListing } from '../src/lib/server/chat/tools';
+import { arenaAddress, siteTools, savesListing, type SiteTool } from '../src/lib/server/site-tools/tools';
 
 /** Are.na, Raindrop and Readwise, answered from a few fixtures; `asked` records every address and its credentials. */
 function services() {
@@ -153,32 +153,15 @@ describe('Casey’s saves, read in full', () => {
 	});
 });
 
-describe('my_saves in the chat', () => {
-	const out = async (tool: { execute: (...args: never[]) => unknown }, args: unknown) => ((await (tool.execute as (args: unknown, api: unknown, context: unknown) => Promise<{ output: { text: string }[] }>)(args, {}, {})).output[0].text);
+describe('my_saves', () => {
+	const out = async (tool: SiteTool, args: unknown) => ((await tool.execute(args)).output[0] as { text: string }).text;
 	const assets = { fetch: async () => Response.json([]) } as unknown as Fetcher;
 
-	function setup(owner = true) {
+	function setup() {
 		const { deps, fetcher } = services();
-		const thread = { navigate: async () => true };
-		const extension = chatExtension({ env: { ...deps.env, ASSETS: assets } as never, origin: () => 'https://caseyagollan.com/', thread, savesFetch: fetcher, onlyOwner: () => owner });
-		return { extension, tool: (name: string) => extension.tools!.find((one) => one.name === name)! };
+		const tools = siteTools({ env: { ...deps.env, ASSETS: assets } as never, origin: () => 'https://caseyagollan.com/', savesFetch: fetcher });
+		return { tool: (name: string) => tools.find((one) => one.name === name)! };
 	}
-
-	test('my_saves is Casey’s alone: withheld from other runs, and refused if called', async () => {
-		expect(isOwnerTool('my_saves')).toBe(true);
-		const { extension } = setup(false);
-		const hooks = extension.hooks as unknown as { handlers: { beforeTool?: (call: unknown, api: unknown, context: unknown) => Promise<{ block?: string } | undefined>; beforeProviderRequest?: (request: unknown, api: unknown, context: unknown) => Promise<{ payload: { tools?: { function: { name: string } }[] } } | undefined> } }[];
-		const api = { conversationId: 'c', snapshot: async () => ({ run: { turns: 0, first: 'e1' } }), entries: async () => ({ items: [{ kind: 'chat.say', data: { owner: false } }] }) };
-		const tools = extension.tools!.map((tool) => ({ type: 'function', function: { name: tool.name } }));
-		let sent: string[] = [];
-		for (const hook of hooks) { const changed = await hook.handlers.beforeProviderRequest?.({ payload: { tools, messages: [] } }, api, {}); if (changed) sent = (changed.payload.tools ?? []).map((tool) => tool.function.name); }
-		expect(sent).toContain('search_site');
-		expect(sent).not.toContain('my_saves');
-		const verdicts = await Promise.all(hooks.map((hook) => hook.handlers.beforeTool?.({ name: 'my_saves', arguments: { source: 'arena' } }, api, {})));
-		expect(verdicts.some((verdict) => verdict?.block?.includes('Only Casey'))).toBe(true);
-		// And the prompt doesn't mention it to anyone else.
-		expect(await extension.sections!.find((section) => section.key === 'saves')!.render({} as never, {} as never)).toBeUndefined();
-	});
 
 	test('my_saves lists places, a place, and one item', async () => {
 		const { tool } = setup();

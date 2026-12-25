@@ -1,4 +1,4 @@
-export type Section = 'home' | 'library' | 'posts' | 'wiki' | 'chat';
+export type Section = 'home' | 'library' | 'posts' | 'wiki';
 
 /**
  * The site's top-level sections, in the order the nav shows them. The nav and the ⌘K palette's
@@ -9,8 +9,7 @@ export const SECTIONS: { id: Section; href: string; label: string; icon: string;
 	{ id: 'home', href: '/', label: 'Home', icon: '👋', keywords: ['about', 'bio', 'casey'] },
 	{ id: 'library', href: '/library/', label: 'Library', icon: '📚', keywords: ['books', 'reading', 'graph'] },
 	{ id: 'posts', href: '/posts/', label: 'Posts', icon: '📡', keywords: ['feed', 'blog', 'notes'] },
-	{ id: 'wiki', href: '/wiki/', label: 'Wiki', icon: '📓', keywords: ['cag.wiki', 'pages', 'garden'] },
-	{ id: 'chat', href: '/chat', label: 'Chat', icon: '💬', keywords: ['ai', 'assistant', 'ask', 'agent'], ownerOnly: true }
+	{ id: 'wiki', href: '/wiki/', label: 'Wiki', icon: '📓', keywords: ['cag.wiki', 'pages', 'garden'] }
 ];
 
 /** The sections someone sees: the owner sees them all. */

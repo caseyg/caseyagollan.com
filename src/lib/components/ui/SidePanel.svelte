@@ -8,7 +8,7 @@
 		/** Shows the close button, top right. */
 		onclose?: () => void;
 		closeLabel?: string;
-		/** Tighter padding, with rules under the header and over the footer, for a panel that is a tool (a chat) rather than a page of details. */
+		/** Tighter padding, with rules under the header and over the footer, for a panel that is a tool rather than a page of details. */
 		compact?: boolean;
 		/** A window floating over the bottom right corner of the page instead of a panel down its side; the page keeps its full width. */
 		floating?: boolean;
@@ -29,7 +29,7 @@
 <!--
 	A panel down the right side of the page, beneath the site navigation and inset like it, so the
 	navigation stays whole while the panel is open. The body scrolls; the header and footer stay.
-	The library's book details and the docked chat are both one of these. On a phone it lies along
+	The library's book details are one of these. On a phone it lies along
 	the bottom instead. `floating` makes it a window over the bottom right corner. Set `--side-panel-width` to change its width; a panel that should stand
 	beside another reads `--side-panel-offset`.
 -->

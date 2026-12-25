@@ -39,8 +39,8 @@
 </script>
 
 <!--
-	A button that floats over a corner of the page: the sound switch at bottom left, the chat at
-	bottom right, who else is here beside it. Drawn as a floating bar holding one control (the bar's
+	A button that floats over a corner of the page: such as the sound switch at bottom
+	left. Drawn as a floating bar holding one control (the bar's
 	height, corners, hairline and shadow) and inset like the site navigation, so everything pinned
 	to the page's edges reads as one set. Gray, since it controls the page rather than going somewhere.
 -->
@@ -173,13 +173,6 @@
 		left: calc(2 * var(--nav-inset) + var(--floating-bar-height) + env(safe-area-inset-left));
 	}
 
-	/* Clear of the docked chat's sidebar. */
-	@media (min-width: 900px) {
-		:global(html[data-chat-dock='side']) [data-corner$='right'] {
-			right: calc(var(--chat-dock-width) + 2 * var(--nav-inset) + var(--floating-clear-right, 0px));
-		}
-	}
-
 	/*
 	 * A menu or sheet opened over a corner (marked `data-covers="top-right"`) has the corner while
 	 * it is open: the buttons there step aside rather than lie over its controls.
@@ -188,11 +181,5 @@
 	:global(body:has([data-covers~='bottom-right'])) [data-corner='bottom-right'],
 	:global(body:has([data-covers~='bottom-left'])) [data-corner='bottom-left'] {
 		display: none;
-	}
-
-	/* Just above the chat's folded bottom sheet on phones, and under it when it's pulled up. */
-	:global(html[data-chat-dock='sheet']) [data-corner^='bottom'] {
-		bottom: calc(var(--chat-sheet-rest, 0px) + var(--nav-inset));
-		z-index: calc(var(--z-menu) - 1);
 	}
 </style>

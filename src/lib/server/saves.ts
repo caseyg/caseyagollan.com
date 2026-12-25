@@ -1,5 +1,5 @@
 /**
- * Everything Casey has saved elsewhere, read in full for Casey's own chat: Are.na channels and their
+ * Everything Casey has saved elsewhere, read in full for Casey's own `my_saves` tool: Are.na channels and their
  * blocks, Raindrop collections and their bookmarks, Readwise (Reader's shelves and tags, and the
  * books and articles Casey highlighted). Site search only finds what matches some words; this
  * lists what a channel, collection or book holds, a page at a time, and reads one item whole.

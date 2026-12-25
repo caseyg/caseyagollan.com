@@ -7,7 +7,7 @@
 
 	interface Props {
 		open?: boolean;
-		/** The question, such as “Delete this chat?”. */
+		/** The question, such as “Delete this draft?”. */
 		title: string;
 		/** What agreeing does, in a sentence. */
 		children: Snippet;

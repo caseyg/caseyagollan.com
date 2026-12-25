@@ -12,7 +12,7 @@
 		title: 'Primitives/ChoiceMenu',
 		component: ChoiceMenu,
 		parameters: { docs: { story: { height: '220px' } } },
-		args: { label: 'Where the chat sits', choices, value: 'sidebar', align: 'start' }
+		args: { label: 'Where the panel sits', choices, value: 'sidebar', align: 'start' }
 	});
 </script>
 

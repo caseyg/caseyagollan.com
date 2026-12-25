@@ -70,7 +70,7 @@
 	let menuRequested = false;
 	// Writing is offered only while the owner is signed in; the composer checks the session itself too.
 	let owner = $state(false);
-	// Owner-only sections (Chat, for now) are places only for the owner.
+	// Owner-only sections are places only for the owner.
 	const places: CommandOption[] = $derived(visibleSections(owner).map(({ href, label, icon, keywords }) => ({ value: `go:${href}`, label, icon, keywords })));
 	$effect(() => {
 		if (open) ownerSignedIn().then((signedIn) => (owner = signedIn));
@@ -157,7 +157,7 @@
 	// The page's own commands come first, then places, then what the search index found.
 	const forPage = $derived(pageCommands());
 
-	// A page's section can search for what was typed (chats by what was said in them); its results join the section.
+	// A page's section can search for what was typed ; its results join the section.
 	let found = $state<Record<string, CommandOption[]>>({});
 	const searchers = $derived(forPage.filter((section) => section.search));
 	$effect(() => {

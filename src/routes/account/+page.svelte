@@ -11,14 +11,12 @@
 	import MastodonSettings from '$lib/components/MastodonSettings.svelte';
 	import PostFormat from '$lib/components/account/PostFormat.svelte';
 	import DeliverySettings from '$lib/components/account/DeliverySettings.svelte';
-	import McpConnections from '$lib/components/account/McpConnections.svelte';
 	import SourceCache from '$lib/components/account/SourceCache.svelte';
 	import PictureText from '$lib/components/account/PictureText.svelte';
 	import AccountSignIn from '$lib/components/account/AccountSignIn.svelte';
 	import ConsentRequest from '$lib/components/account/ConsentRequest.svelte';
 	import Passkeys from '$lib/components/account/Passkeys.svelte';
 	import AccessTokens from '$lib/components/account/AccessTokens.svelte';
-	import SkillsManager from '$lib/components/skills/SkillsManager.svelte';
 	import { accountDate } from '$lib/components/account/scopes';
 	import { ACCOUNT_SECTIONS, accountPlace } from '$lib/account-sections';
 
@@ -229,9 +227,6 @@
 				{:else if value === 'saves'}
 					<div id="sources"><SourceCache csrf={owner.csrf} /></div>
 					<div id="pictures"><PictureText csrf={owner.csrf} /></div>
-				{:else if value === 'chat'}
-					<McpConnections csrf={owner.csrf} result={page.url.searchParams.get('mcp')} server={page.url.searchParams.get('server')} message={page.url.searchParams.get('message')} />
-					<div id="skills"><SkillsManager /></div>
 				{:else if value === 'security'}
 					{#if owner.signInWith}
 						<Section title="Passkeys and tokens">

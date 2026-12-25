@@ -16,10 +16,6 @@ declare global {
 		interface PageState {
 			/** Wiki pages open as panes beside the one being read; see `WikiStack`. */
 			wikiStack?: string[];
-			/** /chat is showing a chat that was just started there and is still being made. */
-			chatStarting?: boolean;
-			/** That chat's thread, once it has one: the address is the thread's, the page still /chat's. */
-			chatThread?: string;
 		}
 		interface Platform {
 			env?: PublishingEnvironment & RateLimitEnvironment & {
@@ -29,20 +25,10 @@ declare global {
 				CLOUDFLARE_API_TOKEN?: string;
 				GITHUB_CONTENT_TOKEN?: string;
 				INFERENCE_COOP_API_KEY: string;
-				/** /chat threads, one Agents SDK agent each (`src/lib/server/chat/agent.ts`). */
-				ChatThread?: DurableObjectNamespace;
 				/** The site's own copy of Casey's Readwise, Raindrop and Are.na (`src/lib/server/sources/store.ts`). Owner-only: read it through `sourcesFor`. */
 				SOURCES?: DurableObjectNamespace;
 				/** `true` where the source cache keeps itself in sync (production). */
 				SOURCES_SYNC?: string;
-				/** Claude for /chat, straight from Anthropic; its models join the composer's Model menu when set. */
-				ANTHROPIC_API_KEY?: string;
-				/** Cerebras's very fast models for /chat; they join the Model menu when set. */
-				CEREBRAS_API_KEY?: string;
-				/** The model new /chat threads answer with: any id in `src/lib/chat-models.ts`, or another inference.coop model. */
-				CHAT_MODEL?: string;
-				CHAT_REASONING_EFFORT?: string;
-				CHAT_MONTHLY_BUDGET?: string;
 				KAGI_API_KEY: string;
 				/** Are.na personal access token; reads Casey’s private blocks for the owner only. */
 				ARENA_PAT?: string;

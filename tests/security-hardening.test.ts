@@ -4,7 +4,6 @@ import { rateLimited } from '../src/lib/server/rate-limit';
 import { cachedScreenshot, screenshotKey, screenshotTarget } from '../src/lib/server/screenshot';
 import { withSecurityHeaders } from '../src/lib/server/security-headers';
 import { ownerRequest } from '../src/lib/server/owner-request';
-import { chatImageAllowed, linkRemoteImages } from '../src/lib/utils/chatImages';
 
 describe('homepage insight inputs', () => {
 	test('a topic is one short plain line', () => {
@@ -103,22 +102,5 @@ describe('owner-only endpoints', () => {
 		const refused = await ownerRequest(new Request('https://caseyagollan.com/api/kv'), {});
 		expect(refused).toBeInstanceOf(Response);
 		expect((refused as Response).status).toBe(401);
-	});
-});
-
-describe('pictures in chat replies', () => {
-	test('the site’s own pictures show', () => {
-		expect(chatImageAllowed('https://files.caseyagollan.com/publishing/2026/01/a.jpg')).toBe(true);
-		expect(chatImageAllowed('/library/covers/1', 'https://branch-caseyagollan.caseygollan.workers.dev')).toBe(true);
-		const html = '<p><img src="https://caseyagollan.com/a.png" alt="A"></p>';
-		expect(linkRemoteImages(html)).toBe(html);
-	});
-	test('a picture from anywhere else becomes a link, so nothing loads by itself', () => {
-		const out = linkRemoteImages('<p>Here: <img src="https://evil.example/p.png?q=secret" alt="chart"></p>');
-		expect(out).not.toContain('<img');
-		expect(out).toContain('href="https://evil.example/p.png?q=secret"');
-		expect(out).toContain('chart (evil.example)');
-		expect(linkRemoteImages('<video src="https://evil.example/v.mp4"></video>')).not.toContain('evil.example');
-		expect(chatImageAllowed('https://caseyagollan.com.evil.example/a.png')).toBe(false);
 	});
 });

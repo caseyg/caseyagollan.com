@@ -25,11 +25,11 @@
 	// Set by the corner when the full row would leave a page's trail too little room, as on a phone.
 	let crowded = $state(false);
 	const condensed = $derived(forceCondensed || crowded);
-	// Owner-only sections (Chat, for now) appear once the owner's session is confirmed.
+	// Owner-only sections and the account button appear once the owner's session is confirmed.
 	let signedIn = $state(false);
 	onMount(() => { ownerSignedIn().then((answer) => (signedIn = answer)); });
 	const owner = $derived(knownOwner || signedIn);
-	const sections = $derived(visibleSections(owner || currentPage === 'chat'));
+	const sections = $derived(visibleSections(owner));
 	// The owner's account closes the places, an emoji alone like Search after it. It is not a section.
 	const account = $derived(owner ? [{ href: '/account', label: 'Account', icon: '👤', iconOnly: true }] : []);
 	const segments = $derived([...sections.map(({ id, ...section }) => ({ ...section, current: currentPage === id })), ...account]);

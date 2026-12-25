@@ -12,9 +12,9 @@ function readCookie(request: Request, name: string) {
 
 /**
  * Keep a readable `owner-hint` cookie beside the owner's HttpOnly session cookie, so static pages
- * know to ask whether Casey is signed in (and load the chat and owner links) on every browser
+ * know to ask whether Casey is signed in (and show the owner links) on every browser
  * Casey signs in on. The localStorage hint alone was set only by some sign-in pages, and Safari
- * clears script-set storage after a week away, so a signed-in browser could show no chat at all.
+ * clears script-set storage after a week away, so a signed-in browser could show no owner links at all.
  *
  * The hint grants nothing: the session cookie still gates every owner action.
  */

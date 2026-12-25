@@ -8,7 +8,7 @@
  * methods take `owner` from the caller, which must come from `sourcesFor` in `access.ts`.
  */
 import { DurableObject } from 'cloudflare:workers';
-import { readableMarkdown } from '../chat/fetch-page';
+import { readableMarkdown } from '../site-tools/fetch-page';
 import { embedPending, readPending, similar, EMBED_USAGE, READ_BATCH, READ_BATCH_MOST, READ_USAGE, type EmbedEnv, type EmbedUsage, type ReadUsage, type SimilarOptions } from './embed';
 import { keepPending, type KeptPicture } from './pictures';
 import { SourceIndex, type SearchOptions, type SearchResult, type SourceHit, type StoredDocument } from './index';

@@ -11,7 +11,7 @@
  *
  * Without the `AI` binding none of this runs, and the rest of the cache works as before.
  */
-import { viewImage } from '../chat/view-image';
+import { viewImage } from '../site-tools/view-image';
 import { READ_MARK, pictureKey, type SourceHit, type SourceIndex } from './index';
 import { FETCH_AT_ONCE, PictureGone, fetchPictureBytes, inTurn, keepPicture, type PictureBucket, type PictureEnv } from './pictures';
 

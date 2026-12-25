@@ -1,6 +1,6 @@
 # The source cache
 
-The site keeps its own copy of what Casey saves elsewhere (Readwise and Reader, Raindrop, Are.na) so the chat searches all of it in one call and only asks the services themselves for what the copy can't answer. The code is in `src/lib/server/sources/`.
+The site keeps its own copy of what Casey saves elsewhere (Readwise and Reader, Raindrop, Are.na) so `my_saves` (on `/mcp`) searches all of it in one call and only asks the services themselves for what the copy can't answer. The code is in `src/lib/server/sources/`.
 
 ## How it fits together
 
@@ -24,7 +24,7 @@ The Durable Object shares the Worker's 128 MB with the site's own code, and runn
 Everything in the copy is private unless a plugin says otherwise (only Casey's own public Are.na blocks are public). The rules live in one place, `SourceIndex`, and `tests/sources-privacy.test.ts` holds them:
 
 - A reader who is not the owner sees only public documents, and never their places or tags.
-- `sourcesFor(backend, { owner })` binds the reader; pass `owner: true` only after a session check or in an owner-only chat run.
+- `sourcesFor(backend, { owner })` binds the reader; pass `owner: true` only after a session check or for a `/mcp` token Casey approved.
 - The Durable Object has no `fetch` handler. The only route is `/api/sources`, which answers 401 to anyone but the signed-in owner before the copy is touched. A test scans the source tree so a new reader of the copy has to be added to its list on purpose.
 - A post that uses a cached document gets a copy of its title, excerpt, address and picture (`sourceBlock`), with no key back into the copy.
 - Kept pictures are under `private/` in the bucket, which nothing serves; `/api/sources?picture=` is behind the same owner check as the rest. A private Are.na block's picture is as private as the block.
@@ -45,6 +45,6 @@ Production syncs by itself (`SOURCES_SYNC=true` in `wrangler.jsonc`). A branch p
 
 ## Trying it locally
 
-`bun utils/sources/try.ts sync [source] [rounds]` fills `.sources/index.sqlite` (ignored by git) from the real services, and `search` / `get` read it. `CHAT_EVAL_SOURCES=.sources/index.sqlite bun utils/chat-eval/run.ts saves-topic saves-week saves-read` replays chat questions against it; without the variable the same questions go to the live services, which is the comparison.
+`bun utils/sources/try.ts sync [source] [rounds]` fills `.sources/index.sqlite` (ignored by git) from the real services, and `search` / `get` read it.
 
-Measured on 2026-11-27 with about 5,900 Reader documents and 1,200 Are.na items copied: the three questions took 11.4 seconds, 5.5 tool calls and 39,600 input tokens on average before, and 3.4 seconds, 1.7 calls and 17,200 tokens from the copy. Before, the question that needed an article's text could not be answered; from the copy it was.
+Measured on 2026-11-27 (with the AI chat, since removed) with about 5,900 Reader documents and 1,200 Are.na items copied: three questions about saves took 11.4 seconds, 5.5 tool calls and 39,600 input tokens on average before, and 3.4 seconds, 1.7 calls and 17,200 tokens from the copy. Before, the question that needed an article's text could not be answered; from the copy it was.

@@ -8,8 +8,6 @@ describe('account settings addresses', () => {
 		for (const { value } of ACCOUNT_SECTIONS) expect(place(`#${value}`)).toEqual({ section: value });
 	});
 	test('a block opens its group and is brought into view', () => {
-		expect(place('#skills')).toEqual({ section: 'chat', anchor: 'skills' });
-		expect(place('#connections-chat')).toEqual({ section: 'chat', anchor: 'connections-chat' });
 		expect(place('#pictures')).toEqual({ section: 'saves', anchor: 'pictures' });
 		expect(place('#sources')).toEqual({ section: 'saves', anchor: 'sources' });
 		expect(place('#format')).toEqual({ section: 'posting', anchor: 'format' });
@@ -24,7 +22,6 @@ describe('account settings addresses', () => {
 	test('a sign-in callback lands on its block', () => {
 		expect(place('?bluesky=connected')).toEqual({ section: 'posting', anchor: 'bluesky' });
 		expect(place('?mastodon=error&message=No')).toEqual({ section: 'posting', anchor: 'mastodon' });
-		expect(place('?mcp=connected&server=readwise')).toEqual({ section: 'chat', anchor: 'connections-chat' });
 	});
 	test('anything else leaves the page where it is', () => {
 		expect(place('')).toEqual({});

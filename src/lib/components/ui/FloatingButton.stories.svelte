@@ -8,12 +8,12 @@
 		title: 'Primitives/FloatingButton',
 		component: FloatingButton,
 		parameters: { layout: 'fullscreen', docs: { story: { height: '320px', inline: false } } },
-		args: { icon: 'chat', label: 'Open the chat' }
+		args: { icon: 'volume', label: 'Turn sound off' }
 	});
 </script>
 
 <!--
-	The buttons that float over the page's corners: sound at bottom left, chat at bottom right.
+	The buttons that float over the page's corners, such as sound at bottom left.
 	Each is a floating bar holding one control: the bar's height, corners, hairline and shadow, and
 	the same distance from the edges as the navigation.
 -->
@@ -31,7 +31,7 @@
 <!-- With words after the icon, it says something: who else is here. -->
 <Story name="With words">
 	{#snippet template()}
-		<FloatingButton icon="chat">1 other here</FloatingButton>
+		<FloatingButton icon="eye">1 other here</FloatingButton>
 	{/snippet}
 </Story>
 
@@ -43,8 +43,8 @@
 				<Button variant="icon" icon="undo" label="Undo" />
 				<Button variant="icon" icon="redo" label="Redo" />
 			</FloatingBar>
-			<FloatingButton icon="chat">3 others here</FloatingButton>
-			<FloatingButton icon="chat" label="Open the chat" />
+			<FloatingButton icon="eye">3 others here</FloatingButton>
+			<FloatingButton icon="plus" label="Add" />
 		</div>
 	{/snippet}
 </Story>
@@ -53,26 +53,26 @@
 <Story name="Two in a corner">
 	{#snippet template()}
 		<div class="page">The page behind the buttons</div>
-		<FloatingButton corner="bottom-right" icon="chat" label="Open the chat" />
-		<FloatingButton corner="bottom-right" beside icon="chat">1 other here</FloatingButton>
+		<FloatingButton corner="bottom-right" icon="plus" label="Add" />
+		<FloatingButton corner="bottom-right" beside icon="eye">1 other here</FloatingButton>
 	{/snippet}
 </Story>
 
-<!-- As on the homepage and in the library: sound in one corner, chat in the other. -->
+<!-- One in each bottom corner. -->
 <Story name="Both corners">
 	{#snippet template()}
 		<div class="page">The page behind the buttons</div>
 		<FloatingButton corner="bottom-left" icon="volume" label="Turn sound off" />
-		<FloatingButton corner="bottom-right" icon="chat" label="Open the chat" />
+		<FloatingButton corner="bottom-right" icon="plus" label="Add" />
 	{/snippet}
 </Story>
 
-<!-- On a table the bottom belongs to its bars, so the chat and who is here wait under the navigation. -->
+<!-- Where the bottom belongs to a page's own bars, buttons wait under the navigation. -->
 <Story name="Under the navigation">
 	{#snippet template()}
 		<div class="page">The page behind the button</div>
-		<FloatingButton corner="top-right" icon="chat" label="Open the chat" busy />
-		<FloatingButton corner="top-right" beside icon="chat">1 other here</FloatingButton>
+		<FloatingButton corner="top-right" icon="plus" label="Add" busy />
+		<FloatingButton corner="top-right" beside icon="eye">1 other here</FloatingButton>
 	{/snippet}
 </Story>
 
@@ -80,8 +80,8 @@
 <Story name="Under an open menu">
 	{#snippet template()}
 		<div class="page">The page behind the menu</div>
-		<FloatingButton corner="top-right" icon="chat" label="Open the chat" />
-		<FloatingButton corner="top-right" beside icon="chat">1 other here</FloatingButton>
+		<FloatingButton corner="top-right" icon="plus" label="Add" />
+		<FloatingButton corner="top-right" beside icon="eye">1 other here</FloatingButton>
 		<FloatingButton corner="bottom-left" icon="volume" label="Turn sound off" />
 		<div class="menu" data-covers="top-right"><Button variant="icon" size="sm" icon="close" label="Close" /></div>
 	{/snippet}
@@ -91,7 +91,7 @@
 	{#snippet template()}
 		<div class="page">The page behind the buttons</div>
 		<FloatingButton corner="bottom-left" icon="volume-off" label="Turn sound on" />
-		<FloatingButton corner="bottom-right" icon="chat" label="Open the chat" />
+		<FloatingButton corner="bottom-right" icon="plus" label="Add" />
 	{/snippet}
 </Story>
 

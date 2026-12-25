@@ -1,6 +1,6 @@
 /**
  * The site's own copy of what Casey keeps elsewhere, as one SQLite database with full-text search
- * (FTS5). It runs inside the `SourceStore` Durable Object (`store.ts`); tests and the chat replay
+ * (FTS5). It runs inside the `SourceStore` Durable Object (`store.ts`); tests and the local try-out tool
  * give it `bun:sqlite` instead, so the SQL here is the SQL that runs.
  *
  * Privacy is decided here, once: every read takes `owner`, and without it only documents whose
