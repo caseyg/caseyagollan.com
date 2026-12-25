@@ -113,14 +113,18 @@ export async function storeVideoBody(config: PublishingConfig, bucket: R2Bucket,
 	const first = new Uint8Array(read);
 	head.reduce((offset, chunk) => { first.set(chunk, offset); return offset + chunk.byteLength; }, 0);
 	if (!matchesType(first.slice(0, 64), type)) { await reader.cancel(); throw error(415, 'Unsupported or mismatched media type'); }
-	let sent = read;
+	let sent = read, mismatched = read > length;
 	const body = new ReadableStream<Uint8Array>({
 		start(controller) { controller.enqueue(first); },
 		async pull(controller) {
 			const { value, done } = await reader.read();
-			if (done) { controller.close(); return; }
+			if (done) {
+				if (sent !== length) { mismatched = true; controller.error(new Error('Shorter than stated')); return; }
+				controller.close();
+				return;
+			}
 			sent += value.byteLength;
-			if (sent > length) { controller.error(new Error('Longer than stated')); await reader.cancel(); return; }
+			if (sent > length) { mismatched = true; controller.error(new Error('Longer than stated')); await reader.cancel(); return; }
 			controller.enqueue(value);
 		},
 		cancel: () => reader.cancel()
@@ -130,12 +134,13 @@ export async function storeVideoBody(config: PublishingConfig, bucket: R2Bucket,
 	if (!keyPattern.test(key)) throw error(503, 'Could not generate media key');
 	// Storage takes a stream only when its length is known; outside the Workers runtime it is read whole.
 	const Fixed = (globalThis as { FixedLengthStream?: new (length: number) => TransformStream<Uint8Array, Uint8Array> }).FixedLengthStream;
-	const value = Fixed ? body.pipeThrough(new Fixed(length)) : await new Response(body).arrayBuffer();
-	if (!Fixed && (value as ArrayBuffer).byteLength !== length) throw error(400, 'Upload was cut short');
+	const lengthWrong = () => error(400, 'The video was not the length it said');
+	if (mismatched) throw lengthWrong();
 	try {
+		const value = Fixed ? body.pipeThrough(new Fixed(length)) : await new Response(body).arrayBuffer();
 		const result = await bucket.put(`publishing/${key}`, value, { onlyIf: { etagDoesNotMatch: '*' }, httpMetadata: { contentType: type, cacheControl: 'public, max-age=31536000, immutable' } });
 		if (!result) throw new Error('Key collision');
-	} catch { throw error(503, 'Media storage unavailable; check before retrying'); }
+	} catch { throw mismatched ? lengthWrong() : error(503, 'Media storage unavailable; check before retrying'); }
 	return origin ? new URL(`publishing/${key}`, origin).href : new URL(`/media/${key}`, request.url).href;
 }
 

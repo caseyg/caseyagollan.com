@@ -8,9 +8,11 @@ function setup(scope = 'media', fail = false, mediaBaseUrl?: string, videoBody =
   const files = new Map<string, { data: Uint8Array; type: string }>();
   let calls = 0;
   const bucket = {
-    async put(key: string, data: ArrayBuffer, options: any) {
+    async put(key: string, data: ArrayBuffer | ReadableStream, options: any) {
       calls++; if (fail) throw new Error('private R2 error');
-      files.set(key, { data: new Uint8Array(data), type: options.httpMetadata.contentType });
+      // R2 reads a stream to its end before answering, failing if the stream does.
+      const bytes = data instanceof ReadableStream ? await new Response(data).arrayBuffer() : data;
+      files.set(key, { data: new Uint8Array(bytes), type: options.httpMetadata.contentType });
       return { key };
     },
     async head(key: string) {
@@ -114,11 +116,12 @@ describe('publishing media', () => {
     });
 
     test('refuses mismatched bytes, missing or false lengths, and videos over the limit', async () => {
-      const { handler, calls } = setup('media', false, undefined, true);
+      const { handler, calls, files } = setup('media', false, undefined, true);
       expect((await send(handler, png as Uint8Array<ArrayBuffer>)).status).toBe(415);
       expect((await send(handler, mp4, 'video/mp4', String(MAX_VIDEO_BYTES + 1))).status).toBe(413);
       expect((await send(handler, mp4, 'video/mp4', String(mp4.byteLength + 10))).status).toBe(400);
-      expect(calls()).toBe(0);
+      expect(calls()).toBeLessThanOrEqual(1);
+      expect(files.size).toBe(0);
     });
   });
 });
