@@ -9,6 +9,7 @@ interface MenuIndex {
 	tags: string[][];
 	years: string[];
 	tagNames: Record<string, string>;
+	hiddenTags?: string[];
 }
 
 /**
@@ -36,6 +37,6 @@ export function postsMenuFor(selection: Partial<Facets> | undefined): MenuOption
 	if (!selection) return undefined;
 	load();
 	if (!index) return undefined;
-	const { entries, tags, years, tagNames } = index;
-	return facetMenu(entries.map((types, i) => ({ types, tags: tags[i], year: years[i] })), tagNames, selection);
+	const { entries, tags, years, tagNames, hiddenTags } = index;
+	return facetMenu(entries.map((types, i) => ({ types, tags: tags[i], year: years[i] })), tagNames, selection, hiddenTags);
 }

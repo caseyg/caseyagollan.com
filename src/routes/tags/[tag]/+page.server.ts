@@ -1,13 +1,18 @@
 import type { Facets } from '$lib/posts-filter';
-import { getAllPosts, getPostsByTag, getPostsByDay, getAllTags } from '$lib/posts';
+import { getAllPosts, getPostsByTag, getPostsByDay, getAllTags, tagsWithPages } from '$lib/posts';
 import { error } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import { tagFeeds, type ScopedFeeds } from '$lib/feeds';
+import { TAG_TREE } from '$lib/data/tag-tree';
+import { tagAncestors, tagChildren, tagEntry, tagKey } from '$lib/tag-tree';
+import { renderContent } from '$lib/utils/renderContent';
 
 export const load: PageServerLoad = async ({ params }) => {
 	const { tag } = params;
+	const key = tag.toLowerCase();
 
 	const allPosts = await getAllPosts();
+	// A tag's page holds its own posts and those of every tag organized under it.
 	const posts = getPostsByTag(allPosts, tag);
 
 	if (posts.length === 0) {
@@ -17,9 +22,11 @@ export const load: PageServerLoad = async ({ params }) => {
 	const postsByDay = getPostsByDay(posts);
 	const postsByDayArray = Array.from(postsByDay.entries()).sort((a, b) => b[0].localeCompare(a[0]));
 
-	// Get all tags with counts, sorted by count descending
+	// Every tag with counts, most used first, for the menu on the last crumb; hidden tags stay out of it.
+	const hidden = new Set(TAG_TREE.hidden);
 	const tagCounts = getAllTags(allPosts);
 	const allTags = Array.from(tagCounts.entries())
+		.filter(([tagName]) => !hidden.has(tagName.toLowerCase()) || tagName.toLowerCase() === key)
 		.sort((a, b) => b[1] - a[1])
 		.map(([tagName, count]) => ({
 			value: tagName,
@@ -28,10 +35,19 @@ export const load: PageServerLoad = async ({ params }) => {
 			count
 		}));
 
+	const withPages = new Set(tagsWithPages(allPosts));
+	const link = (entry: { name: string }) => ({ name: entry.name, href: `/tags/${tagKey(entry.name)}/` });
+	const entry = tagEntry(TAG_TREE, key);
+	const name = entry?.name ?? allTags.find((one) => one.value.toLowerCase() === key)?.value ?? tag;
+
 	return {
 		postsMenuSelection: { tags: [tag] } as Partial<Facets>,
 		tag,
-		feeds: { title: `#${tag.toLowerCase()}`, feeds: tagFeeds(tag) } satisfies ScopedFeeds,
+		name,
+		description: entry?.description ? renderContent(entry.description, 'markdown') : '',
+		parents: tagAncestors(TAG_TREE, key).filter((one) => withPages.has(tagKey(one.name))).map(link),
+		children: tagChildren(TAG_TREE, key).filter((one) => withPages.has(tagKey(one.name))).map(link),
+		feeds: { title: `#${key}`, feeds: tagFeeds(tag) } satisfies ScopedFeeds,
 		postsByDay: postsByDayArray,
 		totalPosts: postsByDayArray.reduce((count, [, entries]) => count + entries.length, 0),
 		allTags

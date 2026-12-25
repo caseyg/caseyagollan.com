@@ -232,7 +232,7 @@ export function createHubDraftStore(hub: ReturnType<typeof hubClient>, github: G
 					const draft = markdown ? draftFromMarkdown(item.id, markdown) : undefined;
 					// Pending edits to a published post are an app's business, as on GitHub.
 					if (!draft || draft.extra?.edits) return [];
-					return [{ id: item.id, kind: draft.kind, title: draft.title, updated: iso(item.modified) }];
+					return [{ id: item.id, kind: draft.kind, title: draft.title, updated: iso(item.modified), ...hubTags(draft.fields.category) }];
 				} catch {
 					if (!isComposerKind(item.type)) return [];
 					return [{ id: item.id, kind: item.type as ComposerKind, title: item.title || draftTitle(item.type as ComposerKind, {}), updated: iso(item.modified) }];
@@ -268,4 +268,10 @@ export function createHubDraftStore(hub: ReturnType<typeof hubClient>, github: G
 			else await github.remove(stored);
 		}
 	};
+}
+
+/** A draft's tags for its summary, only when it has some. */
+function hubTags(category: string | undefined): { tags?: string[] } {
+	const tags = (category ?? '').split(',').map(tag => tag.trim().replace(/^#/, '')).filter(Boolean);
+	return tags.length ? { tags } : {};
 }

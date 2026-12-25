@@ -16,12 +16,15 @@ export interface ContentDraft {
 	date: string;
 	/** Set when the draft is on an open pull request's branch rather than the published branch. */
 	pull?: { number: number; title: string };
+	/** The tags the post carries. */
+	tags?: string[];
 }
 export interface PullRequestBranch { number: number; title: string; ref: string; url: string }
 
 const FOLDERS = new Set(Object.values(POST_TYPE_PLURALS));
 const POST_PATH = /^([^/]+)\/(\d{4}-\d{2}-\d{2})-([^/]+)\.md$/u;
 const MAX_PULLS = 10;
+const withTags = (tags: string[]) => (tags.length ? { tags } : {});
 const postPath = (path: unknown): path is string => typeof path === 'string' && FOLDERS.has(path.match(POST_PATH)?.[1] ?? '') && !/[%?#]/.test(path);
 const headers = (config: Config) => ({ Authorization: `Bearer ${config.token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'caseyagollan-publishing' });
 const repoUrl = (config: Config) => `https://api.github.com/repos/${config.owner}/${config.repo}`;
@@ -45,7 +48,8 @@ function draftFrom(file: { path: string; content: string }, pull?: ContentDraft[
 		.map(value => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '').find(Boolean) ?? slug;
 	return {
 		path: `/${day.replaceAll('-', '/')}/${encodeURIComponent(slug)}/`, folder,
-		title: text.length > 80 ? `${text.slice(0, 79)}…` : text, date: published || fileDate, ...(pull ? { pull } : {})
+		title: text.length > 80 ? `${text.slice(0, 79)}…` : text, date: published || fileDate, ...(pull ? { pull } : {}),
+		...withTags((properties.category ?? []).filter((tag): tag is string => typeof tag === 'string'))
 	};
 }
 

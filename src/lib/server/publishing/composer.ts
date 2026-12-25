@@ -10,7 +10,12 @@ import type { PublishingConfig } from './micropub';
 import { ownerMicropub } from './post-editor';
 
 export interface MicropubEntry { type: string[]; properties: Properties; 'mp-slug'?: string[]; 'mp-syndicate-to'?: string[] }
-export interface DraftSummary { id: string; kind: ComposerKind; title: string; updated: string }
+export interface DraftSummary { id: string; kind: ComposerKind; title: string; updated: string; tags?: string[] }
+
+/** A draft's tags, from its comma-separated category field. */
+export const draftTags = (fields: ComposerFields | undefined) => tags(fields?.category);
+/** `tags` on a summary only when there are some. */
+export const withTags = (list: string[]) => (list.length ? { tags: list } : {});
 /** A list of drafts; `unavailable` says why it came from the drafts folder rather than the drafts hub. */
 export type DraftListing = DraftSummary[] & { unavailable?: string };
 interface Dependencies { fetcher?: (url: string, init: RequestInit) => Promise<Response>; now?: () => Date; id?: () => string }
@@ -416,7 +421,7 @@ export function createDraftStore(config: DraftStoreConfig, dependencies: Depende
 		async list(skip: (file: string) => boolean = () => false): Promise<DraftListing> {
 			const drafts = await Promise.all((await names()).filter(name => !skip(name)).slice(0, 100).map(name => readFile(name).catch(() => null)));
 			const listed = await Promise.all(drafts.flatMap(item => item && !item.draft.extra?.edits ? [item] : []).map(async item => ({
-				id: item.draft.id, kind: item.draft.kind, title: item.draft.title,
+				id: item.draft.id, kind: item.draft.kind, title: item.draft.title, ...withTags(draftTags(item.draft.fields)),
 				// Quill and Otso write no date: the file's last commit says when it was last saved.
 				updated: item.draft.updated || await lastCommitted(item.file)
 			})));

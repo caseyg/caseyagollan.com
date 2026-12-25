@@ -5,3 +5,4 @@ const meta = { title: 'Posts/DropdownArchiveHeader', component: DropdownArchiveH
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
+export const UnderParentTags: Story = { args: { current: '#micropub', count: 9, parents: [{ name: 'IndieWeb', href: '/tags/indieweb/' }, { name: 'Protocols', href: '/tags/protocols/' }] } };

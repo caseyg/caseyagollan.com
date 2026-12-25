@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { getAllPosts, getAllTags, getPostsByTag, getPostsByType, POST_TYPE_PLURALS, POST_TYPES } from '$lib/posts';
+import { getAllPosts, getAllTags, getPostsByTag, tagsWithPages, getPostsByType, POST_TYPE_PLURALS, POST_TYPES } from '$lib/posts';
 import { tagFeedBase, typeFeedBase } from '$lib/feeds';
 import { serializeAtom, serializeJsonFeed, serializeRss, type FeedOptions } from './feeds';
 import type { Post } from '../posts-types';
@@ -28,8 +28,7 @@ export async function typeFeedEntries(): Promise<{ type: string }[]> {
 }
 
 export async function tagFeedEntries(): Promise<{ tag: string }[]> {
-	const tags = new Set([...getAllTags(await getAllPosts()).keys()].map((tag) => tag.toLowerCase()));
-	return [...tags].map((tag) => ({ tag }));
+	return tagsWithPages(await getAllPosts()).map((tag) => ({ tag }));
 }
 
 function respond(format: FeedFormat, posts: Post[], options: FeedOptions): Response {

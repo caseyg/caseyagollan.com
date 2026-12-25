@@ -133,7 +133,7 @@ describe('private drafts store', () => {
 		const first = await store.save('article', { name: 'Unfinished Thoughts', content: 'Half a thought', category: 'one, two', format: 'markdown' });
 		expect(first.id).toBe('2026-11-14-unfinished-thoughts-abcd1234');
 		expect(repo.files.get(`drafts/${first.id}.md`)!.content).toBe('---\ntype: article\ntitle: Unfinished Thoughts\ntags:\n  - one\n  - two\nfields:\n  p3k-content-type: text/markdown\ncreated: 2026-11-15T03:00:00.000Z\nupdated: 2026-11-15T03:00:00.000Z\n---\n\nHalf a thought\n');
-		expect(await store.list()).toEqual([{ id: first.id, kind: 'article', title: 'Unfinished Thoughts', updated: '2026-11-15T03:00:00.000Z' }]);
+		expect(await store.list()).toEqual([{ id: first.id, kind: 'article', title: 'Unfinished Thoughts', updated: '2026-11-15T03:00:00.000Z', tags: ['one', 'two'] }]);
 		const loaded = (await store.read(first.id))!;
 		expect(loaded.draft.fields).toEqual({ name: 'Unfinished Thoughts', content: 'Half a thought', category: 'one, two', format: 'markdown' });
 		await expect(store.save('article', { name: 'Stale' }, { ...loaded, sha: 'old' })).rejects.toThrow('changed');
@@ -156,7 +156,7 @@ describe('private drafts store', () => {
 		repo.committed.set('drafts/the-only-secure-computer-2ff69ef4.md', '2026-12-05T20:05:30Z');
 		const store = createDraftStore(settings, { fetcher: repo.fetcher, now: () => new Date('2026-12-05T21:00:00Z') });
 		// A pending edit to a published post is not offered: the composer would publish it as a second post.
-		expect(await store.list()).toEqual([{ id: 'the-only-secure-computer-2ff69ef4', kind: 'article', title: 'The only secure computer', updated: '2026-12-05T20:05:30Z' }]);
+		expect(await store.list()).toEqual([{ id: 'the-only-secure-computer-2ff69ef4', kind: 'article', title: 'The only secure computer', updated: '2026-12-05T20:05:30Z', tags: ['security'] }]);
 		const found = (await store.read('the-only-secure-computer-2ff69ef4'))!;
 		expect(found.draft.fields).toEqual({ summary: 'Unplug it', name: 'The only secure computer', category: 'security', published: '2026-12-05T15:05', 'syndicate-to': ['https://caseyagollan.com/syndication/mastodon'], photo: ['https://files.caseyagollan.com/a.png'], 'photo-alt': ['A magnet'], content: 'Somebody said…', format: 'markdown' });
 		const saved = await store.save('article', { ...found.draft.fields, content: 'Somebody said more' }, found);

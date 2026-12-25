@@ -27,5 +27,5 @@ export function getTagCounts(posts: Post[]): TagCount[] {
  */
 export async function getPostsMenu(selection: Partial<Facets> = {}): Promise<MenuOption[]> {
 	const index = buildFeedIndex(await getFeedEntries());
-	return facetMenu(indexFacetEntries(index), index.tagNames, selection);
+	return facetMenu(indexFacetEntries(index), index.tagNames, selection, index.hiddenTags);
 }
