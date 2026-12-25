@@ -130,6 +130,7 @@
 			{#if video && !uploading}
 				<!-- A video plays in place with its own controls; a press on it also selects the figure (FigureBlock). -->
 				<div class="image playable">
+					<!-- svelte-ignore a11y_media_has_caption: posts' videos carry no caption tracks; the figure's caption and alt text describe them. -->
 					<video src={still} aria-label={figure.alt || undefined} controls playsinline preload="metadata"></video>
 				</div>
 			{:else}
