@@ -46,7 +46,7 @@ export const load: PageServerLoad = async ({ params }) => {
 		name,
 		description: entry?.description ? renderContent(entry.description, 'markdown') : '',
 		parents: tagAncestors(TAG_TREE, key).filter((one) => withPages.has(tagKey(one.name))).map(link),
-		children: tagChildren(TAG_TREE, key).filter((one) => withPages.has(tagKey(one.name))).map(link),
+		children: tagChildren(TAG_TREE, key).filter((one) => withPages.has(tagKey(one.name))).map((one) => ({ ...link(one), count: getPostsByTag(allPosts, tagKey(one.name)).length })),
 		feeds: { title: `#${key}`, feeds: tagFeeds(tag) } satisfies ScopedFeeds,
 		postsByDay: postsByDayArray,
 		totalPosts: postsByDayArray.reduce((count, [, entries]) => count + entries.length, 0),

@@ -7,11 +7,16 @@
 	import { cleanTagTree, EMPTY_TAG_TREE, tagKey, treeToSave, withEveryTag, type TagTree } from '$lib/tag-tree';
 	import type { PageData } from './$types';
 	import { browser } from '$app/environment';
+	import { beforeNavigate } from '$app/navigation';
 
 	let { data }: { data: PageData } = $props();
 
 	const DEMO_KEY = 'tags-demo';
-	const SAVE_AFTER = 4000;
+	/** This browser's copy of a tree not yet saved, or saved so lately that GitHub may still answer the one before. */
+	const KEPT_KEY = 'tags-kept';
+	const KEPT_FOR = 15 * 60_000;
+	/** Each save is a commit and a site rebuild, so changes wait for a quiet two minutes (or Save, ⌘S, leaving). */
+	const SAVE_AFTER = 120_000;
 
 	/** What the content repository has (or, with `?owner=demo`, this browser), with every tag in use. */
 	function start() {
@@ -24,7 +29,20 @@
 			} catch { /* the build's copy, then */ }
 		}
 		const all = withEveryTag(first, data.uses, data.names);
-		return { before: first, tree: all, saved: JSON.stringify(treeToSave(all, data.uses, first)) };
+		const saved = JSON.stringify(treeToSave(all, data.uses, first));
+		const kept = data.demo ? null : keptTree(saved);
+		return { before: first, tree: kept ? withEveryTag(kept, data.uses, data.names) : all, saved };
+	}
+	/** The kept copy, when it is recent and differs from what the content repository answered. */
+	function keptTree(answered: string): TagTree | null {
+		if (!browser) return null;
+		try {
+			const kept = JSON.parse(localStorage.getItem(KEPT_KEY) ?? 'null') as { tree: string; at: number } | null;
+			if (!kept || Date.now() - kept.at > KEPT_FOR || kept.tree === answered) return null;
+			return cleanTagTree(JSON.parse(kept.tree));
+		} catch {
+			return null;
+		}
 	}
 	const begun = start();
 	let before = $state<TagTree>(begun.before);
@@ -41,9 +59,11 @@
 	const changed = $derived(!!saved && toSave !== saved);
 
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	// Every change saves itself a few seconds after the last one: each save is a commit and a rebuild.
+	// Every change saves itself once nothing has changed for SAVE_AFTER.
 	$effect(() => {
+		const latest = toSave;
 		if (!changed) return;
+		if (!data.demo) localStorage.setItem(KEPT_KEY, JSON.stringify({ tree: latest, at: Date.now() }));
 		clearTimeout(timer);
 		timer = setTimeout(() => void save(), SAVE_AFTER);
 		return () => clearTimeout(timer);
@@ -54,7 +74,13 @@
 	}
 
 	async function save() {
-		if (saving || !data.signedIn) return;
+		if (!data.signedIn) return;
+		if (saving) {
+			// A change made while the last save was on its way: try again once it has landed.
+			clearTimeout(timer);
+			timer = setTimeout(() => void save(), 1000);
+			return;
+		}
 		clearTimeout(timer);
 		failure = '';
 		const body = toSave;
@@ -69,6 +95,7 @@
 			const answer = (await response.json().catch(() => ({}))) as { error?: string };
 			if (!response.ok) throw new Error(answer.error ?? 'The tags weren’t saved. Try again in a moment.');
 			saved = body;
+			localStorage.setItem(KEPT_KEY, JSON.stringify({ tree: body, at: Date.now() }));
 		} catch (cause) {
 			failure = cause instanceof Error ? cause.message : 'The tags weren’t saved. Try again in a moment.';
 		} finally {
@@ -76,12 +103,17 @@
 		}
 	}
 
-	function onpagehide() {
+	/** Leaving, by Close, a link or the browser: what's unsaved goes now. */
+	function flush() {
 		if (!changed || !data.signedIn) return;
 		clearTimeout(timer);
 		if (data.demo) localStorage.setItem(DEMO_KEY, toSave);
 		else void send(toSave, true).catch(() => {});
 	}
+	const onpagehide = flush;
+	beforeNavigate(({ willUnload }) => {
+		if (!willUnload) flush();
+	});
 
 	function onkeydown(event: KeyboardEvent) {
 		if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
@@ -104,7 +136,7 @@
 	{:else}
 		<ComposerBar close={{ href: back, label: 'Close' }} title="Tags" icon="hash">
 			{#snippet actions()}
-				<Button variant="primary" disabled={saving || !(changed || failure)} onclick={() => save()}>{saving || changed ? 'Saving…' : failure ? 'Save' : 'Saved'}</Button>
+				<Button variant="primary" disabled={saving || !(changed || failure)} onclick={() => save()}>{saving ? 'Saving…' : changed || failure ? 'Save' : 'Saved'}</Button>
 			{/snippet}
 		</ComposerBar>
 		{#if failure}<Notice tone="error">{failure}</Notice>{/if}
