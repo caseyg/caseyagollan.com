@@ -25,11 +25,13 @@
 		main?: boolean;
 		/** Called to make it the main image, or to stop it being one. Leave out where a post has none to choose. */
 		onmain?: (main: boolean) => void;
+		/** Enter in the caption: called after it is left, to carry on writing below the picture. */
+		onenter?: () => void;
 		/** The picture is still on its way to the site: it shows faded under a turning ring, and has nothing to edit yet. */
 		uploading?: boolean;
 	}
 
-	let { figure, variant = 'figure', selected = false, onchange, onremove, onselect, main = false, onmain: chooseMain, uploading = false }: Props = $props();
+	let { figure, variant = 'figure', selected = false, onchange, onremove, onselect, main = false, onmain: chooseMain, onenter, uploading = false }: Props = $props();
 
 	// A video is drawn still, at its first frame, so a click selects it rather than playing it. It is never a main image.
 	const video = $derived(!!figure.video || isVideoAddress(figure.src));
@@ -105,6 +107,7 @@
 		if (event.key === 'Enter' || event.key === 'Escape') {
 			event.preventDefault();
 			caption?.blur();
+			if (event.key === 'Enter' && !photo) onenter?.();
 		}
 	}
 
