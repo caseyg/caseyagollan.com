@@ -2,19 +2,29 @@
 	import type { PageData } from './$types';
 	import Nav from '$lib/components/Nav.svelte';
 	import { PostsLayout, TagList, TagOutline } from '$lib/components/posts';
-	import { Button, PageHeader } from '$lib/components/ui';
+	import { Button, Heading, PageHeader } from '$lib/components/ui';
 	import { ownerSignedIn } from '$lib/owner';
+	import { outlineDrafts, ownerTagUses } from '$lib/owner-tag-uses';
+	import type { TagUse } from '$lib/tag-tree';
 	import { page } from '$app/state';
 	import { postsCrumb, TAGS_CRUMB } from '$lib/components/posts/trail';
 
 	let { data }: { data: PageData } = $props();
 
-	// The page is prerendered, so whether the owner is here is asked once it has loaded.
+	// The page is prerendered, so whether the owner is here is asked once it has loaded, and with it
+	// the drafts kept anywhere, which the build counts only in the content repository.
 	let owner = $state(false);
+	let uses = $state<Record<string, TagUse> | null>(null);
 	$effect(() => {
 		const demo = page.url.hostname !== 'caseyagollan.com' && page.url.searchParams.get('owner') === 'demo';
 		if (demo) owner = true;
 		else void ownerSignedIn().then((signedIn) => (owner = signedIn));
+		void ownerTagUses().then((answer) => (uses = answer));
+	});
+	const outline = $derived.by(() => {
+		if (!uses) return data.outline;
+		const drafts = outlineDrafts(data.outline, uses);
+		return data.outline.map((row, index) => ({ ...row, drafts: drafts[index] }));
 	});
 </script>
 
@@ -30,7 +40,21 @@
 <Nav currentPage="posts" />
 
 <PostsLayout>
-	<PageHeader trail={[postsCrumb('tags'), { ...TAGS_CRUMB, current: true }]} title="Tags" actions={owner ? edit : undefined} />
-	<TagOutline tags={data.outline} />
+	<PageHeader trail={[postsCrumb('tags'), { ...TAGS_CRUMB, current: true }]} clear>
+		<div class="title">
+			<Heading level={1} size="display">Tags</Heading>
+			{#if owner}{@render edit()}{/if}
+		</div>
+	</PageHeader>
+	<TagOutline tags={outline} />
 	<TagList tags={data.tags} />
 </PostsLayout>
+
+<style>
+	.title {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-3);
+	}
+</style>

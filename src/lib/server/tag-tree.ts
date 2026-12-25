@@ -3,6 +3,9 @@ import { cleanTagTree, EMPTY_TAG_TREE, tagKey, tagSpeller, type TagTree, type Ta
 import { retagMarkdown } from './tag-retag';
 import { readTagTreeFile, TAG_TREE_PATH, tagTreeFile } from '../tag-tree-file';
 import { createGitHubStore } from './publishing/github';
+import { bundledDraftPaths } from './bundled-drafts';
+import { listContentDrafts } from './publishing/content-drafts';
+import type { composerContext } from './publishing/composer-route';
 
 type Config = Parameters<typeof createGitHubStore>[0];
 type Fetcher = Parameters<typeof createGitHubStore>[1];
@@ -88,4 +91,13 @@ export function tagUses(tree: TagTree, published: Map<string, number>, drafts: (
 	for (const [tag, count] of published) add(tag, 'posts', count);
 	for (const tags of drafts) for (const tag of new Set((tags ?? []).map((one) => one.toLowerCase()))) add(tag, 'drafts', 1);
 	return { uses, names };
+}
+
+/** Each draft's tags, wherever it is kept: the drafts hub or repository, and the content repository. For the owner only. */
+export async function ownerDraftTags(context: NonNullable<Awaited<ReturnType<typeof composerContext>>>): Promise<(string[] | undefined)[]> {
+	const [composer, content] = await Promise.all([
+		context.drafts ? context.drafts.list().catch(() => []) : Promise.resolve([]),
+		listContentDrafts(context.config, fetch, bundledDraftPaths()).then(({ drafts }) => drafts, () => [])
+	]);
+	return [...composer.map((draft) => draft.tags), ...content.map((draft) => draft.tags)];
 }

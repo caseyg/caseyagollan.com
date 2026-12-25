@@ -6,6 +6,7 @@ import { tagFeeds, type ScopedFeeds } from '$lib/feeds';
 import { TAG_TREE } from '$lib/data/tag-tree';
 import { tagAncestors, tagChildren, tagEntry, tagKey } from '$lib/tag-tree';
 import { renderContent } from '$lib/utils/renderContent';
+import { draftCounts } from '$lib/server/bundled-drafts';
 
 export const load: PageServerLoad = async ({ params }) => {
 	const { tag } = params;
@@ -46,7 +47,14 @@ export const load: PageServerLoad = async ({ params }) => {
 		name,
 		description: entry?.description ? renderContent(entry.description, 'markdown') : '',
 		parents: tagAncestors(TAG_TREE, key).filter((one) => withPages.has(tagKey(one.name))).map(link),
-		children: tagChildren(TAG_TREE, key).filter((one) => withPages.has(tagKey(one.name))).map((one) => ({ ...link(one), count: getPostsByTag(allPosts, tagKey(one.name)).length })),
+		children: tagChildren(TAG_TREE, key)
+			.filter((one) => !hidden.has(tagKey(one.name)))
+			.flatMap((one): { name: string; key: string; href?: string; count?: number; drafts?: number }[] => {
+				const child = tagKey(one.name);
+				if (withPages.has(child)) return [{ ...link(one), key: child, count: getPostsByTag(allPosts, child).length }];
+				// A tag only drafts carry has no page yet: it shows by name, with the drafts the build knows of.
+				return [{ name: one.name, key: child, drafts: draftCounts(TAG_TREE).get(child) ?? 0 }];
+			}),
 		feeds: { title: `#${key}`, feeds: tagFeeds(tag) } satisfies ScopedFeeds,
 		postsByDay: postsByDayArray,
 		totalPosts: postsByDayArray.reduce((count, [, entries]) => count + entries.length, 0),

@@ -1,10 +1,8 @@
 import type { PageServerLoad } from './$types';
 import { getAllPosts, getAllTags } from '$lib/posts';
-import { bundledDraftPaths } from '$lib/server/bundled-drafts';
 import { COMPOSER_HEADERS, composerContext } from '$lib/server/publishing/composer-route';
-import { listContentDrafts } from '$lib/server/publishing/content-drafts';
 import { publishingConfig } from '$lib/server/publishing/config';
-import { readTagTree, tagUses } from '$lib/server/tag-tree';
+import { ownerDraftTags, readTagTree, tagUses } from '$lib/server/tag-tree';
 import { TAG_TREE } from '$lib/data/tag-tree';
 
 export const prerender = false;
@@ -26,11 +24,6 @@ export const load: PageServerLoad = async ({ request, url, platform, setHeaders 
 	if (!publishingConfig(platform?.env)) return { signedIn: false as const };
 	const context = await composerContext(request, platform?.env);
 	if (!context) return { signedIn: false as const };
-	const [tree, composer, content] = await Promise.all([
-		readTagTree(context.config),
-		context.drafts ? context.drafts.list().catch(() => []) : Promise.resolve([]),
-		listContentDrafts(context.config, fetch, bundledDraftPaths()).then(({ drafts }) => drafts, () => [])
-	]);
-	const drafts = [...composer.map((draft) => draft.tags), ...content.map((draft) => draft.tags)];
+	const [tree, drafts] = await Promise.all([readTagTree(context.config), ownerDraftTags(context)]);
 	return { signedIn: true as const, demo: false, csrf: context.session.csrf, tree, ...tagUses(tree, published, drafts) };
 };

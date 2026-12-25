@@ -3,7 +3,16 @@
 	import Nav from '$lib/components/Nav.svelte';
 	import { PostFeed, DropdownArchiveHeader, PostsLayout, FeedMenu, TagIntro } from '$lib/components/posts';
 
+	import { ownerTagUses } from '$lib/owner-tag-uses';
+	import type { TagUse } from '$lib/tag-tree';
+
 	let { data }: { data: PageData } = $props();
+	// Drafts kept anywhere, for the owner: the build counts only the content repository's.
+	let uses = $state<Record<string, TagUse> | null>(null);
+	$effect(() => {
+		void ownerTagUses().then((answer) => (uses = answer));
+	});
+	const children = $derived(uses ? data.children.map((child) => ({ ...child, drafts: uses![child.key]?.drafts ?? child.drafts })) : data.children);
 	const summary = $derived(data.description.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200));
 </script>
 
@@ -19,7 +28,7 @@
 <PostsLayout>
 	<DropdownArchiveHeader current="#{data.name}" options={data.allTags} count={data.totalPosts} parents={data.parents}>
 		{#snippet pinned()}<FeedMenu feeds={data.feeds.feeds} scope="#{data.name}" />{/snippet}
+		<TagIntro name={data.name} description={data.description} {children} />
 	</DropdownArchiveHeader>
-	<TagIntro description={data.description} children={data.children} />
 	<PostFeed postsByDay={data.postsByDay} activeTag={data.tag} />
 </PostsLayout>
