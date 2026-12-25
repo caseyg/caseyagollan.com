@@ -9,13 +9,20 @@ import { pastedAddress } from './outline-edit';
 export { pastedAddress };
 
 const IMAGE_TYPES = /^image\/(jpeg|png|gif|webp|avif)$/;
+const VIDEO_TYPES = /^video\/(mp4|quicktime|webm)$/;
 
-/** The picture files a drop or a paste carries. */
-export function imageFiles(transfer: DataTransfer | null | undefined): File[] {
+/** Whether a file is a video the site's media takes. */
+export const isVideoFile = (file: File) => VIDEO_TYPES.test(file.type);
+
+/** The picture files a drop or a paste carries, and with `videos` its video files too. */
+export function imageFiles(transfer: DataTransfer | null | undefined, { videos = false } = {}): File[] {
 	if (!transfer) return [];
 	const files = Array.from(transfer.files ?? []);
-	return files.filter(file => IMAGE_TYPES.test(file.type));
+	return files.filter(file => IMAGE_TYPES.test(file.type) || (videos && isVideoFile(file)));
 }
+
+/** The picture and video files a drop or a paste carries, for a post's text. */
+export const mediaFiles = (transfer: DataTransfer | null | undefined) => imageFiles(transfer, { videos: true });
 
 /** Whether a drag over the page is carrying files, which is all that can be known before the drop. */
 export const carriesFiles = (transfer: DataTransfer | null | undefined) => !!transfer && Array.from(transfer.types ?? []).includes('Files');
@@ -62,12 +69,18 @@ export const imageMarkdown = (src: string, name: string) => serializeImage({ src
 /** Sends a file to the site's media and answers with its address. */
 export type Upload = (file: File) => Promise<string>;
 
-/** The composer's and the post editor's upload: the owner's session and the page's CSRF word. */
+/**
+ * The composer's and the post editor's upload: the owner's session and the page's CSRF word. A video
+ * goes as the file alone, which the site streams to storage, so it can be larger than a picture.
+ */
 export function mediaUpload(csrf: string, fetcher: typeof fetch = fetch): Upload {
 	return async file => {
-		const body = new FormData();
-		body.append('file', file);
-		const response = await fetcher('/new/media/', { method: 'POST', body, credentials: 'same-origin', headers: { 'x-csrf-token': csrf } });
+		const video = isVideoFile(file);
+		const body = video ? file : new FormData();
+		if (body instanceof FormData) body.append('file', file);
+		const headers: Record<string, string> = { 'x-csrf-token': csrf };
+		if (video) headers['Content-Type'] = file.type;
+		const response = await fetcher('/new/media/', { method: 'POST', body, credentials: 'same-origin', headers });
 		const location = response.headers.get('Location');
 		if (!response.ok || !location) {
 			const failure = await response.json().catch(() => ({})) as { error_description?: string };

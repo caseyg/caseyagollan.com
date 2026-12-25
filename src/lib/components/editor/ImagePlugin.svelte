@@ -7,11 +7,11 @@
 		COMMAND_PRIORITY_HIGH, DRAGOVER_COMMAND, DROP_COMMAND, PASTE_COMMAND, type LexicalNode, type NodeKey
 	} from 'lexical';
 	import { getEditor } from 'svelte-lexical';
-	import { altFromName, carriesFiles, imageFiles, uploadFailure, uploadingMark, type Upload } from '$lib/inline-image';
+	import { altFromName, carriesFiles, imageFiles, isVideoFile, mediaFiles, uploadFailure, uploadingMark, type Upload } from '$lib/inline-image';
 	import { $createUploadingFigureNode as createUploadingFigureNode, $isFigureNode as isFigureNode } from './figure-node';
 
 	/**
-	 * Pictures dropped on the text or pasted into it go in where they land. Each shows at once, faded,
+	 * Pictures and videos dropped on the text or pasted into it go in where they land. Each shows at once, faded,
 	 * from the browser's own copy, and is written as a line saying it is uploading until the site's
 	 * media answers with its address; then it is a Markdown image.
 	 */
@@ -53,7 +53,7 @@
 				const preview = URL.createObjectURL(file);
 				const mark = uploadingMark(file.name, taken);
 				taken += `\n${mark}`;
-				const node = createUploadingFigureNode({ src: preview, alt: altFromName(file.name), caption: '', align: 'full' }, mark);
+				const node = createUploadingFigureNode({ src: preview, alt: altFromName(file.name), caption: '', align: 'full', ...(isVideoFile(file) ? { video: true } : {}) }, mark);
 				waiting.push({ file, key: node.getKey(), preview });
 				return node;
 			});
@@ -98,7 +98,7 @@
 			}, COMMAND_PRIORITY_HIGH),
 			editor.registerCommand(DROP_COMMAND, event => {
 				leave();
-				const files = imageFiles(event.dataTransfer);
+				const files = (attach ? imageFiles : mediaFiles)(event.dataTransfer);
 				if (!takes() || !files.length) return false;
 				event.preventDefault();
 				insertFiles(files, { x: event.clientX, y: event.clientY });
@@ -106,7 +106,7 @@
 			}, COMMAND_PRIORITY_HIGH),
 			editor.registerCommand(PASTE_COMMAND, event => {
 				if (!('clipboardData' in event)) return false;
-				const files = imageFiles(event.clipboardData);
+				const files = (attach ? imageFiles : mediaFiles)(event.clipboardData);
 				// Copied words that come with a picture of themselves are pasted as words.
 				if (!takes() || !files.length || event.clipboardData?.getData('text/plain')) return false;
 				event.preventDefault();

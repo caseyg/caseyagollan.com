@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { createMediaHandler, serveMedia, MAX_MEDIA_BYTES } from '../src/lib/server/publishing/media';
+import { createMediaHandler, serveMedia, MAX_MEDIA_BYTES, MAX_VIDEO_BYTES } from '../src/lib/server/publishing/media';
 import type { PublishingConfig } from '../src/lib/server/publishing/micropub';
 
 const config: PublishingConfig = { me: 'https://example.com/', introspectionEndpoint: 'https://auth.example/introspect', owner: 'caseyg', repo: 'content', branch: 'test', token: 'git', timeZone: 'America/New_York' };
 const png = new Uint8Array([137,80,78,71,13,10,26,10,0,1,2,3]);
-function setup(scope = 'media', fail = false, mediaBaseUrl?: string) {
+function setup(scope = 'media', fail = false, mediaBaseUrl?: string, videoBody = false) {
   const files = new Map<string, { data: Uint8Array; type: string }>();
   let calls = 0;
   const bucket = {
@@ -22,7 +22,7 @@ function setup(scope = 'media', fail = false, mediaBaseUrl?: string) {
       return { size: file.data.length, httpEtag: '"test-etag"', httpMetadata: { contentType: file.type }, body: range ? file.data.slice(range.offset, range.offset + range.length) : file.data };
     }
   } as unknown as R2Bucket;
-  const handler = createMediaHandler({ ...config, mediaBaseUrl }, bucket, { fetcher: async () => Response.json({ active: true, me: config.me, scope }), now: () => new Date('2026-11-06T17:00:00Z'), id: () => '11111111-1111-4111-8111-111111111111' });
+  const handler = createMediaHandler({ ...config, mediaBaseUrl }, bucket, { fetcher: async () => Response.json({ active: true, me: config.me, scope }), now: () => new Date('2026-11-06T17:00:00Z'), id: () => '11111111-1111-4111-8111-111111111111', videoBody });
   const upload = (bytes: Uint8Array<ArrayBuffer> = png, type = 'image/png', extra = false) => {
     const form = new FormData(); form.append('file', new Blob([bytes], { type }), '../../unsafe.png');
     if (extra) form.append('file', new Blob([bytes], { type }), 'other.png');
@@ -90,5 +90,35 @@ describe('publishing media', () => {
     const suffix = await get({ Range: 'bytes=-3' }); expect(new Uint8Array(await suffix.arrayBuffer())).toEqual(png.slice(-3));
     expect((await get({ Range: 'bytes=100-' })).status).toBe(416);
     expect((await serveMedia(new Request(url), '../screenshots/key', app.bucket)).status).toBe(404);
+  });
+
+  describe('videos sent as the whole body', () => {
+    const mp4 = new Uint8Array([0,0,0,32,...'ftypisom'.split('').map(c => c.charCodeAt(0)),0,0,2,0,1,2,3,4,5,6,7,8]);
+    const send = (handler: (request: Request) => Promise<Response>, bytes: Uint8Array<ArrayBuffer>, type = 'video/mp4', length: string | null = String(bytes.byteLength)) =>
+      handler(new Request('https://preview.example/new/media/', { method: 'POST', headers: { Authorization: 'Bearer client', 'Content-Type': type, ...(length === null ? {} : { 'Content-Length': length }) }, body: bytes }));
+
+    test('stores a video streamed as the body where the editors send them', async () => {
+      const { handler, files } = setup('media', false, undefined, true);
+      const response = await send(handler, mp4);
+      expect(response.status).toBe(201);
+      expect(response.headers.get('Location')).toBe('https://preview.example/media/2026/11/11111111-1111-4111-8111-111111111111.mp4');
+      const stored = files.get('publishing/2026/11/11111111-1111-4111-8111-111111111111.mp4');
+      expect(stored?.type).toBe('video/mp4');
+      expect([...stored!.data]).toEqual([...mp4]);
+    });
+
+    test('the Micropub endpoint keeps to multipart forms', async () => {
+      const { handler, calls } = setup();
+      expect((await send(handler, mp4)).status).toBe(415);
+      expect(calls()).toBe(0);
+    });
+
+    test('refuses mismatched bytes, missing or false lengths, and videos over the limit', async () => {
+      const { handler, calls } = setup('media', false, undefined, true);
+      expect((await send(handler, png as Uint8Array<ArrayBuffer>)).status).toBe(415);
+      expect((await send(handler, mp4, 'video/mp4', String(MAX_VIDEO_BYTES + 1))).status).toBe(413);
+      expect((await send(handler, mp4, 'video/mp4', String(mp4.byteLength + 10))).status).toBe(400);
+      expect(calls()).toBe(0);
+    });
   });
 });

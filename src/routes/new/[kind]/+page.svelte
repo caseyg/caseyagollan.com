@@ -614,8 +614,8 @@
 
 			<ComposerToolbar>
 				{#if hasPhotos}
-					<Button variant="icon" icon="image" label={inText ? 'Add images' : 'Add photos'} onclick={() => photoInput?.click()} />
-					<input bind:this={photoInput} class="visually-hidden" tabindex="-1" type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/avif" multiple onchange={event => { addPictures(event.currentTarget.files); event.currentTarget.value = ''; }} />
+					<Button variant="icon" icon="image" label={inText ? 'Add images or videos' : 'Add photos'} onclick={() => photoInput?.click()} />
+					<input bind:this={photoInput} class="visually-hidden" tabindex="-1" type="file" accept={inText ? 'image/jpeg,image/png,image/gif,image/webp,image/avif,video/mp4,video/quicktime,video/webm' : 'image/jpeg,image/png,image/gif,image/webp,image/avif'} multiple onchange={event => { addPictures(event.currentTarget.files); event.currentTarget.value = ''; }} />
 					{#if !inText}<Button variant="icon" icon="link" label="Add a photo by URL" pressed={open.photoUrl} onclick={() => reveal('photoUrl', 'field-photo-url')} />{/if}
 				{/if}
 				{#if kind === 'video' && data.mediaEnabled}

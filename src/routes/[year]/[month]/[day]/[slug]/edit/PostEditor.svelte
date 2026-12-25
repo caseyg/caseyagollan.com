@@ -237,8 +237,8 @@
 			bind:attribution={() => properties['ai-attribution']?.[0] ?? '', next => { if (next) properties['ai-attribution'] = [next]; else { const { 'ai-attribution': _, ...rest } = properties; properties = rest; } }} />
 	<ComposerToolbar label="Post options">
 		{#if !reaction}
-			<Button variant="icon" icon="image" label="Add images" onclick={() => imageInput?.click()} />
-			<input bind:this={imageInput} class="visually-hidden" tabindex="-1" type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/avif" multiple onchange={event => { addPictures(event.currentTarget.files); event.currentTarget.value = ''; }} />
+			<Button variant="icon" icon="image" label="Add images or videos" onclick={() => imageInput?.click()} />
+			<input bind:this={imageInput} class="visually-hidden" tabindex="-1" type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/avif,video/mp4,video/quicktime,video/webm" multiple onchange={event => { addPictures(event.currentTarget.files); event.currentTarget.value = ''; }} />
 		{/if}
 		<Button variant="icon" icon="sliders" label="Format" pressed={showOptions} {...postOptions?.trigger} />
 		{#snippet end()}<WritingCount text={content} />{/snippet}

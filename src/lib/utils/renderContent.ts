@@ -5,6 +5,7 @@ import type { Element, Root, RootContent } from 'hast';
 import { sanitizePublishingHtml } from './sanitizeHtml';
 import { discloseAi } from '../authorship';
 import { captionMarkdown } from '../caption-markdown';
+import { isVideoAddress } from '../markdown-figure';
 import { SITE_FEEDS, SITE_URL } from '$lib/feeds';
 
 // Configure Markdown formatting; the final HTML is sanitized below.
@@ -114,6 +115,8 @@ function enhanceMarkdown(node: Root | Element): void {
  if (node.type === 'element' && ['a', 'code', 'pre', 'script', 'style', 'iframe'].includes(node.tagName)) return;
  node.children = node.children.flatMap((child): RootContent[] => {
   if (child.type === 'element') {
+   // A Markdown image of a video file (or a figure's) plays in place.
+   if (child.tagName === 'img' && isVideoAddress(String(child.properties.src ?? ''))) return [videoFor(child)];
    // An embed on a line of its own takes the paragraph's place rather than sitting inside it.
    const only = child.tagName === 'p' && child.children.length === 1 ? child.children[0] : undefined;
    if (only?.type === 'element' && only.tagName === 'a') {
@@ -135,6 +138,12 @@ function enhanceMarkdown(node: Root | Element): void {
   }
   return [child];
  });
+}
+
+/** The player for a video written as an image: its alt text names it. */
+function videoFor(image: Element): Element {
+ const alt = String(image.properties.alt ?? '').trim();
+ return { type: 'element', tagName: 'video', properties: { src: image.properties.src, controls: true, preload: 'metadata', playsInline: true, ...(alt ? { ariaLabel: alt } : {}) }, children: [] };
 }
 
 /** The embed for a bare autolinked URL, or nothing for a link with its own label. */

@@ -2,6 +2,9 @@ import { authorize, ProtocolError, type Fetcher } from './auth';
 import type { PublishingConfig } from './micropub';
 
 export const MAX_MEDIA_BYTES = 25 * 1024 * 1024;
+/** A video sent as the request's whole body is streamed to storage, so it can be as large as a request may be (100 MB). */
+export const MAX_VIDEO_BYTES = 95 * 1024 * 1024;
+const VIDEO_TYPES = new Set(['video/mp4', 'video/quicktime', 'video/webm']);
 const maxRequestBytes = MAX_MEDIA_BYTES + 64 * 1024;
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Expose-Headers': 'Location', 'Cache-Control': 'no-store' };
 const types: Record<string, string> = {
@@ -79,6 +82,63 @@ export async function storeMedia(config: PublishingConfig, bucket: R2Bucket, fil
 	return origin ? new URL(`publishing/${key}`, origin).href : new URL(`/media/${key}`, base).href;
 }
 
+/** Whether a request carries one video as its whole body, rather than a multipart form. */
+export const isVideoBody = (request: Request) => VIDEO_TYPES.has((request.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase());
+
+/**
+ * Stores a video sent as the request's whole body, streaming it to storage instead of holding it in
+ * memory. Its first bytes must match its type, and its length must be stated and kept to.
+ */
+export async function storeVideoBody(config: PublishingConfig, bucket: R2Bucket, request: Request, dependencies: { now?: () => Date; id?: () => string } = {}): Promise<string> {
+	const origin = publicOrigin(config);
+	const type = (request.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase();
+	const extension = types[type];
+	if (!VIDEO_TYPES.has(type) || !extension) throw error(415, 'Unsupported media type');
+	const stated = request.headers.get('Content-Length');
+	if (!stated || !/^\d+$/.test(stated)) throw error(411, 'Send the video with its length');
+	const length = Number(stated);
+	if (!length) throw error(400, 'File is empty');
+	if (length > MAX_VIDEO_BYTES) throw error(413, 'Video exceeds 95 MiB');
+	const reader = request.body?.getReader();
+	if (!reader) throw error(400, 'Missing upload');
+	// Read until the first bytes can be checked against the type.
+	const head: Uint8Array[] = [];
+	let read = 0;
+	while (read < Math.min(64, length)) {
+		const { value, done } = await reader.read();
+		if (done) break;
+		head.push(value);
+		read += value.byteLength;
+	}
+	const first = new Uint8Array(read);
+	head.reduce((offset, chunk) => { first.set(chunk, offset); return offset + chunk.byteLength; }, 0);
+	if (!matchesType(first.slice(0, 64), type)) { await reader.cancel(); throw error(415, 'Unsupported or mismatched media type'); }
+	let sent = read;
+	const body = new ReadableStream<Uint8Array>({
+		start(controller) { controller.enqueue(first); },
+		async pull(controller) {
+			const { value, done } = await reader.read();
+			if (done) { controller.close(); return; }
+			sent += value.byteLength;
+			if (sent > length) { controller.error(new Error('Longer than stated')); await reader.cancel(); return; }
+			controller.enqueue(value);
+		},
+		cancel: () => reader.cancel()
+	});
+	const now = dependencies.now?.() ?? new Date();
+	const key = `${now.toISOString().slice(0, 7).replace('-', '/')}/${dependencies.id?.() ?? crypto.randomUUID()}.${extension}`;
+	if (!keyPattern.test(key)) throw error(503, 'Could not generate media key');
+	// Storage takes a stream only when its length is known; outside the Workers runtime it is read whole.
+	const Fixed = (globalThis as { FixedLengthStream?: new (length: number) => TransformStream<Uint8Array, Uint8Array> }).FixedLengthStream;
+	const value = Fixed ? body.pipeThrough(new Fixed(length)) : await new Response(body).arrayBuffer();
+	if (!Fixed && (value as ArrayBuffer).byteLength !== length) throw error(400, 'Upload was cut short');
+	try {
+		const result = await bucket.put(`publishing/${key}`, value, { onlyIf: { etagDoesNotMatch: '*' }, httpMetadata: { contentType: type, cacheControl: 'public, max-age=31536000, immutable' } });
+		if (!result) throw new Error('Key collision');
+	} catch { throw error(503, 'Media storage unavailable; check before retrying'); }
+	return origin ? new URL(`publishing/${key}`, origin).href : new URL(`/media/${key}`, request.url).href;
+}
+
 /** The media type of an upload Micropub can store, or undefined. */
 export function mediaKind(file: File): 'photo' | 'video' | 'audio' | undefined {
 	const type = file.type.toLowerCase();
@@ -86,7 +146,8 @@ export function mediaKind(file: File): 'photo' | 'video' | 'audio' | undefined {
 	return type.startsWith('image/') ? 'photo' : type.startsWith('video/') ? 'video' : 'audio';
 }
 
-export function createMediaHandler(config: PublishingConfig | undefined, bucket: R2Bucket | undefined, dependencies: { fetcher?: Fetcher; now?: () => Date; id?: () => string } = {}) {
+/** `videoBody` lets a video come as the request's whole body: the site's own editors send them so; the Micropub media endpoint keeps to the spec's multipart form. */
+export function createMediaHandler(config: PublishingConfig | undefined, bucket: R2Bucket | undefined, dependencies: { fetcher?: Fetcher; now?: () => Date; id?: () => string; videoBody?: boolean } = {}) {
 	return async (request: Request): Promise<Response> => {
 		try {
 			if (!config || !bucket) throw error(503, 'Media publishing is not configured');
@@ -94,6 +155,7 @@ export function createMediaHandler(config: PublishingConfig | undefined, bucket:
 			if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
 			if (request.method !== 'POST') return new Response(null, { status: 405, headers: { ...cors, Allow: 'POST, OPTIONS' } });
 			await authorize(request, 'media', config, dependencies.fetcher);
+			if (dependencies.videoBody && isVideoBody(request)) return new Response(null, { status: 201, headers: { ...cors, Location: await storeVideoBody(config, bucket, request, dependencies) } });
 			const contentType = request.headers.get('Content-Type') ?? '';
 			if (!/^multipart\/form-data\s*;/i.test(contentType)) throw error(415, 'Use multipart/form-data with one file');
 			const bytes = await boundedBody(request);

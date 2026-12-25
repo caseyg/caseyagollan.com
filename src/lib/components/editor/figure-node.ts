@@ -1,6 +1,6 @@
 import { $applyNodeReplacement, DecoratorNode, type EditorConfig, type LexicalEditor, type LexicalNode, type NodeKey, type SerializedLexicalNode, type Spread } from 'lexical';
 import type { MultilineElementTransformer } from '@lexical/markdown';
-import { isFigureStart, isImageLine, parseFigure, parseImage, serializeFigure, serializeImage, type Figure } from '$lib/markdown-figure';
+import { isFigureStart, isImageLine, isVideoAddress, parseFigure, parseImage, serializeFigure, serializeImage, type Figure } from '$lib/markdown-figure';
 import FigureBlock from './FigureBlock.svelte';
 
 /** `figure` is `<figure>` HTML; `image` is a Markdown image on its own line. */
@@ -60,7 +60,8 @@ export class FigureNode extends DecoratorNode<unknown> {
 	/** The upload answered: the picture is at `src` now, and is written as a Markdown image. */
 	settle(src: string): this {
 		const writable = this.getWritable();
-		writable.__figure = { ...writable.__figure, src };
+		const { video: _, ...figure } = writable.__figure;
+		writable.__figure = { ...figure, src, ...(_ && !isVideoAddress(src) ? { video: true } : {}) };
 		writable.__pending = null;
 		return writable;
 	}

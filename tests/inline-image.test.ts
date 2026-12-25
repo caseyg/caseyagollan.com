@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { altFromName, imageMarkdown, insertBlock, lineEnd, mediaUpload, pastedLink, settleMark, uploadingMark } from '../src/lib/inline-image';
+import { altFromName, imageFiles, imageMarkdown, insertBlock, lineEnd, mediaFiles, mediaUpload, pastedLink, settleMark, uploadingMark } from '../src/lib/inline-image';
+import { isVideoAddress } from '../src/lib/markdown-figure';
 
 describe('pictures dropped into a post’s text', () => {
 	test('the stand-in line names the file and is never repeated', () => {
@@ -61,5 +62,22 @@ describe('pictures dropped into a post’s text', () => {
 		expect(pastedLink('https://example.com', '')).toBeNull();
 		expect(pastedLink('https://example.com', 'one\ntwo')).toBeNull();
 		expect(pastedLink('https://example.com', 'https://old.example')).toBeNull();
+	});
+
+	test('videos go into the text as Markdown images, sent as the file alone', async () => {
+		const transfer = { files: [new File(['x'], 'a.png', { type: 'image/png' }), new File(['x'], 'b.mp4', { type: 'video/mp4' }), new File(['x'], 'c.txt', { type: 'text/plain' })] } as unknown as DataTransfer;
+		expect(imageFiles(transfer).map(file => file.name)).toEqual(['a.png']);
+		expect(mediaFiles(transfer).map(file => file.name)).toEqual(['a.png', 'b.mp4']);
+		const seen: Request[] = [];
+		const send = mediaUpload('word', (async (input: RequestInfo | URL, init?: RequestInit) => {
+			seen.push(new Request(new URL(String(input), 'https://example.com'), init));
+			return new Response(null, { status: 201, headers: { Location: 'https://files.example/b.mp4' } });
+		}) as typeof fetch);
+		expect(await send(new File(['video'], 'b.mp4', { type: 'video/mp4' }))).toBe('https://files.example/b.mp4');
+		expect(seen[0].headers.get('content-type')).toBe('video/mp4');
+		expect(await seen[0].text()).toBe('video');
+		expect(isVideoAddress('https://files.example/b.mp4')).toBe(true);
+		expect(isVideoAddress('https://files.example/b.MOV?x=1')).toBe(true);
+		expect(isVideoAddress('https://files.example/b.png')).toBe(false);
 	});
 });
