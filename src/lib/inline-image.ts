@@ -5,6 +5,7 @@
  */
 import { serializeImage } from './markdown-figure';
 import { pastedAddress } from './outline-edit';
+import { webVideo } from './video-remux';
 
 export { pastedAddress };
 
@@ -71,11 +72,13 @@ export type Upload = (file: File) => Promise<string>;
 
 /**
  * The composer's and the post editor's upload: the owner's session and the page's CSRF word. A video
- * goes as the file alone, which the site streams to storage, so it can be larger than a picture.
+ * goes as the file alone, which the site streams to storage, so it can be larger than a picture; a
+ * phone's .mov is first repackaged as an MP4 that starts playing at once, with the same video and sound.
  */
 export function mediaUpload(csrf: string, fetcher: typeof fetch = fetch): Upload {
-	return async file => {
-		const video = isVideoFile(file);
+	return async chosen => {
+		const video = isVideoFile(chosen);
+		const file = video ? await webVideo(chosen) : chosen;
 		const body = video ? file : new FormData();
 		if (body instanceof FormData) body.append('file', file);
 		const headers: Record<string, string> = { 'x-csrf-token': csrf };
