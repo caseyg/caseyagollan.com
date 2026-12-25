@@ -8,7 +8,11 @@ import { articleLead } from '../post-lead';
  * article's main image gets its size (`imageSizes`), which its card is laid out by, and each post's first
  * photo gets its `width` and `height`, so photo grids keep their shape while pictures load.
  */
-export function createPostReader(markdownFiles: Record<string, string>, cache: boolean, measure?: (url: string) => Promise<ImageSize | undefined>) {
+/**
+ * `spellTag` writes each post's tags as the site spells them: the tag tree's names, with renamed
+ * tags under their new names (`tagSpeller` in tag-tree.ts), each once.
+ */
+export function createPostReader(markdownFiles: Record<string, string>, cache: boolean, measure?: (url: string) => Promise<ImageSize | undefined>, spellTag?: (tag: string) => string) {
 	let cached: Post[] | undefined;
 	return async (): Promise<Post[]> => {
 		if (cached) return cached;
@@ -17,6 +21,7 @@ export function createPostReader(markdownFiles: Record<string, string>, cache: b
 			const [, , type, file] = path.split('/');
 			if (!Object.hasOwn(PLURAL_TO_SINGULAR, type)) continue;
 			const post = parsePost(markdown, type, file);
+			if (spellTag && post.category) post.category = respell(post.category, spellTag);
 			// Indexes and prerender discovery share this list. Draft URLs use the GitHub fallback.
 			if (!post.draft && isPublicPost(post)) posts.push(post);
 		}
@@ -40,6 +45,12 @@ export function createPostReader(markdownFiles: Record<string, string>, cache: b
 }
 
 const MEASURE_AT_ONCE = 24;
+
+function respell(category: string | string[], spellTag: (tag: string) => string): string | string[] {
+	if (!Array.isArray(category)) return spellTag(category);
+	const seen = new Set<string>();
+	return category.map(spellTag).filter((tag) => !seen.has(tag.toLowerCase()) && !!seen.add(tag.toLowerCase()));
+}
 
 /** Run `work` on every item, at most `limit` at once. */
 async function eachLimited<T>(items: T[], limit: number, work: (item: T) => Promise<void>): Promise<void> {

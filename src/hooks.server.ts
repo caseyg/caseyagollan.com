@@ -4,6 +4,7 @@ import { CHAT_OWNER_ONLY } from '$lib/chat';
 import { isOwnerRequest } from '$lib/server/chat/identity';
 import { withOwnerHint } from '$lib/server/owner-hint';
 import { withSecurityHeaders } from '$lib/server/security-headers';
+import { renamedTagPath } from '$lib/server/tag-redirect';
 
 /** Where tables live now. */
 const TABLES_SITE = 'https://sandtable.place/tables';
@@ -17,6 +18,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (pathname === '/tag' || pathname.startsWith('/tag/')) {
 		return new Response(null, { status: 308, headers: { location: `/tags${pathname.slice(4)}${event.url.search}` } });
 	}
+	// A renamed tag's old page goes to the tag it became.
+	const renamed = renamedTagPath(pathname);
+	if (renamed) return new Response(null, { status: 308, headers: { location: `${renamed}${event.url.search}` } });
 	// Tables moved to their own site. Its addresses for single tables aren't these, so every old
 	// table link lands on its list; the old API is gone for good.
 	if (pathname === '/tables' || pathname.startsWith('/tables/')) {

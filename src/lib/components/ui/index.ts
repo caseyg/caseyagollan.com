@@ -64,6 +64,7 @@ export { takeSubscribeStatus, type SubscribeStatus } from './subscribeStatus';
 export { default as Slider } from './Slider.svelte';
 export { default as SuggestField } from './SuggestField.svelte';
 export { default as TagsField } from './TagsField.svelte';
+export { default as SortableTree } from './SortableTree.svelte';
 export type { SuggestGroup } from './SuggestField.svelte';
 export { default as Switch } from './Switch.svelte';
 export { default as ToggleChip } from './ToggleChip.svelte';

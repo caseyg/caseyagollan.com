@@ -87,7 +87,7 @@ describe('drafts on the Otso drafts hub', () => {
 		// The hub's own snapshot of it: the apps' Markdown and file name.
 		expect(path(room.doc, room.id, 'drafts')).toBe('drafts/unfinished-thoughts-00000001.md');
 		expect(markdown(room.doc, room.id)).toBe('---\ntype: article\ntitle: "Unfinished Thoughts"\ntags: ["one", "two"]\nsyndicate-to: ["https://caseyagollan.com/syndication/mastodon"]\nfields:\n  "p3k-content-type": "text/markdown"\n---\n\nHalf a thought\n');
-		expect(await store.list()).toEqual([{ id: saved.id, kind: 'article', title: 'Unfinished Thoughts', updated: '2026-12-15T16:00:00.000Z' }]);
+		expect(await store.list()).toEqual([{ id: saved.id, kind: 'article', title: 'Unfinished Thoughts', updated: '2026-12-15T16:00:00.000Z', tags: ['one', 'two'] }]);
 		const loaded = (await store.read(saved.id.toLowerCase()))!;
 		expect(loaded.draft.id).toBe(saved.id);
 		expect(loaded.sha).toBe(saved.sha);

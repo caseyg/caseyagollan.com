@@ -4,6 +4,8 @@
 import { building, dev } from '$app/environment';
 import { createPostReader } from './server/build-posts';
 import { measureImage } from './server/measure-image';
+import { TAG_TREE } from './data/tag-tree';
+import { tagDescendants, tagKey, tagSpeller } from './tag-tree';
 
 import type { Post } from './posts-types';
 
@@ -19,7 +21,7 @@ const markdownFiles = import.meta.glob<string>('/content/*/*.md', {
 });
 
 // Pictures are measured where pages are built or tried out, never by the Worker answering a request.
-export const getAllPosts = createPostReader(markdownFiles, building && !dev, building || dev ? measureImage : undefined);
+export const getAllPosts = createPostReader(markdownFiles, building && !dev, building || dev ? measureImage : undefined, tagSpeller(TAG_TREE));
 
 export async function getPostBySlug(slug: string): Promise<Post | null> {
 	const posts = await getAllPosts();
@@ -46,12 +48,24 @@ export function getAllTags(posts: Post[]): Map<string, number> {
 	return tags;
 }
 
-export function getPostsByTag(posts: Post[], tag: string): Post[] {
+/** Posts carrying a tag or any tag organized under it (the tag tree). */
+export function getPostsByTag(posts: Post[], tag: string, tree = TAG_TREE): Post[] {
 	const tagLower = tag.toLowerCase();
+	const wanted = new Set([tagLower, ...tagDescendants(tree, tagLower).map(entry => tagKey(entry.name))]);
 	return posts.filter(post => {
 		if (!post.category) return false;
 		const categories = Array.isArray(post.category) ? post.category : [post.category];
-		return categories.some(cat => cat.toLowerCase() === tagLower);
+		return categories.some(cat => wanted.has(cat.toLowerCase()));
 	});
+}
+
+/** Lower-case tags with a page: every tag a post carries, and every organized tag with such a tag under it. */
+export function tagsWithPages(posts: Post[], tree = TAG_TREE): string[] {
+	const used = new Set([...getAllTags(posts).keys()].map(tag => tag.toLowerCase()));
+	for (const entry of tree.tags) {
+		const key = tagKey(entry.name);
+		if (!used.has(key) && tagDescendants(tree, key).some(child => used.has(tagKey(child.name)))) used.add(key);
+	}
+	return [...used];
 }
 

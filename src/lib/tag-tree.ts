@@ -1,0 +1,282 @@
+import { cleanTag } from './tag-list';
+
+/**
+ * How Casey organizes the site's tags: which tag sits under which, what each is about, which stay
+ * out of the menus, and which old names now mean another tag. Kept in the content repository as
+ * one Markdown file (`tag-tree-file.ts`); this module is the shape and the rules, safe anywhere.
+ */
+export interface TagEntry {
+	/** The tag as written, which is how the site spells it everywhere. */
+	name: string;
+	/** How deep it sits, from 0 at the top. */
+	depth: number;
+	/** Markdown shown on the tag's page. */
+	description: string;
+}
+
+export interface TagTree {
+	/** Every organized tag in reading order: a tag's children follow it, one level deeper. */
+	tags: TagEntry[];
+	/** Lower-case tags kept out of the Posts menu and tag lists. Their pages stay. */
+	hidden: string[];
+	/** Old lower-case names and the tag each now means, so posts still written the old way join it. */
+	renamed: Record<string, string>;
+}
+
+/** Six levels, as many as Markdown headings have. */
+export const MAX_TAG_DEPTH = 5;
+const MAX_DESCRIPTION = 8000;
+const MAX_TAGS = 2000;
+
+export const EMPTY_TAG_TREE: TagTree = { tags: [], hidden: [], renamed: {} };
+
+/** A tag's identity: what its address is made of. */
+export const tagKey = (name: string) => cleanTag(name).toLowerCase();
+
+/** A tag name fit to keep: no leading #, no line breaks, no commas (which separate tags), not too long. */
+export function tagName(value: unknown): string {
+	if (typeof value !== 'string') return '';
+	return cleanTag(value.replace(/[\r\n,]+/g, ' ').replace(/\s+/g, ' ')).slice(0, 100);
+}
+
+/** A tree from anywhere (a request, a saved file), made safe: one row per tag, depths that nest, known fields only. */
+export function cleanTagTree(value: unknown): TagTree {
+	const raw = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+	const tags: TagEntry[] = [];
+	const seen = new Set<string>();
+	for (const row of Array.isArray(raw.tags) ? raw.tags.slice(0, MAX_TAGS) : []) {
+		const item = (row && typeof row === 'object' ? row : {}) as Record<string, unknown>;
+		const name = tagName(item.name);
+		const key = tagKey(name);
+		if (!key || seen.has(key)) continue;
+		seen.add(key);
+		const wanted = Number.isInteger(item.depth) ? (item.depth as number) : 0;
+		const deepest = tags.length ? Math.min(tags[tags.length - 1].depth + 1, MAX_TAG_DEPTH) : 0;
+		const description = typeof item.description === 'string' ? item.description.replace(/\r\n?/g, '\n').trim().slice(0, MAX_DESCRIPTION) : '';
+		tags.push({ name, depth: Math.max(0, Math.min(wanted, deepest)), description });
+	}
+	const hidden = [...new Set((Array.isArray(raw.hidden) ? raw.hidden : []).map((tag) => tagKey(tagName(tag))).filter(Boolean))].sort();
+	const renamed: Record<string, string> = {};
+	const from = raw.renamed && typeof raw.renamed === 'object' && !Array.isArray(raw.renamed) ? (raw.renamed as Record<string, unknown>) : {};
+	for (const [old, now] of Object.entries(from)) {
+		const oldKey = tagKey(tagName(old));
+		const name = tagName(now);
+		if (oldKey && name && tagKey(name) !== oldKey) renamed[oldKey] = name;
+	}
+	return { tags, hidden, renamed: sortedRecord(renamed) };
+}
+
+const sortedRecord = (record: Record<string, string>) => Object.fromEntries(Object.entries(record).sort(([a], [b]) => a.localeCompare(b)));
+
+/**
+ * How the site writes a tag given the tree: an old name becomes the tag it was renamed to, and an
+ * organized tag takes the tree's spelling. Anything else is left as written.
+ */
+export function tagSpeller(tree: TagTree): (name: string) => string {
+	const spelled = new Map(tree.tags.map((tag) => [tagKey(tag.name), tag.name]));
+	if (!spelled.size && !Object.keys(tree.renamed).length) return (name) => name;
+	return (name) => {
+		let current = name;
+		// Renames can chain (a → b, then b → c); a loop someone wrote by hand stops after a few steps.
+		for (let step = 0; step < 10; step++) {
+			const next = tree.renamed[tagKey(current)];
+			if (!next) break;
+			current = next;
+		}
+		return spelled.get(tagKey(current)) ?? current;
+	};
+}
+
+/** Where a tag sits in the tree, or -1. */
+export const tagIndex = (tree: TagTree, key: string) => tree.tags.findIndex((tag) => tagKey(tag.name) === key);
+
+/** The index past the last row under `tags[index]`. */
+export function subtreeEnd(tags: readonly TagEntry[], index: number): number {
+	let end = index + 1;
+	while (end < tags.length && tags[end].depth > tags[index].depth) end++;
+	return end;
+}
+
+/** The tag a tag sits under, or undefined at the top or when it isn't organized. */
+export function tagParent(tree: TagTree, key: string): TagEntry | undefined {
+	const index = tagIndex(tree, key);
+	if (index < 1) return;
+	const depth = tree.tags[index].depth;
+	for (let i = index - 1; i >= 0; i--) if (tree.tags[i].depth < depth) return tree.tags[i];
+}
+
+/** From the top of the tree down to the tag's parent. */
+export function tagAncestors(tree: TagTree, key: string): TagEntry[] {
+	const out: TagEntry[] = [];
+	for (let parent = tagParent(tree, key); parent; parent = tagParent(tree, tagKey(parent.name))) out.unshift(parent);
+	return out;
+}
+
+/** The tags directly under a tag. */
+export function tagChildren(tree: TagTree, key: string): TagEntry[] {
+	const index = tagIndex(tree, key);
+	if (index < 0) return [];
+	const depth = tree.tags[index].depth;
+	return tree.tags.slice(index + 1, subtreeEnd(tree.tags, index)).filter((tag) => tag.depth === depth + 1);
+}
+
+/** Every tag under a tag, at any depth. */
+export function tagDescendants(tree: TagTree, key: string): TagEntry[] {
+	const index = tagIndex(tree, key);
+	return index < 0 ? [] : tree.tags.slice(index + 1, subtreeEnd(tree.tags, index));
+}
+
+/** The tag with its description, when the tree has it. */
+export function tagEntry(tree: TagTree, key: string): TagEntry | undefined {
+	return tree.tags[tagIndex(tree, key)];
+}
+
+/**
+ * The tree with `from` renamed to `to`. A change of case only respells it. A new name moves the
+ * tag; a name the tree already has merges the two, the old one's children joining the other's and
+ * its description kept only where the other had none. Either way the old name is remembered, so
+ * posts that still carry it count under the new one.
+ */
+export function renameTag(tree: TagTree, from: string, to: string): TagTree {
+	const name = tagName(to);
+	const fromKey = tagKey(from), toKey = tagKey(name);
+	const index = tagIndex(tree, fromKey);
+	if (!name || index < 0) return tree;
+	const tags = tree.tags.map((tag) => ({ ...tag }));
+	if (fromKey === toKey) {
+		tags[index].name = name;
+		return { ...tree, tags };
+	}
+	const renamed: Record<string, string> = {};
+	for (const [old, now] of Object.entries(tree.renamed)) {
+		if (old === toKey) continue; // Going back to an old name makes it a name again.
+		renamed[old] = tagKey(now) === fromKey ? name : now;
+	}
+	renamed[fromKey] = name;
+	const hidden = tree.hidden.includes(fromKey) && !tree.hidden.includes(toKey) ? [...tree.hidden.filter((key) => key !== fromKey), toKey] : tree.hidden.filter((key) => key !== fromKey);
+	const target = tagIndex(tree, toKey);
+	if (target < 0) {
+		tags[index].name = name;
+		return cleanTagTree({ tags, hidden, renamed });
+	}
+	// Merging: the old tag's rows leave, its children go to the end of the other's subtree.
+	const end = subtreeEnd(tags, index);
+	const old = tags[index];
+	const children = tags.slice(index + 1, end);
+	const rest = [...tags.slice(0, index), ...tags.slice(end)];
+	const at = rest.findIndex((tag) => tagKey(tag.name) === toKey);
+	if (!rest[at].description && old.description) rest[at].description = old.description;
+	const shift = rest[at].depth + 1 - (old.depth + 1);
+	const moved = children.map((tag) => ({ ...tag, depth: tag.depth + shift }));
+	const after = subtreeEnd(rest, at);
+	return cleanTagTree({ tags: [...rest.slice(0, after), ...moved, ...rest.slice(after)], hidden, renamed });
+}
+
+/** The tree with a tag and the tags under it taken out; the children move up to where it was. */
+export function removeTag(tree: TagTree, key: string): TagTree {
+	const index = tagIndex(tree, key);
+	if (index < 0) return tree;
+	const end = subtreeEnd(tree.tags, index);
+	const children = tree.tags.slice(index + 1, end).map((tag) => ({ ...tag, depth: tag.depth - 1 }));
+	return cleanTagTree({ ...tree, tags: [...tree.tags.slice(0, index), ...children, ...tree.tags.slice(end)], hidden: tree.hidden.filter((one) => one !== key) });
+}
+
+/** The tree with a tag shown or kept out of the menus. */
+export function setTagHidden(tree: TagTree, key: string, hidden: boolean): TagTree {
+	const rest = tree.hidden.filter((one) => one !== key);
+	return { ...tree, hidden: hidden ? [...rest, key].sort() : rest };
+}
+
+/** Lower-case keys of hidden tags, as a set for quick checks. */
+export const hiddenTags = (tree: TagTree) => new Set(tree.hidden);
+
+/** The start of a description as plain text, for lists: its first paragraph, Markdown marks dropped. */
+export function tagSummary(description: string, length = 160): string {
+	const first = description.split(/\n\s*\n/)[0] ?? '';
+	const plain = first
+		.replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+		.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+		.replace(/<[^>]*>/g, '')
+		.replace(/[*_`>#~]/g, '')
+		.replace(/\s+/g, ' ')
+		.trim();
+	return plain.length > length ? `${plain.slice(0, length - 1).trimEnd()}…` : plain;
+}
+
+/** How many published posts and drafts carry a tag. */
+export interface TagUse {
+	posts: number;
+	drafts: number;
+}
+
+/**
+ * Counts keyed again for a tree being edited: a tag renamed or merged in the editor counts under
+ * its new name at once. `names` spells each counted key.
+ */
+export function usesFor(tree: TagTree, uses: Record<string, TagUse>, names: Record<string, string>): Record<string, TagUse> {
+	const spell = tagSpeller(tree);
+	const out: Record<string, TagUse> = {};
+	for (const [key, use] of Object.entries(uses)) {
+		const now = tagKey(spell(names[key] ?? key));
+		const into = (out[now] ??= { posts: 0, drafts: 0 });
+		into.posts += use.posts;
+		into.drafts += use.drafts;
+	}
+	return out;
+}
+
+/** The tree with every tag in use that it doesn't organize yet added at the top level, most used first. */
+export function withEveryTag(tree: TagTree, uses: Record<string, TagUse>, names: Record<string, string>): TagTree {
+	const spell = tagSpeller(tree);
+	const have = new Set(tree.tags.map((tag) => tagKey(tag.name)));
+	const missing = new Map<string, { name: string; count: number }>();
+	for (const [key, use] of Object.entries(uses)) {
+		const name = spell(names[key] ?? key);
+		const now = tagKey(name);
+		if (!now || have.has(now)) continue;
+		const entry = missing.get(now) ?? { name, count: 0 };
+		entry.count += use.posts * 1000 + use.drafts;
+		missing.set(now, entry);
+	}
+	const added = [...missing.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).map(({ name }) => ({ name, depth: 0, description: '' }));
+	return { ...tree, tags: [...tree.tags, ...added] };
+}
+
+/**
+ * What of an edited tree is saved. The file is public, so a tag only drafts use stays out of it
+ * until Casey does something with it (describes, nests, hides, or files a tag under it), or it was
+ * already there. A tag added by hand, used nowhere yet, is kept.
+ */
+export function treeToSave(tree: TagTree, uses: Record<string, TagUse>, before: TagTree): TagTree {
+	const known = new Set(before.tags.map((tag) => tagKey(tag.name)));
+	const hidden = new Set(tree.hidden);
+	const now = usesFor(tree, uses, {});
+	const tags = tree.tags.filter((tag, i) => {
+		const key = tagKey(tag.name);
+		const use = now[key];
+		const draftOnly = !!use && use.posts === 0 && use.drafts > 0;
+		if (!draftOnly || known.has(key)) return true;
+		const parent = (tree.tags[i + 1]?.depth ?? -1) > tag.depth;
+		return !!tag.description || tag.depth > 0 || parent || hidden.has(key);
+	});
+	const kept = new Set(tags.map((tag) => tagKey(tag.name)));
+	return cleanTagTree({ ...tree, tags, hidden: tree.hidden.filter((key) => kept.has(key) || known.has(key)) });
+}
+
+/** The tree with a new tag at the top level, first; the same tree when it already has one by that name. */
+export function addTag(tree: TagTree, name: string): TagTree {
+	const clean = tagName(name);
+	if (!clean || tagIndex(tree, tagKey(clean)) >= 0) return tree;
+	return { ...tree, tags: [{ name: clean, depth: 0, description: '' }, ...tree.tags] };
+}
+
+/** The tree with its rows put in the order and depths given, by key. */
+export function arrangeTags(tree: TagTree, rows: { key: string; depth: number }[]): TagTree {
+	const byKey = new Map(tree.tags.map((tag) => [tagKey(tag.name), tag]));
+	return cleanTagTree({ ...tree, tags: rows.flatMap((row) => (byKey.has(row.key) ? [{ ...byKey.get(row.key)!, depth: row.depth }] : [])) });
+}
+
+/** The tree with one tag's description changed. */
+export function describeTag(tree: TagTree, key: string, description: string): TagTree {
+	return { ...tree, tags: tree.tags.map((tag) => (tagKey(tag.name) === key ? { ...tag, description } : tag)) };
+}

@@ -111,7 +111,7 @@ export function facetLabels(selection: Partial<Facets>, tagNames: Record<string,
  * Each count is the number of posts the choice would show given the other facets, and a choice
  * that would show none is left out, so no combination leads to an empty page.
  */
-export function facetMenu(entries: FacetEntry[], tagNames: Record<string, string>, selection: Partial<Facets> = {}): MenuOption[] {
+export function facetMenu(entries: FacetEntry[], tagNames: Record<string, string>, selection: Partial<Facets> = {}, hidden: readonly string[] = []): MenuOption[] {
 	const facets = normalizeFacets(selection);
 	const types = new Map<PostType, number>();
 	const tags = new Map<string, number>();
@@ -134,7 +134,8 @@ export function facetMenu(entries: FacetEntry[], tagNames: Record<string, string
 	}));
 
 	// The most used tags that still match, with any chosen tag kept in view.
-	const ranked = [...new Set([...facets.tags, ...tags.keys()])].sort((a, b) => (tags.get(b) ?? 0) - (tags.get(a) ?? 0) || a.localeCompare(b));
+	// Tags Casey hid from the menus show only while chosen.
+	const ranked = [...new Set([...facets.tags, ...[...tags.keys()].filter((tag) => !hidden.includes(tag))])].sort((a, b) => (tags.get(b) ?? 0) - (tags.get(a) ?? 0) || a.localeCompare(b));
 	const shownTags = ranked.filter((tag, i) => i < MENU_TAGS || facets.tags.includes(tag));
 	const tagOptions: MenuOption[] = shownTags.map((tag) => ({
 		value: `tag:${tag}`,
