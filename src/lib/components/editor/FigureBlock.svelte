@@ -5,7 +5,7 @@
 	import { getEditor } from 'svelte-lexical';
 	import type { Figure } from '$lib/markdown-figure';
 	import EditableFigure from './EditableFigure.svelte';
-	import { $isFigureNode as isFigureNode, type FigureKind } from './figure-node';
+	import { $isFigureNode as isFigureNode, $lineBelow as lineBelow, type FigureKind } from './figure-node';
 	import { getMainImage } from './main-image';
 	import { sameImage } from '$lib/post-lead';
 
@@ -66,4 +66,4 @@
 	});
 </script>
 
-<EditableFigure {figure} variant={kind} selected={selected && !uploading} {uploading} {main} onmain={mainImage && !uploading ? on => mainImage.set(on ? figure.src : undefined) : undefined} onremove={remove} onchange={changes => withNode(node => node.setFigure(changes))} />
+<EditableFigure {figure} variant={kind} selected={selected && !uploading} {uploading} {main} onmain={mainImage && !uploading ? on => mainImage.set(on ? figure.src : undefined) : undefined} onremove={remove} onenter={() => { withNode(lineBelow); editor.focus(); }} onchange={changes => withNode(node => node.setFigure(changes))} />

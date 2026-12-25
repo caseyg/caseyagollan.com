@@ -1,4 +1,4 @@
-import { $applyNodeReplacement, DecoratorNode, type EditorConfig, type LexicalEditor, type LexicalNode, type NodeKey, type SerializedLexicalNode, type Spread } from 'lexical';
+import { $applyNodeReplacement, $createParagraphNode, DecoratorNode, type EditorConfig, type LexicalEditor, type LexicalNode, type NodeKey, type SerializedLexicalNode, type Spread } from 'lexical';
 import type { MultilineElementTransformer } from '@lexical/markdown';
 import { isFigureStart, isImageLine, isVideoAddress, parseFigure, parseImage, serializeFigure, serializeImage, type Figure } from '$lib/markdown-figure';
 import FigureBlock from './FigureBlock.svelte';
@@ -138,3 +138,10 @@ export const IMAGE: MultilineElementTransformer = {
 	replace: () => false,
 	export: () => null
 };
+
+/** A new empty line just below a picture, with the cursor in it. */
+export function $lineBelow(node: LexicalNode): void {
+	const line = $createParagraphNode();
+	node.insertAfter(line);
+	line.select();
+}
