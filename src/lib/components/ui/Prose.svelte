@@ -156,11 +156,19 @@
 		margin-right: -0.75em;
 	}
 
-	.prose :global(img) {
+	.prose :global(img),
+	.prose :global(video) {
 		max-width: 100%;
 		height: auto;
 		margin: 1em 0;
 		border-radius: var(--radius-sm);
+	}
+
+	/* A video dropped into a post plays at the text's width. */
+	.prose :global(video) {
+		display: block;
+		width: 100%;
+		background: var(--surface-sunken);
 	}
 
 	.prose :global(figcaption) {
@@ -174,7 +182,7 @@
 		margin: 1.5em 0;
 	}
 
-	.prose :global(figure img) {
+	.prose :global(figure :is(img, video)) {
 		display: block;
 		margin: 0;
 	}
@@ -191,7 +199,7 @@
 	}
 
 	/* Screenshots share the page's gray ground, so a hairline keeps their edges. */
-	.prose :global(figure.align-right img) {
+	.prose :global(figure.align-right :is(img, video)) {
 		width: 100%;
 		outline: 1px solid var(--border);
 		outline-offset: -1px;

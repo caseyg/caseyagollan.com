@@ -82,4 +82,9 @@ describe('subscribe line', () => {
   expect(renderContent('see https://caseyagollan.com/subscribe here')).not.toContain('embed-subscribe');
   expect(renderContent('[sign up](https://caseyagollan.com/subscribe)')).not.toContain('embed-subscribe');
  });
+ test('a Markdown image of a video file plays in place, in a figure too', () => {
+  expect(renderContent('![My clip](https://caseyagollan.com/media/2026/12/a.mp4)').trim()).toBe('<p><video src="https://caseyagollan.com/media/2026/12/a.mp4" controls preload="metadata" playsinline aria-label="My clip"></video></p>');
+  expect(renderContent('<figure class="align-right"><img src="/media/a.mov" alt=""><figcaption>cap</figcaption></figure>').trim()).toBe('<figure class="align-right"><video src="/media/a.mov" controls preload="metadata" playsinline></video><figcaption>cap</figcaption></figure>');
+  expect(renderContent('![pic](https://example.com/a.png)')).toContain('<img');
+ });
 });

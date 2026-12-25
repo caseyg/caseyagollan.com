@@ -17,5 +17,5 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 	const owned = { ...config, introspect: async (value: string) => value === token ? { active: true, me: config.me, scope: 'media' } : { active: false } };
 	const headers = new Headers(request.headers);
 	headers.set('Authorization', `Bearer ${token}`);
-	return createMediaHandler(owned, config.mediaBucket)(new Request(request.url, { method: 'POST', headers, body: request.body, duplex: 'half' } as RequestInit));
+	return createMediaHandler(owned, config.mediaBucket, { videoBody: true })(new Request(request.url, { method: 'POST', headers, body: request.body, duplex: 'half' } as RequestInit));
 };

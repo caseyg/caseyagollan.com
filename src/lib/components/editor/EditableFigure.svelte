@@ -2,7 +2,7 @@
 	import { SegmentedPill, Button, Chip, ContextMenu, Spinner, TextField, type ContextMenuItem } from '$lib/components/ui';
 	import { onHold } from '$lib/hold';
 	import { portal } from '$lib/portal';
-	import { sanitizeCaption, type Figure, type FigureAlign } from '$lib/markdown-figure';
+	import { isVideoAddress, sanitizeCaption, type Figure, type FigureAlign } from '$lib/markdown-figure';
 	import { captionMarkdown } from '$lib/caption-markdown';
 	import { pastedAddress } from '$lib/outline-edit';
 
@@ -29,7 +29,14 @@
 		uploading?: boolean;
 	}
 
-	let { figure, variant = 'figure', selected = false, onchange, onremove, onselect, main = false, onmain, uploading = false }: Props = $props();
+	let { figure, variant = 'figure', selected = false, onchange, onremove, onselect, main = false, onmain: chooseMain, uploading = false }: Props = $props();
+
+	// A video is drawn still, at its first frame, so a click selects it rather than playing it. It is never a main image.
+	const video = $derived(!!figure.video || isVideoAddress(figure.src));
+	const onmain = $derived(video ? undefined : chooseMain);
+	// Safari draws a video's first frame only once it is asked to start a moment in.
+	const still = $derived(/#/.test(figure.src) ? figure.src : `${figure.src}#t=0.001`);
+	const kindLabel = $derived(video ? 'video' : 'image');
 
 	// The controls float above the picture. Where the editor's own edge is too close above to show them
 	// (a picture at the top of a post, or scrolled to the top of the editor), they sit on the picture's top edge instead.
@@ -126,7 +133,7 @@
 
 <figure bind:this={root} class="editable-figure {variant}" class:align-right={variant === 'figure' && figure.align !== 'full'} class:narrow={variant === 'figure' && figure.align === 'narrow'} class:selected class:uploading aria-busy={uploading || undefined}>
 	{#if selected && !photo}
-		<div bind:this={controls} class="controls" class:inside role="toolbar" aria-label={variant === 'image' ? 'Image' : 'Figure'}>
+		<div bind:this={controls} class="controls" class:inside role="toolbar" aria-label={variant === 'image' ? (video ? 'Video' : 'Image') : 'Figure'}>
 			{#if !photo}<SegmentedPill size="sm" label="Placement" {segments} value={figure.align} onValueChange={(align) => onchange?.({ align: align as FigureAlign })} />{/if}
 			<Button size="sm" variant="quiet" aria-pressed={editingAlt} onclick={() => (editingAlt = !editingAlt)}>Alt text</Button>
 			{#if onmain}<Button size="sm" variant="quiet" aria-pressed={main} onclick={() => onmain?.(!main)}>Main image</Button>{/if}
@@ -136,8 +143,12 @@
 	{#if photo}
 		<img class="photo-image" src={figure.src} alt={figure.alt} />
 	{:else}
-		<button type="button" class="image" class:holdable={!!onmain} aria-label={variant === 'image' ? 'Select image' : 'Select figure'} onclick={() => onselect?.()} oncontextmenu={contextmenu} use:hold>
-			<img src={figure.src} alt={figure.alt} draggable={onmain ? false : undefined} />
+		<button type="button" class="image" class:holdable={!!onmain} aria-label={variant === 'image' ? `Select ${kindLabel}` : 'Select figure'} onclick={() => onselect?.()} oncontextmenu={contextmenu} use:hold>
+			{#if video}
+				<video src={still} aria-label={figure.alt || undefined} muted playsinline preload="metadata" tabindex="-1"></video>
+			{:else}
+				<img src={figure.src} alt={figure.alt} draggable={onmain ? false : undefined} />
+			{/if}
 			{#if main && onmain}<Chip variant="soft" class="main-mark">Main image</Chip>{/if}
 			{#if uploading}<Spinner over label="Uploading" />{/if}
 		</button>
@@ -200,8 +211,18 @@
 	}
 
 	.image img,
+	.image video,
 	.photo-image {
 		max-width: 100%;
+	}
+
+	.image video {
+		display: block;
+		width: 100%;
+		height: auto;
+		border-radius: var(--radius-sm);
+		background: var(--surface-sunken);
+		pointer-events: none;
 	}
 
 	/* Attached photos sit as they do on the post, with their alt text beneath. */
@@ -229,7 +250,8 @@
 		color: var(--text-primary);
 	}
 
-	.uploading .image img {
+	.uploading .image img,
+	.uploading .image video {
 		opacity: 0.4;
 	}
 
@@ -237,7 +259,8 @@
 		display: none;
 	}
 
-	.editable-figure.selected .image img {
+	.editable-figure.selected .image img,
+	.editable-figure.selected .image video {
 		outline: 2px solid var(--text-primary);
 		outline-offset: 2px;
 	}

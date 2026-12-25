@@ -17,6 +17,7 @@
 	let photo = $state<Figure>({ src: image, alt: '', caption: '', align: 'full' });
 	const update = (figure: Figure, changes: Partial<Figure>) => Object.assign(figure, changes);
 	let main = $state(true);
+	let clip = $state<Figure>({ src: '/story-clip.mp4', alt: 'A test pattern', caption: '', align: 'full' });
 	let written = $state<Figure>({ src: image, alt: "Casey's avatar", caption: '[The sculpture](https://example.com/) in *2019*', align: 'full' });
 </script>
 
@@ -57,4 +58,12 @@
 <!-- A caption written in Markdown: leaving it turns the link and the emphasis into what they stand for. -->
 <Story asChild name="Caption in Markdown">
 	<Prose><EditableFigure figure={written} selected onchange={changes => update(written, changes)} /></Prose>
+</Story>
+
+<Story asChild name="Video, selected">
+	<Prose><p>&nbsp;</p><EditableFigure figure={clip} variant="image" selected onchange={changes => update(clip, changes)} /><p>A video dropped into the text is drawn at its first frame, and plays on the post.</p></Prose>
+</Story>
+
+<Story asChild name="Video, uploading">
+	<Prose><EditableFigure figure={{ ...clip, video: true }} variant="image" uploading /></Prose>
 </Story>

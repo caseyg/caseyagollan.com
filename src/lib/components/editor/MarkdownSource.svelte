@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { carriesFiles, fieldOffsetAt, imageFiles, lineEnd, imageMarkdown, insertBlock, pastedLink, settleMark, uploadFailure, uploadingMark, type Upload } from '$lib/inline-image';
+	import { carriesFiles, fieldOffsetAt, imageFiles, lineEnd, imageMarkdown, mediaFiles, insertBlock, pastedLink, settleMark, uploadFailure, uploadingMark, type Upload } from '$lib/inline-image';
 
 	interface Props {
 		/** The post's text as written: Markdown, HTML or plain text. */
@@ -61,7 +61,7 @@
 		field.scrollTop = scrollTop;
 	}
 
-	/** Puts pictures into the text at `at`, or at the cursor. Each shows as a line until its upload answers. */
+	/** Puts pictures and videos into the text at `at`, or at the cursor. Each shows as a line until its upload answers. */
 	export async function insertFiles(files: File[], at?: number) {
 		if (!files.length) return;
 		if (attach || !upload) { attach?.(files); return; }
@@ -96,7 +96,7 @@
 
 	function drop(event: DragEvent) {
 		over = false;
-		const files = imageFiles(event.dataTransfer);
+		const files = (attach ? imageFiles : mediaFiles)(event.dataTransfer);
 		if (!takes || !files.length) return;
 		event.preventDefault();
 		void insertFiles(files, field ? lineEnd(field.value, fieldOffsetAt(field, event.clientX, event.clientY)) : undefined);
@@ -112,7 +112,7 @@
 			if (!typed) { field.setRangeText(link, field.selectionStart, field.selectionEnd, 'end'); field.dispatchEvent(new Event('input', { bubbles: true })); }
 			return;
 		}
-		const files = imageFiles(event.clipboardData);
+		const files = (attach ? imageFiles : mediaFiles)(event.clipboardData);
 		// Copied words that come with a picture of themselves (a spreadsheet's cells) are pasted as words.
 		if (!takes || !files.length || event.clipboardData?.getData('text/plain')) return;
 		event.preventDefault();

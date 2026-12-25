@@ -11,6 +11,8 @@ export type FigureAlign = 'full' | 'right' | 'narrow';
 export interface Figure {
 	src: string;
 	alt: string;
+	/** A video rather than a picture, where its address can't say so (this browser's copy, while it uploads). */
+	video?: boolean;
 	/** Caption HTML: text with links, emphasis and code. Empty for none. */
 	caption: string;
 	align: FigureAlign;
@@ -98,4 +100,11 @@ export function parseImage(markdown: string): Figure | null {
 export function serializeImage(figure: Pick<Figure, 'src' | 'alt'>): string {
 	const alt = figure.alt.replace(/\s+/g, ' ').trim().replace(/[\\[\]]/g, '\\$&');
 	return `![${alt}](${figure.src})`;
+}
+
+/** Whether an address is a video file the site plays in place: what a Markdown image of it is drawn as. */
+export function isVideoAddress(src: string | undefined): boolean {
+	if (!src) return false;
+	const path = src.split(/[?#]/)[0];
+	return /\.(mp4|m4v|mov|webm)$/i.test(path);
 }
