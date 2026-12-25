@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { SegmentedPill, Button, Chip, ContextMenu, Spinner, TextField, type ContextMenuItem } from '$lib/components/ui';
+	import { SegmentedPill, Button, Chip, ContextMenu, Popover, Spinner, TextField, type ContextMenuItem } from '$lib/components/ui';
 	import { onHold } from '$lib/hold';
 	import { portal } from '$lib/portal';
 	import { isVideoAddress, sanitizeCaption, type Figure, type FigureAlign } from '$lib/markdown-figure';
@@ -38,29 +38,6 @@
 	const still = $derived(/#/.test(figure.src) ? figure.src : `${figure.src}#t=0.001`);
 	const kindLabel = $derived(video ? 'video' : 'image');
 
-	// The controls float above the picture. Where the editor's own edge is too close above to show them
-	// (a picture at the top of a post, or scrolled to the top of the editor), they sit on the picture's top edge instead.
-	let root: HTMLElement | undefined = $state();
-	let controls: HTMLElement | undefined = $state();
-	let inside = $state(false);
-	$effect(() => {
-		if (!selected || !root || !controls) return;
-		const figure = root, bar = controls;
-		let scroller: HTMLElement | null = figure.parentElement;
-		while (scroller && !/auto|scroll|hidden|clip/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
-		// The formatting bar sticks to the top of a long post, so the controls stay clear of it too.
-		const formatting = figure.closest('.markdown-editor')?.querySelector('.toolbar');
-		const place = () => {
-			const edge = Math.max(scroller ? scroller.getBoundingClientRect().top : 0, formatting?.getBoundingClientRect().bottom ?? 0);
-			inside = figure.getBoundingClientRect().top - edge < bar.offsetHeight + 8;
-		};
-		place();
-		scroller?.addEventListener('scroll', place, { passive: true });
-		window.addEventListener('scroll', place, { passive: true });
-		window.addEventListener('resize', place);
-		return () => { scroller?.removeEventListener('scroll', place); window.removeEventListener('scroll', place); window.removeEventListener('resize', place); };
-	});
-
 	// A right-click, or a held finger, on the picture.
 	let menu: ContextMenu | undefined = $state();
 	const menuItems = $derived<ContextMenuItem[]>([{ value: 'main', label: 'Use as main image', icon: 'image', checked: main }]);
@@ -72,7 +49,9 @@
 	}
 	const hold = (element: HTMLElement) => onHold(element, openMenu);
 
+	// Alt text is written in a small panel opened from the ALT mark on the picture's corner, as in social composers.
 	let editingAlt = $state(false);
+	const described = $derived(!!figure.alt.trim());
 	let caption: HTMLElement | undefined = $state();
 
 	const placements: { align: FigureAlign; label: string; title: string }[] = [
@@ -111,6 +90,15 @@
 		if (next !== written) onchange?.({ caption: next });
 	}
 
+	/** Alt text is one paragraph: Enter, like Escape, closes the panel. Keys stay out of the surrounding editor. */
+	function altKeydown(event: KeyboardEvent) {
+		event.stopPropagation();
+		if (event.key === 'Escape' || (event.key === 'Enter' && !event.shiftKey)) {
+			event.preventDefault();
+			editingAlt = false;
+		}
+	}
+
 	function captionKeydown(event: KeyboardEvent) {
 		// A caption is one line; keep keys from reaching the surrounding editor.
 		event.stopPropagation();
@@ -131,34 +119,38 @@
 	}
 </script>
 
-<figure bind:this={root} class="editable-figure {variant}" class:align-right={variant === 'figure' && figure.align !== 'full'} class:narrow={variant === 'figure' && figure.align === 'narrow'} class:selected class:uploading aria-busy={uploading || undefined}>
-	{#if selected && !photo}
-		<div bind:this={controls} class="controls" class:inside role="toolbar" aria-label={variant === 'image' ? (video ? 'Video' : 'Image') : 'Figure'}>
-			{#if !photo}<SegmentedPill size="sm" label="Placement" {segments} value={figure.align} onValueChange={(align) => onchange?.({ align: align as FigureAlign })} />{/if}
-			<Button size="sm" variant="quiet" aria-pressed={editingAlt} onclick={() => (editingAlt = !editingAlt)}>Alt text</Button>
-			{#if onmain}<Button size="sm" variant="quiet" aria-pressed={main} onclick={() => onmain?.(!main)}>Main image</Button>{/if}
-			<Button size="sm" variant="quiet" onclick={() => onremove?.()}>Remove</Button>
-		</div>
-	{/if}
+<figure class="editable-figure {variant}" class:align-right={variant === 'figure' && figure.align !== 'full'} class:narrow={variant === 'figure' && figure.align === 'narrow'} class:selected class:uploading aria-busy={uploading || undefined}>
 	{#if photo}
 		<img class="photo-image" src={figure.src} alt={figure.alt} />
 	{:else}
-		<button type="button" class="image" class:holdable={!!onmain} aria-label={variant === 'image' ? `Select ${kindLabel}` : 'Select figure'} onclick={() => onselect?.()} oncontextmenu={contextmenu} use:hold>
-			{#if video}
-				<video src={still} aria-label={figure.alt || undefined} muted playsinline preload="metadata" tabindex="-1"></video>
-			{:else}
-				<img src={figure.src} alt={figure.alt} draggable={onmain ? false : undefined} />
+		<div class="frame">
+			<button type="button" class="image" class:holdable={!!onmain} aria-label={variant === 'image' ? `Select ${kindLabel}` : 'Select figure'} onclick={() => onselect?.()} oncontextmenu={contextmenu} use:hold>
+				{#if video}
+					<video src={still} aria-label={figure.alt || undefined} muted playsinline preload="metadata" tabindex="-1"></video>
+				{:else}
+					<img src={figure.src} alt={figure.alt} draggable={onmain ? false : undefined} />
+				{/if}
+				{#if uploading}<Spinner over label="Uploading" />{/if}
+			</button>
+			{#if selected}
+				<div class="controls" role="toolbar" aria-label={variant === 'image' ? (video ? 'Video' : 'Image') : 'Figure'}>
+					<SegmentedPill size="sm" label="Placement" {segments} value={figure.align} onValueChange={(align) => onchange?.({ align: align as FigureAlign })} />
+					{#if onmain}<Button size="sm" variant="quiet" aria-pressed={main} onclick={() => onmain?.(!main)}>Main image</Button>{/if}
+					<Button size="sm" variant="icon" icon="trash" label="Remove {kindLabel}" onclick={() => onremove?.()} />
+				</div>
 			{/if}
-			{#if main && onmain}<Chip variant="soft" class="main-mark">Main image</Chip>{/if}
-			{#if uploading}<Spinner over label="Uploading" />{/if}
-		</button>
+			{#if !uploading}
+				<div class="marks">
+					<Popover label="Alt text" bind:open={editingAlt} side="bottom" align="start" triggerClass="alt-mark{described ? ' described' : ''}" panelClass="alt-panel">
+						{#snippet trigger()}ALT{/snippet}
+						<TextField label="Alt text" hideLabel multiline rows={3} value={figure.alt} oninput={(event: Event) => onchange?.({ alt: (event.currentTarget as HTMLTextAreaElement).value })} onkeydown={altKeydown} />
+					</Popover>
+					{#if main && onmain}<Chip variant="soft" class="main-mark">Main image</Chip>{/if}
+				</div>
+			{/if}
+		</div>
 		<!-- Out of the editor's text, which would otherwise style the menu and take it for its own. -->
 		{#if onmain}<div {@attach portal}><ContextMenu bind:this={menu} items={menuItems} onAction={() => onmain?.(!main)} /></div>{/if}
-	{/if}
-	{#if selected && editingAlt && !photo}
-		<div class="alt">
-			<TextField label="Alt text" multiline rows={3} value={figure.alt} oninput={(event: Event) => onchange?.({ alt: (event.currentTarget as HTMLTextAreaElement).value })} onkeydown={(event: KeyboardEvent) => event.stopPropagation()} />
-		</div>
 	{/if}
 	<figcaption
 			bind:this={caption}
@@ -181,8 +173,52 @@
 		flex-direction: column;
 	}
 
+	/*
+	 * In the editor's text a picture keeps the room it has on the post, above and below, so captions,
+	 * pictures in a row and the paragraphs around them don't run together. Each sits alone in its block,
+	 * where the text's first- and last-child rules would otherwise take that room away.
+	 */
+	:global(.md-figure) > .editable-figure:not(.align-right) {
+		margin: 1.5em 0;
+	}
+
+	:global(.md-figure:first-child) > .editable-figure:not(.align-right) {
+		margin-top: 0;
+	}
+
+	:global(.md-figure:last-child) > .editable-figure:not(.align-right) {
+		margin-bottom: 0;
+	}
+
+	/* As wide as the picture, so the marks and controls sit on its corners even when it is narrower than the text. */
+	.frame {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		width: fit-content;
+		max-width: 100%;
+	}
+
+	.align-right .frame,
+	.frame:has(video) {
+		width: auto;
+	}
+
+	/* On a phone a narrow figure stands alone at part of the width, as on the post; its marks and controls stay on it. */
+	@media (max-width: 640px) {
+		.editable-figure.narrow .frame {
+			max-width: 60%;
+		}
+
+		.editable-figure.narrow .frame .image img {
+			max-width: 100%;
+		}
+	}
+
 	.image {
-		display: block;
+		position: relative;
+		display: flex;
+		flex-direction: column;
 		width: 100%;
 		/* Still selectable while the image loads or if it is missing. */
 		min-height: 2.5rem;
@@ -192,10 +228,6 @@
 		cursor: pointer;
 	}
 
-	.image {
-		position: relative;
-	}
-
 	/* A held finger opens the site's menu, not the browser's own for a picture. */
 	.image.holdable,
 	.image.holdable img {
@@ -203,21 +235,14 @@
 		user-select: none;
 	}
 
-	.image :global(.main-mark) {
-		position: absolute;
-		top: var(--space-2);
-		left: var(--space-2);
-		background: var(--bg-primary);
-	}
-
 	.image img,
-	.image video,
-	.photo-image {
+	.image video {
+		display: block;
 		max-width: 100%;
+		margin: 0;
 	}
 
 	.image video {
-		display: block;
 		width: 100%;
 		height: auto;
 		border-radius: var(--radius-sm);
@@ -225,9 +250,54 @@
 		pointer-events: none;
 	}
 
+	/* Marks on the picture's bottom corner: its alt text, and whether it is the main image. */
+	.marks {
+		position: absolute;
+		bottom: var(--space-2);
+		left: var(--space-2);
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+	}
+
+	.marks :global(.main-mark) {
+		background: var(--bg-primary);
+	}
+
+	.marks :global(.popover-trigger.alt-mark) {
+		padding: 0.125rem var(--space-2);
+		border-radius: var(--radius-sm);
+		background: color-mix(in srgb, var(--bg-primary) 85%, transparent);
+		color: var(--text-muted);
+		font-size: var(--fs-xs);
+		font-weight: var(--fw-semibold);
+		letter-spacing: 0.04em;
+		box-shadow: inset 0 0 0 1px var(--border);
+	}
+
+	.marks :global(.popover-trigger.alt-mark.described) {
+		background: var(--text-primary);
+		color: var(--bg-primary);
+		box-shadow: none;
+	}
+
+	/* Declared inside the editor's text, whose kept spaces would otherwise add blank lines to the panel. */
+	:global(.popover-panel.alt-panel) {
+		display: flex;
+		flex-direction: column;
+		white-space: normal;
+		width: min(24rem, calc(100vw - 2 * var(--space-4)));
+	}
+
+	:global(.popover-panel.alt-panel :is(h2, .text-field)) {
+		margin: 0;
+		font-size: var(--fs-sm);
+	}
+
 	/* Attached photos sit as they do on the post, with their alt text beneath. */
 	.photo-image {
 		display: block;
+		max-width: 100%;
 		height: auto;
 		border-radius: var(--radius-sm);
 	}
@@ -265,37 +335,23 @@
 		outline-offset: 2px;
 	}
 
+	/* The picture's controls sit on its top edge, over the picture rather than the words above it. */
 	.controls {
 		position: absolute;
-		bottom: 100%;
-		right: 0;
+		top: var(--space-2);
+		right: var(--space-2);
 		z-index: var(--z-menu);
 		display: flex;
 		align-items: center;
 		gap: var(--space-1);
 		flex-wrap: wrap;
 		justify-content: flex-end;
-		width: max-content;
-		max-width: calc(100vw - 2 * var(--space-4));
-		margin-bottom: var(--space-2);
+		box-sizing: border-box;
+		max-width: calc(100% - 2 * var(--space-2));
 		padding: var(--space-1);
 		border: 1px solid var(--border);
 		border-radius: var(--radius-sm);
 		background: var(--bg-primary);
-		font-size: var(--fs-sm);
-	}
-
-	.controls.inside {
-		top: var(--space-2);
-		right: var(--space-2);
-		bottom: auto;
-		margin-bottom: 0;
-		box-sizing: border-box;
-		max-width: calc(100% - 2 * var(--space-2));
-	}
-
-	.alt {
-		margin-top: var(--space-2);
 		font-size: var(--fs-sm);
 	}
 
@@ -305,9 +361,22 @@
 		cursor: text;
 	}
 
+	/* A figure's caption reads as it does on the post: small, muted, a short step below the picture. */
+	.editable-figure:not(.photo) figcaption {
+		margin-top: var(--space-2);
+		color: var(--text-muted);
+		font-size: var(--fs-sm);
+		line-height: var(--lh-snug);
+	}
+
+	.editable-figure:not(.photo) figcaption:focus {
+		color: var(--text-primary);
+	}
+
 	figcaption:empty::before {
 		content: attr(data-placeholder);
 		color: var(--text-muted);
+		opacity: 0.7;
 	}
 
 	.editable-figure:not(.photo):not(.selected) figcaption:empty:not(:focus) {

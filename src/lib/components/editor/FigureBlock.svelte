@@ -54,7 +54,7 @@
 			// Select on the editor's own click, so it does not move the selection back into the text.
 			editor.registerCommand(CLICK_COMMAND, event => {
 				// The image selects the figure, and its controls keep it selected.
-				const target = event.target instanceof Element ? event.target.closest('.image, .controls, .alt') : null;
+				const target = event.target instanceof Element ? event.target.closest('.image, .controls, .marks') : null;
 				if (!target || !editor.getElementByKey(nodeKey)?.contains(target)) return false;
 				if (target.matches('.image')) event.preventDefault();
 				select();
