@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-24T10:23:57.538Z",
+  "updatedAt": "2026-12-25T10:22:28.218Z",
   "accounts": [
     {
       "service": "mastodon",
@@ -3870,6 +3870,11 @@
       "service": "bluesky",
       "handle": "mike.teczno.com",
       "name": "Michal Migurski"
+    },
+    {
+      "service": "bluesky",
+      "handle": "mike.tig.as",
+      "name": "mike tigas"
     },
     {
       "service": "bluesky",
