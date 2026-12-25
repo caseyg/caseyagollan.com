@@ -18,3 +18,15 @@ export const Nested: Story = {
 	}
 };
 export const Flat: Story = { args: { tags: Nested.args!.tags!.map((tag) => ({ ...tag, depth: 0 })) } };
+
+/** Tags only drafts carry have no page yet: named, with their drafts (counted from everywhere for the owner), or nothing. */
+export const DraftOnlyTags: Story = {
+	args: {
+		tags: [
+			{ name: 'technology', key: 'technology', href: '/tags/technology/', count: 10, depth: 0 },
+			{ name: 'calm-technology', key: 'calm-technology', count: 0, drafts: 1, depth: 1 },
+			{ name: 'ai', key: 'ai', href: '/tags/ai/', count: 3, depth: 1, summary: 'not a real term but a timely umbrella' },
+			{ name: 'someday', key: 'someday', count: 0, depth: 0 }
+		]
+	}
+};

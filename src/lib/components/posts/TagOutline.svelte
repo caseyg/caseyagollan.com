@@ -1,9 +1,14 @@
 <script lang="ts">
 	export interface OutlineTag {
 		name: string;
-		href: string;
+		/** Lower-case tag. */
+		key?: string;
+		/** Its page; none for a tag only drafts carry. */
+		href?: string;
 		/** Posts under it, those of the tags under it included. */
 		count: number;
+		/** Drafts under it, shown when it has no posts. */
+		drafts?: number;
 		depth: number;
 		/** The start of its description, as plain text. */
 		summary?: string;
@@ -32,10 +37,14 @@
 
 {#snippet list(items: Branch[], top: boolean)}
 	<ul class={top ? 'tag-outline' : 'tag-branch'} aria-label={top ? 'Tags' : undefined}>
-		{#each items as tag (tag.href)}
+		{#each items as tag (tag.key ?? tag.href ?? tag.name)}
 			<li>
-				<a href={tag.href} class:top>{tag.name}</a>
-				<span class="count">{tag.count}<span class="visually-hidden"> {tag.count === 1 ? 'post' : 'posts'}</span></span>
+				{#if tag.href}<a href={tag.href} class="name" class:top>{tag.name}</a>{:else}<span class="name" class:top>{tag.name}</span>{/if}
+				{#if tag.count}
+					<span class="count">{tag.count}<span class="visually-hidden"> {tag.count === 1 ? 'post' : 'posts'}</span></span>
+				{:else if tag.drafts}
+					<span class="count">{tag.drafts} {tag.drafts === 1 ? 'draft' : 'drafts'}</span>
+				{/if}
 				{#if tag.summary}<p class="summary">{tag.summary}</p>{/if}
 				{#if tag.children.length}{@render list(tag.children, false)}{/if}
 			</li>

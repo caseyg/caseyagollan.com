@@ -41,6 +41,16 @@
 </Story>
 
 <!-- A column beside the text on wide screens, after it on narrow ones: a wiki page's outline, graph and backlinks. -->
+<!-- `clear`: a visible title that starts below the pinned trail and navigation on wide windows, as tag pages and /tags have. -->
+<Story asChild name="HeaderWithVisibleTitle">
+	<Page>
+		<PageHeader trail={[{ label: 'Posts', href: '/posts/', icon: '📡' }, { label: 'Tags', href: '/tags/', icon: '🏷️', current: true }]} clear>
+			<Heading level={1} size="display">Tags</Heading>
+		</PageHeader>
+		<p>Every tag on the site.</p>
+	</Page>
+</Story>
+
 <Story asChild name="WithAside">
 	<Page>
 		<PageHeader trail={[{ label: 'Wiki', href: '/wiki/', icon: '📓' }, { label: 'Art Under Risk', href: '/wiki/art-under-risk', current: true }]} title="Art Under Risk" />

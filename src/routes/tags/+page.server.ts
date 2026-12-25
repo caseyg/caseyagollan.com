@@ -2,7 +2,8 @@ import type { Facets } from '$lib/posts-filter';
 import { getAllPosts, getPostsByTag, tagsWithPages } from '$lib/posts';
 import { getTagCounts } from '$lib/server/posts-menu';
 import { TAG_TREE } from '$lib/data/tag-tree';
-import { tagKey, tagSummary } from '$lib/tag-tree';
+import { tagDescendants, tagKey, tagSummary } from '$lib/tag-tree';
+import { draftCounts } from '$lib/server/bundled-drafts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async () => {
@@ -10,9 +11,16 @@ export const load: PageServerLoad = async () => {
 	const hidden = new Set(TAG_TREE.hidden);
 	const withPages = new Set(tagsWithPages(posts));
 	// The organized tags as an outline, then every other tag in the cloud. Hidden ones are in neither.
+	// A tag only drafts carry has no page yet: it is listed by name with its drafts.
+	const drafts = draftCounts(TAG_TREE);
 	const outline = TAG_TREE.tags
-		.filter((tag) => withPages.has(tagKey(tag.name)) && !hidden.has(tagKey(tag.name)))
-		.map((tag) => ({ name: tag.name, href: `/tags/${tagKey(tag.name)}/`, count: getPostsByTag(posts, tag.name).length, depth: tag.depth, summary: tagSummary(tag.description) }));
+		.filter((tag) => !hidden.has(tagKey(tag.name)))
+		.map((tag) => {
+			const key = tagKey(tag.name);
+			const own = withPages.has(key);
+			const inDrafts = [key, ...tagDescendants(TAG_TREE, key).map((child) => tagKey(child.name))].reduce((sum, one) => sum + (drafts.get(one) ?? 0), 0);
+			return { name: tag.name, key, href: own ? `/tags/${key}/` : undefined, count: own ? getPostsByTag(posts, tag.name).length : 0, drafts: inDrafts, depth: tag.depth, summary: tagSummary(tag.description) };
+		});
 	const organized = new Set(TAG_TREE.tags.map((tag) => tagKey(tag.name)));
 	return {
 		postsMenuSelection: {} as Partial<Facets>,

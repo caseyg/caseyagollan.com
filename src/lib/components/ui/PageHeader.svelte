@@ -17,9 +17,11 @@
 		description?: string;
 		/** Less space below, for pages whose first section brings its own. */
 		tight?: boolean;
+		/** On a window wide enough that the page starts beside the pinned trail and navigation, the visible title starts below them instead of level with them. */
+		clear?: boolean;
 	}
 
-	let { trail, title, children, actions, pinned, description, tight = false }: Props = $props();
+	let { trail, title, children, actions, pinned, description, tight = false, clear = false }: Props = $props();
 </script>
 
 <header class="page-header" class:tight class:bare={!actions && !children && !description}>
@@ -32,7 +34,7 @@
 		{#if actions}<div class="actions">{@render actions()}</div>{/if}
 	</div>
 	{#if children}
-		{@render children()}
+		<div class="title-area" class:clear>{@render children()}</div>
 	{:else if title}
 		<h1 class="visually-hidden">{title}</h1>
 	{/if}
@@ -69,6 +71,20 @@
 	/* With the trail pinned away and no control beside it, the row takes up no space. */
 	.bar.solo {
 		display: contents;
+	}
+
+	.title-area:not(.clear) {
+		display: contents;
+	}
+
+	/*
+	 * Wide enough that the page starts beside the pinned trail and navigation (see Page): a visible
+	 * title starts below them, where it would on a narrower window, instead of level with them.
+	 */
+	@media (min-width: 1361px) {
+		.title-area.clear {
+			padding-top: calc(var(--nav-lane) - var(--space-6) + var(--space-5));
+		}
 	}
 
 	.page-header.bare {

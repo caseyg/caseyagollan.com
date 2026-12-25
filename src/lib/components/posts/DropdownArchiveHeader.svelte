@@ -15,9 +15,11 @@
 		pinned?: Snippet;
 		/** Tags this one sits under, outermost first, as crumbs between Tags and it. */
 		parents?: { name: string; href: string }[];
+		/** A visible title and what goes with it, beneath the trail. */
+		children?: Snippet;
 	}
 
-	let { current, currentIcon, options, count, countDescription, actions, pinned, parents = [] }: Props = $props();
+	let { current, currentIcon, options, count, countDescription, actions, pinned, parents = [], children }: Props = $props();
 </script>
 
 <PageHeader
@@ -26,4 +28,6 @@
 	description={countDescription}
 	{actions}
 	{pinned}
+	{children}
+	clear={!!children}
 />

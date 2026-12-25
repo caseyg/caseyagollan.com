@@ -1,6 +1,9 @@
 import type { RequestHandler } from './$types';
 import { cleanTagTree } from '$lib/tag-tree';
-import { commitTagTree, type TaggedFile } from '$lib/server/tag-tree';
+import { commitTagTree, ownerDraftTags, tagUses, type TaggedFile } from '$lib/server/tag-tree';
+import { composerContext } from '$lib/server/publishing/composer-route';
+import { getAllTags } from '$lib/posts';
+import { TAG_TREE } from '$lib/data/tag-tree';
 import { getAllPosts } from '$lib/posts';
 import { bundledDraftPaths } from '$lib/server/bundled-drafts';
 import { ProtocolError } from '$lib/server/publishing/auth';
@@ -16,6 +19,17 @@ const PRIVATE = { 'cache-control': 'no-store' };
  * committed to the content repository as `pages/tags/tags.md`, and the rebuild that follows
  * carries it to every page.
  */
+/**
+ * How many posts and drafts carry each tag, drafts kept anywhere counted, for the signed-in owner's
+ * view of the prerendered tag pages. Visitors get 401: whose drafts carry what stays the owner's.
+ */
+export const GET: RequestHandler = async ({ request, platform }) => {
+	const context = await composerContext(request, platform?.env).catch(() => null);
+	if (!context) return Response.json({ error: 'Sign in to see drafts.' }, { status: 401, headers: PRIVATE });
+	const { uses } = tagUses(TAG_TREE, getAllTags(await getAllPosts()), await ownerDraftTags(context));
+	return Response.json({ uses }, { headers: PRIVATE });
+};
+
 export const POST: RequestHandler = async ({ request, platform }) => {
 	const env = platform?.env;
 	const session = await editorSession(request, env ?? {}).catch(() => null);
