@@ -80,4 +80,16 @@ describe('pictures dropped into a post’s text', () => {
 		expect(isVideoAddress('https://files.example/b.MOV?x=1')).toBe(true);
 		expect(isVideoAddress('https://files.example/b.png')).toBe(false);
 	});
+
+	test('a phone’s .mov is sent as an MP4', async () => {
+		const seen: Request[] = [];
+		const send = mediaUpload('word', (async (input: RequestInfo | URL, init?: RequestInit) => {
+			seen.push(new Request(new URL(String(input), 'https://example.com'), init));
+			return new Response(null, { status: 201, headers: { Location: 'https://files.example/a.mp4' } });
+		}) as typeof fetch);
+		const mov = new File([await Bun.file(new URL('./fixtures/clip.mov', import.meta.url)).arrayBuffer()], 'a.mov', { type: 'video/quicktime' });
+		await send(mov);
+		expect(seen[0].headers.get('content-type')).toBe('video/mp4');
+		expect(String.fromCharCode(...new Uint8Array(await seen[0].arrayBuffer()).slice(4, 12))).toBe('ftypisom');
+	});
 });
