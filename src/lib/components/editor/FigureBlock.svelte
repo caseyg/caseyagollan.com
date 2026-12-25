@@ -56,7 +56,8 @@
 				// The image selects the figure, and its controls keep it selected.
 				const target = event.target instanceof Element ? event.target.closest('.image, .controls, .marks') : null;
 				if (!target || !editor.getElementByKey(nodeKey)?.contains(target)) return false;
-				if (target.matches('.image')) event.preventDefault();
+				// A video's own controls keep the press: it plays and is selected.
+				if (target.matches('.image:not(.playable)')) event.preventDefault();
 				select();
 				return true;
 			}, COMMAND_PRIORITY_LOW),

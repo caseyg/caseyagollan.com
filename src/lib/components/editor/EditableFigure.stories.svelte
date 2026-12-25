@@ -61,7 +61,7 @@
 </Story>
 
 <Story asChild name="Video, selected">
-	<Prose><p>&nbsp;</p><EditableFigure figure={clip} variant="image" selected onchange={changes => update(clip, changes)} /><p>A video dropped into the text is drawn at its first frame, and plays on the post.</p></Prose>
+	<Prose><p>&nbsp;</p><EditableFigure figure={clip} variant="image" selected onchange={changes => update(clip, changes)} /><p>A video in the text plays in place with its own controls, as it does on the post.</p></Prose>
 </Story>
 
 <Story asChild name="Video, uploading">
