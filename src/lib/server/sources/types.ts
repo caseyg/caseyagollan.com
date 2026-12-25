@@ -2,7 +2,7 @@
  * The shared shape of everything Casey keeps in other services, and what a source has to do to be
  * part of the site's own copy of it (`index.ts`, `sync.ts`). A source is a plugin: one file in
  * `plugins/` that knows how to list what changed and turn it into `SourceDocument`s. Nothing else
- * in the cache, the search or the chat's tools knows which service a document came from.
+ * in the cache, the search or the site's tools knows which service a document came from.
  *
  * Adding a source: write a `SourcePlugin`, add it to `SOURCE_PLUGINS` in `registry.ts`, and give
  * the Worker its token. See `docs/sources.md`.

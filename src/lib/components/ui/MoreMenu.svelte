@@ -3,7 +3,7 @@
 	import ContextMenu, { type ContextMenuItem, type ContextMenuPoint } from './ContextMenu.svelte';
 
 	interface Props {
-		/** Names the button, such as “More” or “Actions for this chat”. */
+		/** Names the button, such as “More” or “Actions for this draft”. */
 		label: string;
 		items: ContextMenuItem[];
 		onAction: (value: string) => unknown;

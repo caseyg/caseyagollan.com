@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { answerMcp, MCP_VERSIONS, mcpUnauthorized, serveMcp } from '../src/lib/server/mcp/server';
 import { handleSiteMcp, siteMcpServer } from '../src/lib/server/mcp/site';
-import { chatExtension } from '../src/lib/server/chat/tools';
+import { siteTools } from '../src/lib/server/site-tools/tools';
 
 const ORIGIN = 'https://caseyagollan.com';
 const INDEX = [
@@ -78,13 +78,13 @@ describe('who may call /mcp', () => {
 });
 
 describe('the site’s tools over MCP', () => {
-	test('offers the chat’s own tools, unchanged, and nothing about tables', async () => {
+	test('offers the site’s own tools, unchanged, and nothing about tables', async () => {
 		const { server } = fixture();
 		const names = server.tools.map((tool) => tool.name);
 		expect(names).toEqual(['search_site', 'fetch_page', 'view_image', 'my_saves', 'micropub_list_posts', 'micropub_get_post', 'micropub_create_post', 'micropub_update_post']);
-		const chat = chatExtension({ env: {} as never, origin: () => ORIGIN, micropub: async () => Response.json({}), thread: { navigate: async () => false } }).tools!;
+		const own = siteTools({ env: {} as never, origin: () => ORIGIN, micropub: async () => Response.json({}) });
 		for (const tool of server.tools) {
-			const same = chat.find((one) => one.name === tool.name)!;
+			const same = own.find((one) => one.name === tool.name)!;
 			expect(tool.description).toBe(same.description);
 			expect(tool.inputSchema.properties).toEqual((same.parameters as { properties: Record<string, unknown> }).properties);
 		}

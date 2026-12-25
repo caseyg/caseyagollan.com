@@ -19,7 +19,7 @@ export const Condensed: Story = { args: { currentPage: 'wiki', condensed: true }
 /** Condensed on a page outside the sections, the menu is simply called Menu. */
 export const CondensedElsewhere: Story = { args: { currentPage: undefined, condensed: true } };
 /**
- * Signed in, the owner also has Chat and, right before Search, their account: an emoji alone,
+ * Signed in, the owner also has, right before Search, their account: an emoji alone,
  * named "Account" for screen readers and on hover. Visitors never see it.
  */
 export const Owner: Story = { args: { owner: true } };

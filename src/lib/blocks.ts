@@ -1,6 +1,6 @@
 /**
  * A saved thing as a card: what Casey's saves (Are.na, Raindrop, Readwise) and the site's own
- * pages are handed around as, by the owner's ⌘K search and the chat's `my_saves`.
+ * pages are handed around as, by the owner's ⌘K search and `my_saves` (`/mcp`).
  * Shared by the browser and the server.
  */
 

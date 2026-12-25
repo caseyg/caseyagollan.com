@@ -7,7 +7,7 @@
 import { Database } from 'bun:sqlite';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { readableMarkdown } from '../../src/lib/server/chat/fetch-page';
+import { readableMarkdown } from '../../src/lib/server/site-tools/fetch-page';
 import { SourceIndex, type Sql } from '../../src/lib/server/sources/index';
 import { SOURCE_PLUGINS } from '../../src/lib/server/sources/registry';
 import { syncSource, syncStatus } from '../../src/lib/server/sources/sync';

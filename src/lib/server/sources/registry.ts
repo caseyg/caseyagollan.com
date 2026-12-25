@@ -1,6 +1,6 @@
 /**
  * The sources the site keeps a copy of. To add one, write a `SourcePlugin` in `plugins/` and list
- * it here: the sync, the index, the search and the chat's tools pick it up from this list.
+ * it here: the sync, the index, the search and the site's tools pick it up from this list.
  */
 import { arena } from './plugins/arena';
 import { raindrop } from './plugins/raindrop';

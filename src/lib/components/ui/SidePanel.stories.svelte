@@ -17,7 +17,7 @@
 
 <!--
 	A panel down the right side, beneath the site navigation and inset like it. The library's book
-	details and the docked chat both use it. The header and footer stay while the body scrolls.
+	details use it. The header and footer stay while the body scrolls.
 -->
 {#snippet page()}
 	<div class="page">
@@ -39,7 +39,7 @@
 	{/snippet}
 </Story>
 
-<!-- A tool beside the page, as the chat is: tighter, with small buttons before the close button and a footer that stays. -->
+<!-- A tool beside the page: tighter, with small buttons before the close button and a footer that stays. -->
 <Story name="Compact, with actions and a footer" args={{ label: 'Notes', compact: true }}>
 	{#snippet template(args)}
 		{@render page()}
@@ -62,7 +62,7 @@
 	{/snippet}
 </Story>
 
-<!-- A window over the corner of the page, which keeps its full width: the chat's Floating setting. -->
+<!-- A window over the corner of the page, which keeps its full width. -->
 <Story name="Floating" args={{ label: 'Notes', compact: true, floating: true }}>
 	{#snippet template(args)}
 		{@render page()}
@@ -74,12 +74,12 @@
 	{/snippet}
 </Story>
 
-<!-- Two at once: the second reads `--side-panel-offset` and stands beside the first, as a book's details do beside the docked chat. -->
+<!-- Two at once: the second reads `--side-panel-offset` and stands beside the first. -->
 <Story name="Beside another panel">
 	{#snippet template(args)}
 		{@render page()}
-		<SidePanel label="Chat" compact onclose={() => {}}>
-			{#snippet header()}<strong>Chat</strong>{/snippet}
+		<SidePanel label="Notes" compact onclose={() => {}}>
+			{#snippet header()}<strong>Notes</strong>{/snippet}
 			<p>The panel at the edge.</p>
 		</SidePanel>
 		<SidePanel {...args} onclose={() => {}} style="--side-panel-offset: calc(20rem + var(--nav-inset))">

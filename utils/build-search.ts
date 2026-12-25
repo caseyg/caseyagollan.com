@@ -5,7 +5,7 @@ import { arenaDocuments } from './arena';
 import { wikiDocuments } from './wiki-search';
 import { loadWikiVault } from './wiki-vault';
 import { readFile, rm, writeFile } from 'node:fs/promises';
-import { agentSearchDocument, AGENT_INDEX_FILE, type AgentSearchDocument } from '../src/lib/server/chat/site-search';
+import { agentSearchDocument, AGENT_INDEX_FILE, type AgentSearchDocument } from '../src/lib/server/site-tools/site-search';
 import * as pagefind from 'pagefind';
 import { parsePost, isPublicPost, PLURAL_TO_SINGULAR } from '../src/lib/server/parse-post';
 import { getPostPermalink } from '../src/lib/posts-types';
@@ -23,7 +23,7 @@ arena.catch(() => {});
 const { index, errors } = await pagefind.createIndex();
 if (!index) throw new Error(errors.join('\n'));
 let count = 0;
-/** The same documents as plain text for the /chat agent's site search, which runs in the Worker where Pagefind can't. */
+/** The same documents as plain text for `search_site` (`/mcp`), which runs in the Worker where Pagefind can't. */
 const agentDocuments: AgentSearchDocument[] = [];
 async function add(url: string, title: string, type: string, metadata: Record<string, unknown>, html: string, filters: Record<string, string[]> = {}) {
 	assertSuccess(await index!.addHTMLFile({ url, content: searchDocument(title, type, metadata, html, filters) }));

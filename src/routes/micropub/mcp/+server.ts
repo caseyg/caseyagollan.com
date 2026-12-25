@@ -1,7 +1,7 @@
 import type { RequestHandler } from './$types';
 import { publishingConfig } from '$lib/server/publishing/config';
 import { createMicropubHandler } from '$lib/server/publishing/micropub';
-import { handleMcpHttp } from '$lib/server/chat/micropub-mcp';
+import { handleMcpHttp } from '$lib/server/site-tools/micropub-mcp';
 
 export const prerender = false;
 

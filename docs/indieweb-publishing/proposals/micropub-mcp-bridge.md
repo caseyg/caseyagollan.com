@@ -1,6 +1,6 @@
 # Proposal: Micropub over MCP
 
-Status: experimental, implemented on caseyagollan.com (2026-11, `/chat` draft PR). Not a change to Micropub itself: a mapping from Micropub requests to [Model Context Protocol](https://modelcontextprotocol.io/) tools, so AI agents can use a Micropub endpoint with the same token and scopes as any other client.
+Status: experimental, implemented on caseyagollan.com (2026-11; the site's own AI chat that first used it was removed 2026-12-25, and `/micropub/mcp` and `/mcp` remain). Not a change to Micropub itself: a mapping from Micropub requests to [Model Context Protocol](https://modelcontextprotocol.io/) tools, so AI agents can use a Micropub endpoint with the same token and scopes as any other client.
 
 ## Problem
 
@@ -50,7 +50,7 @@ An IndieAuth server that does these three things can be signed in to by a generi
 
 ## The whole site as an MCP server
 
-`/mcp` (2026-11-27) is a second server on the same transport, for the site rather than for Micropub: search, reading pages, the owner's saves, and the four posting tools as the chat has them (the one-line-per-post list, one post's Markdown source, create, update). Its tools are the chat's own registrations, not copies. It needs a token with `read`; posting tools call Micropub with the caller's own token, so `create`, `draft` and `update` decide what a client may write, as for any Micropub client. `/micropub/mcp` stays as specified above for clients that want Micropub alone.
+`/mcp` (2026-11-27) is a second server on the same transport, for the site rather than for Micropub: search, reading pages, the owner's saves, and the four posting tools in the shape the chat settled on (the one-line-per-post list, one post's Markdown source, create, update). Its tools are the site's own registrations (`siteTools`), not copies. It needs a token with `read`; posting tools call Micropub with the caller's own token, so `create`, `draft` and `update` decide what a client may write, as for any Micropub client. `/micropub/mcp` stays as specified above for clients that want Micropub alone.
 
 ### A view of the site inside the client (MCP Apps)
 
@@ -65,9 +65,9 @@ Until 2026-12-06 this server also showed the site's tables (canvases of posts an
 
 ## In-process use
 
-The site's `/chat` agent uses the same server in process, through a small MCP client that sends the same JSON-RPC messages. It is offered only when every message the agent is answering came from the site owner's own passkey session; the Worker checks that on each turn. The agent then holds a single-use token accepted only by that call's Micropub handler (`ownerMicropub`), with `create update draft` scopes.
+The site's own tools (`siteTools`, offered on `/mcp`) use the same server in process, through a small MCP client that sends the same JSON-RPC messages, with the `/mcp` caller's own token. Until 2026-12-25 the site's `/chat` agent used it the same way, only when every message it was answering came from the owner's own passkey session, holding a single-use token accepted only by that call's Micropub handler (`ownerMicropub`), with `create update draft` scopes.
 
-What that use taught about the tool shapes (2026-11-25): an agent with a small context cannot take `micropub_list_posts` as specified above. Twenty posts' full sources ran to 30,000 characters a call, and a question as plain as "what's new this week?" spent several such calls. The chat now keeps `micropub_create_post` and `micropub_update_post` from this server unchanged, and for reading asks Micropub itself with two requests any client could make:
+What that use taught about the tool shapes (2026-11-25): an agent with a small context cannot take `micropub_list_posts` as specified above. Twenty posts' full sources ran to 30,000 characters a call, and a question as plain as "what's new this week?" spent several such calls. The site's tools now keep `micropub_create_post` and `micropub_update_post` from this server unchanged, and for reading asks Micropub itself with two requests any client could make:
 
 - A list of one line per post: `GET ?q=source&limit=…&properties[]=name&properties[]=content&properties[]=published&properties[]=post-status&…`, each item cut down to its URL, status, type, date and opening words. An option for drafts only looks through two pages of 100 before answering, and says how far back it looked.
 - One post's source for editing: `GET ?q=source&url=…&p3k-content-type=text/markdown`, without the site's own bookkeeping properties.
@@ -81,4 +81,4 @@ It leaves out `micropub_config`. The server at `/micropub/mcp` is unchanged; a `
 - A media tool (`micropub_upload`) needs a way to pass files that MCP doesn't settle yet.
 - Should `micropub_list_posts` return summaries by default, with full sources on request? Agents rarely want twenty posts' sources, and their context is the scarce thing.
 
-Code: `src/lib/server/chat/micropub-mcp.ts`, route `src/routes/micropub/mcp/+server.ts`, tests in `tests/chat.test.ts`. The site server: `src/lib/server/mcp/server.ts` and `site.ts`, routes `src/routes/mcp/+server.ts` and `src/routes/.well-known/oauth-protected-resource/`, tests in `tests/site-mcp.test.ts`; refresh tokens in `src/lib/server/indieauth/state.ts`.
+Code: `src/lib/server/site-tools/micropub-mcp.ts`, route `src/routes/micropub/mcp/+server.ts`, tests in `tests/site-tools.test.ts`. The site server: `src/lib/server/mcp/server.ts` and `site.ts`, routes `src/routes/mcp/+server.ts` and `src/routes/.well-known/oauth-protected-resource/`, tests in `tests/site-mcp.test.ts`; refresh tokens in `src/lib/server/indieauth/state.ts`.

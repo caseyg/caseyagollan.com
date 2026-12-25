@@ -14,7 +14,7 @@ const RESOURCES: Record<string, readonly string[]> = {
 	// The whole site (`$lib/server/mcp/site`); asked for without a path, it is the one meant.
 	'': MCP_SCOPES,
 	[MCP_RESOURCE_PATH]: MCP_SCOPES,
-	// Micropub alone (`$lib/server/chat/micropub-mcp`): Micropub's own scopes.
+	// Micropub alone (`$lib/server/site-tools/micropub-mcp`): Micropub's own scopes.
 	'/micropub/mcp': AUTH_SCOPES.filter((scope) => scope !== 'profile')
 };
 

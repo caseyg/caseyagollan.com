@@ -65,7 +65,7 @@ test('address rules refuse special ranges and allow ordinary ones beside them', 
 });
 
 test('a picture saved by a plain http address is asked for over https', async () => {
- const { viewImage } = await import('../src/lib/server/chat/view-image');
+ const { viewImage } = await import('../src/lib/server/site-tools/view-image');
  let asked = '';
  const png = new Uint8Array([137, 80, 78, 71]);
  const image = await viewImage('http://images.example/a.png', { origin: 'https://caseyagollan.com/', fetcher: async (url) => { asked = url; return new Response(png, { headers: { 'content-type': 'image/png' } }); } });

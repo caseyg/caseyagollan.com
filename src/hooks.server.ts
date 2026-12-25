@@ -1,7 +1,5 @@
 import type { Handle } from '@sveltejs/kit';
 import { forbiddenForm } from '$lib/server/form-origin';
-import { CHAT_OWNER_ONLY } from '$lib/chat';
-import { isOwnerRequest } from '$lib/server/chat/identity';
 import { withOwnerHint } from '$lib/server/owner-hint';
 import { withSecurityHeaders } from '$lib/server/security-headers';
 import { renamedTagPath } from '$lib/server/tag-redirect';
@@ -28,11 +26,6 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 	if (pathname === '/api/tables' || pathname.startsWith('/api/tables/')) {
 		return Response.json({ error: 'Tables moved to sandtable.place.' }, { status: 410, headers: { 'cache-control': 'no-store' } });
-	}
-	// Chat is owner-only for now: everyone else finds nothing there.
-	if (CHAT_OWNER_ONLY && (pathname === '/chat' || pathname.startsWith('/chat/'))) {
-		const env = (event.platform?.env ?? {}) as NonNullable<App.Platform['env']>;
-		if (!(await isOwnerRequest(event.request, env).catch(() => false))) return new Response('Not found', { status: 404, headers: { 'cache-control': 'private, no-store' } });
 	}
 	return withSecurityHeaders(event.request, withOwnerHint(event.request, await resolve(event)));
 };
