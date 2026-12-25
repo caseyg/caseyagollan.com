@@ -3,7 +3,7 @@ import { isComposerKind, type ComposerFields, type ComposerKind } from '../../co
 import { ProtocolError } from './auth';
 import type { createDraftStore, DraftListing, DraftSummary, StoredDraft } from './composer';
 import type { Json } from './document';
-import { draftFromFront, draftFromMarkdown, draftTitle, draftToFront, type Draft } from './draft-file';
+import { draftFromFront, draftTitle, draftToFront, type Draft } from './draft-file';
 
 /*
  * Composer drafts on the Otso drafts hub (otso-run/otso, packages/otso-drafts-hub): each draft
@@ -14,7 +14,9 @@ import { draftFromFront, draftFromMarkdown, draftTitle, draftToFront, type Draft
  *
  * The document's fields, as every Otso writer lays them out: `id` (the draft's UUID), `type`
  * and every string in `meta` are scalar strings; `title` and `body` are text; `meta` holds every
- * other front matter key; `created` and `modified` are milliseconds; `deleted` is a boolean.
+ * other front matter key; `created` and `modified` are milliseconds; `deleted` is a boolean;
+ * `position` is where the draft was moved to in Casey's own order of drafts, a number that
+ * leaves `modified` alone, so moving a draft isn't an edit.
  */
 
 export interface DraftDoc {
@@ -26,6 +28,8 @@ export interface DraftDoc {
 	created?: number;
 	modified?: number;
 	deleted?: boolean;
+	/** Where the draft is in Casey's own order once it was moved there: milliseconds, highest first (`src/lib/draft-order.ts`). */
+	position?: number;
 }
 type Doc = Automerge.Doc<DraftDoc>;
 
@@ -73,6 +77,29 @@ export function draftFromDoc(doc: Doc, id: string): Draft {
 	const created = iso(doc.created), updated = iso(doc.modified) || created;
 	return { ...draft, id, created, updated };
 }
+
+/** Where a draft stands in Casey's own order: where it was moved to, else when it was made. */
+export function placeOf(doc: Doc): number | undefined {
+	const at = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+	return at(doc.position) ?? (at(doc.created) && doc.created! > 0 ? doc.created : undefined);
+}
+
+/** A hub document as a line of the drafts list, or nothing when the list leaves it out (deleted, posted, an app's pending edits to a post). */
+export function summaryFromDoc(doc: Doc, id: string): DraftSummary | null {
+	if (doc.deleted === true) return null;
+	let draft: Draft;
+	try { draft = draftFromDoc(doc, id); }
+	catch {
+		const type = str(doc.type) || 'note';
+		if (!isComposerKind(type)) return null;
+		return { id, kind: type, title: str(doc.title) || draftTitle(type, {}), updated: iso(doc.modified), ...placed(doc) };
+	}
+	// Pending edits to a published post are an app's business, as on GitHub.
+	if (draft.extra?.edits) return null;
+	return { id, kind: draft.kind, title: draft.title, updated: iso(doc.modified) || draft.updated, ...hubTags(draft.fields.category), ...placed(doc) };
+}
+
+const placed = (doc: Doc) => { const position = placeOf(doc); return position === undefined ? {} : { position }; };
 
 /** Strings as scalars, everything else as it is, the way the apps store `meta`. */
 function scalars(value: Json): unknown {
@@ -188,6 +215,13 @@ export function createHubDraftStore(hub: ReturnType<typeof hubClient>, github: G
 	const now = () => (dependencies.now?.() ?? new Date()).getTime();
 	const uuid = () => (dependencies.uuid?.() ?? crypto.randomUUID()).toUpperCase();
 
+	async function loadHub(id: string): Promise<Doc | null> {
+		const bytes = await hub.document(id);
+		if (!bytes) return null;
+		try { return Automerge.load<DraftDoc>(bytes); }
+		catch { throw new ProtocolError(503, 'temporarily_unavailable', 'The drafts hub sent a draft that could not be read.'); }
+	}
+
 	async function readHub(id: string): Promise<StoredDraft | null> {
 		const bytes = await hub.document(id);
 		if (!bytes) return null;
@@ -228,11 +262,9 @@ export function createHubDraftStore(hub: ReturnType<typeof hubClient>, github: G
 			const live = summaries.filter(item => !item.deleted).sort((a, b) => b.modified - a.modified).slice(0, 100);
 			const fromHub = await Promise.all(live.map(async item => {
 				try {
-					const markdown = await hub.markdown(item.id);
-					const draft = markdown ? draftFromMarkdown(item.id, markdown) : undefined;
-					// Pending edits to a published post are an app's business, as on GitHub.
-					if (!draft || draft.extra?.edits) return [];
-					return [{ id: item.id, kind: draft.kind, title: draft.title, updated: iso(item.modified), ...hubTags(draft.fields.category) }];
+					const doc = await loadHub(item.id);
+					const line = doc && summaryFromDoc(doc, item.id);
+					return line ? [line] : [];
 				} catch {
 					if (!isComposerKind(item.type)) return [];
 					return [{ id: item.id, kind: item.type as ComposerKind, title: item.title || draftTitle(item.type as ComposerKind, {}), updated: iso(item.modified) }];
@@ -266,6 +298,29 @@ export function createHubDraftStore(hub: ReturnType<typeof hubClient>, github: G
 		async remove(stored: StoredDraft): Promise<void> {
 			if (stored.document) await hub.remove(stored.draft.id);
 			else await github.remove(stored);
+		},
+		/** One hub draft as the list shows it, read fresh: for the drafts page as other devices change drafts. Null when it's gone from the list. */
+		async summary(id: string): Promise<DraftSummary | null> {
+			if (!HUB_DRAFT_ID.test(id.toUpperCase())) return null;
+			const doc = await loadHub(id.toUpperCase());
+			return doc ? summaryFromDoc(doc, id.toUpperCase()) : null;
+		},
+		/**
+		 * Moves drafts in Casey's own order: writes each one's new `position` and nothing else, the
+		 * way the apps do, so `modified` stays and a move elsewhere at the same time is kept too.
+		 */
+		async place(positions: Record<string, number>): Promise<void> {
+			const time = now();
+			await Promise.all(Object.entries(positions).map(async ([raw, position]) => {
+				const id = raw.toUpperCase();
+				if (!HUB_DRAFT_ID.test(id) || !Number.isFinite(position)) return;
+				const doc = await loadHub(id);
+				if (!doc || doc.deleted === true || doc.position === position) return;
+				const next = Automerge.change(doc, { message: 'Move on caseyagollan.com', time: Math.floor(time / 1000) }, target => {
+					(target as Record<string, unknown>).position = new Automerge.Float64(position);
+				});
+				await hub.merge(id, Automerge.saveSince(next, Automerge.getHeads(doc)));
+			}));
 		}
 	};
 }

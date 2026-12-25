@@ -10,12 +10,14 @@ export const prerender = false;
 /**
  * The owner's drafts, wherever each is kept: the private drafts repository (composer, Quill,
  * Otso) and the content repository (marked draft on main, or on an open pull request). The
- * composer's close button comes here. `?owner=demo` off production lists sample drafts.
+ * composer's close button comes here. `?owner=demo` off production lists sample drafts. With the
+ * drafts hub, the page keeps Casey's own order of drafts and follows changes made on other devices
+ * (`/api/drafts/order`, `src/lib/drafts-events.ts`).
  */
 export const load: PageServerLoad = async ({ request, url, platform, setHeaders }) => {
 	setHeaders(COMPOSER_HEADERS);
 	if (url.hostname !== 'caseyagollan.com' && url.searchParams.get('owner') === 'demo') {
-		return { signedIn: true as const, demo: true, csrf: '', drafts: DEMO_DRAFTS, draftsError: '', content: Promise.resolve([] as IndexItem[]) };
+		return { signedIn: true as const, demo: true, hub: false, csrf: '', drafts: DEMO_DRAFTS, draftsError: '', content: Promise.resolve([] as IndexItem[]) };
 	}
 	// Where publishing is off, as on previews, there are no drafts to list: ask to sign in.
 	if (!publishingConfig(platform?.env)) return { signedIn: false as const };
@@ -33,5 +35,7 @@ export const load: PageServerLoad = async ({ request, url, platform, setHeaders 
 	// Streamed: the private drafts show while GitHub is read for the content repository's.
 	const content = listContentDrafts(context.config, fetch, bundledDraftPaths())
 		.then(({ drafts: found }) => found.map(contentDraftItem), () => [] as IndexItem[]);
-	return { signedIn: true as const, demo: false, csrf: context.session.csrf, drafts, draftsError, content };
+	// Only the drafts hub keeps Casey's own order and says when drafts change.
+	const hub = !!context.drafts && 'place' in context.drafts;
+	return { signedIn: true as const, demo: false, hub, csrf: context.session.csrf, drafts, draftsError, content };
 };

@@ -19,6 +19,10 @@
 	];
 </script>
 
+<script lang="ts">
+	let ordered = $state(DEMO_DRAFTS);
+</script>
+
 <!-- /posts: every post, a line each under its year, with a search field and a chip per type. "#indieweb" searches tags. -->
 <Story name="Posts" args={{ items: posts, label: 'Posts', filters: true, years: true }} />
 
@@ -29,6 +33,19 @@
 			{#if item.draftId}<DraftMenu {item} ondelete={() => {}} onmove={() => {}} />{/if}
 		{/snippet}
 	</PostIndex>
+</Story>
+
+ <!-- /posts/edit/ with the drafts hub: "Your own order" drags a draft by its grip (or Space on the grip, then arrows), as the Otso apps order them; the pull request's draft has no place to keep and stays put. Tag chips list only drafts with every tag picked. -->
+<Story asChild name="Drafts in your own order">
+	<PostIndex items={ordered} label="Drafts" filters tagFilter sortable order="own" onplace={(positions) => { ordered = ordered.map((item) => (item.draftId && positions[item.draftId] !== undefined ? { ...item, position: positions[item.draftId] } : item)); }}>
+		{#snippet action(item)}
+			{#if item.draftId}<DraftMenu {item} ondelete={() => {}} onmove={() => {}} />{/if}
+		{/snippet}
+	</PostIndex>
+</Story>
+
+<Story asChild name="Drafts by tag">
+	<PostIndex items={DEMO_DRAFTS} label="Drafts" filters tagFilter sortable tags={['apps']} />
 </Story>
 
 <Story name="Searched" args={{ items: posts, label: 'Posts', filters: true, years: true, query: 'indieweb' }} />

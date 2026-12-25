@@ -7,8 +7,45 @@
 	import { DraftActions, DraftMenu } from '$lib/components/posts';
 	import { Notice, PageHeader } from '$lib/components/ui';
 	import { mergeDrafts, type IndexItem } from '$lib/post-index';
+	import { watchDrafts } from '$lib/drafts-events';
+	import { invalidateAll } from '$app/navigation';
 
 	let { data }: { data: PageData } = $props();
+
+	// The private drafts, kept in step with the drafts hub: a draft another device moves, adds,
+	// retitles, retags or deletes changes here too.
+	let drafts = $state<IndexItem[]>([]);
+	$effect.pre(() => { drafts = data.signedIn ? [...data.drafts] : []; });
+	let orderError = $state('');
+	const live = $derived(data.signedIn && data.hub && !data.draftsError);
+	$effect(() => {
+		if (!live) return;
+		const due = new Map<string, ReturnType<typeof setTimeout>>();
+		const refresh = (id: string) => {
+			clearTimeout(due.get(id));
+			due.set(id, setTimeout(() => { due.delete(id); void reread(id); }, 300));
+		};
+		// Changes made while the socket was down: list everything again.
+		const stop = watchDrafts({ onchange: refresh, onreconnect: () => void invalidateAll() });
+		return () => { stop(); due.forEach(clearTimeout); };
+	});
+	async function reread(id: string) {
+		const answer = await fetch(`/api/drafts/order?id=${encodeURIComponent(id)}`, { headers: { accept: 'application/json' } }).catch(() => undefined);
+		if (!answer?.ok) return;
+		const { item } = (await answer.json()) as { item: IndexItem | null };
+		const rest = drafts.filter((one) => one.draftId?.toUpperCase() !== id);
+		drafts = item ? [...rest, item] : rest;
+	}
+	/** Moves drafts in Casey's own order here at once, then on the hub; on failure the hub's order comes back. */
+	async function place(positions: Record<string, number>) {
+		drafts = drafts.map((item) => item.draftId && positions[item.draftId] !== undefined ? { ...item, position: positions[item.draftId] } : item);
+		if (!data.signedIn || data.demo) return;
+		orderError = '';
+		const answer = await fetch('/api/drafts/order', { method: 'POST', headers: { 'content-type': 'application/json', 'x-csrf-token': data.csrf }, body: JSON.stringify({ positions }) }).catch(() => undefined);
+		if (answer?.ok) return;
+		orderError = ((await answer?.json().catch(() => null)) as { error?: string } | null)?.error ?? 'The drafts hub couldn’t be reached.';
+		await Promise.all(Object.keys(positions).map(reread));
+	}
 
 	let content = $state<IndexItem[]>([]);
 	$effect(() => {
@@ -19,9 +56,10 @@
 		return () => { current = false; };
 	});
 	let removed = $state<string[]>([]);
-	const items = $derived(data.signedIn ? mergeDrafts(data.drafts, content).filter((item) => !removed.includes(item.key)) : []);
+	const items = $derived(data.signedIn ? mergeDrafts(drafts, content).filter((item) => !removed.includes(item.key)) : []);
 	let query = $state('');
 	let kinds = $state<string[]>([]);
+	let tags = $state<string[]>([]);
 
 	let actions = $state<DraftActions>();
 	// Sample drafts change on the page only.
@@ -47,7 +85,8 @@
 		<!-- Full page loads: a composer draft must open the form from the draft. -->
 		<div data-sveltekit-reload>
 			{#if data.draftsError}<Notice tone="error">{data.draftsError}</Notice>{/if}
-			<PostIndex items={shown} label="Drafts" filters sortable bind:query bind:kinds>
+			{#if orderError}<Notice tone="error">{orderError}</Notice>{/if}
+			<PostIndex items={shown} label="Drafts" filters tagFilter sortable bind:query bind:kinds bind:tags onplace={place}>
 				{#snippet action(item)}
 					{#if item.draftId}<DraftMenu {item} ondelete={(one) => actions?.remove(one)} onmove={(one, kind) => actions?.move(one, kind)} />{/if}
 				{/snippet}

@@ -4,7 +4,9 @@
 	import TextField from '../ui/TextField.svelte';
 	import ToggleChip from '../ui/ToggleChip.svelte';
 	import ChoiceMenu from '../ui/ChoiceMenu.svelte';
-	import { byYear, filterIndex, INDEX_ORDERS, kindCounts, kindIcon, kindLabel, sortIndex, keepOrder, keptOrder, type IndexItem, type IndexOrder } from '$lib/post-index';
+	import SortableList from '../ui/SortableList.svelte';
+	import { moving } from '$lib/draft-order';
+	import { activeTags, byYear, filterIndex, indexPlaces, INDEX_ORDERS, kindCounts, kindIcon, kindLabel, placeId, sortIndex, tagCounts, keepOrder, keptOrder, type IndexItem, type IndexOrder } from '$lib/post-index';
 
 	interface Props {
 		/** The lines to list, newest first. */
@@ -29,9 +31,18 @@
 		sortable?: boolean;
 		/** The order chosen, remembered in this browser; `edited` keeps the items as given. */
 		order?: IndexOrder;
+		/** Show the tag filter: a chip per tag the items have, most used first. */
+		tagFilter?: boolean;
+		/** Tags chosen in the tag filter: only items with every one of them are listed. */
+		tags?: string[];
+		/**
+		 * Lets items with a `position` be dragged in "Your own order" by a grip: called with the new
+		 * positions a move gives, by draft id (usually one; more when drafts sat too close to fit between).
+		 */
+		onplace?: (positions: Record<string, number>) => unknown;
 	}
 
-	let { items, label, query = $bindable(''), kinds = $bindable([]), filters = false, years = false, current, action, autofocus = false, sortable = false, order = $bindable('edited') }: Props = $props();
+	let { items, label, query = $bindable(''), kinds = $bindable([]), filters = false, years = false, current, action, autofocus = false, sortable = false, order = $bindable('edited'), tagFilter = false, tags = $bindable([]), onplace }: Props = $props();
 
 	// The order chosen is kept in this browser, and restored once the page is running.
 	let restored = false;
@@ -42,9 +53,32 @@
 		keepOrder(chosen);
 	});
 
-	const shown = $derived(filterIndex(sortable ? sortIndex(items, order) : items, query, kinds));
+	const picked = $derived(activeTags(tags, items));
+	const shown = $derived(filterIndex(sortable ? sortIndex(items, order) : items, query, kinds, picked));
 	const counts = $derived(filters ? kindCounts(items) : []);
+	const tagged = $derived(tagFilter ? tagCounts(items) : []);
 	const groups = $derived(years ? byYear(shown) : [{ year: '', items: shown }]);
+	// In the own order, lines are dragged by a grip; only drafts the order keeps (on the drafts hub) can move.
+	const arranging = $derived(sortable && order === 'own' && !!onplace && !years);
+	const byKey = $derived(new Map(shown.map((item) => [item.key, item])));
+	const locked = $derived(shown.filter((item) => item.position === undefined).map((item) => item.key));
+
+	/** A line was dropped among the lines shown: place it between its new neighbours, which a search or filter may have left others between. */
+	function dropped(next: string[], key: string) {
+		const item = byKey.get(key);
+		if (!item || item.position === undefined) return;
+		const at = next.indexOf(key);
+		const above = byKey.get(next[at - 1] ?? ''), below = byKey.get(next[at + 1] ?? '');
+		const movable = new Set(items.filter((one) => one.position !== undefined).map(placeId));
+		const changes = moving(placeId(item), above && placeId(above), below && placeId(below), indexPlaces(items));
+		const kept = Object.fromEntries(Object.entries(changes).filter(([id]) => movable.has(id)));
+		if (Object.keys(kept).length) onplace?.(kept);
+	}
+	function pickTag(tag: string, on: boolean) {
+		const fold = (one: string) => one.toLowerCase();
+		const rest = picked.filter((one) => fold(one) !== fold(tag));
+		tags = on ? [...rest, tag] : rest;
+	}
 
 	const DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 	const FULL = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
@@ -60,8 +94,9 @@
 
 <!--
 	A concise list of posts or drafts: a line each, a search field over it, and optionally a chip
-	per post type. /posts lists every post with it, /posts/edit/ and the composer's Drafts menu the
-	drafts. Filtering happens as you type; an empty result is an empty list.
+	per post type and per tag. /posts lists every post with it, /posts/edit/ and the composer's Drafts
+	menu the drafts. Filtering happens as you type; an empty result is an empty list. In "Your own
+	order" with `onplace`, each line has a grip to drag it (or Space to pick it up), as in the Otso apps.
 -->
 <div class="post-index">
 	<div class="tools">
@@ -77,26 +112,40 @@
 				{/each}
 			</div>
 		{/if}
+		{#if tagged.length}
+			<div class="kinds" role="group" aria-label="Tags">
+				{#each tagged as [tag, count] (tag.toLowerCase())}
+					<ToggleChip bind:pressed={() => picked.some((one) => one.toLowerCase() === tag.toLowerCase()), (on) => pickTag(tag, on)}><Icon name="hash" size={14} />{tag}<span class="count">{count}</span></ToggleChip>
+				{/each}
+			</div>
+		{/if}
 	</div>
-	<div class="lines" class:full={!years} aria-label={label} role="region">
-		{#each groups as group (group.year)}
-			<section class:year={years}>
-				{#if years && group.year}<h3>{group.year}</h3>{/if}
-				<ul>
-					{#each group.items as item (item.key)}
-						<li class:current={item.key === current}>
-							<a href={item.href}>
-								<time datetime={item.date || undefined}>{dated(item.date)}</time>
-								<Icon name={kindIcon(item.kind)} size={16} />
-								<span class="title">{item.title}</span>
-								{#if item.note}<span class="note">{item.note}</span>{/if}
-							</a>
-							{#if action}{@render action(item)}{/if}
-						</li>
-					{/each}
-				</ul>
-			</section>
-		{/each}
+	{#snippet line(item: IndexItem)}
+		<a href={item.href}>
+			<time datetime={item.date || undefined}>{dated(item.date)}</time>
+			<Icon name={kindIcon(item.kind)} size={16} />
+			<span class="title">{item.title}</span>
+			{#if item.note}<span class="note">{item.note}</span>{/if}
+		</a>
+		{#if action}{@render action(item)}{/if}
+	{/snippet}
+	<div class="lines" class:full={!years} class:arranging aria-label={label} role="region">
+		{#if arranging}
+			<SortableList {label} order={shown.map((item) => item.key)} {locked} name={(key) => byKey.get(key)?.title} onorder={dropped}>
+				{#snippet item(key)}{@const one = byKey.get(key)}{#if one}<div class="line" class:current={key === current}>{@render line(one)}</div>{/if}{/snippet}
+			</SortableList>
+		{:else}
+			{#each groups as group (group.year)}
+				<section class:year={years}>
+					{#if years && group.year}<h3>{group.year}</h3>{/if}
+					<ul>
+						{#each group.items as item (item.key)}
+							<li class:current={item.key === current}>{@render line(item)}</li>
+						{/each}
+					</ul>
+				</section>
+			{/each}
+		{/if}
 	</div>
 </div>
 
@@ -113,8 +162,9 @@
 	section + section { margin-top: var(--space-3); }
 	h3 { position: sticky; top: 0; z-index: 1; margin: 0; padding: var(--space-1) var(--space-2); background: var(--bg-primary); color: var(--text-muted); font-size: var(--fs-xs); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }
 	ul { margin: 0; padding: 0; list-style: none; }
-	li { display: flex; align-items: center; gap: var(--space-1); border-radius: var(--radius-sm); }
-	li.current { background: var(--surface-1); }
+	li, .line { display: flex; align-items: center; gap: var(--space-1); border-radius: var(--radius-sm); }
+	.line { flex: 1; min-width: 0; }
+	li.current, .line.current { background: var(--surface-1); }
 	a { display: flex; flex: 1; align-items: baseline; gap: var(--space-2); min-width: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); color: inherit; font-size: var(--fs-sm); line-height: var(--lh-snug); text-decoration: none; }
 	a:hover { background: var(--surface-2); }
 	a :global(svg) { flex: none; align-self: center; color: var(--text-muted); }

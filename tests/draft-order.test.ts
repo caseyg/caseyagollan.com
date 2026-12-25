@@ -1,0 +1,53 @@
+import { describe, expect, test } from 'bun:test';
+import { moving, sortedPlaces } from '../src/lib/draft-order';
+import { changedDraft } from '../src/lib/drafts-events';
+import { activeTags, filterIndex, indexPlaces, sortIndex, tagCounts, type IndexItem } from '../src/lib/post-index';
+
+const places = [{ id: 'a', position: 3000 }, { id: 'b', position: 2000 }, { id: 'c', position: 1000 }];
+
+describe('Casey’s own order of drafts, as the Otso apps keep it', () => {
+	test('highest first, ties by id whatever the case', () => {
+		expect(sortedPlaces([{ id: 'b', position: 1 }, { id: 'A', position: 1 }, { id: 'c', position: 2 }]).map(place => place.id)).toEqual(['c', 'A', 'b']);
+	});
+
+	test('a move writes one position between the new neighbours', () => {
+		expect(moving('c', 'a', 'b', places)).toEqual({ c: 2500 });
+		expect(moving('a', 'c', undefined, places)).toEqual({ a: 0 });
+		expect(moving('c', undefined, 'a', places, 100)).toEqual({ c: 3001 });
+		expect(moving('c', undefined, 'a', places, 9999)).toEqual({ c: 9999 });
+	});
+
+	test('neighbours that leave no room spread out the drafts around', () => {
+		const close = [{ id: 'a', position: 2 }, { id: 'b', position: 2.001 }, { id: 'c', position: 1 }];
+		const changes = moving('c', 'b', 'a', close);
+		const after = sortedPlaces(close.map(place => ({ ...place, position: changes[place.id] ?? place.position })));
+		expect(after.map(place => place.id)).toEqual(['b', 'c', 'a']);
+	});
+
+	test('a neighbour the list doesn’t know moves nothing', () => {
+		expect(moving('a', 'zzz', undefined, places)).toEqual({});
+	});
+});
+
+const item = (key: string, extra: Partial<IndexItem> = {}): IndexItem => ({ key, href: '#', kind: 'note', title: key, date: '', draftId: key, ...extra });
+
+describe('the drafts list in the own order, and by tags', () => {
+	test('hub drafts by position, others where they were last saved', () => {
+		const items = [item('x', { position: 10 }), item('y', { position: Date.parse('2026-01-02') }), { ...item('pr'), draftId: undefined, date: '2026-01-01' }];
+		expect(sortIndex(items, 'own').map(one => one.key)).toEqual(['y', 'pr', 'x']);
+		expect(indexPlaces(items).find(place => place.id === 'pr')?.position).toBe(Date.parse('2026-01-01'));
+	});
+
+	test('tags are counted once each, most used first, and every picked one must match', () => {
+		const items = [item('one', { tags: ['Otso', 'apps'] }), item('two', { tags: ['otso'] }), item('three', { tags: ['ai', 'https://example.com/person'] })];
+		expect(tagCounts(items)).toEqual([['Otso', 2], ['ai', 1], ['apps', 1]]);
+		expect(filterIndex(items, '', [], ['OTSO']).map(one => one.key)).toEqual(['one', 'two']);
+		expect(filterIndex(items, '', [], ['otso', 'apps']).map(one => one.key)).toEqual(['one']);
+		expect(activeTags(['gone', 'ai'], items)).toEqual(['ai']);
+	});
+
+	test('the hub’s change notices name the draft', () => {
+		expect(changedDraft(JSON.stringify({ type: 'changed', draft: { id: 'abc' } }))).toBe('ABC');
+		expect(changedDraft('pong')).toBeUndefined();
+	});
+});
