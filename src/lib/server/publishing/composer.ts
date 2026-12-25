@@ -10,7 +10,8 @@ import type { PublishingConfig } from './micropub';
 import { ownerMicropub } from './post-editor';
 
 export interface MicropubEntry { type: string[]; properties: Properties; 'mp-slug'?: string[]; 'mp-syndicate-to'?: string[] }
-export interface DraftSummary { id: string; kind: ComposerKind; title: string; updated: string; tags?: string[] }
+/** `position`: where a drafts-hub draft stands in Casey's own order (`src/lib/draft-order.ts`); other drafts have none. */
+export interface DraftSummary { id: string; kind: ComposerKind; title: string; updated: string; tags?: string[]; position?: number }
 
 /** A draft's tags, from its comma-separated category field. */
 export const draftTags = (fields: ComposerFields | undefined) => tags(fields?.category);

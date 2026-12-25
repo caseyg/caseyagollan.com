@@ -199,4 +199,13 @@ describe('drafts live socket', () => {
 			[`https://drafts.example/v1/drafts/${ID}/sync`, 'websocket', 'Bearer site-token', null]
 		]);
 	});
+
+	test('passes the owner’s drafts list socket to the hub’s change notices', async () => {
+		const { env: signedIn, hubRequests } = env(true);
+		expect((await draftLiveSocket(request('/new/live/drafts'), signedIn)).status).toBe(502);
+		expect(hubRequests.map(one => [one.url, one.headers.get('Authorization')])).toEqual([['https://drafts.example/v1/drafts/events', 'Bearer site-token']]);
+		const { env: visitor, hubRequests: none } = env(false);
+		expect((await draftLiveSocket(request('/new/live/drafts'), visitor)).status).toBe(403);
+		expect(none).toEqual([]);
+	});
 });

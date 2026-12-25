@@ -72,6 +72,41 @@ function setup(now = '2026-12-15T16:00:00Z') {
 }
 
 describe('drafts on the Otso drafts hub', () => {
+	test('a draft sits in the own order where a device moved it, else where it was made', async () => {
+		const { hub, store } = setup();
+		const first = await store.save('note', { content: 'First', format: 'markdown' });
+		const second = await store.save('note', { content: 'Second', format: 'markdown' });
+		await hub.edit(second.id, doc => { doc.position = 5; });
+		const lines = await store.list();
+		expect(lines.find(line => line.id === first.id)?.position).toBe(Date.parse('2026-12-15T16:00:00Z'));
+		expect(lines.find(line => line.id === second.id)?.position).toBe(5);
+		expect((await store.summary(second.id.toLowerCase()))?.position).toBe(5);
+	});
+
+	test('moving a draft writes its position alone, the way the apps do', async () => {
+		const { hub, store } = setup();
+		const saved = await store.save('note', { content: 'Somewhere', format: 'markdown', category: 'later' });
+		const before = (await hub.room(saved.id)).doc;
+		await store.place({ [saved.id.toLowerCase()]: 1234.5, 'not-a-draft': 3 });
+		const doc = (await hub.room(saved.id)).doc as DraftDoc;
+		expect(doc.position).toBe(1234.5);
+		expect(doc.modified).toBe(before.modified);
+		expect(String(doc.body)).toBe('Somewhere');
+		expect(await store.summary(saved.id)).toEqual({ id: saved.id, kind: 'note', title: 'Somewhere', updated: '2026-12-15T16:00:00.000Z', tags: ['later'], position: 1234.5 });
+		// A whole number is still written as a float, as the apps write it.
+		await store.place({ [saved.id]: 2000 });
+		expect(((await hub.room(saved.id)).doc as DraftDoc).position).toBe(2000);
+	});
+
+	test('a deleted draft has no line and is not moved', async () => {
+		const { hub, store } = setup();
+		const saved = await store.save('note', { content: 'Gone', format: 'markdown' });
+		await hub.edit(saved.id, doc => { doc.deleted = true; });
+		expect(await store.summary(saved.id)).toBeNull();
+		await store.place({ [saved.id]: 99 });
+		expect(((await hub.room(saved.id)).doc as DraftDoc).position).toBeUndefined();
+	});
+
 	test('a new draft is a hub document laid out as the apps lay it out', async () => {
 		const { hub, store } = setup();
 		const saved = await store.save('article', { name: 'Unfinished Thoughts', content: 'Half a thought', category: 'one, two', format: 'markdown', 'syndicate-to': ['https://caseyagollan.com/syndication/mastodon'] });
@@ -87,7 +122,7 @@ describe('drafts on the Otso drafts hub', () => {
 		// The hub's own snapshot of it: the apps' Markdown and file name.
 		expect(path(room.doc, room.id, 'drafts')).toBe('drafts/unfinished-thoughts-00000001.md');
 		expect(markdown(room.doc, room.id)).toBe('---\ntype: article\ntitle: "Unfinished Thoughts"\ntags: ["one", "two"]\nsyndicate-to: ["https://caseyagollan.com/syndication/mastodon"]\nfields:\n  "p3k-content-type": "text/markdown"\n---\n\nHalf a thought\n');
-		expect(await store.list()).toEqual([{ id: saved.id, kind: 'article', title: 'Unfinished Thoughts', updated: '2026-12-15T16:00:00.000Z', tags: ['one', 'two'] }]);
+		expect(await store.list()).toEqual([{ id: saved.id, kind: 'article', title: 'Unfinished Thoughts', updated: '2026-12-15T16:00:00.000Z', tags: ['one', 'two'], position: Date.parse('2026-12-15T16:00:00Z') }]);
 		const loaded = (await store.read(saved.id.toLowerCase()))!;
 		expect(loaded.draft.id).toBe(saved.id);
 		expect(loaded.sha).toBe(saved.sha);
