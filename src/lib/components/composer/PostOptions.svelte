@@ -27,6 +27,11 @@
 		 * empty leaves it to the post's marks. Sent as `ai-attribution`. Leave out to hide the rows.
 		 */
 		attribution?: string;
+		/**
+		 * Whether visitors may scrub through the post's versions on its page. Sent as
+		 * `version-history` (`true` or `false`). Leave out to hide the row.
+		 */
+		history?: boolean;
 		/** Whether the post's words carry marks an unwritten statement would be worked out from. */
 		marked?: boolean;
 		/**
@@ -36,7 +41,7 @@
 		open?: boolean;
 	}
 
-	let { format = $bindable(), source = $bindable(), headline = $bindable(), slug = $bindable(), suggestedSlug = '', published = $bindable(), timeZone, attribution = $bindable(), marked = false, open = $bindable() }: Props = $props();
+	let { format = $bindable(), source = $bindable(), headline = $bindable(), slug = $bindable(), suggestedSlug = '', published = $bindable(), timeZone, attribution = $bindable(), history = $bindable(), marked = false, open = $bindable() }: Props = $props();
 
 	const ID = $props.id();
 
@@ -134,6 +139,14 @@
 						{:else}
 							<Button size="sm" onclick={setDate}>Now</Button>
 						{/if}
+					{/snippet}
+				</Row>
+			{/if}
+			{#if history !== undefined}
+				<Row title="Version history">
+					{#snippet action()}
+						<Switch bind:checked={history} aria-label="Version history" />
+						<input type="hidden" name="version-history" value={history ? 'true' : 'false'} />
 					{/snippet}
 				</Row>
 			{/if}

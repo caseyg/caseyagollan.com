@@ -4,7 +4,7 @@
 	import PostInteractions from './PostInteractions.svelte';
 	import { POST_TYPE_EMOJI, POST_TYPE_PLURALS } from '$lib/posts-types';
 	import { formatRelativeDate, formatAbsoluteDate } from '$lib/utils/formatDate';
-	import { onMount } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import { ownerSignedIn } from '$lib/owner';
 	import { ARENA_PROFILE } from '$lib/arena';
 
@@ -25,9 +25,11 @@
 		ai?: string;
 		/** The links out and counts follow the date, where the right edge would set them beside something else. */
 		packed?: boolean;
+		/** A control for the post's versions (`PostHistory`'s button), set before the owner's edit link. */
+		history?: Snippet;
 	}
 
-	let { type, date = '', year, showInteractions = true, permalink, syndication = [], showType = true, category, activeTag, indexActivities, action, ai, packed = false }: Props = $props();
+	let { type, date = '', year, showInteractions = true, permalink, syndication = [], showType = true, category, activeTag, indexActivities, action, ai, packed = false, history }: Props = $props();
 
 	function getCategories(cat: string | string[] | undefined): string[] {
 		if (!cat) return [];
@@ -90,11 +92,12 @@
 		{/each}
 		{#if ai}<span class="ai"><AiLabel statement={ai} look="beside" /></span>{/if}
 	</div>
-	{#if showInteractions || editHref}
+	{#if showInteractions || editHref || history}
 		<div class="meta-group meta-secondary">
 			{#if showInteractions}
 				<PostInteractions url={permalink} syndication={metaSyndication} />
 			{/if}
+			{@render history?.()}
 			<!-- The owner's edit link closes the row at its right edge, as an emoji like the links beside it. -->
 			{#if editHref}<Chip href={editHref} size="sm" class="edit-post" rel="nofollow" title="Edit this post" aria-label="Edit this post">✏️</Chip>{/if}
 		</div>

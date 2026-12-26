@@ -28,6 +28,8 @@
 	import SocialCopies from '$lib/components/composer/SocialCopies.svelte';
 	import { SHARED_COPY_FIELD, copiesFromFields, copyField, copyNetworks, copyTextFromHtml } from '$lib/social-copies';
 	import PostOptions from '$lib/components/composer/PostOptions.svelte';
+	import ComposerHistory from '$lib/components/composer/ComposerHistory.svelte';
+	import { VERSION_HISTORY, historyShown, type PostVersion } from '$lib/post-history';
 	import { Notice, Page, PageHeader, CheckboxGroup, TagsField, ToggleChip } from '$lib/components/ui';
 	import { parseTags } from '$lib/tag-list';
 	import type { ActionData, PageData } from './$types';
@@ -100,6 +102,11 @@
 	let children = $state<string[]>((initial.children as string[] | undefined)?.length ? initial.children as string[] : ['']);
 	let legs = $state<LegFields[]>((initial.legs as LegFields[] | undefined)?.length ? initial.legs as LegFields[] : [emptyLeg()]);
 	let rating = $state(value('rating'));
+	// Whether visitors may scrub the post's versions once it is published, by its type unless set.
+	let versionHistory = $state(untrack(() => historyShown(data.kind, { [VERSION_HISTORY]: value(VERSION_HISTORY) || undefined })));
+	// A saved draft's versions, behind the history button; an earlier one is drawn in place of the editor.
+	let showHistory = $state(false);
+	let viewingOld = $state(false);
 	// Optional fields stay out of sight until their icon is pressed, or they already hold a value.
 	let open = $state({
 		reply: startKind === 'note' && !!value('in-reply-to'), location: !!value('location'), tags: !!value('category'),
@@ -193,6 +200,17 @@
 	let live: LiveDraft | undefined;
 	let liveFor = '';
 	const titleField = () => document.querySelector<HTMLInputElement>('#composer input[name="name"]');
+	/** Puts an earlier version's title and words back in the form, kept and synced as if typed; Save draft keeps them. */
+	function restoreVersion(version: PostVersion) {
+		const title = titleField();
+		if (title && version.title !== undefined) { title.value = version.title; titled = titleOf(formEntries('composer')); }
+		if (version.format) format = version.format;
+		if (rich && richEditor) { content = version.content; richEditor.replace(version.content); }
+		else if (sourceField) sourceField.replace(version.content, () => 0);
+		else content = version.content;
+		keep.touch();
+		live?.touch();
+	}
 	async function goLive(id: string | undefined, version: string | undefined) {
 		if (!browser || !data.signedIn || !data.liveDrafts || !isHubDraft(id) || !version || liveFor === id) return;
 		live?.stop();
@@ -440,9 +458,9 @@
 
 			{#if kind === 'article' || kind === 'event' || kind === 'issue' || kind === 'collection' || kind === 'venue' || kind === 'recipe'}
 				{@const label = { event: 'Event name', issue: 'Issue title', collection: 'Collection title', venue: 'Venue name', recipe: 'Recipe name' }[kind as string] ?? 'Title'}
-				<input class="title" name="name" value={value('name')} placeholder={label} aria-label={label} required autocomplete="off" />
+				<input class="title" name="name" hidden={viewingOld} value={value('name')} placeholder={label} aria-label={label} required autocomplete="off" />
 			{:else if kind === 'audio'}
-				<input class="title small" name="name" value={value('name')} placeholder="Title (optional)" aria-label="Title" autocomplete="off" />
+				<input class="title small" name="name" hidden={viewingOld} value={value('name')} placeholder="Title (optional)" aria-label="Title" autocomplete="off" />
 			{:else if kind === 'checkin'}
 				<input class="title" name="venue-name" value={value('venue-name')} placeholder="Where are you?" aria-label="Where you are" required autocomplete="off" />
 			{:else if isCiteKind(kind)}
@@ -456,7 +474,7 @@
 					<label class="mini">Minutes<input name="duration" type="number" min="1" step="1" inputmode="numeric" value={value('duration')} /></label>
 				</div>
 			{:else if kind === 'bookmark'}
-				<input class="title small" name="name" value={value('name')} placeholder="Title" aria-label="Title" autocomplete="off" />
+				<input class="title small" name="name" hidden={viewingOld} value={value('name')} placeholder="Title" aria-label="Title" autocomplete="off" />
 			{:else if kind === 'food' || kind === 'drink'}
 				<input class="title" name="food-name" value={value('food-name')} placeholder={kind === 'food' ? 'What did you eat?' : 'What did you drink?'} aria-label={kind === 'food' ? 'What you ate' : 'What you drank'} required autocomplete="off" />
 			{/if}
@@ -555,11 +573,12 @@
 				<span class="add"><Button variant="quiet" icon="plus" onclick={() => legs.push(emptyLeg())}>Add leg</Button></span>
 			{/if}
 
+			{#if draft}<ComposerHistory source={{ draft: draft.id }} bind:open={showHistory} bind:viewing={viewingOld} onrestore={restoreVersion} timeZone={data.timeZone} />{/if}
 			{#if hasContent}
 				{#if rich && Editor}
-					<div class="rich"><Editor bind:this={richEditor} bind:value={content} label="Content" bare upload={inText && hasPhotos ? send : undefined} attach={kind === 'photo' && hasPhotos ? files => void upload(files, 'photo') : undefined} bind:uploading={placing} onerror={message => { uploadError = message; }} bind:mainImage={() => (kind === 'article' ? featured : undefined), src => { featured = src ?? ''; }} /></div>
+					<div class="rich" hidden={viewingOld}><Editor bind:this={richEditor} bind:value={content} label="Content" bare upload={inText && hasPhotos ? send : undefined} attach={kind === 'photo' && hasPhotos ? files => void upload(files, 'photo') : undefined} bind:uploading={placing} onerror={message => { uploadError = message; }} bind:mainImage={() => (kind === 'article' ? featured : undefined), src => { featured = src ?? ''; }} /></div>
 				{/if}
-				<div hidden={rich}>
+				<div hidden={rich || viewingOld}>
 					<MarkdownSource bind:this={sourceField} links={format === 'markdown'} bind:value={content} label="Content" placeholder={PLACEHOLDERS[kind]} rows={kind === 'article' ? 12 : 4} mono={format !== 'text'} long={kind === 'article'} upload={inText && hasPhotos ? send : undefined} attach={kind === 'photo' && hasPhotos ? files => void upload(files, 'photo') : undefined} bind:uploading={placing} onerror={message => { uploadError = message; }} />
 				</div>
 			{/if}
@@ -613,7 +632,7 @@
 			<div class="panel" hidden={!open.tags}>
 				<TagsField label="Tags" icon="hash" id="field-tags" name="category" bind:value={tags} suggestions={knownTags} placeholder="Add tags" />
 			</div>
-			<PostOptions bind:this={postOptions} bind:open={open.options} bind:format={() => (hasContent ? format : undefined), next => { if (next) format = next; }} bind:source={() => (Editor && hasContent ? source : undefined), next => { source = !!next; }} headline={kind === 'review' ? value('name') : undefined} slug={value('slug')} {suggestedSlug} published={value('published')} timeZone={data.timeZone} attribution={hasContent ? value('ai-attribution') : undefined} />
+			<PostOptions bind:this={postOptions} bind:open={open.options} bind:format={() => (hasContent ? format : undefined), next => { if (next) format = next; }} bind:source={() => (Editor && hasContent ? source : undefined), next => { source = !!next; }} headline={kind === 'review' ? value('name') : undefined} slug={value('slug')} {suggestedSlug} published={value('published')} timeZone={data.timeZone} attribution={hasContent ? value('ai-attribution') : undefined} bind:history={versionHistory} />
 
 			{#if copies}
 				<div class="panel" hidden={!open.copies}>
@@ -644,6 +663,7 @@
 				{#if hasLocation}<Button variant="icon" icon="pin" label="Add location" pressed={open.location || !!location} onclick={() => reveal('location', 'field-location')} />{/if}
 				<Button variant="icon" icon="hash" label="Add tags" pressed={open.tags || !!tags.length} onclick={() => reveal('tags', 'field-tags')} />
 				<Button variant="icon" icon="sliders" label="Slug, date and format" pressed={open.options} {...postOptions?.trigger} />
+				{#if draft}<Button variant="icon" icon="history" label="Version history" pressed={showHistory} onclick={() => { showHistory = !showHistory; }} />{/if}
 				{#snippet end()}
 				{#if data.syndication.length && kind !== 'like' && kind !== 'repost'}
 					<CheckboxGroup layout="row" label="Also post to" name="syndicate-to" bind:value={syndicateTo}>

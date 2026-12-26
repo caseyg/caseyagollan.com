@@ -5,7 +5,7 @@
 	import HCard from '$lib/components/HCard.svelte';
 	import { fediverseHandle } from '$lib/identity';
 	import { jsonLdScript, postJsonLd } from '$lib/json-ld';
-	import { PostsLayout, DateArchiveHeader, PostMeta, PostTitle, PostContent, PostMedia, PostDetails, NoteCard, RespondBar } from '$lib/components/posts';
+	import { PostsLayout, DateArchiveHeader, PostMeta, PostTitle, PostContent, PostMedia, PostDetails, NoteCard, RespondBar, PostHistory } from '$lib/components/posts';
 
 	import { getPostAction } from '$lib/utils/post-details';
 	import { renderContentSync } from '$lib/utils/renderContent';
@@ -67,28 +67,34 @@
 		<PostMedia photos={lead.above} lead />
 		{#each lead.within as picture (picture.url)}<data class="u-featured" value={picture.url}></data>{/each}
 
-		<PostMeta
-			type={data.post.type}
-			date={data.post.date}
-			{permalink}
-			syndication={data.post.syndication}
-			category={data.post.category}
-			action={getPostAction(data.post)}
-			{ai}
-		/>
+		<!-- An article's versions can be scrubbed through (`PostHistory`); the slider swaps the title and words. -->
+		<PostHistory post={data.post}>
+			{#snippet children(shown, history)}
+				<PostMeta
+					type={data.post.type}
+					date={data.post.date}
+					{permalink}
+					syndication={data.post.syndication}
+					category={data.post.category}
+					action={getPostAction(data.post)}
+					{ai}
+					{history}
+				/>
 
-		<PostTitle post={data.post} context="page" />
+				<PostTitle post={shown} context="page" />
 
-		{#if data.post.type === 'note' || data.post.type === 'reply'}
-			<PostDetails post={data.post} />
-			<NoteCard post={data.post} />
-		{:else}
-			<PostMedia photos={lead.above.length || lead.within.length ? undefined : data.post.photo} videos={data.post.video} audio={data.post.audio} />
-			<PostDetails post={data.post} />
-			{#if data.post.summary}<p class="p-summary">{data.post.summary}</p>{/if}
+				{#if data.post.type === 'note' || data.post.type === 'reply'}
+					<PostDetails post={data.post} />
+					<NoteCard post={shown} />
+				{:else}
+					<PostMedia photos={lead.above.length || lead.within.length ? undefined : data.post.photo} videos={data.post.video} audio={data.post.audio} />
+					<PostDetails post={data.post} />
+					{#if shown.summary}<p class="p-summary">{shown.summary}</p>{/if}
 
-			<PostContent content={data.post.content} format={data.post.contentFormat} stated={data.post.properties?.['ai-attribution']} />
-		{/if}
+					<PostContent content={shown.content} format={shown.contentFormat} stated={data.post.properties?.['ai-attribution']} />
+				{/if}
+			{/snippet}
+		</PostHistory>
 
 		<RespondBar url="https://caseyagollan.com{permalink}" title={data.post.title} syndication={data.post.syndication} />
 

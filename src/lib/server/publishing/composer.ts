@@ -1,3 +1,4 @@
+import { VERSION_HISTORY, historyValue } from '../../post-history';
 import { LEG_KEYS, isCiteKind, type ComposerFields, type ComposerKind, type LegFields } from '../../composer-kinds';
 export { fieldsFromForm } from '../../composer-kinds';
 import { attributionParts } from '../../authorship';
@@ -228,6 +229,9 @@ export function entryFromFields(kind: ComposerKind, fields: ComposerFields, time
 	// The post's AI Attribution statement, when one was written in the options.
 	const stated = typeof fields['ai-attribution'] === 'string' ? fields['ai-attribution'].trim().replace(/\s+/g, ' ') : '';
 	if (attributionParts(stated)) set('ai-attribution', stated);
+	// Whether visitors may scrub the post's versions, kept only when it isn't the type's default.
+	const history = fields[VERSION_HISTORY];
+	if (history === 'true' || history === 'false') set(VERSION_HISTORY, historyValue(kind, history === 'true'));
 	const category = tags(fields.category);
 	if (category.length) properties.category = category;
 	const photos = list(fields.photo), alts = list(fields['photo-alt']);
@@ -286,6 +290,8 @@ export function fieldsFromProperties(kind: ComposerKind, properties: Properties)
 	if (typeof content === 'string') { fields.content = content; fields.format = properties['p3k-content-type']?.[0] === 'text/markdown' ? 'markdown' : 'text'; }
 	else if (content && typeof content === 'object' && !Array.isArray(content) && typeof content.html === 'string') { fields.content = content.html; fields.format = 'html'; }
 	put('category', list(properties.category).join(', '));
+	const history = properties[VERSION_HISTORY]?.[0];
+	if (history === true || history === 'true' || history === false || history === 'false') fields[VERSION_HISTORY] = String(history);
 	for (const key of ['name', 'summary', 'featured', 'in-reply-to', 'bookmark-of', 'like-of', 'repost-of', 'rsvp', 'read-status', 'yield']) put(key, one(properties[key]));
 	const photos = (properties.photo ?? []).map(photo => typeof photo === 'string' ? { url: photo, alt: '' } : photo && typeof photo === 'object' && !Array.isArray(photo) && typeof photo.value === 'string' ? { url: photo.value, alt: typeof photo.alt === 'string' ? photo.alt : '' } : undefined).filter(photo => !!photo);
 	if (photos.length) { fields.photo = photos.map(photo => photo.url); fields['photo-alt'] = photos.map(photo => photo.alt); }
