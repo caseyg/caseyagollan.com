@@ -5,6 +5,7 @@
 
 	import { ownerTagUses } from '$lib/owner-tag-uses';
 	import type { TagUse } from '$lib/tag-tree';
+	import { getPostPermalink } from '$lib/posts-types';
 
 	let { data }: { data: PageData } = $props();
 	// Drafts kept anywhere, for the owner: the build counts only the content repository's.
@@ -13,6 +14,8 @@
 		void ownerTagUses().then((answer) => (uses = answer));
 	});
 	const children = $derived(uses ? data.children.map((child) => ({ ...child, drafts: uses![child.key]?.drafts ?? child.drafts })) : data.children);
+	// What `?owner=demo` can put on the outline: the page's own posts.
+	const demoCandidates = $derived(data.postsByDay.flatMap(([, posts]) => posts).map((post) => ({ ref: getPostPermalink(post), title: post.title || post.slug, href: getPostPermalink(post) })));
 	const summary = $derived(data.description.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200));
 </script>
 
@@ -30,6 +33,6 @@
 		{#snippet pinned()}{#if data.feeds.feeds.length}<FeedMenu feeds={data.feeds.feeds} scope="#{data.name}" />{/if}{/snippet}
 		<TagIntro name={data.name} description={data.description} {children} />
 	</DropdownArchiveHeader>
-	<TagSeriesLive tag={data.name} lines={data.outline} />
+	<TagSeriesLive tag={data.name} lines={data.outline} {demoCandidates} />
 	<PostFeed postsByDay={data.postsByDay} activeTag={data.tag} />
 </PostsLayout>
