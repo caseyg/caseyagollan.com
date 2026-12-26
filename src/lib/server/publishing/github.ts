@@ -33,6 +33,8 @@ function validatePath(path: string): void {
 	if (path === 'pages/home/graph.md') return;
 	// How the tags are organized and described, saved from /tags/edit. Three deep, so no post reader takes it for a post.
 	if (path === 'pages/tags/tags.md') return;
+	// Tags' outlines (series), saved from the tag pages; kept apart from tags.md, as deep.
+	if (path === 'pages/tags/outlines.md') return;
 	const match = path.match(/^([^/]+)\/(\d{4})-(\d{2})-(\d{2})-(.+)\.md$/u);
 	if (!match || !folders.has(match[1]) || /[%?#]/.test(path) || !validPostParams({
 		year: match[2], month: match[3], day: match[4], slug: match[5]
