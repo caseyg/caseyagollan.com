@@ -329,7 +329,17 @@
 		if (live && !liveSettled) {
 			event.preventDefault();
 			const form = event.currentTarget as HTMLFormElement, submitter = event.submitter as HTMLElement | null;
-			void live.settle().then(() => tick()).then(() => { liveSettled = true; form.requestSubmit(submitter); liveSettled = false; });
+			failure = '';
+			void live.settle().then(() => tick())
+				// A form asked to submit while its submit event is still being handled ignores the ask, so it waits for a task of its own.
+				.then(() => new Promise(resolve => setTimeout(resolve)))
+				.then(() => {
+					liveSettled = true;
+					try { form.requestSubmit(submitter); } finally { liveSettled = false; }
+					// A field the browser points out stops it; anything else that stops it is said here.
+					if (!submitting && form.checkValidity()) failure = 'The post could not be sent. What you wrote is kept; try again.';
+				})
+				.catch(() => { failure = 'The post could not be sent. What you wrote is kept; try again.'; });
 			return;
 		}
 		keep.flush();
