@@ -1,6 +1,6 @@
 import type { RequestHandler } from './$types';
 import { getAllPosts, tagsWithPages } from '$lib/posts';
-import { cleanOutline, hideDraft, outlineFor, outlinesHold, refFromHillKey, sameRef, showDraft, withOutline } from '$lib/tag-outline';
+import { cleanOutline, draftRef, hideDraft, outlineFor, outlinesHold, refFromHillKey, sameRef, showDraft, withOutline } from '$lib/tag-outline';
 import { tagKey, tagName, tagSpeller } from '$lib/tag-tree';
 import { TAG_TREE } from '$lib/data/tag-tree';
 import { changeTagOutlines, ownerOutline, readTagOutlines } from '$lib/server/tag-outline';
@@ -8,6 +8,7 @@ import { bundledDraftPaths } from '$lib/server/bundled-drafts';
 import { ProtocolError } from '$lib/server/publishing/auth';
 import { draftStore } from '$lib/server/publishing/composer-route';
 import { publishingConfig } from '$lib/server/publishing/config';
+import { readPostingSettings } from '$lib/server/publishing/posting-settings';
 import { listContentDrafts } from '$lib/server/publishing/content-drafts';
 import { editorSession, validateEditorSubmission } from '$lib/server/publishing/syndication-editor';
 
@@ -71,6 +72,18 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 	if (!config) return Response.json({ error: 'Outlines can’t be saved here.' }, { status: 503, headers: PRIVATE });
 	const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
 	try {
+		// A line typed into the outline becomes a new article draft carrying the series' tag; the page puts it on the outline.
+		if (body.action === 'new') {
+			const tag = tagName(body.tag);
+			const title = typeof body.title === 'string' ? body.title.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
+			const store = draftStore(env);
+			if (!tag || !title) return Response.json({ error: 'Name the draft.' }, { status: 400, headers: PRIVATE });
+			if (!store) return Response.json({ error: 'Drafts can’t be saved here.' }, { status: 503, headers: PRIVATE });
+			const { format } = await readPostingSettings(env?.PUBLISHING_STATE);
+			const saved = await store.save('article', { name: title, category: tagSpeller(TAG_TREE)(tag), format });
+			const ref = draftRef(saved.id);
+			return Response.json({ candidate: { ref, title, href: `/new/article/?draft=${encodeURIComponent(saved.id)}`, draft: true } }, { headers: PRIVATE });
+		}
 		if (body.action === 'show' || body.action === 'hide') {
 			const ref = refFromHillKey(typeof body.key === 'string' ? body.key : '');
 			if (!ref) return Response.json({ error: 'That isn’t a draft.' }, { status: 400, headers: PRIVATE });

@@ -2,6 +2,7 @@
 	import ActionMenu, { type ActionItem } from '../ui/ActionMenu.svelte';
 	import Button from '../ui/Button.svelte';
 	import Icon from '../ui/Icon.svelte';
+	import InlineForm from '../ui/InlineForm.svelte';
 	import SortableTree, { type TreeReorderRow } from '../ui/SortableTree.svelte';
 	import { MAX_OUTLINE_DEPTH, removeEntry, sameRef, type OutlineCandidate, type OutlineLine } from '$lib/tag-outline';
 
@@ -13,9 +14,28 @@
 		/** Names the tree for assistive technology. */
 		label?: string;
 		onlines?: (lines: OutlineLine[]) => void;
+		/** Starts a draft with this title carrying the tag, answering it to put on the outline, or an error. */
+		oncreate?: (title: string) => Promise<OutlineCandidate | string>;
 	}
 
-	let { lines, candidates = [], label = 'Outline', onlines }: Props = $props();
+	let { lines, candidates = [], label = 'Outline', onlines, oncreate }: Props = $props();
+
+	let fresh = $state('');
+	let creating = $state(false);
+	let failure = $state('');
+	async function create(title: string) {
+		if (!title || !oncreate || creating) return;
+		creating = true;
+		failure = '';
+		const made = await oncreate(title);
+		creating = false;
+		if (typeof made === 'string') {
+			failure = made;
+			return;
+		}
+		fresh = '';
+		onlines?.([...lines, { ref: made.ref, title: made.title, depth: 0, ...(made.href ? { href: made.href } : {}), draft: true }]);
+	}
 
 	// Lines taken off stay offered, so a removal can be put back.
 	let removed = $state<OutlineCandidate[]>([]);
@@ -84,6 +104,9 @@
 				<span class="remove" {@attach ownPress}><Button variant="icon" size="sm" icon="close" label="Take off the outline" onclick={() => remove(key)} /></span>
 			{/snippet}
 		</SortableTree>
+	{/if}
+	{#if oncreate}
+		<InlineForm label="New draft" name="title" hideLabel placeholder="New draft" buttonLabel="Add" busyLabel="Adding…" busy={creating} error={failure} bind:value={fresh} onsubmit={(title) => create(title)} />
 	{/if}
 	{#if items.length}
 		<div class="add"><ActionMenu label="Add" icon="plus" {items} onaction={add} /></div>

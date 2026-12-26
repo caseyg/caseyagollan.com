@@ -15,16 +15,18 @@
 		fresh?: boolean;
 		/** Sample drafts kept on the page, for Storybook. */
 		demo?: boolean;
+		/** Only the drafts on this tag's outline: one series' hill. */
+		tag?: string;
 	}
 
-	let { audience = 'everyone', currentKey, compact = false, collapsible = false, listOpen = false, fresh = false, demo = false }: Props = $props();
+	let { audience = 'everyone', currentKey, compact = false, collapsible = false, listOpen = false, fresh = false, demo = false, tag }: Props = $props();
 
 	const session = new DraftHillSession();
 	const OPEN_KEY = 'draft-hill-open';
 	let open = $state(false);
 	onMount(() => {
 		try { open = localStorage.getItem(OPEN_KEY) === '1'; } catch { /* Folded, as it starts. */ }
-		void session.load(fresh, demo);
+		void session.load(fresh, demo, tag);
 	});
 	function remember(next: boolean) {
 		open = next;

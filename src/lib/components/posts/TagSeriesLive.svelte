@@ -5,6 +5,7 @@
 	import Notice from '../ui/Notice.svelte';
 	import TagSeries from './TagSeries.svelte';
 	import TagSeriesEditor from './TagSeriesEditor.svelte';
+	import DraftHillLive from './DraftHillLive.svelte';
 	import { ownerSignedIn } from '$lib/owner';
 	import type { OutlineCandidate, OutlineLine } from '$lib/tag-outline';
 
@@ -87,6 +88,19 @@
 		}
 	}
 
+	/** A new draft carrying the tag, from a title typed into the outline. */
+	async function create(title: string): Promise<OutlineCandidate | string> {
+		if (demo || !canSave) return { ref: `draft:demo-${Date.now()}`, title, draft: true };
+		try {
+			const response = await fetch('/api/tags/outline', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: JSON.stringify({ action: 'new', tag, title }) });
+			const answer = (await response.json().catch(() => ({}))) as { error?: string; candidate?: OutlineCandidate };
+			if (!response.ok || !answer.candidate) return answer.error ?? 'The draft wasn’t started. Try again in a moment.';
+			return answer.candidate;
+		} catch {
+			return 'The draft wasn’t started. Try again in a moment.';
+		}
+	}
+
 	// Leaving with the outline still being arranged: it goes now.
 	function flush() {
 		if (changed && canSave && !demo) void send(toSave, true).catch(() => {});
@@ -101,13 +115,14 @@
 <!-- A tag's outline on its page: as built for visitors; for the owner, read fresh and arranged in place. -->
 {#if editing}
 	<section class="tag-series-live" aria-label="Outline">
-		<TagSeriesEditor {lines} {candidates} label="Outline of #{tag}" onlines={(next) => (owned = next)} />
+		<TagSeriesEditor {lines} {candidates} label="Outline of #{tag}" onlines={(next) => (owned = next)} oncreate={create} />
 		{#if failure}<Notice tone="error">{failure}</Notice>{/if}
 		<div class="bar"><Button variant="primary" size="sm" disabled={saving} onclick={done}>{saving ? 'Saving…' : 'Done'}</Button></div>
 	</section>
 {:else if lines.length || owner}
 	<section class="tag-series-live" aria-label="Outline">
 		<TagSeries {lines} label="Outline of #{tag}" />
+		{#if lines.some((line) => line.draft)}<DraftHillLive {tag} collapsible {demo} />{/if}
 		{#if owner}<div class="bar"><Button variant="quiet" size="sm" icon="list-ordered" onclick={() => (editing = true)}>{lines.length ? 'Arrange' : 'Outline'}</Button></div>{/if}
 	</section>
 {/if}

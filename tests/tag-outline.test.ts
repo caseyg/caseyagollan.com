@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { cleanOutline, hideDraft, outlineFor, outlineLines, outlineRef, outlinesHold, refFromHillKey, removeEntry, replaceRef, showDraft, withOutline, type TagOutline } from '../src/lib/tag-outline';
+import { cleanOutline, hideDraft, seriesHillItems, seriesPlace, outlineFor, outlineLines, outlineRef, outlinesHold, refFromHillKey, removeEntry, replaceRef, showDraft, withOutline, type TagOutline } from '../src/lib/tag-outline';
 import { parseTagOutlinesFile, readTagOutlinesFile, tagOutlinesFile } from '../src/lib/tag-outline-file';
 
 const series: TagOutline[] = [
@@ -101,5 +101,37 @@ describe('outline rules', () => {
 			{ ref: 'draft:2f6c1a9e-0000-4000-8000-000000000001', title: 'What I miss', depth: 1, draft: true },
 			{ ref: '/tags/indieweb/', title: '#indieweb', depth: 0, draft: true }
 		]);
+	});
+});
+
+describe('series places', () => {
+	const lines = [
+		{ ref: '/a/', title: 'A', href: '/a/', depth: 0 },
+		{ ref: 'draft:b', title: 'B', depth: 1, draft: true },
+		{ ref: '/tags/x/', title: '#x', href: '/tags/x/', depth: 0 },
+		{ ref: '/c/', title: 'C', href: '/c/', depth: 1 },
+		{ ref: '/d/', title: 'D', href: '/d/', depth: 0 }
+	];
+
+	test('previous and next skip drafts and tag pages; the place counts drafts', () => {
+		expect(seriesPlace('Essays', lines, '/c')).toEqual({ tag: 'Essays', href: '/tags/essays/', place: 3, count: 4, previous: { title: 'A', href: '/a/' }, next: { title: 'D', href: '/d/' } });
+		expect(seriesPlace('Essays', lines, '/a/')).toMatchObject({ place: 1, next: { href: '/c/' } });
+		expect(seriesPlace('Essays', lines, '/a/')?.previous).toBeUndefined();
+		expect(seriesPlace('Essays', lines, '/elsewhere/')).toBeUndefined();
+	});
+});
+
+describe('a series hill', () => {
+	test('keeps only the outline’s drafts, in its order, none hidden', () => {
+		const items = [
+			{ key: 'c:one', x: 10, title: 'One', hidden: true },
+			{ key: 'c:other', x: 20, title: 'Other' },
+			{ key: 'p:/2026/12/01/two/', x: 30, title: 'Two' }
+		];
+		const entries = [
+			{ ref: '/2026/12/01/two', title: 'Two', depth: 0 },
+			{ ref: 'draft:one', title: 'One', depth: 1 }
+		];
+		expect(seriesHillItems(items, entries).map((item) => [item.key, item.hidden])).toEqual([['p:/2026/12/01/two/', false], ['c:one', false]]);
 	});
 });
