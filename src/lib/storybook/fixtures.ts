@@ -127,3 +127,11 @@ export const syndicatedThread: StoredMention[] = [
 	nativeReply(33, 'mastodon', 'Nia Shah', 'Love this one.'),
 	...threadReactions
 ];
+
+/** An article's versions, oldest first, as `/api/posts/history` gives them; the last is `article` itself. */
+export const articleVersions: import('$lib/post-history').PostVersion[] = [
+	{ id: 'a1', at: '2026-11-20T14:05:00Z', title: 'Making room', content: 'An introduction.' },
+	{ id: 'a2', at: '2026-11-21T09:40:00Z', title: 'Making room for experiments', content: 'An introduction to a longer piece about creative practice.\n\n## Start small\n\nTry something small.' },
+	{ id: 'a3', at: '2026-11-28T18:12:00Z', title: 'Making space for experimentation', content: 'An introduction to a longer piece about creative practice.\n\n## Start with curiosity\n\nTry something small and learn from it.' },
+	{ id: 'a4', at: '2026-12-02T11:30:00Z', title: article.title, content: article.content }
+];

@@ -61,3 +61,8 @@
 <Story asChild name="On a phone" globals={{ viewport: { value: 'mobile1' } }}>
 	<div style="max-width: 20rem"><PostOptions format="markdown" source={false} slug="a-long-slug-that-runs-past-the-edge-of-the-row" published="2026-12-03T11:26" timeZone="America/New_York" /></div>
 </Story>
+
+<!-- Whether visitors may scrub the post's versions on its page: on for articles unless turned off, off for other posts unless turned on. -->
+<Story asChild name="Version history">
+	<div style="max-width: 40rem"><PostOptions format="markdown" source={false} slug="" published="" timeZone="America/New_York" history /></div>
+</Story>

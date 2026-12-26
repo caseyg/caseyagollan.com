@@ -22,6 +22,8 @@
 	import { postAction } from '$lib/post-action';
 	import AttachedPhotos from '$lib/components/editor/AttachedPhotos.svelte';
 	import { Notice } from '$lib/components/ui';
+	import ComposerHistory from '$lib/components/composer/ComposerHistory.svelte';
+	import { VERSION_HISTORY, historyShown, historyValue, type PostVersion } from '$lib/post-history';
 	import type { EditorFields, EditorSource } from '$lib/server/publishing/post-editor';
 
 	interface Props {
@@ -90,8 +92,20 @@
 	const send = untrack(() => mediaUpload(csrf));
 	let placing = $state(0);
 	let uploadError = $state('');
-	let richEditor = $state<{ insertFiles: (files: File[]) => void }>();
-	let sourceField = $state<{ insertFiles: (files: File[]) => unknown }>();
+	let richEditor = $state<{ insertFiles: (files: File[]) => void; replace: (markdown: string) => void }>();
+	let sourceField = $state<{ insertFiles: (files: File[]) => unknown; replace: (text: string, move: (offset: number) => number) => void }>();
+	// The post's versions, scrubbed behind the history button; an earlier one is drawn in place of the editor.
+	let showHistory = $state(false);
+	let viewingOld = $state(false);
+	/** Puts an earlier version's title and words back in the form, to be saved as the next. */
+	function restoreVersion(version: PostVersion) {
+		if (version.title !== undefined) name = version.title;
+		if (version.format) format = version.format;
+		content = version.content;
+		if (rich && richEditor) richEditor.replace(version.content);
+		else sourceField?.replace(version.content, () => 0);
+	}
+	const postType = $derived(editor.path ? Object.entries(POST_TYPE_PLURALS).find(([, plural]) => plural === editor.path!.split('/')[0])?.[0] : undefined);
 	let imageInput: HTMLInputElement | undefined = $state();
 	function addPictures(files: FileList | null) {
 		if (!files?.length) return;
@@ -221,26 +235,29 @@
 	<input type="hidden" name="csrf" value={csrf} />
 	<input type="hidden" name="revision" value={revision} />
 	{#if !reaction}
-		<input class="title" class:small={!name && kindLabel !== 'article'} name="name" bind:value={name} placeholder={kindLabel === 'article' ? 'Title' : 'Title (optional)'} aria-label="Title" autocomplete="off" />
+		<input class="title" hidden={viewingOld} class:small={!name && kindLabel !== 'article'} name="name" bind:value={name} placeholder={kindLabel === 'article' ? 'Title' : 'Title (optional)'} aria-label="Title" autocomplete="off" />
 	{/if}
 	<FrontmatterProperties bind:properties bind:status bind:slug {savedSlug} {photos} address={base.slice(0, base.lastIndexOf('/', base.length - 2) + 1)} suggestedSlug={name} readOnly={editor.readOnly} published={editor.published} updated={editor.updated} />
 	<AttachedPhotos bind:photos />
+	{#if editor.path}<ComposerHistory source={{ path: editor.path, pr: editor.pull?.number }} bind:open={showHistory} bind:viewing={viewingOld} onrestore={restoreVersion} />{/if}
 	{#if rich && Editor}
-		<div class="rich"><Editor bind:this={richEditor} bind:value={content} label="Content" bare upload={reaction ? undefined : send} bind:uploading={placing} onerror={message => { uploadError = message; }} bind:mainImage={() => (picksMain ? properties.featured?.[0] ?? '' : undefined), src => { if (src) properties.featured = [src]; else { const { featured: _, ...rest } = properties; properties = rest; } }} /></div>
+		<div class="rich" hidden={viewingOld}><Editor bind:this={richEditor} bind:value={content} label="Content" bare upload={reaction ? undefined : send} bind:uploading={placing} onerror={message => { uploadError = message; }} bind:mainImage={() => (picksMain ? properties.featured?.[0] ?? '' : undefined), src => { if (src) properties.featured = [src]; else { const { featured: _, ...rest } = properties; properties = rest; } }} /></div>
 	{/if}
-	<div hidden={rich}>
+	<div hidden={rich || viewingOld}>
 		<MarkdownSource bind:this={sourceField} links={format === 'markdown'} bind:value={content} label="Content" placeholder={reaction ? 'Add a comment (optional)' : 'Write something'} rows={reaction ? 3 : 8} mono={format !== 'text'} upload={reaction ? undefined : send} bind:uploading={placing} onerror={message => { uploadError = message; }} />
 	</div>
 	{#if editor.convertedFromHtml}<p class="hint">This post was stored as HTML. It opens as Markdown, and saving stores it as Markdown.</p>
 	{:else if format === 'html'}<p class="hint">This post uses HTML that has no Markdown equivalent, so it stays HTML.</p>{/if}
 	<PostOptions bind:this={postOptions} bind:open={showOptions} bind:format bind:source={() => (Editor ? source : undefined), next => { source = !!next; }} marked={/<ai[\s>]/.test(content)}
-			bind:attribution={() => properties['ai-attribution']?.[0] ?? '', next => { if (next) properties['ai-attribution'] = [next]; else { const { 'ai-attribution': _, ...rest } = properties; properties = rest; } }} />
+			bind:attribution={() => properties['ai-attribution']?.[0] ?? '', next => { if (next) properties['ai-attribution'] = [next]; else { const { 'ai-attribution': _, ...rest } = properties; properties = rest; } }}
+			bind:history={() => historyShown(postType, properties), next => { const value = historyValue(postType, !!next); const { [VERSION_HISTORY]: _, ...rest } = properties; properties = value ? { ...rest, [VERSION_HISTORY]: [value] } : rest; }} />
 	<ComposerToolbar label="Post options">
 		{#if !reaction}
 			<Button variant="icon" icon="image" label="Add images or videos" onclick={() => imageInput?.click()} />
 			<input bind:this={imageInput} class="visually-hidden" tabindex="-1" type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/avif,video/mp4,video/quicktime,video/webm" multiple onchange={event => { addPictures(event.currentTarget.files); event.currentTarget.value = ''; }} />
 		{/if}
 		<Button variant="icon" icon="sliders" label="Format" pressed={showOptions} {...postOptions?.trigger} />
+		{#if editor.path}<Button variant="icon" icon="history" label="Version history" pressed={showHistory} onclick={() => { showHistory = !showHistory; }} />{/if}
 		{#snippet end()}<WritingCount text={content} />{/snippet}
 	</ComposerToolbar>
 </form>
