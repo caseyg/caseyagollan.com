@@ -13,6 +13,8 @@ import { validateEditorSubmission } from '$lib/server/publishing/syndication-edi
 import { composerDraftKey } from '$lib/draft-hill';
 import { draftTitle } from '$lib/server/publishing/draft-file';
 import { dropHillDraft } from '$lib/server/draft-hill';
+import { dropOutlineDraft, publishOutlineDraft } from '$lib/server/tag-outline';
+import { draftRef } from '$lib/tag-outline';
 
 export const prerender = false;
 
@@ -84,6 +86,7 @@ export const actions: Actions = {
 			if (intent !== 'publish') throw new ProtocolError(400, 'invalid_request', 'Choose Publish or Save draft.');
 			const location = await publishEntry(context.config, entryFromFields(kind, fields, context.config.timeZone));
 			let warning = '';
+			if (existing) await publishOutlineDraft(context.config, existing.draft.id, location, draftTitle(kind, fields));
 			if (existing && context.drafts) {
 				try { await context.drafts.remove(existing); await dropHillDraft(platform?.env?.PUBLISHING_STATE, composerDraftKey(existing.draft.id)); }
 				catch { warning = ' The draft could not be removed from the drafts repository; delete it from the drafts list.'; }
@@ -182,6 +185,7 @@ export const actions: Actions = {
 			const found = await context.drafts.read(values.get('id') ?? '');
 			if (found) await context.drafts.remove(found);
 			await dropHillDraft(platform?.env?.PUBLISHING_STATE, composerDraftKey(found?.draft.id ?? values.get('id') ?? ''));
+			if (found) await dropOutlineDraft(context.config, draftRef(found.draft.id));
 		} catch (cause) {
 			if (cause instanceof ProtocolError) return fail(cause.status, { message: cause.message });
 			throw cause;

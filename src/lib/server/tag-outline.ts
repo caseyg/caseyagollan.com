@@ -1,0 +1,141 @@
+import { TAG_OUTLINES } from '../data/tag-outlines';
+import { TAG_TREE } from '../data/tag-tree';
+import { getPostPermalink, type Post } from '../posts-types';
+import { getPostsByTag } from '../posts';
+import { draftRef, hideDraft, outlineLines, replaceRef, sameRef, type OutlineCandidate, type OutlineEntry, type OutlineLine, type TagOutline } from '../tag-outline';
+import { readTagOutlinesFile, TAG_OUTLINES_PATH, tagOutlinesFile } from '../tag-outline-file';
+import { tagChildren, tagKey, tagSpeller } from '../tag-tree';
+import { indexTitle } from './post-index';
+import { createGitHubStore, GitHubStoreError } from './publishing/github';
+import type { DraftSummary } from './publishing/composer';
+import type { ContentDraft } from './publishing/content-drafts';
+
+type Config = Parameters<typeof createGitHubStore>[0];
+type Fetcher = Parameters<typeof createGitHubStore>[1];
+
+/** The outlines as the content repository has them now; the build's copy if GitHub can't be read. */
+export async function readTagOutlines(config: Config | null | undefined, fetcher?: Fetcher): Promise<TagOutline[]> {
+	if (!config) return TAG_OUTLINES;
+	try {
+		const file = await createGitHubStore(config, fetcher).read(TAG_OUTLINES_PATH);
+		return file ? readTagOutlinesFile(file.content) : [];
+	} catch (cause) {
+		console.error('Tag outlines read error:', cause);
+		return TAG_OUTLINES;
+	}
+}
+
+/**
+ * Reads the outlines from the content repository, changes them and commits the file, which the site
+ * is next built from. Read again and tried once more when the file moved in between. Answers the
+ * outlines as saved and the commit, or no commit when nothing changed.
+ */
+export async function changeTagOutlines(config: Config, change: (outlines: TagOutline[]) => TagOutline[], message: string, fetcher?: Fetcher): Promise<{ outlines: TagOutline[]; commit: string | null }> {
+	const store = createGitHubStore(config, fetcher);
+	for (let attempt = 0; ; attempt++) {
+		const current = await store.read(TAG_OUTLINES_PATH);
+		const before = current ? readTagOutlinesFile(current.content) : [];
+		const outlines = change(before);
+		const markdown = outlines.length ? tagOutlinesFile(outlines) : '';
+		if ((current?.content ?? '') === markdown || (!current && !outlines.length)) return { outlines: before, commit: null };
+		try {
+			const { commit } = await store.write(TAG_OUTLINES_PATH, markdown || '\n', { ...(current ? { sha: current.sha } : {}), message });
+			return { outlines, commit };
+		} catch (cause) {
+			if (attempt || !(cause instanceof GitHubStoreError)) throw cause;
+		}
+	}
+}
+
+/** A page an outline can link: a post the build holds, or a tag's page. */
+export type OutlinePage = { title: string; href: string };
+
+/** The site's pages an outline can link, by `sameRef`. */
+export function outlinePages(posts: Post[], tags: Iterable<string>): Map<string, OutlinePage> {
+	const pages = new Map<string, OutlinePage>();
+	for (const post of posts) {
+		const href = getPostPermalink(post);
+		pages.set(sameRef(href), { title: indexTitle(post), href });
+	}
+	for (const tag of tags) {
+		const href = `/tags/${tagKey(tag)}/`;
+		pages.set(sameRef(href), { title: `#${tag}`, href });
+	}
+	return pages;
+}
+
+/** A tag's outline as visitors get it: published lines link, drafts show their working titles. */
+export function tagOutlineLines(tag: string, posts: Post[], tags: Iterable<string>, outlines = TAG_OUTLINES): OutlineLine[] {
+	const spell = tagSpeller(TAG_TREE);
+	const key = tagKey(spell(tag));
+	const entries = outlines.find((outline) => tagKey(spell(outline.tag)) === key)?.entries ?? [];
+	if (!entries.length) return [];
+	const pages = outlinePages(posts, tags);
+	return outlineLines(entries, (ref) => pages.get(sameRef(ref)));
+}
+
+/** Lower-case tags with an outline, whose pages exist even before any of their posts is published. */
+export function outlinedTags(outlines = TAG_OUTLINES): string[] {
+	const spell = tagSpeller(TAG_TREE);
+	return outlines.map((outline) => tagKey(spell(outline.tag)));
+}
+
+/**
+ * For the owner's view of a tag's outline: the lines with drafts' current titles and their editors'
+ * addresses, and everything carrying the tag that isn't on it yet, drafts first.
+ */
+export function ownerOutline(tag: string, entries: OutlineEntry[], posts: Post[], composer: DraftSummary[], content: ContentDraft[], tags: Iterable<string>): { lines: OutlineLine[]; candidates: OutlineCandidate[] } {
+	const spell = tagSpeller(TAG_TREE);
+	const key = tagKey(spell(tag));
+	const carries = (list: string[] | undefined) => (list ?? []).some((one) => tagKey(spell(one)) === key);
+	const drafts = new Map<string, OutlineCandidate>();
+	for (const draft of composer) drafts.set(draftRef(draft.id), { ref: draftRef(draft.id), title: draft.title, href: `/new/${draft.kind}/?draft=${encodeURIComponent(draft.id)}`, draft: true });
+	for (const draft of content) drafts.set(sameRef(draft.path), { ref: draft.path, title: draft.title, href: `${draft.path}edit/${draft.pull ? `?pr=${draft.pull.number}` : ''}`, draft: true });
+	const pages = outlinePages(posts, tags);
+	const lines = outlineLines(entries, (ref) => pages.get(sameRef(ref))).map((line) => {
+		const draft = drafts.get(sameRef(line.ref));
+		return line.draft && draft ? { ...line, title: draft.title || line.title, href: draft.href } : line;
+	});
+	const on = new Set(entries.map((entry) => sameRef(entry.ref)));
+	const tagged = getPostsByTag(posts, key);
+	const candidates: OutlineCandidate[] = [
+		...composer.filter((draft) => carries(draft.tags)).map((draft) => drafts.get(draftRef(draft.id))!),
+		...content.filter((draft) => carries(draft.tags)).map((draft) => drafts.get(sameRef(draft.path))!),
+		...tagChildren(TAG_TREE, key).flatMap((child) => pages.get(sameRef(`/tags/${tagKey(child.name)}/`)) ?? []).map((page) => ({ ref: page.href, title: page.title, href: page.href })),
+		...tagged.map((post) => pages.get(sameRef(getPostPermalink(post)))!).map((page) => ({ ref: page.href, title: page.title, href: page.href }))
+	].filter((candidate) => candidate && !on.has(sameRef(candidate.ref)));
+	return { lines, candidates };
+}
+
+/** The path of a published post's address, as an outline links it. */
+function pathOf(location: string): string {
+	try {
+		return new URL(location, 'https://caseyagollan.com').pathname;
+	} catch {
+		return '';
+	}
+}
+
+/**
+ * A composer draft published: its lines on tag outlines link to the post from now on. Nothing is
+ * committed when no outline holds it. Never throws: a draft published is published.
+ */
+export async function publishOutlineDraft(config: Config, id: string, location: string, title: string, fetcher?: Fetcher): Promise<void> {
+	const ref = draftRef(id);
+	const to = pathOf(location);
+	if (!to) return;
+	try {
+		await changeTagOutlines(config, (outlines) => replaceRef(outlines, ref, to, title), 'Link a published draft on its tag pages', fetcher);
+	} catch (cause) {
+		console.error('Tag outline publish error:', cause);
+	}
+}
+
+/** A draft deleted: its lines leave every outline. Never throws. */
+export async function dropOutlineDraft(config: Config, ref: string, fetcher?: Fetcher): Promise<void> {
+	try {
+		await changeTagOutlines(config, (outlines) => hideDraft(outlines, ref), 'Take a deleted draft off its tag pages', fetcher);
+	} catch (cause) {
+		console.error('Tag outline drop error:', cause);
+	}
+}
