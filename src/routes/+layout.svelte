@@ -8,6 +8,7 @@
 	import { SITE_IDENTITY } from '$lib/identity';
 	import { PUBLICATION_URI } from '$lib/atproto';
 	import { OPENSEARCH_PATH, OPENSEARCH_TITLE } from '$lib/opensearch';
+	import { SOCIALSPEC_FILES } from '$lib/socialspec';
 	import WikiPreviews from '$lib/components/wiki/WikiPreviews.svelte';
 	import AuthorTips from '$lib/components/AuthorTips.svelte';
 	import { onMount } from 'svelte';
@@ -44,6 +45,8 @@
 	{#each SITE_FEEDS as feed (feed.path)}
 		<link rel="alternate" type={feed.mime} title="Casey Gollan {feed.label}" href="{SITE_URL}{feed.path}" />
 	{/each}
+	<!-- SocialSpec (socialspec.org): the feeds Casey follows, as a blogroll; about.md and contact.vcf sit beside it. -->
+	<link rel="blogroll" type="text/xml" title="Casey Gollan follows" href="{SITE_URL}{SOCIALSPEC_FILES.following.path}" />
 	<!-- Lets a browser add site search as a search engine. -->
 	<link rel="search" type="application/opensearchdescription+xml" title={OPENSEARCH_TITLE} href="{SITE_URL}{OPENSEARCH_PATH}" />
 	<!-- IndieAuth -->

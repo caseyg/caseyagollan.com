@@ -1,0 +1,124 @@
+---
+title: Following
+---
+
+- [404 Media](https://www.404media.co/) <https://www.404media.co/rss/>
+- [A List Apart](https://alistapart.com/) <https://alistapart.com/main/feed/>
+- [Adam Wiggins](https://adamwiggins.com/) <https://adamwiggins.com/feed.rss>
+- [Aftermath](https://aftermath.site/) <https://aftermath.site/rss/>
+- [Alex Good](https://patternist.xyz/) <https://patternist.xyz/rss.xml>
+- [Alex Russell](https://infrequently.org/) <https://infrequently.org/feed/>
+- [Alexander Obenauer](https://alexanderobenauer.com/) <https://alexanderobenauer.com/assets/feed/rss.xml>
+- [Andrew Lisowski](https://hipstersmoothie.com/) <https://hipstersmoothie.com/rss.xml>
+- [Anil Dash](https://www.anildash.com/) <https://www.anildash.com/feed.xml>
+- [AT Protocol Developers](https://atproto.com/) <https://atproto.com/feed.xml>
+- [Atmosphere Community Cooperative](https://atmosphere.coop/) <https://atmosphere.coop/rss.xml>
+- [Automerge](https://automerge.org/) <https://automerge.org/index.xml>
+- [Barry Threw](https://barrythrew.com/) <https://barrythrew.com/feed.xml>
+- [Bastian Allgeier](https://bastianallgeier.com/) <https://bastianallgeier.com/feed>
+- [Behzod Sirjani](https://behzod.com/) <https://behzod.com/writing/feed.xml>
+- [Ben McCann](https://www.benmccann.com/) <https://www.benmccann.com/feed/>
+- [Bret Victor](https://worrydream.com/) <https://worrydream.com/feed.xml>
+- [bri watson](https://brimwats.com/) <https://brimwats.com/index.xml>
+- [Brian Lovin](https://brianlovin.com/) <https://brianlovin.com/writing/rss.xml>
+- [Buster Benson](https://busterbenson.com/) <https://busterbenson.com/atom.xml>
+- [Catalyst Cooperative](https://catalyst.coop/) <https://catalyst.coop/feed/>
+- [Charity Majors](https://charity.wtf/) <https://charity.wtf/feed>
+- [Chris Coyier](https://chriscoyier.net/) <https://chriscoyier.net/feed/>
+- [Clearleft](https://clearleft.com/) <https://clearleft.com/posts/rss.xml>
+- [Colin Fraser](https://colin-fraser.net/) <https://colin-fraser.net/index.xml>
+- [CortexFutura](https://www.cortexfutura.com/) <https://www.cortexfutura.com/rss-articles.xml>
+- [COYOTE](https://www.coyotemedia.org/) <https://www.coyotemedia.org/latest/rss/>
+- [Craig Mod](https://craigmod.com/) <https://craigmod.com/index.xml>
+- [dame](https://dame.is/) <https://dame.is/feed.xml>
+- [Dan Cederholm](https://simplebits.com/) <https://simplebits.com/rss>
+- [Dan McKinley](https://mcfunley.com/) <https://mcfunley.com/feed.xml>
+- [Daniel Roe](https://roe.dev/) <https://roe.dev/rss.xml>
+- [Daring Fireball](https://daringfireball.net/) <https://daringfireball.net/feeds/main>
+- [David Hoang](https://www.davidhoang.com/) <https://www.davidhoang.com/rss.xml>
+- [Eileen](https://bumble.blue/) <https://bumble.blue/feed.xml>
+- [Eleventy](https://www.11ty.dev/) <https://www.11ty.dev/blog/feed.xml>
+- [Enrico Sacchetti](https://theetrain.ca/) <https://theetrain.ca/rss.xml>
+- [Eric Meyer](https://meyerweb.com/) <https://meyerweb.com/eric/thoughts/rss2/full>
+- [Ethan Marcotte](https://ethanmarcotte.com/) <https://ethanmarcotte.com/wrote/feed.xml>
+- [Felix Salmon](https://www.felixsalmon.com/) <https://www.felixsalmon.com/feed/>
+- [Flancian](https://flancia.org/) <https://flancia.org/rss.xml>
+- [Frank Elavsky](https://www.frank.computer/) <https://www.frank.computer/feed.xml>
+- [Gary Chou](https://garychou.com/) <https://garychou.com/rss/>
+- [GitHub Next](https://githubnext.com/) <https://githubnext.com/rss.xml>
+- [Gregg Bernstein](https://gregg.io/) <https://gregg.io/feed.xml>
+- [Grove Research](https://groveresearch.com/) <https://groveresearch.com/rss.xml>
+- [Hell Gate](https://hellgatenyc.com/) <https://hellgatenyc.com/all-posts/rss/>
+- [Hugging Face](https://huggingface.co/) <https://huggingface.co/blog/feed.xml>
+- [Hypercritical](https://hypercritical.co/) <https://hypercritical.co/feeds/main>
+- [iA](https://ia.net/writer) <https://ia.net/feed>
+- [Ian Linkletter](https://linkletter.org/) <https://linkletter.org/feed/>
+- [Ingrid Burrington](https://lifewinning.com/) <http://lifewinning.com/feed.xml>
+- [Ink & Switch](https://www.inkandswitch.com/) <https://www.inkandswitch.com/index.xml>
+- [Jack Rusher](https://jackrusher.com/) <https://jackrusher.com/feed.xml>
+- [Jacky Zhao](https://jzhao.xyz/) <https://jzhao.xyz/index.xml>
+- [Jacob O'Bryant](https://obryant.dev/) <https://obryant.dev/feed.xml>
+- [Janna Bastow](https://www.simplybastow.com/) <https://www.simplybastow.com/feed/>
+- [Jason Knight](https://oneknightinproduct.com/) <https://feed.podbean.com/oneknightinproduct/feed.xml>
+- [Jaz](https://jazco.dev/) <https://jazco.dev/atom.xml>
+- [Jazz](https://jazz.tools/) <https://jazz.tools/rss.xml>
+- [Jonas Downey](https://jonas.do/) <https://jonas.do/feed.xml>
+- [Julia Angwin](https://juliaangwin.com/) <https://juliaangwin.com/feed/>
+- [Justin](https://just-be.dev/) <https://just-be.dev/rss.xml>
+- [Kirby CMS](https://getkirby.com/) <https://getkirby.com/releases.rss>
+- [Laurie Voss](https://seldo.com/) <https://seldo.com/rss.xml>
+- [Maggie Appleton](https://maggieappleton.com/) <https://maggieappleton.com/rss.xml>
+- [mandy brown](https://aworkinglibrary.com/) <https://aworkinglibrary.com/feed/index.xml>
+- [Marcin Wichary](https://aresluna.org/) <https://aresluna.org/main.rss>
+- [Mark Boulton](https://markboulton.co.uk/) <https://markboulton.co.uk/journal/feed/feed.xml>
+- [Martin Kleppmann](https://martin.kleppmann.com/) <https://feeds.feedburner.com/martinkl?format=xml>
+- [Martin Klepsch](https://martinklepsch.org/) <https://martinklepsch.org/atom.xml>
+- [Martin Paul Eve](https://eve.gd/) <https://eve.gd/feed/feed.atom>
+- [maya](https://maya.land/) <https://maya.land/feed.xml>
+- [McSweeney's](https://www.mcsweeneys.net/) <https://feeds.feedburner.com/mcsweeneys>
+- [meetar](https://fjord.style/) <https://fjord.style/feed.xml>
+- [Melissa Gira Grant](https://www.melissagiragrant.com/) <https://www.melissagiragrant.com/rss/>
+- [Michael Donohoe](https://donohoe.dev/) <https://donohoe.dev/feed>
+- [Michael Weinberg](https://michaelweinberg.org/) <https://michaelweinberg.org/feed.xml>
+- [Mike Davidson](http://mikeindustries.com/blog/) <https://mikeindustries.com/blog/feed>
+- [Nathan Schneider](https://nathanschneider.info/) <https://nathanschneider.info/feed/>
+- [Obsidian](https://obsidian.md/) <https://obsidian.md/feed.xml>
+- [Omar Rizwan](https://omar.website/) <https://omar.website/posts/index.xml>
+- [Open Web Advocacy](https://open-web-advocacy.org/) <https://open-web-advocacy.org/feed.xml>
+- [Paul Ford](https://ftrain.com/) <https://ftrain.com/feed.xml>
+- [Paul Frazee](https://www.pfrazee.com/) <https://www.pfrazee.com/feed.xml>
+- [Paul Robert Lloyd](https://paulrobertlloyd.com/) <https://paulrobertlloyd.com/feed.xml>
+- [Peter Merholz](https://www.peterme.com/) <https://www.peterme.com/feed/>
+- [Pirijan](https://pketh.org/) <https://pketh.org/feed.xml>
+- [ProPublica](https://www.propublica.org:443/) <https://www.propublica.org/feeds/propublica/main>
+- [Randall Munroe](https://xkcd.com/) <https://xkcd.com/atom.xml>
+- [React](https://react.dev/) <https://react.dev/rss.xml>
+- [Recurse Center](https://www.recurse.com/) <https://www.recurse.com/blog.rss>
+- [RedMonk](https://redmonk.com/) <https://redmonk.com/feed/>
+- [Rest of World](https://restofworld.org/) <https://restofworld.org/feed/latest>
+- [Ronen Tamari](https://ronentk.me/) <https://ronentk.me/index.xml>
+- [Sam Lavigne](https://lav.io/) <https://lav.io/index.xml>
+- [Sawyer Hood](https://www.sawyerhood.com/) <https://sawyerhood.com/rss.xml>
+- [Selin Jessa](https://selinjessa.com/) <https://selinjessa.com/rss.xml>
+- [ShopTalk Show](https://shoptalkshow.com/) <https://shoptalkshow.com/feed/podcast>
+- [Simon Willison](https://simonwillison.net/) <https://simonwillison.net/atom/everything/>
+- [Spencer Chang](https://spencer.place/) <https://spencer.place/rss.xml>
+- [Steph Ango](https://stephango.com/) <https://stephango.com/feed.xml>
+- [Steve Krouse](https://stevekrouse.com/) <https://stevekrouse.com/rss.xml>
+- [Structured Success](https://www.structuredsuccess.ca/) <https://www.structuredsuccess.ca/blog-feed.xml>
+- [Szymon Kaliski](https://szymonkaliski.com/) <https://szymonkaliski.com/feed.xml>
+- [Tech Won’t Save Us](https://techwontsave.us/) <https://feeds.buzzsprout.com/1004689.rss>
+- [Tech Workers Coalition](https://techworkerscoalition.org/) <https://techworkerscoalition.org/feed/blog.xml>
+- [Tejas Kumar](https://tej.as/) <https://tej.as/rss.xml>
+- [The Markup](https://themarkup.org/) <https://themarkup.org/feeds/rss.xml>
+- [The New Yorker](https://www.newyorker.com/) <https://www.newyorker.com/feed/rss>
+- [The Onion](https://theonion.com/) <https://theonion.com/feed/>
+- [The Workers' Observatory](https://workersobservatory.org/) <https://workersobservatory.org/feed.xml>
+- [Tim Disney](https://disnetdev.com/) <https://disnetdev.com/feed.xml>
+- [Tynan Purdy](https://tynanpurdy.com/) <https://tynanpurdy.com/rss.xml>
+- [Udara](https://udara.io/) <https://udara.io/rss.xml>
+- [Unbreaking](https://unbreaking.org/) <https://unbreaking.org/blog/feed.xml>
+- [Waxy.org](https://waxy.org/) <https://waxy.org/feed/>
+- [Yaak](https://yaak.app/) <https://yaak.app/rss.xml>
+- [Zach Leatherman](https://www.zachleat.com/) <https://www.zachleat.com/web/feed/>
+- [Zettlr](https://zettlr.com/) <https://zettlr.com/feed>

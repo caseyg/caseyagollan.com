@@ -33,6 +33,8 @@ const config = {
 		// The hook retains form-origin checks everywhere except the token-only Micropub API.
 		csrf: { trustedOrigins: ['*'] },
 		prerender: {
+			// The FollowSpec list is linked only from <head>, which the crawler doesn't follow.
+			entries: ['*', '/.well-known/following.opml'],
 			// Standard.site <link> tags name AT Protocol records (at://did:plc:…), which aren't pages to crawl.
 			handleInvalidUrl: ({ href, message }) => {
 				if (href.startsWith('at://')) return;

@@ -29,3 +29,9 @@
 /.well-known/site.standard.publication
   Content-Type: text/plain; charset=utf-8
   Access-Control-Allow-Origin: *
+
+# SocialSpec (socialspec.org): the prerendered FollowSpec list, readable from any origin. The
+# Worker serves about.md and contact.vcf with the same headers (src/lib/socialspec.ts).
+/.well-known/following.opml
+  Content-Type: text/x-opml; charset=utf-8
+  Access-Control-Allow-Origin: *
