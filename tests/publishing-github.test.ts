@@ -38,6 +38,13 @@ describe('publishing GitHub store', () => {
     expect(await store.read(path)).toEqual({ path, sha: 'original-sha', content: 'Hello 月 👋' });
   });
 
+  test('reads and writes the site files kept beside the posts', async () => {
+    for (const file of ['pages/tags/tags.md', 'pages/tags/outlines.md', 'pages/home/about.md']) {
+      expect(await createGitHubStore(config, async () => new Response(null, { status: 404 })).read(file)).toBeNull();
+    }
+    await expect(createGitHubStore(config, async () => new Response(null, { status: 404 })).read('pages/tags/other.md')).rejects.toThrow('Invalid content path');
+  });
+
   test('returns null for 404 but keeps upstream errors distinct', async () => {
     expect(await createGitHubStore(config, async () => new Response(null, { status: 404 })).read(path)).toBeNull();
     for (const status of [401, 403, 429, 500]) {

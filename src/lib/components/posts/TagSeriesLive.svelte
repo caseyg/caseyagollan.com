@@ -37,6 +37,25 @@
 	const toSave = $derived(JSON.stringify(lines.map((line) => ({ ref: line.ref, title: line.title, depth: line.depth }))));
 	const changed = $derived(owner && toSave !== sent);
 
+	/** This browser's copy of an arrangement not yet saved, so a failed save or a closed page loses nothing. */
+	const keptKey = $derived(`outline-kept:${tag.toLowerCase()}`);
+	function keep(next: OutlineLine[] | null) {
+		try {
+			if (next) localStorage.setItem(keptKey, JSON.stringify(next));
+			else localStorage.removeItem(keptKey);
+		} catch {
+			/* Private browsing: nothing kept. */
+		}
+	}
+	function kept(): OutlineLine[] | null {
+		try {
+			const value = JSON.parse(localStorage.getItem(keptKey) ?? 'null');
+			return Array.isArray(value) ? value : null;
+		} catch {
+			return null;
+		}
+	}
+
 	const demoRequested = () => location.hostname !== 'caseyagollan.com' && new URLSearchParams(location.search).get('owner') === 'demo';
 
 	onMount(async () => {
@@ -56,6 +75,13 @@
 			candidates = answer.candidates;
 			owned = answer.lines;
 			sent = toSave;
+			// An arrangement that wasn't saved here before comes back to be saved.
+			const unsaved = kept();
+			if (unsaved) {
+				owned = unsaved;
+				editing = toSave !== sent;
+				if (!editing) keep(null);
+			}
 		} catch {
 			/* Visitors' view, then. */
 		}
@@ -80,6 +106,7 @@
 			const answer = (await response.json().catch(() => ({}))) as { error?: string };
 			if (!response.ok) throw new Error(answer.error ?? 'The outline wasn’t saved. Try again in a moment.');
 			sent = body;
+			keep(null);
 			editing = false;
 		} catch (cause) {
 			failure = cause instanceof Error ? cause.message : 'The outline wasn’t saved. Try again in a moment.';
@@ -115,7 +142,10 @@
 <!-- A tag's outline on its page: as built for visitors; for the owner, read fresh and arranged in place. -->
 {#if editing}
 	<section class="tag-series-live" aria-label="Outline">
-		<TagSeriesEditor {lines} {candidates} label="Outline of #{tag}" onlines={(next) => (owned = next)} oncreate={create} />
+		<TagSeriesEditor {lines} {candidates} label="Outline of #{tag}" onlines={(next) => {
+				owned = next;
+				if (!demo) keep(next);
+			}} oncreate={create} />
 		{#if failure}<Notice tone="error">{failure}</Notice>{/if}
 		<div class="bar"><Button variant="primary" size="sm" disabled={saving} onclick={done}>{saving ? 'Saving…' : 'Done'}</Button></div>
 	</section>
