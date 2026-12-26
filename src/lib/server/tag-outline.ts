@@ -2,7 +2,7 @@ import { TAG_OUTLINES } from '../data/tag-outlines';
 import { TAG_TREE } from '../data/tag-tree';
 import { getPostPermalink, type Post } from '../posts-types';
 import { getPostsByTag } from '../posts';
-import { draftRef, hideDraft, outlineLines, replaceRef, sameRef, type OutlineCandidate, type OutlineEntry, type OutlineLine, type TagOutline } from '../tag-outline';
+import { draftRef, hideDraft, outlineLines, replaceRef, seriesPlace, type SeriesPlace, sameRef, type OutlineCandidate, type OutlineEntry, type OutlineLine, type TagOutline } from '../tag-outline';
 import { readTagOutlinesFile, TAG_OUTLINES_PATH, tagOutlinesFile } from '../tag-outline-file';
 import { tagChildren, tagKey, tagSpeller } from '../tag-tree';
 import { indexTitle } from './post-index';
@@ -138,4 +138,13 @@ export async function dropOutlineDraft(config: Config, ref: string, fetcher?: Fe
 	} catch (cause) {
 		console.error('Tag outline drop error:', cause);
 	}
+}
+
+/** Every series a post is part of, with its neighbours, for the post's page. */
+export function postSeries(path: string, posts: Post[], tags: Iterable<string>, outlines = TAG_OUTLINES): SeriesPlace[] {
+	const spell = tagSpeller(TAG_TREE);
+	const held = outlines.filter((outline) => outline.entries.some((entry) => sameRef(entry.ref) === sameRef(path)));
+	if (!held.length) return [];
+	const pages = outlinePages(posts, tags);
+	return held.flatMap((outline) => seriesPlace(spell(outline.tag), outlineLines(outline.entries, (ref) => pages.get(sameRef(ref))), path) ?? []);
 }

@@ -29,8 +29,8 @@ export class DraftHillSession {
 		this.#fetch = fetcher;
 	}
 
-	/** `fresh` lists the drafts from GitHub again, as after saving one. `demo` uses the sample drafts. */
-	async load(fresh = false, demo = false): Promise<void> {
+	/** `fresh` lists the drafts from GitHub again, as after saving one. `demo` uses the sample drafts. `tag` narrows it to the drafts on that tag's outline. */
+	async load(fresh = false, demo = false, tag?: string): Promise<void> {
 		if (demo || demoRequested()) {
 			this.mode = 'demo';
 			this.items = demoHillItems();
@@ -47,6 +47,7 @@ export class DraftHillSession {
 			// The owner's answer is private; a different address keeps it apart from the cached public one.
 			if (ownerHint()) query.set('owner', '');
 			if (fresh) query.set('fresh', '1');
+			if (tag) query.set('tag', tag);
 			const response = await this.#fetch(`/api/drafts/hill${query.size ? `?${query}` : ''}`, { credentials: 'same-origin', ...(ownerHint() ? { cache: 'no-store' as const } : {}) });
 			if (!response.ok) throw new Error(String(response.status));
 			const data = (await response.json()) as { dots?: HillDot[]; owner?: boolean; canSave?: boolean; csrf?: string; items?: HillItem[]; error?: string };

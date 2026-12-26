@@ -14,12 +14,17 @@
 
 <!-- The owner arranges a tag's outline in place: drag a line by its grip up, down or sideways to nest it; ✕ takes it off; Add puts on drafts, tags and posts carrying the tag. -->
 <Story name="Arranging">
-	<TagSeriesEditor {lines} candidates={SAMPLE_CANDIDATES} onlines={(next) => (lines = next)} />
+	<TagSeriesEditor {lines} candidates={SAMPLE_CANDIDATES} onlines={(next) => (lines = next)} oncreate={async (title) => ({ ref: `draft:${title}`.replace(/[^\w:.-]/g, '-'), title, draft: true })} />
 </Story>
 
-<!-- No outline yet: only Add. -->
+<!-- No outline yet: a new draft's title, and Add. -->
 <Story name="Empty">
-	<TagSeriesEditor lines={none} candidates={SAMPLE_CANDIDATES} onlines={(next) => (none = next)} />
+	<TagSeriesEditor lines={none} candidates={SAMPLE_CANDIDATES} onlines={(next) => (none = next)} oncreate={async (title) => ({ ref: `draft:${title}`.replace(/[^\w:.-]/g, '-'), title, draft: true })} />
+</Story>
+
+<!-- Starting a draft failed: the error under the field. -->
+<Story name="New draft failed">
+	<TagSeriesEditor lines={SAMPLE_SERIES} oncreate={async () => 'The draft wasn’t started. Try again in a moment.'} />
 </Story>
 
 <!-- On a tag's page for the owner: the outline as visitors see it, with Arrange; Done saves. -->

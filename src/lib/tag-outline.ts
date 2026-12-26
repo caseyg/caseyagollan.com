@@ -185,3 +185,42 @@ export function outlineLines(entries: OutlineEntry[], pages: (ref: string) => { 
 		return page ? { ref: entry.ref, title: page.title || entry.title, href: page.href, depth: entry.depth } : { ref: entry.ref, title: entry.title, depth: entry.depth, draft: true };
 	});
 }
+
+/** Where a post sits in a series: its tag, its place among the published posts, the ones on either side. */
+export interface SeriesPlace {
+	tag: string;
+	href: string;
+	/** From 1, among the series' lines in reading order, drafts counted (tag pages aren't). */
+	place: number;
+	/** Every line of the series, drafts included. */
+	count: number;
+	previous?: { title: string; href: string };
+	next?: { title: string; href: string };
+}
+
+/**
+ * A post's place in a tag's outline, read top to bottom with nested lines in between: previous and
+ * next skip drafts and tag pages, so they always lead to a published post. None when it isn't on it.
+ */
+export function seriesPlace(tag: string, lines: OutlineLine[], path: string): SeriesPlace | undefined {
+	const posts = lines.filter((line) => line.href && !line.draft && !line.href.startsWith('/tags/'));
+	const at = posts.findIndex((line) => sameRef(line.ref) === sameRef(path) || sameRef(line.href!) === sameRef(path));
+	if (at < 0) return undefined;
+	const link = (line: OutlineLine | undefined) => (line ? { title: line.title, href: line.href! } : undefined);
+	const pieces = lines.filter((line) => !line.ref.startsWith('/tags/'));
+	return {
+		tag,
+		href: `/tags/${tagKey(tag)}/`,
+		place: pieces.indexOf(posts[at]) + 1,
+		count: pieces.length,
+		...(posts[at - 1] ? { previous: link(posts[at - 1]) } : {}),
+		...(posts[at + 1] ? { next: link(posts[at + 1]) } : {})
+	};
+}
+
+/** A hill chart's drafts narrowed to those on an outline, in its order. Being on it is being shown, so none stays hidden. */
+export function seriesHillItems<T extends { key: string; hidden?: boolean }>(items: T[], entries: OutlineEntry[]): T[] {
+	const refs = entries.map((entry) => sameRef(entry.ref));
+	const place = (item: T) => refs.indexOf(sameRef(refFromHillKey(item.key) || '\0'));
+	return items.filter((item) => place(item) >= 0).sort((a, b) => place(a) - place(b)).map((item) => ({ ...item, hidden: false }));
+}

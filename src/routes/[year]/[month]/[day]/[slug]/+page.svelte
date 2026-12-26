@@ -5,7 +5,7 @@
 	import HCard from '$lib/components/HCard.svelte';
 	import { fediverseHandle } from '$lib/identity';
 	import { jsonLdScript, postJsonLd } from '$lib/json-ld';
-	import { PostsLayout, DateArchiveHeader, PostMeta, PostTitle, PostContent, PostMedia, PostDetails, NoteCard, RespondBar, PostHistory } from '$lib/components/posts';
+	import { PostsLayout, DateArchiveHeader, PostMeta, PostTitle, PostContent, PostMedia, PostDetails, NoteCard, RespondBar, PostHistory, SeriesNav } from '$lib/components/posts';
 
 	import { getPostAction } from '$lib/utils/post-details';
 	import { renderContentSync } from '$lib/utils/renderContent';
@@ -95,6 +95,8 @@
 				{/if}
 			{/snippet}
 		</PostHistory>
+
+		{#if data.series.length}<SeriesNav series={data.series} />{/if}
 
 		<RespondBar url="https://caseyagollan.com{permalink}" title={data.post.title} syndication={data.post.syndication} />
 

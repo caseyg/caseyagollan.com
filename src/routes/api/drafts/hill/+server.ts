@@ -1,5 +1,9 @@
 import type { RequestHandler } from './$types';
-import { applyHillAction, parseHillAction, publicDots } from '$lib/draft-hill';
+import { applyHillAction, parseHillAction, publicDots, type HillItem } from '$lib/draft-hill';
+import { outlineFor, seriesHillItems } from '$lib/tag-outline';
+import { tagSpeller } from '$lib/tag-tree';
+import { TAG_TREE } from '$lib/data/tag-tree';
+import { TAG_OUTLINES } from '$lib/data/tag-outlines';
 import { HILL_FRESH_MS, readHill, refreshHill, writeHill } from '$lib/server/draft-hill';
 import { ProtocolError } from '$lib/server/publishing/auth';
 import { draftStore } from '$lib/server/publishing/composer-route';
@@ -21,7 +25,10 @@ export const GET: RequestHandler = async ({ request, url, platform }) => {
 	const bucket = env?.PUBLISHING_STATE;
 	let file = await readHill(bucket);
 	const session = await editorSession(request, env ?? {}).catch(() => null);
-	if (!session) return Response.json({ dots: publicDots(file.items) }, { headers: PUBLIC });
+	// `?tag=` narrows the hill to one series: the drafts on that tag's outline, which its page already shows.
+	const tag = url.searchParams.get('tag');
+	const shown = tag === null ? (items: HillItem[]) => items : (items: HillItem[]) => seriesHillItems(items, outlineFor(TAG_OUTLINES, tag, tagSpeller(TAG_TREE)));
+	if (!session) return Response.json({ dots: publicDots(shown(file.items)) }, { headers: PUBLIC });
 
 	let error: string | undefined;
 	const config = publishingConfig(env);
@@ -31,7 +38,7 @@ export const GET: RequestHandler = async ({ request, url, platform }) => {
 		({ file, error } = await refreshHill(file, { composer: store ? () => store.list() : undefined, content: () => listContentDrafts(config, fetch, bundledDraftPaths()) }));
 		if (!error || JSON.stringify(file.items) !== before) await writeHill(bucket, file);
 	}
-	return Response.json({ owner: true, canSave: !!bucket, csrf: session.csrf, items: file.items, ...(error ? { error } : {}) }, { headers: PRIVATE });
+	return Response.json({ owner: true, canSave: !!bucket, csrf: session.csrf, items: shown(file.items), ...(error ? { error } : {}) }, { headers: PRIVATE });
 };
 
 export const POST: RequestHandler = async ({ request, platform }) => {
@@ -52,3 +59,4 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 	await writeHill(bucket, { ...file, items });
 	return Response.json({ items }, { headers: PRIVATE });
 };
+
