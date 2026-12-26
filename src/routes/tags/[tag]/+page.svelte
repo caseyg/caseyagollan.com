@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import Nav from '$lib/components/Nav.svelte';
-	import { PostFeed, DropdownArchiveHeader, PostsLayout, FeedMenu, TagIntro } from '$lib/components/posts';
+	import { PostFeed, DropdownArchiveHeader, PostsLayout, FeedMenu, TagIntro, TagSeriesLive } from '$lib/components/posts';
 
 	import { ownerTagUses } from '$lib/owner-tag-uses';
 	import type { TagUse } from '$lib/tag-tree';
@@ -26,9 +26,10 @@
 <Nav currentPage="posts" />
 
 <PostsLayout>
-	<DropdownArchiveHeader current="#{data.name}" options={data.allTags} count={data.totalPosts} parents={data.parents}>
-		{#snippet pinned()}<FeedMenu feeds={data.feeds.feeds} scope="#{data.name}" />{/snippet}
+	<DropdownArchiveHeader current="#{data.name}" options={data.allTags} count={data.totalPosts || undefined} parents={data.parents}>
+		{#snippet pinned()}{#if data.feeds.feeds.length}<FeedMenu feeds={data.feeds.feeds} scope="#{data.name}" />{/if}{/snippet}
 		<TagIntro name={data.name} description={data.description} {children} />
 	</DropdownArchiveHeader>
+	<TagSeriesLive tag={data.name} lines={data.outline} />
 	<PostFeed postsByDay={data.postsByDay} activeTag={data.tag} />
 </PostsLayout>

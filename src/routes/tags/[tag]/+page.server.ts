@@ -7,6 +7,12 @@ import { TAG_TREE } from '$lib/data/tag-tree';
 import { tagAncestors, tagChildren, tagEntry, tagKey } from '$lib/tag-tree';
 import { renderContent } from '$lib/utils/renderContent';
 import { draftCounts } from '$lib/server/bundled-drafts';
+import { TAG_OUTLINES } from '$lib/data/tag-outlines';
+import { outlinedTags, tagOutlineLines } from '$lib/server/tag-outline';
+import type { EntryGenerator } from './$types';
+
+/** Every tag with posts, and every tag with an outline, which has a page before any of its posts is published. */
+export const entries: EntryGenerator = async () => [...new Set([...tagsWithPages(await getAllPosts()), ...outlinedTags()])].map((tag) => ({ tag }));
 
 export const load: PageServerLoad = async ({ params }) => {
 	const { tag } = params;
@@ -16,7 +22,11 @@ export const load: PageServerLoad = async ({ params }) => {
 	// A tag's page holds its own posts and those of every tag organized under it.
 	const posts = getPostsByTag(allPosts, tag);
 
-	if (posts.length === 0) {
+	const withPages = new Set([...tagsWithPages(allPosts), ...outlinedTags()]);
+	// A series lined up in an outline: its posts, the tags under it and its drafts' working titles.
+	const outline = tagOutlineLines(tag, allPosts, withPages);
+
+	if (posts.length === 0 && !outline.length) {
 		throw error(404, `No posts found with tag "${tag}"`);
 	}
 
@@ -36,10 +46,9 @@ export const load: PageServerLoad = async ({ params }) => {
 			count
 		}));
 
-	const withPages = new Set(tagsWithPages(allPosts));
 	const link = (entry: { name: string }) => ({ name: entry.name, href: `/tags/${tagKey(entry.name)}/` });
 	const entry = tagEntry(TAG_TREE, key);
-	const name = entry?.name ?? allTags.find((one) => one.value.toLowerCase() === key)?.value ?? tag;
+	const name = entry?.name ?? allTags.find((one) => one.value.toLowerCase() === key)?.value ?? TAG_OUTLINES.find((one) => tagKey(one.tag) === key)?.tag ?? tag;
 
 	return {
 		postsMenuSelection: { tags: [tag] } as Partial<Facets>,
@@ -55,7 +64,8 @@ export const load: PageServerLoad = async ({ params }) => {
 				// A tag only drafts carry has no page yet: it shows by name, with the drafts the build knows of.
 				return [{ name: one.name, key: child, drafts: draftCounts(TAG_TREE).get(child) ?? 0 }];
 			}),
-		feeds: { title: `#${key}`, feeds: tagFeeds(tag) } satisfies ScopedFeeds,
+		feeds: { title: `#${key}`, feeds: posts.length ? tagFeeds(tag) : [] } satisfies ScopedFeeds,
+		outline,
 		postsByDay: postsByDayArray,
 		totalPosts: postsByDayArray.reduce((count, [, entries]) => count + entries.length, 0),
 		allTags

@@ -1,0 +1,99 @@
+<script lang="ts">
+	import type { OutlineLine } from '$lib/tag-outline';
+
+	interface Props {
+		/** The tag's outline in reading order, each line's children after it one level deeper. */
+		lines: OutlineLine[];
+		/** Names the list for assistive technology. */
+		label?: string;
+	}
+
+	let { lines, label = 'Outline' }: Props = $props();
+
+	type Branch = OutlineLine & { children: Branch[] };
+	const branches = $derived.by(() => {
+		const root: Branch[] = [];
+		const stack: Branch[] = [];
+		for (const line of lines) {
+			const branch: Branch = { ...line, children: [] };
+			while (stack.length && stack[stack.length - 1].depth >= line.depth) stack.pop();
+			(stack.length ? stack[stack.length - 1].children : root).push(branch);
+			stack.push(branch);
+		}
+		return root;
+	});
+</script>
+
+<!--
+	A tag's outline, a series as it fills in: published posts and tags link, drafts show their
+	working titles in a quieter ink until they are published.
+-->
+{#snippet list(items: Branch[], top: boolean)}
+	<ol class={top ? 'tag-series' : 'tag-series-branch'} aria-label={top ? label : undefined}>
+		{#each items as line (line.ref)}
+			<li class:draft={line.draft}>
+				{#if line.href && !line.draft}<a href={line.href}>{line.title}</a>{:else}<span>{line.title}<span class="visually-hidden"> (draft)</span></span>{/if}
+				{#if line.children.length}{@render list(line.children, false)}{/if}
+			</li>
+		{/each}
+	</ol>
+{/snippet}
+
+{#if branches.length}{@render list(branches, true)}{/if}
+
+<style>
+	ol {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		display: grid;
+		gap: var(--space-1);
+	}
+
+	.tag-series {
+		max-width: var(--measure);
+		counter-reset: series;
+	}
+
+	.tag-series-branch {
+		margin-block-start: var(--space-1);
+		padding-inline-start: var(--space-4);
+		border-inline-start: 1px solid var(--border);
+	}
+
+	.tag-series > li {
+		counter-increment: series;
+		display: grid;
+		grid-template-columns: 2ch 1fr;
+		column-gap: var(--space-2);
+	}
+
+	.tag-series > li::before {
+		content: counter(series);
+		color: var(--text-muted);
+		font-variant-numeric: tabular-nums;
+		text-align: end;
+	}
+
+	.tag-series > li > :global(ol) {
+		grid-column: 2;
+	}
+
+	li {
+		line-height: var(--lh-snug);
+	}
+
+	a {
+		color: var(--text-primary);
+		text-decoration-color: var(--border);
+		text-underline-offset: 0.2em;
+	}
+
+	a:hover {
+		text-decoration-color: currentColor;
+	}
+
+	.draft > span {
+		color: var(--text-muted);
+	}
+</style>

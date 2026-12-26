@@ -1,0 +1,187 @@
+import { tagKey, tagName } from './tag-tree';
+
+/**
+ * A tag's outline: the posts, drafts and tags Casey lines up on the tag's page, in order, nested
+ * under one another. A series starts as an outline of drafts, shown by their working titles, and
+ * fills in as they are published. Kept in the content repository as one Markdown file
+ * (`tag-outline-file.ts`); this module is the shape and the rules, safe anywhere.
+ */
+export interface OutlineEntry {
+	/** A page on the site (`/2026/12/01/slug/`, `/tags/name/`), or a draft on the drafts hub or in the drafts repository (`draft:<id>`). */
+	ref: string;
+	/** What the line says: a post's or draft's title as it was when added. A published post shows its own title. */
+	title: string;
+	/** How deep it sits, from 0 at the top. */
+	depth: number;
+}
+
+export interface TagOutline {
+	/** The tag as written. */
+	tag: string;
+	entries: OutlineEntry[];
+}
+
+/** A line as a page draws it: a link once its post is published, the working title until then. */
+export interface OutlineLine {
+	ref: string;
+	title: string;
+	depth: number;
+	/** Where it links; none for a draft. */
+	href?: string;
+	/** Not published yet. */
+	draft?: boolean;
+}
+
+/** Something the owner can put on a tag's outline: a post, a tag under it, or a draft carrying the tag. */
+export interface OutlineCandidate {
+	ref: string;
+	title: string;
+	/** Where the owner opens it: the post, the tag's page, the draft's editor. */
+	href?: string;
+	draft?: boolean;
+}
+
+export const MAX_OUTLINE_DEPTH = 5;
+const MAX_ENTRIES = 500;
+const MAX_TITLE = 200;
+
+const DRAFT = 'draft:';
+export const draftRef = (id: string) => `${DRAFT}${id}`;
+export const isDraftRef = (ref: string) => ref.startsWith(DRAFT);
+
+/** A ref made safe: a same-site path or a draft id, nothing that could leave the site. */
+export function outlineRef(value: unknown): string {
+	if (typeof value !== 'string') return '';
+	const ref = value.trim();
+	if (ref.startsWith(DRAFT)) return /^draft:[\w.-]{1,120}$/.test(ref) ? ref : '';
+	return /^\/(?!\/)[^\s()<>\\]{0,300}$/.test(ref) ? ref : '';
+}
+
+/** One spelling for a page, so `/a/b` and `/a/b/` are the same line. */
+export const sameRef = (ref: string) => (isDraftRef(ref) ? ref : ref.replace(/\/+$/, '') || '/');
+
+/** The outline ref for a drafts hill chart key: `c:<id>` is a composer draft, `p:<path>` a post marked draft at its own address. */
+export function refFromHillKey(key: string): string {
+	if (key.startsWith('c:')) return outlineRef(draftRef(key.slice(2)));
+	if (key.startsWith('p:')) return outlineRef(key.slice(2));
+	return '';
+}
+
+const cleanTitle = (value: unknown) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, MAX_TITLE) : '');
+
+/** Entries from anywhere, made safe: one line per ref, depths that nest. */
+export function cleanOutline(value: unknown): OutlineEntry[] {
+	const entries: OutlineEntry[] = [];
+	const seen = new Set<string>();
+	for (const row of Array.isArray(value) ? value.slice(0, MAX_ENTRIES) : []) {
+		const item = (row && typeof row === 'object' ? row : {}) as Record<string, unknown>;
+		const ref = outlineRef(item.ref);
+		if (!ref || seen.has(sameRef(ref))) continue;
+		seen.add(sameRef(ref));
+		const wanted = Number.isInteger(item.depth) ? (item.depth as number) : 0;
+		const deepest = entries.length ? Math.min(entries[entries.length - 1].depth + 1, MAX_OUTLINE_DEPTH) : 0;
+		entries.push({ ref, title: cleanTitle(item.title), depth: Math.max(0, Math.min(wanted, deepest)) });
+	}
+	return entries;
+}
+
+/** Every tag's outline, made safe: one per tag, none empty. */
+export function cleanOutlines(value: unknown): TagOutline[] {
+	const seen = new Set<string>();
+	const outlines: TagOutline[] = [];
+	for (const row of Array.isArray(value) ? value : []) {
+		const item = (row && typeof row === 'object' ? row : {}) as Record<string, unknown>;
+		const tag = tagName(item.tag);
+		const key = tagKey(tag);
+		const entries = cleanOutline(item.entries);
+		if (!key || seen.has(key) || !entries.length) continue;
+		seen.add(key);
+		outlines.push({ tag, entries });
+	}
+	return outlines;
+}
+
+/** A tag's outline, found by the tag however it is spelled, through the tag's renames (`spell`). */
+export function outlineFor(outlines: TagOutline[], tag: string, spell: (name: string) => string = (name) => name): OutlineEntry[] {
+	const key = tagKey(spell(tag));
+	return outlines.find((outline) => tagKey(spell(outline.tag)) === key)?.entries ?? [];
+}
+
+/** The outlines with one tag's set to `entries` (taken out when empty). */
+export function withOutline(outlines: TagOutline[], tag: string, entries: OutlineEntry[]): TagOutline[] {
+	const key = tagKey(tag);
+	const clean = cleanOutline(entries);
+	const rest = outlines.filter((outline) => tagKey(outline.tag) !== key);
+	if (!clean.length) return rest;
+	const at = outlines.findIndex((outline) => tagKey(outline.tag) === key);
+	const next = { tag: at >= 0 ? outlines[at].tag : tagName(tag), entries: clean };
+	if (at < 0) return [...rest, next];
+	return [...rest.slice(0, at), next, ...rest.slice(at)];
+}
+
+/** The entries without the line at `index`; the lines nested under it move up a level. */
+export function removeEntry(entries: OutlineEntry[], index: number): OutlineEntry[] {
+	const gone = entries[index];
+	if (!gone) return entries;
+	const next = entries.slice(0, index);
+	let at = index + 1;
+	for (; at < entries.length && entries[at].depth > gone.depth; at++) next.push({ ...entries[at], depth: entries[at].depth - 1 });
+	return cleanOutline([...next, ...entries.slice(at)]);
+}
+
+/** Whether a draft is on any tag's outline. */
+export const outlinesHold = (outlines: TagOutline[], ref: string) => outlines.some((outline) => outline.entries.some((entry) => sameRef(entry.ref) === sameRef(ref)));
+
+/**
+ * A draft shown on its tags' pages: added at the end of each tag's outline it isn't on yet. Its
+ * title is brought up to date where it already is.
+ */
+export function showDraft(outlines: TagOutline[], ref: string, title: string, tags: string[]): TagOutline[] {
+	let next = outlines;
+	for (const tag of tags) {
+		const entries = outlineFor(next, tag);
+		const at = entries.findIndex((entry) => sameRef(entry.ref) === sameRef(ref));
+		next = withOutline(next, tag, at >= 0 ? entries.map((entry, index) => (index === at && title ? { ...entry, title } : entry)) : [...entries, { ref, title, depth: 0 }]);
+	}
+	return next;
+}
+
+/** A draft taken off every tag's page. */
+export function hideDraft(outlines: TagOutline[], ref: string): TagOutline[] {
+	let next = outlines;
+	for (const outline of outlines) {
+		let entries = outline.entries;
+		let at: number;
+		while ((at = entries.findIndex((entry) => sameRef(entry.ref) === sameRef(ref))) >= 0) entries = removeEntry(entries, at);
+		if (entries !== outline.entries) next = withOutline(next, outline.tag, entries);
+	}
+	return next;
+}
+
+/** A draft published: its lines now point at the post. */
+export function replaceRef(outlines: TagOutline[], from: string, to: string, title?: string): TagOutline[] {
+	const target = outlineRef(to);
+	if (!target) return outlines;
+	return outlines.map((outline) => ({
+		...outline,
+		entries: cleanOutline(outline.entries.map((entry) => (sameRef(entry.ref) === sameRef(from) ? { ...entry, ref: target, title: title || entry.title } : entry)))
+	}));
+}
+
+/**
+ * Lines to draw: a page the site has links with its own title (`pages`, by `sameRef`); a draft
+ * shows its working title; a page the site no longer has is left out, its lines moving up.
+ */
+export function outlineLines(entries: OutlineEntry[], pages: (ref: string) => { title: string; href: string } | undefined): OutlineLine[] {
+	let kept = entries;
+	for (let index = kept.length - 1; index >= 0; index--) {
+		const entry = kept[index];
+		if (!isDraftRef(entry.ref) && !pages(entry.ref) && !entry.title) kept = removeEntry(kept, index);
+	}
+	return kept.map((entry) => {
+		if (isDraftRef(entry.ref)) return { ref: entry.ref, title: entry.title || 'Untitled', depth: entry.depth, draft: true };
+		const page = pages(entry.ref);
+		// A post marked draft in the content repository has an address but no page yet.
+		return page ? { ref: entry.ref, title: page.title || entry.title, href: page.href, depth: entry.depth } : { ref: entry.ref, title: entry.title, depth: entry.depth, draft: true };
+	});
+}

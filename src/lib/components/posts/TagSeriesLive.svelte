@@ -1,0 +1,126 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { beforeNavigate } from '$app/navigation';
+	import Button from '../ui/Button.svelte';
+	import Notice from '../ui/Notice.svelte';
+	import TagSeries from './TagSeries.svelte';
+	import TagSeriesEditor from './TagSeriesEditor.svelte';
+	import { ownerSignedIn } from '$lib/owner';
+	import type { OutlineCandidate, OutlineLine } from '$lib/tag-outline';
+
+	interface Props {
+		/** The tag whose outline this is. */
+		tag: string;
+		/** The outline as the site was built with it. */
+		lines: OutlineLine[];
+		/** Stand-in owner controls with changes kept on the page, for Storybook. */
+		demo?: boolean;
+		/** What the stand-in owner can add. */
+		demoCandidates?: OutlineCandidate[];
+	}
+
+	let { tag, lines: built, demo = false, demoCandidates = [] }: Props = $props();
+
+	// The owner's copy, read fresh: a save shows here before the rebuild carries it to the page.
+	let owned = $state<OutlineLine[] | null>(null);
+	let candidates = $state<OutlineCandidate[]>([]);
+	let csrf = '';
+	let canSave = $state(false);
+	let editing = $state(false);
+	let saving = $state(false);
+	let failure = $state('');
+	let sent = $state('');
+
+	const lines = $derived(owned ?? built);
+	const owner = $derived(owned !== null);
+	const toSave = $derived(JSON.stringify(lines.map((line) => ({ ref: line.ref, title: line.title, depth: line.depth }))));
+	const changed = $derived(owner && toSave !== sent);
+
+	const demoRequested = () => location.hostname !== 'caseyagollan.com' && new URLSearchParams(location.search).get('owner') === 'demo';
+
+	onMount(async () => {
+		if (demo || demoRequested()) {
+			owned = built;
+			candidates = demoCandidates;
+			sent = toSave;
+			return;
+		}
+		if (!(await ownerSignedIn())) return;
+		try {
+			const response = await fetch(`/api/tags/outline?tag=${encodeURIComponent(tag)}`, { credentials: 'same-origin', cache: 'no-store' });
+			if (!response.ok) return;
+			const answer = (await response.json()) as { csrf: string; canSave: boolean; lines: OutlineLine[]; candidates: OutlineCandidate[] };
+			csrf = answer.csrf;
+			canSave = answer.canSave;
+			candidates = answer.candidates;
+			owned = answer.lines;
+			sent = toSave;
+		} catch {
+			/* Visitors' view, then. */
+		}
+	});
+
+	function send(body: string, keepalive = false) {
+		return fetch('/api/tags/outline', { method: 'POST', credentials: 'same-origin', keepalive, headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: JSON.stringify({ tag, entries: JSON.parse(body) }) });
+	}
+
+	/** Done: every save is a commit and a rebuild, so the outline is saved once, when arranging ends. */
+	async function done() {
+		failure = '';
+		if (!changed || demo || !canSave) {
+			if (demo || !canSave) sent = toSave;
+			editing = false;
+			return;
+		}
+		saving = true;
+		const body = toSave;
+		try {
+			const response = await send(body);
+			const answer = (await response.json().catch(() => ({}))) as { error?: string };
+			if (!response.ok) throw new Error(answer.error ?? 'The outline wasn’t saved. Try again in a moment.');
+			sent = body;
+			editing = false;
+		} catch (cause) {
+			failure = cause instanceof Error ? cause.message : 'The outline wasn’t saved. Try again in a moment.';
+		} finally {
+			saving = false;
+		}
+	}
+
+	// Leaving with the outline still being arranged: it goes now.
+	function flush() {
+		if (changed && canSave && !demo) void send(toSave, true).catch(() => {});
+	}
+	beforeNavigate(({ willUnload }) => {
+		if (!willUnload) flush();
+	});
+</script>
+
+<svelte:window onpagehide={flush} />
+
+<!-- A tag's outline on its page: as built for visitors; for the owner, read fresh and arranged in place. -->
+{#if editing}
+	<section class="tag-series-live" aria-label="Outline">
+		<TagSeriesEditor {lines} {candidates} label="Outline of #{tag}" onlines={(next) => (owned = next)} />
+		{#if failure}<Notice tone="error">{failure}</Notice>{/if}
+		<div class="bar"><Button variant="primary" size="sm" disabled={saving} onclick={done}>{saving ? 'Saving…' : 'Done'}</Button></div>
+	</section>
+{:else if lines.length || owner}
+	<section class="tag-series-live" aria-label="Outline">
+		<TagSeries {lines} label="Outline of #{tag}" />
+		{#if owner}<div class="bar"><Button variant="quiet" size="sm" icon="list-ordered" onclick={() => (editing = true)}>{lines.length ? 'Arrange' : 'Outline'}</Button></div>{/if}
+	</section>
+{/if}
+
+<style>
+	.tag-series-live {
+		display: grid;
+		gap: var(--space-3);
+		margin-block: var(--space-4) var(--space-6);
+	}
+
+	.bar {
+		display: flex;
+		gap: var(--space-2);
+	}
+</style>

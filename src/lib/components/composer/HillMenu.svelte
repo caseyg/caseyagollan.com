@@ -2,6 +2,7 @@
 	import Icon from '../ui/Icon.svelte';
 	import Popover from '../ui/Popover.svelte';
 	import DraftHillLive from '../posts/DraftHillLive.svelte';
+	import TagPagesSwitch from './TagPagesSwitch.svelte';
 
 	interface Props {
 		/** The draft open in the editor, as its hill chart key. */
@@ -18,6 +19,7 @@
 <Popover panelClass="hill-panel" align="end" label="Hill chart">
 	{#snippet trigger()}<Icon name="hill" size={20} />{/snippet}
 	<DraftHillLive audience="owner" compact listOpen {currentKey} {fresh} {demo} />
+	{#if currentKey}<TagPagesSwitch {currentKey} {demo} />{/if}
 </Popover>
 
 <style>
