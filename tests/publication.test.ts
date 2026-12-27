@@ -32,9 +32,17 @@ test('retains existing revision hashes for posts without new structured data', a
 });
 
 test('archive imports never enter the publication manifest, so nothing is sent for them', async () => {
- const tumblr = p({ slug: 'old', date: '2009-04-26T13:28:00-04:00', content: '<a href="https://example.com/x">x</a>', contentFormat: 'html', properties: { 'pesos-source': ['tumblr:post:12345'] } });
- const twitter = p({ slug: 'g9x', properties: { 'pesos-source': ['twitter:post:1'] } });
- const { publications } = await createPublicationManifest([p(), tumblr, twitter]);
- expect(publications.map(item => item.sourcePath)).toHaveLength(2);
+ const tumblr = p({ slug: 'old', date: '2009-04-26T13:28:00-04:00', content: '<a href="https://example.com/x">x</a>', contentFormat: 'html', archive: true, properties: { 'pesos-source': ['tumblr:post:12345'] } });
+ // The mark is per post: the same source's later imports are sent as usual.
+ const later = p({ slug: 'new', properties: { 'pesos-source': ['tumblr:post:67890'] } });
+ const { publications } = await createPublicationManifest([p(), tumblr, later]);
+ expect(publications).toHaveLength(2);
  expect(publications.some(item => item.url.includes('/2009/'))).toBe(false);
+});
+
+test('the archive mark is read from front matter and kept out of the properties', () => {
+ const post = parsePost('---\ndate: 2009-04-26T13:28:00-04:00\n_pesosArchive: true\npesos-source: tumblr:post:1\n---\nhi', 'notes', '2009-04-26-hi.md');
+ expect(post.archive).toBe(true);
+ expect(post.properties?._pesosArchive).toBeUndefined();
+ expect(parsePost('---\ndate: 2026-01-01T00:00:00Z\n---\nhi', 'notes', '2026-01-01-hi.md').archive).toBeUndefined();
 });

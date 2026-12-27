@@ -137,13 +137,18 @@ local dates, feed pagination, dry runs, checkpoint failure recovery, concurrent
 Git changes, and overlapping leases. Run `bun test`, `bun run check`,
 `bun run build`, and `bun run wrangler deploy --dry-run` before deployment.
 
-## Archive imports (Tumblr)
+## Archive imports
 
-Some sources are imported once, as a finished archive: Casey's Tumblr blog
-(2008 to 2020) is the first. Their posts carry `pesos-source: tumblr:post:<id>`
-and the original Tumblr address in `syndication`, and keep their original dates.
-`ARCHIVE_SOURCES` in `publication.ts` keeps them out of `/publishing.json`, so
-the delivery scan never sees them: no Webmentions, no Mastodon or Bluesky copies
-and no AT Protocol records are ever sent for them. They still appear in
-archives, tags, search and stats like any post. The main feeds hold the latest
-50 posts, so old dates never reach them, and their WebSub fingerprint does not change.
+Some posts are brought in once from an old archive: Casey's Tumblr blog (2008 to
+2020), and the backfill of older Are.na blocks. Each such file carries
+`_pesosArchive: true` in its front matter (read as `post.archive`; the leading
+underscore keeps it out of the post's properties), its `pesos-source`, the
+original address in `syndication`, and its original date. `isArchiveImport` in
+`publication.ts` keeps them out of `/publishing.json`, and `deliverPublication`
+drops any job for one, so no Webmentions, Mastodon or Bluesky copies or AT
+Protocol records are ever sent for them. The mark is per post: a source can
+backfill its past this way and still send what it imports later. They still
+appear in archives, tags, search and stats like any post. The main feeds hold
+the latest 50 posts, so old dates never reach them, and their WebSub
+fingerprint does not change. The PESOS importer reads up to 20,000 content
+files (it was 5,000).

@@ -2,7 +2,7 @@ import { fromHtml } from 'hast-util-from-html';
 import type { Nodes } from 'hast';
 import type { PublishingConfig } from './micropub';
 import { parsePost, isPublicPost } from '../parse-post';
-import { publicationForPost, publicationRevision, type Publication } from './publication';
+import { isArchiveImport, publicationForPost, publicationRevision, type Publication } from './publication';
 import { enqueueDelivery, listQueue, processOutbox, setAsideJob, type DeliveryEvent, type OutboxJob, type DeliveryProgress } from './outbox';
 import { createGitHubStore } from './github';
 import { updateDocument, readDocument } from './document';
@@ -311,6 +311,8 @@ export async function deliverPublication(config: PublishingConfig, bucket: R2Buc
   if (!file) { if (event.action === 'publish') return 'superseded'; }
   else {
    const [folder,name] = splitPath(file.path); const post = parsePost(file.content, folder, name);
+   // An archive import is never sent, even if a job for it reached the queue some other way.
+   if (isArchiveImport(post)) return 'superseded';
    imported = !!post.properties?.['pesos-source']?.length;
    // A renamed post that already links its social copies is not sent again.
    if (event.previousSources?.length) linked = new Set(services.filter(service => (post.syndication ?? []).some(link => { try { return new URL(link).origin === (service === 'bluesky' ? 'https://bsky.app' : new URL(config.syndication?.mastodon?.instance ?? 'https://social.coop').origin); } catch { return false; } })));
