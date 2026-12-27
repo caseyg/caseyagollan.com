@@ -35,6 +35,8 @@ export { default as TagSeries } from './TagSeries.svelte';
 export { default as TagSeriesEditor } from './TagSeriesEditor.svelte';
 export { default as TagSeriesLive } from './TagSeriesLive.svelte';
 export { default as PhotoTile } from './PhotoTile.svelte';
+export { default as MediaGrid } from './MediaGrid.svelte';
+export { default as MediaBar } from './MediaBar.svelte';
 export { default as PhotoGrid } from './PhotoGrid.svelte';
 export { default as FeedMenu } from './FeedMenu.svelte';
 export { default as OnThisDay } from './OnThisDay.svelte';

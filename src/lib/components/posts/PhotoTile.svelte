@@ -1,33 +1,49 @@
 <script lang="ts">
+	import { Icon } from '$lib/components/ui';
 	import type { MediaItem } from '$lib/posts-types';
 
 	interface Props {
-		photo: MediaItem;
+		/** The picture; for a video, its still (leave out to show the film's first frame). */
+		photo?: MediaItem;
+		/** Makes the tile a video's: the film's address, or true when there is only a still. */
+		video?: string | true;
 		/** The post the photo belongs to. */
 		href: string;
 		/** The post's date as `YYYY-MM-DD`, shown on hover and focus. */
 		dateKey: string;
 		/** How many photos the post has; more than one shows a count. */
 		count?: number;
+		/** Whose it is, when it isn't Casey's; shown beside the date. */
+		by?: string;
 	}
 
-	let { photo, href, dateKey, count = 1 }: Props = $props();
+	let { photo, video, href, dateKey, count = 1, by }: Props = $props();
+
+	/** Lazy video is new to browsers and not yet in Svelte's types; one without it reads each film's first bytes. */
+	const LAZY: Record<string, string> = { loading: 'lazy' };
+	const name = $derived(photo?.alt || `${video ? 'Video' : 'Photo'}${by ? ` by ${by}` : ''} from ${dateKey}`);
 </script>
 
-<!-- One photo in a gallery, linking to its post. The date shows on hover and focus. -->
+<!-- One photo or video in a gallery, linking to its post. The date shows on hover and focus. -->
 <a class="photo-tile" {href}>
-	<img
-		src={photo.url}
-		alt={photo.alt || `Photo from ${dateKey}`}
-		width={photo.width}
-		height={photo.height}
-		loading="lazy"
-		decoding="async"
-	/>
+	{#if photo?.url}
+		<img
+			src={photo.url}
+			alt={name}
+			width={photo.width}
+			height={photo.height}
+			loading="lazy"
+			decoding="async"
+		/>
+	{:else if typeof video === 'string'}
+		<!-- `#t` has Safari draw a frame rather than an empty box. -->
+		<video src="{video}#t=0.1" aria-label={name} width={photo?.width} height={photo?.height} preload="metadata" {...LAZY} muted playsinline tabindex="-1"></video>
+	{/if}
+	{#if video}<span class="play"><Icon name="play" /></span>{/if}
 	{#if count > 1}
 		<span class="count" aria-label="{count} photos">{count}</span>
 	{/if}
-	<span class="date">{dateKey}</span>
+	<span class="date">{dateKey}{#if by}&ensp;{by}{/if}</span>
 </a>
 
 <style>
@@ -51,7 +67,8 @@
 		outline-offset: 2px;
 	}
 
-	img {
+	img,
+	video {
 		display: block;
 		width: 100%;
 		height: auto;
@@ -59,8 +76,14 @@
 		min-height: 4rem;
 	}
 
+	/* A press anywhere on the tile is the link's. */
+	video {
+		pointer-events: none;
+	}
+
 	/* Gray labels, like the feed's other in-feed controls. */
 	.count,
+	.play,
 	.date {
 		position: absolute;
 		padding: 0 var(--space-2);
@@ -77,7 +100,18 @@
 		right: var(--space-2);
 	}
 
+	.play {
+		top: var(--space-2);
+		left: var(--space-2);
+		display: flex;
+		padding: var(--space-1);
+	}
+
 	.date {
+		max-width: calc(100% - 2 * var(--space-2));
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 		bottom: var(--space-2);
 		left: var(--space-2);
 		opacity: 0;

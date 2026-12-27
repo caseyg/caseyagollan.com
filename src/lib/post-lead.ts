@@ -41,7 +41,13 @@ export function articleLead(post: Pick<Post, 'type' | 'photo' | 'properties' | '
 }
 
 function found(post: Pick<Post, 'photo' | 'properties'> & { content?: string }): MediaItem[] {
-	const featured = (post.properties?.featured ?? []).flatMap((value): MediaItem[] => {
+	const featured = featuredMedia(post);
+	return featured.length ? featured : post.photo ?? [];
+}
+
+/** The pictures a post names as `featured`, with the alt text its words give them where they have none. */
+export function featuredMedia(post: Pick<Post, 'properties'> & { content?: string }): MediaItem[] {
+	return (post.properties?.featured ?? []).flatMap((value): MediaItem[] => {
 		if (typeof value === 'string' && value) {
 			const alt = altInText(post.content, value);
 			return [alt ? { url: value, alt } : { url: value }];
@@ -50,7 +56,6 @@ function found(post: Pick<Post, 'photo' | 'properties'> & { content?: string }):
 		const url = item && typeof item === 'object' ? item.value ?? item.url : undefined;
 		return typeof url === 'string' && url ? [{ url, alt: typeof item?.alt === 'string' ? item.alt : undefined }] : [];
 	});
-	return featured.length ? featured : post.photo ?? [];
 }
 
 /**
