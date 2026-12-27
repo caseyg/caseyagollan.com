@@ -1,6 +1,10 @@
 <script lang="ts">
 	import { sameRef, type OutlineLine } from '$lib/tag-outline';
+	import { onMount } from 'svelte';
 	import Icon from '../ui/Icon.svelte';
+	import Chip from '../ui/Chip.svelte';
+	import { hasDrafts, seriesHillPlaces, seriesLineNote, type HillPlaces } from '$lib/series-hill';
+	import { formatAbsoluteDate } from '$lib/utils/formatDate';
 
 	interface Props {
 		/** The tag's outline in reading order, each line's children after it one level deeper. */
@@ -9,9 +13,23 @@
 		label?: string;
 		/** The page being read, marked where it sits in the outline. */
 		current?: string;
+		/** The series' tag: its drafts' places are read from the hill chart. */
+		tag?: string;
+		/** The drafts' places, given instead of read, as in stories. */
+		places?: HillPlaces;
 	}
 
-	let { lines, label = 'Outline', current }: Props = $props();
+	let { lines, label = 'Outline', current, tag, places: given }: Props = $props();
+	let read = $state<HillPlaces>();
+	const places = $derived(given ?? read);
+	// Dates are relative to when the page is read, not when it was built.
+	let now = $state<Date>();
+	onMount(() => {
+		now = new Date();
+	});
+	$effect(() => {
+		if (!given && tag && hasDrafts(lines)) void seriesHillPlaces(tag).then((found) => (read = found));
+	});
 	const here = (line: OutlineLine) => !!current && !!line.href && sameRef(line.href) === sameRef(current);
 
 	type Branch = OutlineLine & { children: Branch[] };
@@ -37,7 +55,8 @@
 		{#each items as line (line.ref)}
 			<li class:draft={line.draft} class:related={line.related}>
 				{#if line.related}<span class="related-mark" title="Related"><Icon name="link" size={13} /><span class="visually-hidden">Related: </span></span>{/if}
-				{#if here(line)}<span class="current" aria-current="page">{line.title}</span>{:else if line.href && !line.draft}<a href={line.href}>{line.title}</a>{:else}<span>{line.title}<span class="visually-hidden"> (draft)</span></span>{/if}
+				<span class="line">{#if here(line)}<span class="current" aria-current="page">{line.title}</span>{:else if line.href && !line.draft}<a href={line.href}>{line.title}</a>{:else}<span>{line.title}<span class="visually-hidden"> (draft)</span></span>{/if}
+				{#if line.draft && !line.related}<Chip variant="soft" class="wip">{seriesLineNote(line, places, now)}</Chip>{:else if line.published && now && !line.related}<time class="when" datetime={line.published} title={formatAbsoluteDate(line.published)}>{seriesLineNote(line, places, now)}</time>{/if}</span>
 				{#if line.children.length}{@render list(line.children, false)}{/if}
 			</li>
 		{/each}
@@ -109,7 +128,7 @@
 		text-decoration-color: currentColor;
 	}
 
-	.draft > span {
+	.draft > .line > span:not(.current) {
 		color: var(--text-muted);
 	}
 
@@ -130,5 +149,18 @@
 
 	.current {
 		font-weight: var(--fw-semibold);
+	}
+
+	.when {
+		margin-inline-start: var(--space-1);
+		color: var(--text-muted);
+		font-size: var(--fs-xs);
+		white-space: nowrap;
+	}
+
+	li :global(.wip) {
+		margin-inline-start: var(--space-1);
+		vertical-align: 0.1em;
+		white-space: nowrap;
 	}
 </style>

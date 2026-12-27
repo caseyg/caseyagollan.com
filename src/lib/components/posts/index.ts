@@ -25,6 +25,7 @@ export { default as SeriesNav } from './SeriesNav.svelte';
 export { default as SeriesProgress } from './SeriesProgress.svelte';
 export { default as SeriesShelf } from './SeriesShelf.svelte';
 export { default as SeriesSidebar } from './SeriesSidebar.svelte';
+export { default as SeriesDots } from './SeriesDots.svelte';
 export { default as TagSeries } from './TagSeries.svelte';
 export { default as TagSeriesEditor } from './TagSeriesEditor.svelte';
 export { default as TagSeriesLive } from './TagSeriesLive.svelte';

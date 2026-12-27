@@ -33,6 +33,8 @@ export interface OutlineLine {
 	/** Not published yet. */
 	draft?: boolean;
 	related?: boolean;
+	/** A published post's date. */
+	published?: string;
 }
 
 /** Something the owner can put on a tag's outline: a post, a tag under it, or a draft carrying the tag. */
@@ -177,7 +179,7 @@ export function replaceRef(outlines: TagOutline[], from: string, to: string, tit
  * Lines to draw: a page the site has links with its own title (`pages`, by `sameRef`); a draft
  * shows its working title; a page the site no longer has is left out, its lines moving up.
  */
-export function outlineLines(entries: OutlineEntry[], pages: (ref: string) => { title: string; href: string } | undefined): OutlineLine[] {
+export function outlineLines(entries: OutlineEntry[], pages: (ref: string) => { title: string; href: string; published?: string } | undefined): OutlineLine[] {
 	let kept = entries;
 	for (let index = kept.length - 1; index >= 0; index--) {
 		const entry = kept[index];
@@ -188,7 +190,7 @@ export function outlineLines(entries: OutlineEntry[], pages: (ref: string) => { 
 		if (isDraftRef(entry.ref)) return { ref: entry.ref, title: entry.title || 'Untitled', depth: entry.depth, draft: true, ...related };
 		const page = pages(entry.ref);
 		// A post marked draft in the content repository has an address but no page yet.
-		return page ? { ref: entry.ref, title: page.title || entry.title, href: page.href, depth: entry.depth, ...related } : { ref: entry.ref, title: entry.title, depth: entry.depth, draft: true, ...related };
+		return page ? { ref: entry.ref, title: page.title || entry.title, href: page.href, depth: entry.depth, ...(page.published ? { published: page.published } : {}), ...related } : { ref: entry.ref, title: entry.title, depth: entry.depth, draft: true, ...related };
 	});
 }
 
@@ -247,6 +249,12 @@ export function showOutlinedDrafts<T extends { key: string; hidden: boolean }>(i
 export interface SeriesProgress {
 	published: number;
 	total: number;
+}
+
+/** A series' progress in words: "3 published / 2 drafts". */
+export function progressWords(progress: SeriesProgress): string {
+	const drafts = progress.total - progress.published;
+	return [progress.published || !drafts ? `${progress.published} published` : '', drafts ? `${drafts} draft${drafts === 1 ? '' : 's'}` : ''].filter(Boolean).join(' / ');
 }
 
 /** A series' progress from its lines; none when it holds no posts or drafts, only tags. */

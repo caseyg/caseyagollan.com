@@ -48,14 +48,14 @@ export async function changeTagOutlines(config: Config, change: (outlines: TagOu
 }
 
 /** A page an outline can link: a post the build holds, or a tag's page. */
-export type OutlinePage = { title: string; href: string };
+export type OutlinePage = { title: string; href: string; published?: string };
 
 /** The site's pages an outline can link, by `sameRef`. */
 export function outlinePages(posts: Post[], tags: Iterable<string>): Map<string, OutlinePage> {
 	const pages = new Map<string, OutlinePage>();
 	for (const post of posts) {
 		const href = getPostPermalink(post);
-		pages.set(sameRef(href), { title: indexTitle(post), href });
+		pages.set(sameRef(href), { title: indexTitle(post), href, published: post.date });
 	}
 	for (const tag of tags) {
 		const href = `/tags/${tagKey(tag)}/`;

@@ -1,6 +1,6 @@
 import type { RequestHandler } from './$types';
 import { applyHillAction, parseHillAction, publicDots, type HillItem } from '$lib/draft-hill';
-import { outlineFor, seriesHillItems, showOutlinedDrafts } from '$lib/tag-outline';
+import { outlineFor, refFromHillKey, seriesHillItems, showOutlinedDrafts } from '$lib/tag-outline';
 import { tagSpeller } from '$lib/tag-tree';
 import { TAG_TREE } from '$lib/data/tag-tree';
 import { TAG_OUTLINES } from '$lib/data/tag-outlines';
@@ -32,7 +32,9 @@ export const GET: RequestHandler = async ({ request, url, platform }) => {
 	// `?tag=` narrows the hill to one series: the drafts on that tag's outline, shown or hidden as on the main hill.
 	const tag = url.searchParams.get('tag');
 	const shown = tag === null ? (items: HillItem[]) => items : (items: HillItem[]) => seriesHillItems(items, outlineFor(TAG_OUTLINES, tag, tagSpeller(TAG_TREE)));
-	if (!session) return Response.json({ dots: publicDots(shown(file.items)) }, { headers: PUBLIC });
+	// A series' dots carry their outline refs, already public in the outlines file, so its lines can show how far each draft is.
+	const dots = (items: HillItem[]) => (tag === null ? publicDots(items) : items.filter((item) => !item.hidden).map((item) => ({ x: item.x, title: item.title, ref: refFromHillKey(item.key) })));
+	if (!session) return Response.json({ dots: dots(shown(file.items)) }, { headers: PUBLIC });
 
 	let error: string | undefined;
 	const config = publishingConfig(env);

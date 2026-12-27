@@ -45,7 +45,7 @@
 	// A post with no title is called by what it did ("Going to …", "Checked in at …"), else by its kind.
 	const headline = $derived(postHeadline(data.post) ?? (isComposerKind(data.post.type) ? COMPOSER_KINDS[data.post.type].label : data.post.type));
 
-	const permalink = `/${data.year}/${data.month}/${data.day}/${data.post.slug}/`;
+	const permalink = $derived(`/${data.year}/${data.month}/${data.day}/${data.post.slug}/`);
 	// The description is the post's visible text, not its Markdown or HTML source, and not its pictures' captions.
 	const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ' };
 	const plain = (html: string) => html.replace(/<figure[\s>][\s\S]*?<\/figure>/gi, ' ').replace(/<[^>]*>/g, ' ')

@@ -194,7 +194,7 @@
 	</section>
 {:else if lines.length || owner}
 	<section class="tag-series-live" aria-label="Outline">
-		<TagSeries {lines} label="Outline of #{tag}" />
+		<TagSeries {lines} label="Outline of #{tag}" {tag} />
 		{#if lines.some((line) => line.draft)}<DraftHillLive {tag} collapsible {demo} />{/if}
 		{#if owner}<div class="bar"><Button variant="quiet" size="sm" icon="list-ordered" disabled={loading} onclick={arrange}>{lines.length ? 'Arrange' : 'Outline'}</Button></div>{/if}
 	</section>

@@ -4,7 +4,7 @@
 	import { Button, Notice, Row, RowList, Switch, TagsField, TextField } from '$lib/components/ui';
 	import { ownerSignedIn } from '$lib/owner';
 	import { tagKey, type TagUse } from '$lib/tag-tree';
-	import type { SeriesProgress } from '$lib/tag-outline';
+	import type { OutlineLine, SeriesProgress } from '$lib/tag-outline';
 
 	interface Props {
 		/** The tag as the site was built with it. */
@@ -15,6 +15,8 @@
 		children?: TagChild[];
 		/** The progress of the series its page holds. */
 		series?: SeriesProgress;
+		/** The series' outline, for its dots. */
+		lines?: OutlineLine[];
 		/** Stand-in owner with changes kept on the page, for Storybook and `?owner=demo`. */
 		demo?: boolean;
 		/** What the stand-in owner's fields suggest. */
@@ -23,7 +25,7 @@
 		demoParent?: string;
 	}
 
-	let { name: builtName, description: builtDescription = '', children: builtChildren = [], series, demo: demoProp = false, demoTags = [], demoParent }: Props = $props();
+	let { name: builtName, description: builtDescription = '', children: builtChildren = [], series, lines = [], demo: demoProp = false, demoTags = [], demoParent }: Props = $props();
 	let demo = $state(false);
 
 	/** The tag as the owner's GET answers it: Markdown, where it sits, what sits under it. */
@@ -216,7 +218,7 @@
 		</div>
 	</form>
 {:else}
-	<TagIntro name={shown?.name ?? builtName} description={shown ? shown.html : builtDescription} {children} {series} actions={owner ? editButton : undefined} />
+	<TagIntro name={shown?.name ?? builtName} description={shown ? shown.html : builtDescription} {children} {series} {lines} actions={owner ? editButton : undefined} />
 	{#if failure}<Notice tone="error">{failure}</Notice>{/if}
 {/if}
 
