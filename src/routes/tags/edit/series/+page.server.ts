@@ -22,8 +22,8 @@ export const load: PageServerLoad = async ({ request, url, platform, setHeaders 
 	const posts = await getAllPosts();
 	if (url.hostname !== 'caseyagollan.com' && url.searchParams.get('owner') === 'demo') {
 		const { rows, pool } = seriesDocument(posts, TAG_OUTLINES, TAG_TREE, { composer: [], content: [] });
-		const drafts = new Map(rows.filter((row) => row.draft).map((row) => [sameRef(row.ref), { ref: row.ref, title: row.title, draft: true as const, kind: 'draft' as const }]));
-		return { signedIn: true as const, demo: true, csrf: '', rows, pool: [...drafts.values(), ...pool], tree: TAG_TREE };
+		const drafts = new Map(rows.filter((row) => row.draft).map((row) => [sameRef(row.ref), { ref: row.ref, title: row.title, draft: true as const, kind: 'draft' as const, named: row.title }]));
+		return { signedIn: true as const, demo: true, csrf: '', rows: rows.map((row) => (row.draft ? { ...row, named: row.title } : row)), pool: [...drafts.values(), ...pool], tree: TAG_TREE };
 	}
 	if (!publishingConfig(platform?.env)) return { signedIn: false as const };
 	const context = await composerContext(request, platform?.env);

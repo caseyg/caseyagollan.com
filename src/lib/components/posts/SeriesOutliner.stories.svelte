@@ -16,7 +16,7 @@
 	];
 </script>
 
-<!-- One series. Tab and Shift+Tab nest, Option+arrows or a drag by the dot move a line with all under it, [[ finds posts and drafts, # tags; plain words offer the drafts they match and otherwise become one on saving. The link button marks a line related. -->
+<!-- One series. A post's or draft's title is text to write in, which renames it; a tag is one piece. Tab and Shift+Tab nest, Option+arrows or a drag by the dot move a line with all under it, [[ finds posts and drafts, # tags; plain words offer the drafts they match and otherwise become one on saving. The link button marks a line related. -->
 <Story name="One series" asChild>
 	<SeriesOutliner lines={SAMPLE_SERIES} pool={SAMPLE_POOL} tag="Making a website" />
 </Story>

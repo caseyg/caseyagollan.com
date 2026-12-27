@@ -37,6 +37,8 @@ export interface OutlineLine {
 	published?: string;
 	/** In more than one series, so it has an address inside each. */
 	shared?: boolean;
+	/** For the owner's editor: the title its post or draft has of its own, which can be changed there. None for what is only described: a tag, a note by its first words. */
+	named?: string;
 }
 
 /** Something the owner can put on a tag's outline: a post, a tag under it, or a draft carrying the tag. */
@@ -50,11 +52,15 @@ export interface OutlineCandidate {
 	kind?: 'draft' | 'post' | 'tag' | 'series';
 	/** Lower-case tags it carries, and the tags over those: the series it is likeliest for. */
 	tags?: string[];
+	/** The title it has of its own, as on a line. */
+	named?: string;
 }
 
 export const MAX_OUTLINE_DEPTH = 5;
 const MAX_ENTRIES = 500;
 const MAX_TITLE = 200;
+/** The longest title a post can be given in the series editor. */
+const MAX_NAME = 500;
 
 const DRAFT = 'draft:';
 export const draftRef = (id: string) => `${DRAFT}${id}`;
@@ -103,6 +109,31 @@ function cleanEntries(value: unknown, written: boolean): OutlineEntry[] {
 		entries.push({ ref, title: cleanTitle(item.title), depth: Math.max(0, Math.min(wanted, deepest)), ...(item.related === true ? { related: true } : {}) });
 	}
 	return entries;
+}
+
+/** A post or draft given another title. */
+export interface NewTitle {
+	ref: string;
+	title: string;
+}
+
+/** Titles as the series editor sends them, made safe: one per post or draft, never empty, never a tag's. */
+export function cleanNewTitles(value: unknown): NewTitle[] {
+	const titles = new Map<string, NewTitle>();
+	for (const row of Array.isArray(value) ? value.slice(0, MAX_ENTRIES) : []) {
+		const item = (row && typeof row === 'object' ? row : {}) as Record<string, unknown>;
+		const ref = outlineRef(item.ref);
+		const title = typeof item.title === 'string' ? item.title.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME) : '';
+		if (ref && title && !ref.startsWith('/tags/')) titles.set(sameRef(ref), { ref, title });
+	}
+	return [...titles.values()];
+}
+
+/** The outlines with posts and drafts under their new titles, wherever they are. */
+export function withNewTitles(outlines: TagOutline[], titles: readonly NewTitle[]): TagOutline[] {
+	if (!titles.length) return outlines;
+	const byRef = new Map(titles.map((one) => [sameRef(one.ref), one.title]));
+	return outlines.map((outline) => ({ ...outline, entries: cleanOutline(outline.entries.map((entry) => ({ ...entry, title: byRef.get(sameRef(entry.ref)) ?? entry.title }))) }));
 }
 
 /** A line of the series editor that is words alone. */

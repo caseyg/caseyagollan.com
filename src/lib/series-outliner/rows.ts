@@ -1,4 +1,4 @@
-import { isDraftRef, MAX_OUTLINE_DEPTH, outlineRef, sameRef, type OutlineCandidate, type OutlineEntry, type OutlineLine } from '../tag-outline';
+import { isDraftRef, MAX_OUTLINE_DEPTH, outlineRef, sameRef, type NewTitle, type OutlineCandidate, type OutlineEntry, type OutlineLine } from '../tag-outline';
 import { MAX_TAG_DEPTH, tagKey, tagsOver, type NestedTag, type TagTree } from '../tag-tree';
 
 /**
@@ -151,7 +151,7 @@ export function find(pool: readonly OutlineCandidate[], typed: string, limit: nu
 
 /** A line that links `one`. */
 export function linkedLine(one: OutlineCandidate, depth: number, related = false): OutlineLine {
-	return { ref: one.ref, title: one.title || 'Untitled', depth, ...(one.href ? { href: one.href } : {}), ...(one.draft ? { draft: true } : {}), ...(related ? { related: true } : {}) };
+	return { ref: one.ref, title: one.title || 'Untitled', depth, ...(one.href ? { href: one.href } : {}), ...(one.draft ? { draft: true } : {}), ...(related ? { related: true } : {}), ...(one.named !== undefined ? { named: one.named } : {}) };
 }
 
 const escape = (text: string) => text.replace(/[\\[\]]/g, (mark) => `\\${mark}`);
@@ -265,9 +265,33 @@ export function withDrafts(rows: readonly OutlineLine[], made: readonly OutlineC
 export const seriesRows = (series: readonly SeriesPart[]): OutlineLine[] =>
 	series.flatMap(({ tag, lines, level = 0 }) => [!tagKey(tag) ? { ref: '', title: '', depth: headingAt(level) } : linkedLine({ ref: `/tags/${tagKey(tag)}/`, title: `#${tag}`, href: `/tags/${tagKey(tag)}/` }, headingAt(level)), ...lines]);
 
+/** A series' lines as a save keeps them: what is linked twice is there once. */
+export function savedLines(lines: readonly OutlineLine[]): OutlineLine[] {
+	const seen = new Set<string>();
+	const kept = lines.filter(({ ref }) => !ref || (!seen.has(sameRef(ref)) && seen.add(sameRef(ref))));
+	const depths = nested(kept.map((line) => line.depth));
+	return kept.map((line, index) => (line.depth === depths[index] ? line : { ...line, depth: depths[index] }));
+}
+
 /** What a save keeps of a line. */
 export const savedEntries = (lines: readonly OutlineLine[]): OutlineEntry[] =>
 	lines.map((line) => ({ ref: line.ref, title: line.title, depth: line.depth, ...(line.related ? { related: true } : {}) }));
+
+/** The posts and drafts whose lines give them another title than they have. */
+export function newTitles(rows: readonly OutlineLine[]): NewTitle[] {
+	const titles = new Map<string, NewTitle>();
+	for (const { ref, title, named } of rows) if (named !== undefined && title && title !== named) titles.set(sameRef(ref), { ref, title });
+	return [...titles.values()];
+}
+
+/** Lines, or what they can link, with these titles now the ones their posts and drafts have. */
+export function titled<T extends OutlineLine | OutlineCandidate>(rows: readonly T[], titles: readonly NewTitle[]): T[] {
+	const byRef = new Map(titles.map((one) => [sameRef(one.ref), one.title]));
+	return rows.map((row) => {
+		const title = byRef.get(sameRef(row.ref));
+		return title === undefined || row.named === undefined ? row : { ...row, title, named: title };
+	});
+}
 
 export interface SeriesChange {
 	/** The series that differ, as they are now; one taken out has no entries. */
