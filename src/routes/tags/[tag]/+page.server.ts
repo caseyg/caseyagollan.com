@@ -1,5 +1,5 @@
 import type { Facets } from '$lib/posts-filter';
-import { getAllPosts, getPostsByTag, getAllTags, tagsWithPages } from '$lib/posts';
+import { getAllPosts, getPostsByTag, tagsWithPages } from '$lib/posts';
 import { getFeedEntries } from '$lib/server/posts-feed';
 import { firstPage } from '$lib/server/list-pages';
 import { postsByDayArray } from '$lib/server/posts-page';
@@ -12,6 +12,7 @@ import { renderContent } from '$lib/utils/renderContent';
 import { draftCounts } from '$lib/server/bundled-drafts';
 import { TAG_OUTLINES } from '$lib/data/tag-outlines';
 import { outlinedTags, tagOutlineLines, tagSeries } from '$lib/server/tag-outline';
+import { tagsMenu } from '$lib/server/tags-menu';
 import { sameRef, seriesProgress } from '$lib/tag-outline';
 import type { EntryGenerator } from './$types';
 import { building } from '$app/environment';
@@ -43,7 +44,7 @@ export const load: PageServerLoad = async ({ params, request, platform, setHeade
 		setHeaders({ 'cache-control': 'no-store' });
 	}
 
-	// Every series but the hidden, by its lower-case tag: they stand apart in the tag switcher and among the tags under this one.
+	// Every series but the hidden, by its lower-case tag: they stand apart among the tags under this one.
 	const everySeries = tagSeries(allPosts, withPages).filter((one) => one.placing !== 'hidden');
 	const series = new Map(everySeries.map((one) => [one.key, one.progress]));
 	// The series organized anywhere under this tag show where its outline is, by themselves, unless the outline already lines them up.
@@ -55,24 +56,10 @@ export const load: PageServerLoad = async ({ params, request, platform, setHeade
 
 	const { posts: shown, pages } = firstPage(posts, await getFeedEntries(), { tags: [key, ...tagDescendants(TAG_TREE, key).map((one) => tagKey(one.name))] });
 
-	// Every tag with counts, the series first in Casey's order, then most used first, for the menu on the last crumb; hidden tags stay out of it.
 	const hidden = new Set(TAG_TREE.hidden);
-	const tagCounts = getAllTags(allPosts);
-	const order = new Map(everySeries.map((one, index) => [one.key, index - everySeries.length]));
-	const allTags = Array.from(tagCounts.entries())
-		.filter(([tagName]) => !hidden.has(tagName.toLowerCase()) || tagName.toLowerCase() === key)
-		.sort((a, b) => (order.get(a[0].toLowerCase()) ?? 0) - (order.get(b[0].toLowerCase()) ?? 0) || b[1] - a[1])
-		.map(([tagName, count]) => ({
-			value: tagName,
-			label: `#${tagName}`,
-			href: `/tags/${tagName.toLowerCase()}/`,
-			count,
-			...(series.size ? { group: series.has(tagName.toLowerCase()) ? 'Series' : 'Tags' } : {})
-		}));
-
 	const link = (entry: { name: string }) => ({ name: entry.name, href: `/tags/${tagKey(entry.name)}/` });
 	const entry = tagEntry(TAG_TREE, key);
-	const name = entry?.name ?? allTags.find((one) => one.value.toLowerCase() === key)?.value ?? TAG_OUTLINES.find((one) => tagKey(one.tag) === key)?.tag ?? tag;
+	const name = entry?.name ?? tagsMenu(allPosts).find((one) => one.name.toLowerCase() === key)?.name ?? TAG_OUTLINES.find((one) => tagKey(one.tag) === key)?.tag ?? tag;
 
 	return {
 		postsMenuSelection: { tags: [tag] } as Partial<Facets>,
@@ -94,7 +81,6 @@ export const load: PageServerLoad = async ({ params, request, platform, setHeade
 		seriesUnder,
 		postsByDay: postsByDayArray(shown),
 		pages,
-		totalPosts: posts.length,
-		allTags
+		totalPosts: posts.length
 	};
 };

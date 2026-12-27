@@ -1,6 +1,6 @@
 import type { Facets } from '$lib/posts-filter';
 import type { PageServerLoad } from './$types';
-import { getAllPosts, rollupIndexPosts } from '$lib/posts';
+import { getAllPosts, postsOnDay, rollupIndexPosts } from '$lib/posts';
 import { error } from '@sveltejs/kit';
 import { onThisDay } from '$lib/on-this-day';
 
@@ -14,9 +14,9 @@ export const load: PageServerLoad = async ({ params }) => {
 
 	const dateKey = `${year}-${month}-${day}`;
 	const allPosts = await getAllPosts();
-	const postsOnDay = allPosts.filter(post => post.date.startsWith(dateKey));
+	const dayPosts = postsOnDay(allPosts, dateKey);
 
-	if (postsOnDay.length === 0) {
+	if (dayPosts.length === 0) {
 		throw error(404, 'No posts found for this day');
 	}
 
@@ -26,8 +26,8 @@ export const load: PageServerLoad = async ({ params }) => {
 		month,
 		day,
 		dateKey,
-		posts: rollupIndexPosts(postsOnDay),
+		posts: rollupIndexPosts(dayPosts),
 		onThisDay: onThisDay(allPosts, dateKey),
-		totalPosts: rollupIndexPosts(postsOnDay).length
+		totalPosts: rollupIndexPosts(dayPosts).length
 	};
 };
