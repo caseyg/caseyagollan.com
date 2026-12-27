@@ -14,6 +14,8 @@ export interface HillFile {
 	items: HillItem[];
 	/** When the drafts were last listed from GitHub, as epoch milliseconds. */
 	listed: number;
+	/** Set once the drafts already on outlines were shown, when tag pages' hills began to follow this one. */
+	outlinesShown?: boolean;
 }
 
 export async function readHill(bucket: R2Bucket | undefined): Promise<HillFile> {
@@ -22,7 +24,7 @@ export async function readHill(bucket: R2Bucket | undefined): Promise<HillFile> 
 		const object = await bucket.get(KEY);
 		if (!object) return { items: [], listed: 0 };
 		const file = (await object.json()) as Partial<HillFile> | null;
-		return { items: parseItems(file?.items), listed: typeof file?.listed === 'number' ? file.listed : 0 };
+		return { items: parseItems(file?.items), listed: typeof file?.listed === 'number' ? file.listed : 0, ...(file?.outlinesShown === true ? { outlinesShown: true } : {}) };
 	} catch (cause) {
 		console.error('Draft hill read error:', cause);
 		return { items: [], listed: 0 };

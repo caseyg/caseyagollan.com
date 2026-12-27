@@ -18,13 +18,16 @@
 		demo?: boolean;
 		/** What the stand-in owner can add. */
 		demoCandidates?: OutlineCandidate[];
+		/** What the stand-in owner can find to link as related. */
+		demoOthers?: OutlineCandidate[];
 	}
 
-	let { tag, lines: built, demo = false, demoCandidates = [] }: Props = $props();
+	let { tag, lines: built, demo = false, demoCandidates = [], demoOthers = [] }: Props = $props();
 
 	// The owner's copy, read fresh: a save shows here before the rebuild carries it to the page.
 	let owned = $state<OutlineLine[] | null>(null);
 	let candidates = $state<OutlineCandidate[]>([]);
+	let others = $state<OutlineCandidate[]>([]);
 	let csrf = '';
 	let canSave = $state(false);
 	let editing = $state(false);
@@ -34,7 +37,7 @@
 
 	const lines = $derived(owned ?? built);
 	const owner = $derived(owned !== null);
-	const toSave = $derived(JSON.stringify(lines.map((line) => ({ ref: line.ref, title: line.title, depth: line.depth }))));
+	const toSave = $derived(JSON.stringify(lines.map((line) => ({ ref: line.ref, title: line.title, depth: line.depth, ...(line.related ? { related: true } : {}) }))));
 	const changed = $derived(owner && toSave !== sent);
 
 	/** This browser's copy of an arrangement not yet saved, so a failed save or a closed page loses nothing. */
@@ -80,10 +83,11 @@
 		try {
 			const response = await fetch(`/api/tags/outline?tag=${encodeURIComponent(tag)}`, { credentials: 'same-origin', cache: 'no-store' });
 			if (!response.ok) return false;
-			const answer = (await response.json()) as { csrf: string; canSave: boolean; lines: OutlineLine[]; candidates: OutlineCandidate[] };
+			const answer = (await response.json()) as { csrf: string; canSave: boolean; lines: OutlineLine[]; candidates: OutlineCandidate[]; others?: OutlineCandidate[] };
 			csrf = answer.csrf;
 			canSave = answer.canSave;
 			candidates = answer.candidates;
+			others = answer.others ?? [];
 			owned = answer.lines;
 			sent = toSave;
 			loaded = true;
@@ -104,6 +108,7 @@
 		if (demo || demoRequested()) {
 			owned = built;
 			candidates = demoCandidates;
+			others = demoOthers;
 			sent = toSave;
 			loaded = true;
 			return;
@@ -180,7 +185,7 @@
 <!-- A tag's outline on its page: as built for visitors; for the owner, read fresh and arranged in place. -->
 {#if editing}
 	<section class="tag-series-live" aria-label="Outline">
-		<TagSeriesEditor {lines} {candidates} label="Outline of #{tag}" onlines={(next) => {
+		<TagSeriesEditor {lines} {candidates} {others} label="Outline of #{tag}" onlines={(next) => {
 				owned = next;
 				if (!demo) keep(next);
 			}} oncreate={create} />
