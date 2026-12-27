@@ -17,6 +17,8 @@ export const Shelf: Story = {
 		]
 	}
 };
+/** Series Casey folded wait behind a button after the rest. */
+export const Folded: Story = { args: { series: Shelf.args!.series!.slice(0, 1), more: Shelf.args!.series!.slice(1) } };
 /** A long outline starts with its first lines; the rest unfold in the card. */
 export const LongOutline: Story = {
 	args: {

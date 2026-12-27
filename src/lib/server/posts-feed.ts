@@ -19,7 +19,7 @@ export interface FeedIndex {
 	tagNames: Record<string, string>;
 	/** Lower-case tags kept out of the Posts menu (the tag tree's `hidden`). */
 	hiddenTags?: string[];
-	/** Lower-case tags whose outline holds posts or drafts, in the outlines' order: the Posts menu's Series group. */
+	/** Lower-case tags whose outline holds posts or drafts, in Casey's order: the Posts menu's Series group. */
 	seriesTags?: string[];
 	chunkSize: number;
 }

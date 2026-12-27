@@ -1,3 +1,4 @@
+import { cleanSeriesPlaces, renameInPlaces, type SeriesPlaces } from './series-places';
 import { cleanTag } from './tag-list';
 
 /**
@@ -21,6 +22,8 @@ export interface TagTree {
 	hidden: string[];
 	/** Old lower-case names and the tag each now means, so posts still written the old way join it. */
 	renamed: Record<string, string>;
+	/** The series' order and which are folded or hidden; left out until Casey arranges them. */
+	series?: SeriesPlaces;
 }
 
 /** Six levels, as many as Markdown headings have. */
@@ -63,7 +66,8 @@ export function cleanTagTree(value: unknown): TagTree {
 		const name = tagName(now);
 		if (oldKey && name && tagKey(name) !== oldKey) renamed[oldKey] = name;
 	}
-	return { tags, hidden, renamed: sortedRecord(renamed) };
+	const series = cleanSeriesPlaces(raw.series);
+	return { tags, hidden, renamed: sortedRecord(renamed), ...(series ? { series } : {}) };
 }
 
 const sortedRecord = (record: Record<string, string>) => Object.fromEntries(Object.entries(record).sort(([a], [b]) => a.localeCompare(b)));
@@ -154,10 +158,11 @@ export function renameTag(tree: TagTree, from: string, to: string): TagTree {
 	}
 	renamed[fromKey] = name;
 	const hidden = tree.hidden.includes(fromKey) && !tree.hidden.includes(toKey) ? [...tree.hidden.filter((key) => key !== fromKey), toKey] : tree.hidden.filter((key) => key !== fromKey);
+	const series = renameInPlaces(tree.series, fromKey, toKey);
 	const target = tagIndex(tree, toKey);
 	if (target < 0) {
 		tags[index].name = name;
-		return cleanTagTree({ tags, hidden, renamed });
+		return cleanTagTree({ tags, hidden, renamed, series });
 	}
 	// Merging: the old tag's rows leave, its children go to the end of the other's subtree.
 	const end = subtreeEnd(tags, index);
@@ -169,7 +174,7 @@ export function renameTag(tree: TagTree, from: string, to: string): TagTree {
 	const shift = rest[at].depth + 1 - (old.depth + 1);
 	const moved = children.map((tag) => ({ ...tag, depth: tag.depth + shift }));
 	const after = subtreeEnd(rest, at);
-	return cleanTagTree({ tags: [...rest.slice(0, after), ...moved, ...rest.slice(after)], hidden, renamed });
+	return cleanTagTree({ tags: [...rest.slice(0, after), ...moved, ...rest.slice(after)], hidden, renamed, series });
 }
 
 /** The tree with a tag and the tags under it taken out; the children move up to where it was. */

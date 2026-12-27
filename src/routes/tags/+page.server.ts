@@ -16,7 +16,7 @@ export const load: PageServerLoad = async () => {
 	// A tag only drafts carry has no page yet: it is listed by name with its drafts.
 	const drafts = draftCounts(TAG_TREE);
 	// Tags whose outline holds posts or drafts: a shelf of their own above the rest, unfolding in place.
-	const series = tagSeries(posts, withPages).filter((one) => !hidden.has(one.key));
+	const series = tagSeries(posts, withPages).filter((one) => one.placing !== 'hidden' && !hidden.has(one.key));
 	const progress = new Map(series.map((one) => [one.key, one.progress]));
 	const outline = TAG_TREE.tags
 		.filter((tag) => !hidden.has(tagKey(tag.name)))
@@ -30,7 +30,7 @@ export const load: PageServerLoad = async () => {
 	return {
 		postsMenuSelection: {} as Partial<Facets>,
 		outline: fixDepths(outline),
-		series: series.map((one) => ({ name: one.name, href: `/tags/${one.key}/`, summary: tagSummary(tagEntry(TAG_TREE, one.key)?.description ?? '') || undefined, progress: one.progress, lines: one.lines })),
+		series: series.map((one) => ({ key: one.key, placing: one.placing, name: one.name, href: `/tags/${one.key}/`, summary: tagSummary(tagEntry(TAG_TREE, one.key)?.description ?? '') || undefined, progress: one.progress, lines: one.lines })),
 		tags: getTagCounts(posts).filter((tag) => !hidden.has(tag.name.toLowerCase()) && !organized.has(tag.name.toLowerCase()))
 	};
 };

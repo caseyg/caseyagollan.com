@@ -7,6 +7,7 @@
 
 <script lang="ts">
 	let steps = $state(['Write', 'Read it aloud', 'Cut a third', 'Title', 'Post']);
+	let groups = $state(['Write', 'Title', '# Later', 'Cut a third', '# Never']);
 	let drafts = $state(['Otso for reMarkable', 'Ftrain 2026', 'Pull request #25', 'The only secure computer']);
 </script>
 
@@ -24,6 +25,15 @@
 	<div class="frame">
 		<SortableList label="Drafts" order={drafts} locked={['Pull request #25']} onorder={(next) => (drafts = next)}>
 			{#snippet item(key)}<a class="text" href="#{key}">{key}</a>{/snippet}
+		</SortableList>
+	</div>
+</Story>
+
+<!-- Headings split one list into groups: an item dragged past one, or moved past it with the arrows, joins the next group. A group can be empty. -->
+<Story asChild name="Groups under headings">
+	<div class="frame">
+		<SortableList label="Steps" order={groups} headings={['# Later', '# Never']} onorder={(next) => (groups = next)}>
+			{#snippet item(key)}<span class="text">{key.replace('# ', '')}</span>{/snippet}
 		</SortableList>
 	</div>
 </Story>
