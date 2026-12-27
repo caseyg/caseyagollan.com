@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { SeriesProgress } from '$lib/tag-outline';
+	import { progressWords, type SeriesProgress } from '$lib/tag-outline';
 
 	export interface OutlineTag {
 		name: string;
@@ -45,7 +45,7 @@
 			<li>
 				{#if tag.href}<a href={tag.href} class="name" class:top>{tag.name}</a>{:else}<span class="name" class:top>{tag.name}</span>{/if}
 				{#if tag.series}
-					<span class="count">{tag.series.published} of {tag.series.total}<span class="visually-hidden"> published</span></span>
+					<span class="count">{progressWords(tag.series)}</span>
 				{:else if tag.count}
 					<span class="count">{tag.count}<span class="visually-hidden"> {tag.count === 1 ? 'post' : 'posts'}</span></span>
 				{:else if tag.drafts}

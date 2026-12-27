@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { ProgressDots } from '$lib/components/ui';
-	import type { SeriesProgress } from '$lib/tag-outline';
+	import { progressWords, type SeriesProgress } from '$lib/tag-outline';
 
 	interface Props {
 		progress: SeriesProgress;
@@ -9,12 +9,12 @@
 	}
 
 	let { progress, compact = false }: Props = $props();
-	const words = $derived(`${progress.published} of ${progress.total}`);
+	const words = $derived(progressWords(progress));
 </script>
 
 <!-- How far a series has come: a dot per piece, filled once published, and the count. -->
 <span class="series-progress">
-	<ProgressDots value={progress.published} total={progress.total} label="{words} published" />
+	<ProgressDots value={progress.published} total={progress.total} label={words} />
 	{#if !compact}<span class="count" aria-hidden="true">{words}</span>{/if}
 </span>
 

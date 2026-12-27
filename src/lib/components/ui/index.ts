@@ -76,3 +76,5 @@ export type { MenuOption } from './SelectMenu.svelte';
 export type { CommandOption, CommandSection } from './CommandPalette.svelte';
 export { default as MermaidDiagram } from './MermaidDiagram.svelte';
 export { default as Stars } from './Stars.svelte';
+export { default as DotNav } from './DotNav.svelte';
+export type { DotNavItem } from './DotNav.svelte';

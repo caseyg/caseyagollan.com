@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { cleanOutline, hideDraft, seriesHillItems, showOutlinedDrafts, seriesPlace, seriesProgress, outlineFor, outlineLines, outlineRef, outlinesHold, refFromHillKey, removeEntry, replaceRef, showDraft, withOutline, type TagOutline } from '../src/lib/tag-outline';
+import { cleanOutline, hideDraft, seriesHillItems, showOutlinedDrafts, progressWords, seriesPlace, seriesProgress, outlineFor, outlineLines, outlineRef, outlinesHold, refFromHillKey, removeEntry, replaceRef, showDraft, withOutline, type TagOutline } from '../src/lib/tag-outline';
 import { parseTagOutlinesFile, readTagOutlinesFile, tagOutlinesFile } from '../src/lib/tag-outline-file';
+import { seriesLineNote } from '../src/lib/series-hill';
 
 const series: TagOutline[] = [
 	{
@@ -181,5 +182,19 @@ describe('seriesProgress', () => {
 	test('an outline of tags alone is no series', () => {
 		expect(seriesProgress([{ ref: '/tags/a/', title: '#a', href: '/tags/a/', depth: 0 }])).toBeUndefined();
 		expect(seriesProgress([])).toBeUndefined();
+	});
+});
+
+describe('series notes', () => {
+	test('progress in words', () => {
+		expect(progressWords({ published: 3, total: 5 })).toBe('3 published / 2 drafts');
+		expect(progressWords({ published: 0, total: 1 })).toBe('1 draft');
+		expect(progressWords({ published: 2, total: 2 })).toBe('2 published');
+	});
+	test('a draft is WIP, with its hill place when shown; a post has its date', () => {
+		const places = new Map([['draft:one', 46]]);
+		expect(seriesLineNote({ ref: 'draft:one', title: 'One', depth: 0, draft: true }, places, undefined)).toBe('WIP 46%');
+		expect(seriesLineNote({ ref: 'draft:two', title: 'Two', depth: 0, draft: true }, places, undefined)).toBe('WIP');
+		expect(seriesLineNote({ ref: '/2026/12/01/a/', title: 'A', depth: 0, href: '/2026/12/01/a/', published: '2026-12-01T00:00:00Z' }, places, new Date('2026-12-04T00:00:00Z'))).toBe('3 days ago');
 	});
 });
