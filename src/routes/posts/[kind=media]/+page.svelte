@@ -7,7 +7,7 @@
 	import { tick } from 'svelte';
 	import type { PageData, Snapshot } from './$types';
 	import Nav from '$lib/components/Nav.svelte';
-	import { MediaBar, MediaGrid, PostsLayout } from '$lib/components/posts';
+	import { DateScroll, MediaBar, MediaGrid, PostsLayout } from '$lib/components/posts';
 	import { InfiniteScroll, PageHeader, Pagination } from '$lib/components/ui';
 	import { lensCrumb, postsCrumb } from '$lib/components/posts/trail';
 	import { addItems, mediaHref, morePath, type GalleryItem } from '$lib/media-gallery';
@@ -30,6 +30,16 @@
 		if (asked !== data) return;
 		items = addItems(items, more.items);
 		last = Math.max(last, more.page);
+	}
+
+	/** Everything there is, for jumping to any month: what is above a `?page=2` too. */
+	async function addAll() {
+		if (data.page === 1) return last < data.totalPages ? add(data.totalPages) : undefined;
+		const asked = data;
+		const response = await fetch(morePath(asked.kind, asked.own, 1, asked.totalPages));
+		if (!response.ok) throw new Error(`All ${asked.kind} returned ${response.status}`);
+		const all = (await response.json()) as { items: GalleryItem[]; page: number };
+		if (asked === data) ({ items, page: last } = all);
 	}
 
 	// Opening a post and coming back finds the same tiles in the same place.
@@ -70,7 +80,9 @@
 <PostsLayout width="full">
 	<PageHeader trail={[postsCrumb(data.kind), lensCrumb(data.kind, { count: data.total, countOf: data.kind })]} title={data.title} />
 	<MediaBar current={data.kind} own={data.own} />
-	<MediaGrid {items} label={title} />
+	<DateScroll months={data.months} onneed={addAll}>
+		<MediaGrid {items} label={title} />
+	</DateScroll>
 	{#if last < data.totalPages && !returning}
 		<InfiniteScroll label="Loading more {data.kind}" onmore={() => add(last + 1)} />
 	{/if}

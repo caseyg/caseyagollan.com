@@ -49,6 +49,7 @@ export { default as DraftHillLive } from './DraftHillLive.svelte';
 export { default as ActivityTable } from './ActivityTable.svelte';
 export { default as PostStats } from './PostStats.svelte';
 export { default as PostStatsLive } from './PostStatsLive.svelte';
+export { default as DateScroll } from './DateScroll.svelte';
 export { default as YearScrubber } from './YearScrubber.svelte';
 export { default as YearStats } from './YearStats.svelte';
 export { default as PostIndex } from './PostIndex.svelte';

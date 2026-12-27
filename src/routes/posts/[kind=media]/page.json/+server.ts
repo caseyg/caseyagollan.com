@@ -8,5 +8,6 @@ export const prerender = false;
 export const GET: RequestHandler = async (event) => {
 	const query = event.url.searchParams;
 	const from = query.get('page') ?? '1';
-	return Response.json(await mediaPages(event, event.params.kind as MediaKind, query.get('by') === 'casey', from, query.get('to') ?? from));
+	const { items, page } = await mediaPages(event, event.params.kind as MediaKind, query.get('by') === 'casey', from, query.get('to') ?? from);
+	return Response.json({ items, page });
 };

@@ -27,7 +27,7 @@
 </script>
 
 <!-- One photo or video in a gallery, linking to its post. The date shows on hover and focus. -->
-<a class="photo-tile" {href}>
+<a class="photo-tile" {href} data-date={dateKey}>
 	{#if photo?.url}
 		<img
 			src={photo.url}

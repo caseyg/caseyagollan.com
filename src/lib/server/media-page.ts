@@ -28,6 +28,8 @@ export interface MediaPage {
 	/** The last page `items` reaches. */
 	page: number;
 	totalPages: number;
+	/** Every month the whole gallery has something in, as `YYYY-MM`, newest first. */
+	months: string[];
 }
 
 /** The pages of a gallery from one to another, cut from the prerendered list. A page past the end is not found. */
@@ -44,5 +46,5 @@ export async function mediaPages({ url, platform }: { url: URL; platform: Readon
 	const totalPages = Math.max(1, Math.ceil(items.length / PHOTO_PAGE_SIZE));
 	const first = pageNumber(from, totalPages);
 	const page = pageNumber(to, totalPages);
-	return { items: items.slice((first - 1) * PHOTO_PAGE_SIZE, page * PHOTO_PAGE_SIZE), total: items.length, page, totalPages };
+	return { items: items.slice((first - 1) * PHOTO_PAGE_SIZE, page * PHOTO_PAGE_SIZE), total: items.length, page, totalPages, months: [...new Set(items.map((item) => item.date.slice(0, 7)))] };
 }
