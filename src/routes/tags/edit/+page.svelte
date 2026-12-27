@@ -53,7 +53,6 @@
 
 	const uses = $derived(data.signedIn ? data.uses : {});
 	const names = $derived(data.signedIn ? data.names : {});
-	const pages = $derived(Object.entries(uses).filter(([, use]) => use.posts).map(([key]) => key));
 	const back = $derived(data.signedIn && data.demo ? '/tags?owner=demo' : '/tags');
 	const toSave = $derived(JSON.stringify(treeToSave(tree, uses, before)));
 	const changed = $derived(!!saved && toSave !== saved);
@@ -140,7 +139,7 @@
 			{/snippet}
 		</ComposerBar>
 		{#if failure}<Notice tone="error">{failure}</Notice>{/if}
-		<TagEditor bind:value={tree} {uses} {names} {pages} {initial} />
+		<TagEditor bind:value={tree} {uses} {names} {initial} />
 	{/if}
 </Page>
 
