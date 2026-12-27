@@ -2,12 +2,12 @@ import { createEmptyHistoryState, registerHistory } from '@lexical/history';
 import { registerPlainText } from '@lexical/plain-text';
 import { mergeRegister } from '@lexical/utils';
 import {
-	$createTextNode, $getRoot, $getSelection, $isRangeSelection, $setSelection, COMMAND_PRIORITY_HIGH, CONTROLLED_TEXT_INSERTION_COMMAND, COPY_COMMAND, createEditor, CUT_COMMAND,
-	DELETE_CHARACTER_COMMAND, HISTORY_MERGE_TAG, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_DOWN_COMMAND, PASTE_COMMAND, TextNode, type LexicalEditor
+	$createTextNode, $getRoot, $getSelection, $isRangeSelection, $isTextNode, $setSelection, COMMAND_PRIORITY_HIGH, CONTROLLED_TEXT_INSERTION_COMMAND, COPY_COMMAND, createEditor, CUT_COMMAND,
+	DELETE_CHARACTER_COMMAND, DELETE_LINE_COMMAND, DELETE_WORD_COMMAND, HISTORY_MERGE_TAG, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_DOWN_COMMAND, PASTE_COMMAND, REMOVE_TEXT_COMMAND, TextNode, type LexicalEditor, type PointType
 } from 'lexical';
-import { sameRef, type OutlineCandidate, type OutlineLine } from '../tag-outline';
+import { sameRef, type NewTitle, type OutlineCandidate, type OutlineLine } from '../tag-outline';
 import { tagKey } from '../tag-tree';
-import { $createLine, $drawSeries, $fillLine, $isLine, $isLink, $lineOf, $lines, $linkOf, $row, $rowLine, $selected, $settleLine, LineNode, OUTLINER_NODES } from './nodes';
+import { $createLine, $drawSeries, $fillLine, $isLine, $isNamed, $isPiece, $lineOf, $lines, $linkOf, $row, $rowLine, $selected, $settleLine, $tagOf, LineNode, OUTLINER_NODES } from './nodes';
 import { carried, exactly, HEADING, headingAt, indented, isHeading, levelOf, linkedLine, lineWords, nested, rowsFromText, rowsToText, stepSpot, withDrafts, type Headings, type Range, type Spot } from './rows';
 
 export interface OutlinerOptions {
@@ -17,7 +17,9 @@ export interface OutlinerOptions {
 	pool: () => readonly OutlineCandidate[];
 	/** The suggestions have this key: Enter and Tab choose one, arrows move among them, Escape closes them. */
 	menuTakes?: (event: KeyboardEvent) => boolean;
-	/** What is written under each series' name, as `$drawSeries` takes it. */
+	/** Shift+Enter on a series' name: true when that opens what is under it. */
+	ondescribe?: (line: LineNode) => boolean;
+	/** What is drawn under each series' name, as `$drawSeries` takes it. */
 	about?: () => Parameters<typeof $drawSeries>[1];
 }
 
@@ -87,14 +89,24 @@ export function $cursorLine(): LineNode | null {
 	return $isRangeSelection(selection) && selection.isCollapsed() ? $lineOf(selection.anchor.getNode()) : null;
 }
 
+/** The cursor this far into a line's words. */
+export function $putCursor(line: LineNode, offset: number) {
+	const text = line.getFirstChild();
+	const at = Math.min(offset, line.getTextContentSize());
+	if ($isTextNode(text)) text.select(at, at);
+	else line.select();
+}
+
 /** How far into its line the cursor is. */
 export function $cursorOffset(line: LineNode): number {
 	const selection = $getSelection();
 	if (!$isRangeSelection(selection)) return 0;
-	const { anchor } = selection;
-	const node = anchor.getNode();
-	if (node.is(line)) return line.getChildren().slice(0, anchor.offset).reduce((size, child) => size + child.getTextContentSize(), 0);
-	return node.getPreviousSiblings().reduce((size, child) => size + child.getTextContentSize(), 0) + anchor.offset;
+	return $offsetIn(line, selection.anchor);
+}
+function $offsetIn(line: LineNode, point: PointType): number {
+	const node = point.getNode();
+	if (node.is(line)) return line.getChildren().slice(0, point.offset).reduce((size, child) => size + child.getTextContentSize(), 0);
+	return node.getPreviousSiblings().reduce((size, child) => size + child.getTextContentSize(), 0) + point.offset;
 }
 
 /** What can go on a line of words: a series' line takes a tag, any other a draft. */
@@ -140,6 +152,64 @@ export function $linkMade(made: readonly OutlineCandidate[]) {
 	}
 }
 
+/** Posts and drafts renamed: these are the titles they have now, whatever has been written since. */
+export function $titled(titles: readonly NewTitle[]) {
+	const byRef = new Map(titles.map((one) => [sameRef(one.ref), one.title]));
+	for (const line of $lines()) {
+		const link = $linkOf(line);
+		const named = link && $isNamed(line) ? byRef.get(sameRef(link.ref)) : undefined;
+		if (link && named !== undefined) line.setLink({ ...link, named });
+	}
+}
+
+/** Other lines that link what the cursor's line does, by another title than is written there. */
+function $unlike(): LineNode[] {
+	const line = $cursorLine();
+	if (!line || !$isNamed(line)) return [];
+	const { ref, title } = $row(line);
+	return $lines().filter((one) => !one.is(line) && $isNamed(one) && sameRef($linkOf(one)!.ref) === sameRef(ref) && $row(one).title !== title);
+}
+
+/**
+ * Takes out a selection over several lines, where the first or last links something: a link the
+ * selection touches goes whole, so no title is cut short or run into the next. False leaves it to the editor.
+ */
+export function $cutLines(): boolean {
+	const selection = $getSelection();
+	if (!$isRangeSelection(selection) || selection.isCollapsed()) return false;
+	const all = $lines();
+	const [start, end] = selection.isBackward() ? [selection.focus, selection.anchor] : [selection.anchor, selection.focus];
+	const place = (point: PointType): { line: LineNode; offset: number } | null => {
+		const line = $lineOf(point.getNode());
+		if (line) return { line, offset: $offsetIn(line, point) };
+		// Between lines, as when all is selected.
+		const [after, last] = [all[point.offset], all.at(-1)];
+		return after ? { line: after, offset: 0 } : last ? { line: last, offset: last.getTextContentSize() } : null;
+	};
+	const [from, to] = [place(start), place(end)];
+	if (!from || !to || from.line.is(to.line) || (!$linkOf(from.line) && !$linkOf(to.line))) return false;
+	// A title pressed three times is selected up to the start of the next line, which is no part of it.
+	if ($isNamed(from.line) && to.offset === 0 && from.offset < from.line.getTextContentSize() && from.line.getNextSibling()?.is(to.line)) {
+		const text = from.line.getFirstDescendant() as TextNode;
+		text.select(from.offset, text.getTextContentSize());
+		return false;
+	}
+	for (const line of all.slice(all.findIndex((one) => one.is(from.line)) + 1, all.findIndex((one) => one.is(to.line)))) line.remove();
+	const keep = (line: LineNode, whole: boolean, words: string) => {
+		if ($linkOf(line) ? !whole : line.getTextContent() !== words) $fillLine(line, { ref: '', title: $linkOf(line) ? '' : words, depth: line.getDepth() });
+		return line.getTextContentSize() > 0;
+	};
+	const size = from.line.getTextContentSize();
+	const upper = keep(from.line, size > 0 && from.offset >= size, from.line.getTextContent().slice(0, from.offset));
+	const lower = keep(to.line, to.offset === 0, to.line.getTextContent().slice(to.offset));
+	if (!lower) to.line.remove();
+	if (lower && !upper) {
+		from.line.remove();
+		to.line.selectStart();
+	} else from.line.selectEnd();
+	return true;
+}
+
 /** The series' line a line is under, or is. */
 function $headingOver(line: LineNode): LineNode | null {
 	for (let at: LineNode | null = line; at; at = at.getPreviousSibling() as LineNode | null) if (isHeading(at.getDepth())) return at;
@@ -149,7 +219,7 @@ function $headingOver(line: LineNode): LineNode | null {
 /** Puts a new series after the last, its name to be typed, with these lines under it. */
 export function $newSeries(lines: readonly OutlineLine[] = []) {
 	const last = $lines().at(-1);
-	const line = last && !last.getTextContentSize() ? last : $createLine();
+	const line = last && !last.getTextContentSize() && !$linkOf(last) ? last : $createLine();
 	if (!line.is(last ?? null)) $getRoot().append(line);
 	line.setDepth(HEADING);
 	$getRoot().append(...lines.map($rowLine));
@@ -161,14 +231,14 @@ export function $namedSeries(typing: boolean): string[] {
 	const at = $cursorLine();
 	return $lines().flatMap((line) => {
 		if (!isHeading(line.getDepth()) || (typing && at?.is(line) && !$linkOf(line))) return [];
-		return tagKey(line.getTextContent().replace(/^#/, '').trim()) || [];
+		return tagKey($tagOf(line)) || [];
 	});
 }
 
 /** Puts the lines each of these series holds already first under its name, leaving out those that are there. */
 export function $bringIn(series: readonly string[], held: (tag: string) => readonly OutlineLine[]) {
 	for (const line of $lines()) {
-		const key = isHeading(line.getDepth()) ? tagKey(line.getTextContent().replace(/^#/, '').trim()) : '';
+		const key = isHeading(line.getDepth()) ? tagKey($tagOf(line)) : '';
 		if (!key || !series.includes(key)) continue;
 		const lines = held(key);
 		// What stands under the name already gives way to the same line in its place.
@@ -186,11 +256,12 @@ export function $bringIn(series: readonly string[], held: (tag: string) => reado
 export function $enter(pool: readonly OutlineCandidate[], headings: Headings = false) {
 	const selection = $getSelection();
 	if (!$isRangeSelection(selection)) return;
-	if (!selection.isCollapsed()) selection.removeText();
+	if (!selection.isCollapsed() && !$cutLines()) selection.removeText();
 	const line = $cursorLine();
 	if (!line) return;
 	const size = line.getTextContentSize();
 	const depth = line.getDepth();
+	if (!size) line.setLink(null);
 	if (!size && depth > 0) {
 		line.setDepth(depth - 1);
 		return;
@@ -228,15 +299,14 @@ export function $enter(pool: readonly OutlineCandidate[], headings: Headings = f
 	next.selectStart();
 }
 
-/** Backspace and Delete where a line begins or ends, or beside a link. False leaves it to the editor. */
+/** Backspace and Delete where a line begins or ends, beside a link that is one piece, or where a title was rubbed out. False leaves it to the editor. */
 export function $erase(backward: boolean, nest = false): boolean {
 	const line = $cursorLine();
 	if (!line) return false;
 	const size = line.getTextContentSize();
 	const offset = $cursorOffset(line);
-	const link = $linkOf(line);
-	if (link && (backward ? offset > 0 : offset < size)) {
-		link.remove();
+	if ($linkOf(line) && ($isNamed(line) ? !size : backward ? offset > 0 : offset < size)) {
+		$fillLine(line, { ref: '', title: '', depth: line.getDepth() });
 		line.select();
 		return true;
 	}
@@ -292,8 +362,8 @@ export function $copyRows(): OutlineLine[] | null {
 	const touched = $selected(selection);
 	if (!$isRangeSelection(selection) || !touched || selection.isCollapsed()) return null;
 	const { lines, first, last } = touched;
-	if (first === last && !$linkOf(lines[first])) return null;
 	const points = selection.isBackward() ? [selection.focus, selection.anchor] : [selection.anchor, selection.focus];
+	if (first === last && (!$linkOf(lines[first]) || ($isNamed(lines[first]) && points[1].offset - points[0].offset < lines[first].getTextContentSize() && points[0].type === 'text' && points[1].type === 'text'))) return null;
 	return lines.slice(first, last + 1).flatMap((line, index, all) => {
 		const row = $row(line);
 		if (row.ref) return [row];
@@ -311,7 +381,7 @@ export function $paste(text: string, pool: readonly OutlineCandidate[], headings
 	if (!$isRangeSelection(selection)) return false;
 	const rows = rowsFromText(text, pool, headings);
 	if (!rows.length) return true;
-	if (!selection.isCollapsed()) selection.removeText();
+	if (!selection.isCollapsed() && !$cutLines()) selection.removeText();
 	if (rows.length === 1 && !rows[0].ref && !isHeading(rows[0].depth)) {
 		($getSelection() as typeof selection).insertText(rows[0].title);
 		return true;
@@ -334,18 +404,18 @@ export function $paste(text: string, pool: readonly OutlineCandidate[], headings
 export function $relate(line: LineNode) {
 	const link = $linkOf(line);
 	if (!link) return;
-	const { related, ...rest } = link.getLink();
-	link.setLink(related ? rest : { ...rest, related: true });
+	const { related, ...rest } = link;
+	line.setLink(related ? rest : { ...rest, related: true });
 }
 
-/** A cursor inside a link goes to the end it was heading for: a link is one piece. */
+/** A cursor inside a link that is one piece goes to the end it was heading for. */
 function $leaveLink(before: { key: string; offset: number } | null): boolean {
 	const selection = $getSelection();
 	if (!$isRangeSelection(selection) || !selection.isCollapsed()) return false;
 	const node = selection.anchor.getNode();
 	const { offset } = selection.anchor;
 	const size = node.getTextContentSize();
-	if (!$isLink(node) || offset === 0 || offset === size) return false;
+	if (!$isPiece(node) || offset === 0 || offset === size) return false;
 	const from = before?.key === node.getKey() ? before.offset : null;
 	const start = from === size ? true : from === 0 ? false : offset < size / 2;
 	if (start) node.select(0, 0);
@@ -354,7 +424,7 @@ function $leaveLink(before: { key: string; offset: number } | null): boolean {
 }
 
 /** Everything the outliner answers to. Returns how to take it down. */
-export function registerOutliner(editor: LexicalEditor, { headings, pool, menuTakes = () => false, about }: OutlinerOptions): () => void {
+export function registerOutliner(editor: LexicalEditor, { headings, pool, menuTakes = () => false, about, ondescribe }: OutlinerOptions): () => void {
 	let cursor: { key: string; offset: number } | null = null;
 	const nest = headings === 'nested';
 	const enter = () => {
@@ -370,7 +440,7 @@ export function registerOutliner(editor: LexicalEditor, { headings, pool, menuTa
 				const selection = $getSelection();
 				if (!$isRangeSelection(selection) || !selection.isCollapsed()) return null;
 				const node = selection.anchor.getNode();
-				return { key: node.getKey(), offset: selection.anchor.offset, mid: $isLink(node) && selection.anchor.offset > 0 && selection.anchor.offset < node.getTextContentSize() };
+				return { key: node.getKey(), offset: selection.anchor.offset, mid: $isPiece(node) && selection.anchor.offset > 0 && selection.anchor.offset < node.getTextContentSize() };
 			});
 			if (inside?.mid && !tags.has('leave-link')) {
 				const before = cursor;
@@ -383,6 +453,11 @@ export function registerOutliner(editor: LexicalEditor, { headings, pool, menuTa
 				if (fits.some((depth, index) => depth !== depths[index])) editor.update(() => $lines().forEach((line, index) => line.setDepth(fits[index])), { tag: HISTORY_MERGE_TAG });
 				editorState.read(() => $drawSeries(editor, about?.()));
 			}
+			// What is linked twice has one title.
+			if (!editor.isComposing() && editorState.read(() => $unlike().length)) editor.update(() => {
+				const title = $row($cursorLine()!).title;
+				for (const line of $unlike()) $fillLine(line, { ...$row(line), title });
+			}, { tag: HISTORY_MERGE_TAG });
 			// An emptied document still has a line to write on.
 			if (editorState.read(() => $getRoot().isEmpty())) editor.update(() => void $getRoot().append($createLine(0)).selectEnd(), { tag: HISTORY_MERGE_TAG });
 		}),
@@ -404,10 +479,15 @@ export function registerOutliner(editor: LexicalEditor, { headings, pool, menuTa
 			return event.key === 'Enter' && !plain;
 		}, COMMAND_PRIORITY_HIGH),
 		editor.registerCommand(INSERT_PARAGRAPH_COMMAND, enter, COMMAND_PRIORITY_HIGH),
-		editor.registerCommand(INSERT_LINE_BREAK_COMMAND, enter, COMMAND_PRIORITY_HIGH),
-		editor.registerCommand(DELETE_CHARACTER_COMMAND, (backward) => $erase(backward, nest), COMMAND_PRIORITY_HIGH),
+		editor.registerCommand(INSERT_LINE_BREAK_COMMAND, () => {
+			const line = $cursorLine();
+			return (!!line && isHeading(line.getDepth()) && !!ondescribe?.(line)) || enter();
+		}, COMMAND_PRIORITY_HIGH),
+		...[DELETE_CHARACTER_COMMAND, DELETE_WORD_COMMAND, DELETE_LINE_COMMAND].map((command) => editor.registerCommand(command, (backward) => $cutLines() || $erase(backward, nest), COMMAND_PRIORITY_HIGH)),
+		editor.registerCommand(REMOVE_TEXT_COMMAND, $cutLines, COMMAND_PRIORITY_HIGH),
 		editor.registerCommand(CONTROLLED_TEXT_INSERTION_COMMAND, (input) => {
-			// Typed with the cursor inside a link: it goes beside it, never over it.
+			$cutLines();
+			// Typed with the cursor inside a link that is one piece: it goes beside it, never over it.
 			$leaveLink(null);
 			const text = typeof input === 'string' ? input : input.data;
 			return !!headings && text === ' ' && $makeHeading(nest);
@@ -415,6 +495,8 @@ export function registerOutliner(editor: LexicalEditor, { headings, pool, menuTa
 		// The browser puts a space in itself, so the mark is read once it has. Typing changes the words, not the line.
 		editor.registerNodeTransform(TextNode, (words) => {
 			const line = words.getParent();
+			// `[[` where a title was rubbed out links something else there.
+			if ($isLine(line) && $isNamed(line) && line.getTextContent().startsWith('[[')) line.setLink(null);
 			if (headings && $isLine(line) && !isHeading(line.getDepth()) && !$linkOf(line) && /^#{1,6}\s/.test(line.getTextContent()) && $cursorLine()?.is(line)) $makeHeading(nest);
 		}),
 		editor.registerCommand(COPY_COMMAND, (event) => $copied(event), COMMAND_PRIORITY_HIGH),
@@ -422,9 +504,10 @@ export function registerOutliner(editor: LexicalEditor, { headings, pool, menuTa
 			if (!$copied(event)) return false;
 			const touched = $selected();
 			const selection = $getSelection();
-			if ($isRangeSelection(selection)) selection.removeText();
-			// Whole lines cut leave no empty line behind.
+			if ($isRangeSelection(selection) && !$cutLines()) selection.removeText();
 			const line = $cursorLine();
+			if (line && !line.getTextContentSize()) line.setLink(null);
+			// Whole lines cut leave no empty line behind.
 			if (line && !line.getTextContentSize() && touched && touched.lines.length > 1) $erase(true);
 			return true;
 		}, COMMAND_PRIORITY_HIGH),

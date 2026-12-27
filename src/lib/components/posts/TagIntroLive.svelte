@@ -7,7 +7,8 @@
 	import { tagKey, type TagUse } from '$lib/tag-tree';
 	import { TagPageEdit } from '$lib/tag-page-edit.svelte';
 	import { draftRef, type OutlineCandidate, type OutlineLine, type SeriesProgress } from '$lib/tag-outline';
-	import { savedEntries, withDrafts } from '$lib/series-outliner/rows';
+	import { keepTitles, withKeptTitles } from '$lib/kept-titles';
+	import { newTitles, savedEntries, savedLines, withDrafts } from '$lib/series-outliner/rows';
 
 	interface Props {
 		/** The tag as the site was built with it. */
@@ -158,14 +159,14 @@
 	async function loadOutline(): Promise<OutlineLine[] | null> {
 		if (demo) {
 			pool = demoPool;
-			return edit.outline ?? builtLines;
+			return (edit.outline ?? builtLines).map((line) => (line.ref.startsWith('/tags/') ? line : { ...line, named: line.title }));
 		}
 		try {
 			const response = await fetch(`/api/tags/outline?tag=${encodeURIComponent(builtName)}`, { credentials: 'same-origin', cache: 'no-store' });
 			if (!response.ok) return null;
 			const answer = (await response.json()) as { lines: OutlineLine[]; pool: OutlineCandidate[] };
-			pool = answer.pool;
-			return answer.lines;
+			pool = withKeptTitles(answer.pool);
+			return withKeptTitles(answer.lines);
 		} catch {
 			return null;
 		}
@@ -207,6 +208,8 @@
 		if (parent !== before.parent) result.parent = parent;
 		if (!same(subtags, before.children)) result.children = subtags;
 		if (JSON.stringify(savedEntries(outline)) !== JSON.stringify(savedEntries(outlineBefore))) result.outline = savedEntries(outline);
+		const titles = newTitles(outline);
+		if (titles.length) result.titles = titles;
 		return result;
 	});
 	const changed = $derived(Object.keys(change).length > 0);
@@ -234,7 +237,7 @@
 		if (demo) {
 			before = { name: (change.name as string) ?? before.name, description: description.trim(), hidden, parent: under.at(-1) ?? null, children: [...subtags] };
 			shown = { name: before.name, html: before.description ? `<p>${escape(before.description).replace(/\n\n+/g, '</p><p>').replace(/\n/g, '<br>')}</p>` : '', children: before.children };
-			edit.outline = withDrafts(outline, outline.filter((line) => !line.ref).map((line) => ({ ref: draftRef(`demo-${line.title.replace(/[^\w-]+/g, '-')}`), title: line.title, draft: true })));
+			edit.outline = savedLines(withDrafts(outline, outline.filter((line) => !line.ref).map((line) => ({ ref: draftRef(`demo-${line.title.replace(/[^\w-]+/g, '-')}`), title: line.title, draft: true }))));
 			return close();
 		}
 		saving = true;
@@ -242,12 +245,13 @@
 			const response = await fetch('/api/tags', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: JSON.stringify({ action: 'tag', tag: before.name, ...change }) });
 			const answer = (await response.json().catch(() => ({}))) as { error?: string; tag?: { name: string; html: string } | null; made?: OutlineCandidate[] };
 			// Words that are drafts now are linked, whether or not the rest was saved.
-			const lines = withDrafts(outline, answer.made ?? []);
+			const lines = savedLines(withDrafts(outline, answer.made ?? []));
 			if (!response.ok) outliner?.link(answer.made ?? []);
 			if (!response.ok) throw new Error(answer.error ?? 'The tag wasn’t saved. Try again in a moment.');
 			const now = answer.tag ?? { name: name.trim() || before.name, html: shown?.html ?? builtDescription };
 			shown = { name: now.name, html: now.html, children: [...subtags] };
 			store(savedKey, { ...shown, at: Date.now() });
+			keepTitles(newTitles(outline));
 			if (change.outline) {
 				edit.outline = lines;
 				store(outlineSavedKey, { lines, at: Date.now() });

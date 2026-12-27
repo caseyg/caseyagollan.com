@@ -58,6 +58,7 @@ export { default as PostFacts } from './facts/PostFacts.svelte';
 export { default as FactCard } from './facts/FactCard.svelte';
 export { default as DateBadge } from './facts/DateBadge.svelte';
 export { default as DraftMenu } from './DraftMenu.svelte';
+export { default as CombineDrafts } from './CombineDrafts.svelte';
 export { default as DraftActions } from './DraftActions.svelte';
 export { default as VersionScrubber } from './VersionScrubber.svelte';
 export { default as PostHistory } from './PostHistory.svelte';

@@ -1,10 +1,11 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { browser } from '$app/environment';
 	import { Notice } from '$lib/components/ui';
-	import { editOver, fromNested, linkedLine, nestedRows, seriesChange, seriesParts, withDrafts, type SeriesPart } from '$lib/series-outliner/rows';
-	import { draftRef, sameRef, type OutlineCandidate, type OutlineLine, type SeriesOutline } from '$lib/tag-outline';
-	import { sameTags, tagAncestors, tagChildren, tagEntry, tagKey, tagsOver, tagSummary, takeSteps, withStep, type NestedTag, type TagChange, type TagStep, type TagTree } from '$lib/tag-tree';
+	import { keepTitles, withKeptTitles } from '$lib/kept-titles';
+	import { editOver, fromNested, linkedLine, nestedRows, newNames, newTitles, plainNames, renamedTags, savedLines, seriesChange, seriesParts, tagOf, titled, withDrafts, withNames, type SeriesPart } from '$lib/series-outliner/rows';
+	import { draftRef, sameRef, type NewTitle, type OutlineCandidate, type OutlineLine, type SeriesOutline } from '$lib/tag-outline';
+	import { sameTags, tagAncestors, tagChildren, tagEntry, tagKey, tagsOver, tagSummary, takenNames, takeSteps, withStep, type NestedTag, type TagChange, type TagStep, type TagTree } from '$lib/tag-tree';
 	import SeriesDetails from './SeriesDetails.svelte';
 	import SeriesOutliner from './SeriesOutliner.svelte';
 
@@ -38,29 +39,36 @@
 	/** Which way this browser last looked at them. */
 	const VIEW = 'series-view';
 
-	let before = $state.raw<OutlineLine[]>(untrack(() => built));
+	let before = $state.raw<OutlineLine[]>(untrack(() => latest(built)));
 	let saved = $state.raw<TagTree>(untrack(() => builtTree));
 	const start = begin();
 	let rows = $state.raw<OutlineLine[]>(start.rows);
 	/** What changed about the tags before the document was last drawn, and since then how the nested one has them. */
 	let steps = $state.raw<TagStep[]>(start.steps);
 	let nesting = $state.raw<NestedTag[]>();
+	/** New names written for tags, by lower-case tag. Everything else here goes by the names they have until a save. */
+	let names = $state.raw<Record<string, string>>(start.names);
 	const settled = $derived(takeSteps(saved, steps));
 	const tree = $derived(nesting ? takeSteps(settled, [{ nesting }]) : settled);
 	view = startView();
 	/** The document as this view opened with it, and the series it was drawn from. */
 	let opened = $state.raw(open());
-	let pool = $state.raw<OutlineCandidate[]>(untrack(() => links));
+	let pool = $state.raw<OutlineCandidate[]>(untrack(() => latest(links)));
 	let outliner = $state<SeriesOutliner>();
 	let failure = $state('');
 
-	function begin(): { rows: OutlineLine[]; steps: TagStep[] } {
-		if (!browser || demo) return { rows: before, steps: [] };
+	/** With the titles posts were given here lately, until the site is built with them. */
+	function latest<T extends OutlineLine | OutlineCandidate>(rows: T[]): T[] {
+		return browser && !demo ? withKeptTitles(rows) : rows;
+	}
+	function begin(): { rows: OutlineLine[]; steps: TagStep[]; names: Record<string, string> } {
+		const fresh = { rows: before, steps: [], names: {} };
+		if (!browser || demo) return fresh;
 		try {
-			const kept = JSON.parse(localStorage.getItem(keep) ?? 'null') as { before: OutlineLine[]; rows: OutlineLine[]; steps?: TagStep[] } | null;
-			return kept ? { rows: editOver(before, kept.before, kept.rows), steps: kept.steps ?? [] } : { rows: before, steps: [] };
+			const kept = JSON.parse(localStorage.getItem(keep) ?? 'null') as { before: OutlineLine[]; rows: OutlineLine[]; steps?: TagStep[]; names?: Record<string, string> } | null;
+			return kept ? { rows: editOver(before, kept.before, kept.rows), steps: kept.steps ?? [], names: kept.names ?? {} } : fresh;
 		} catch {
-			return { rows: before, steps: [] };
+			return fresh;
 		}
 	}
 	function startView() {
@@ -72,7 +80,9 @@
 		}
 	}
 	function open() {
-		return { from: rows, lines: view === 'nested' ? nestedRows(rows, tree) : rows };
+		const lines = view === 'nested' ? nestedRows(rows, tree) : rows;
+		// Beside a post being written its tags keep their names: renaming one writes to every post that has it.
+		return { from: rows, lines: part ? lines : withNames(lines, names) };
 	}
 	const taken = () => (nesting && !sameTags(tree, settled) ? [...steps, { nesting }] : steps);
 	/** The document drawn again from the edit as it stands. */
@@ -87,7 +97,13 @@
 		redraw();
 		store(VIEW, next);
 	}
-	function edited(lines: OutlineLine[]) {
+	function edited(written: OutlineLine[]) {
+		if (!part) {
+			// A tag this view doesn't show keeps the name given it in the other; one taken out loses it.
+			const drawn = new Set(opened.lines.map((line) => tagKey(tagOf(line))));
+			names = newNames(written, Object.fromEntries(Object.entries(names).filter(([tag]) => !drawn.has(tag))));
+		}
+		const lines = plainNames(written);
 		if (view === 'nested') ({ rows, nesting } = fromNested(lines, opened.from, settled));
 		else rows = lines;
 	}
@@ -104,19 +120,43 @@
 	const change = $derived(seriesChange(before, rows));
 	const moved = $derived(!sameTags(tree, saved));
 	const unnamed = $derived(seriesParts(rows).parts.some((part) => !part.tag && part.lines.length));
-	const differs = $derived(!!change || moved || loose || unnamed);
+	const renames = $derived(Object.entries(names).map(([tag, name]) => ({ tag, name })));
+	/** A tag by the name written for it, and the one it has until the save. */
+	const called = (name: string) => names[tagKey(name)] ?? name;
+	const has = (name: string) => renames.find((one) => tagKey(one.name) === tagKey(name))?.tag ?? name;
+	const differs = $derived(!!change || moved || loose || unnamed || renames.length > 0);
 	$effect(() => {
 		changed = differs;
 	});
 
 	$effect(() => {
-		if (!demo) store(keep, differs ? { before, rows, ...(moved ? { steps: taken() } : {}) } : null);
+		if (!demo) store(keep, differs ? { before, rows, ...(moved ? { steps: taken() } : {}), ...(renames.length ? { names } : {}) } : null);
 	});
 
 	/** Words that are drafts now, linked, and offered from now on. */
 	function link(made: OutlineCandidate[]) {
 		pool = [...made, ...pool.filter((one) => !made.some((draft) => draft.ref === one.ref))];
 		outliner?.link(made);
+	}
+	/** Posts and drafts saved under these titles. */
+	function renamed(titles: NewTitle[]) {
+		before = titled(before, titles);
+		pool = titled(pool, titles);
+		outliner?.saved(titles);
+		if (!demo) keepTitles(titles);
+	}
+
+	/** Tags saved under these names, which everything goes by from here on. */
+	function renamedAs(sent: Record<string, string>) {
+		if (!Object.keys(sent).length) return;
+		saved = takeSteps(saved, Object.entries(sent).map(([tag, name]) => ({ tag, name })));
+		before = renamedTags(before, sent);
+		rows = renamedTags(rows, sent);
+		pool = renamedTags(pool, sent);
+		names = Object.fromEntries(Object.entries(names).filter(([tag, name]) => sent[tag] !== name).map(([tag, name]) => [tagKey(sent[tag] ?? tag), name]));
+		const at = outliner?.cursor();
+		redraw();
+		if (at) void tick().then(() => outliner?.putCursor(at));
 	}
 
 	/** The tags as saved; what changed about them meanwhile stays to be saved. */
@@ -128,12 +168,18 @@
 	/** With only some of the series here: one there is already, named here, comes in with its lines and what is being written. */
 	function lines(tag: string): OutlineLine[] {
 		const held = every.find((one) => tagKey(one.tag) === tagKey(tag))?.lines;
-		return held ? [...held, ...(current && !held.some((line) => sameRef(line.ref) === sameRef(current.ref)) ? [linkedLine(current, 0)] : [])] : [];
+		return held ? [...latest(held), ...(current && !held.some((line) => sameRef(line.ref) === sameRef(current.ref)) ? [linkedLine(current, 0)] : [])] : [];
 	}
 
-	/* A series' description, subtags and the tag it is under. */
+	/** What the outliner can link; tags open to renaming there as they are on its lines. */
+	const offered = $derived(part ? pool : withNames(pool, {}));
+
+	/* A series' subtags and the tag it is under. */
 	let detailed = $state.raw<{ tag: string; anchor: HTMLElement; tree: TagTree } | null>(null);
-	const suggestions = $derived([...new Map([...tree.tags.map((tag) => tag.name), ...pool.filter((one) => one.ref.startsWith('/tags/')).map((one) => one.title.replace(/^#/, ''))].map((tag) => [tagKey(tag), tag])).values()]);
+	const suggestions = $derived([...new Map([...tree.tags.map((tag) => tag.name), ...pool.filter((one) => one.ref.startsWith('/tags/')).map((one) => one.title.replace(/^#/, ''))].map((tag) => [tagKey(tag), called(tag)])).values()]);
+	function nestTag({ children, parent, ...change }: TagChange) {
+		changeTag({ ...change, ...(children ? { children: children.map(has) } : {}), ...(parent === undefined ? {} : { parent: parent && has(parent) }) });
+	}
 	function changeTag(change: TagChange) {
 		steps = withStep(taken(), change);
 		nesting = undefined;
@@ -150,10 +196,10 @@
 		const drawn = new Set(view === 'nested' ? tagsOver(now, seriesParts(rows).parts.map((part) => part.tag)).map((one) => tagKey(one.name)) : []);
 		return (tag: string, bare: boolean) => {
 			const key = tagKey(tag);
-			const over = view === 'nested' ? [] : tagAncestors(now, key).map((one) => `#${one.name}`);
-			const under = tagChildren(now, key).filter((one) => !drawn.has(tagKey(one.name))).map((one) => `#${one.name}`);
+			const over = view === 'nested' ? [] : tagAncestors(now, key).map((one) => `#${called(one.name)}`);
+			const under = tagChildren(now, key).filter((one) => !drawn.has(tagKey(one.name))).map((one) => `#${called(one.name)}`);
 			const sits = [over.length ? `Under ${over.join(' / ')}` : '', under.length ? `Subtags ${under.slice(0, 6).join(' ')}${under.length > 6 ? ` +${under.length - 6}` : ''}` : ''].filter(Boolean).join(' · ');
-			return [tagSummary(tagEntry(now, key)?.description ?? '') || (bare ? '' : 'Description'), sits].filter(Boolean).join('\n');
+			return { says: tagSummary(tagEntry(now, key)?.description ?? '') || (bare ? '' : 'Description'), sits };
 		};
 	});
 
@@ -161,6 +207,7 @@
 	export function drop() {
 		rows = before;
 		steps = [];
+		names = {};
 		nesting = undefined;
 		store(keep, null);
 	}
@@ -180,37 +227,48 @@
 			failure = loose ? 'The first lines aren’t in a series.' : 'A series has no name yet.';
 			return;
 		}
+		const clash = takenNames(tree, [...pool, ...rows].filter((one) => one.ref.startsWith('/tags/') || (one as OutlineLine).depth < 0).map(tagOf), renames)[0];
+		if (clash) {
+			failure = `#${clash} is already a tag.`;
+			return;
+		}
 		const sent = rows;
+		const sentNames = names;
 		const sentTree = tree;
 		const sentSteps = steps;
 		const series = change?.series ?? [];
+		const titles = newTitles(sent);
 		if (demo) {
-			const made = series.flatMap((one) => one.entries).filter((entry) => !entry.ref).map(({ title }): OutlineCandidate => ({ ref: draftRef(`demo-${title.replace(/[^\w-]+/g, '-')}`), title, draft: true, kind: 'draft' }));
+			const made = series.flatMap((one) => one.entries).filter((entry) => !entry.ref).map(({ title }): OutlineCandidate => ({ ref: draftRef(`demo-${title.replace(/[^\w-]+/g, '-')}`), title, draft: true, kind: 'draft', named: title }));
 			before = withDrafts(sent, made);
+			renamed(titles);
 			settle(sentTree, sentSteps);
 			link(made);
-			onsaved?.(seriesParts(before).parts);
+			renamedAs(sentNames);
+			onsaved?.(seriesParts(before).parts.map((part) => ({ ...part, lines: savedLines(part.lines) })));
 			return;
 		}
 		saving = true;
 		try {
-			const response = await fetch('/api/tags', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: JSON.stringify({ action: 'series', series, ...(change?.order && !part ? { order: change.order } : {}), ...(moved ? { steps: taken() } : {}) }) });
+			const response = await fetch('/api/tags', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: JSON.stringify({ action: 'series', series, ...(change?.order && !part ? { order: change.order } : {}), ...(moved || renames.length ? { steps: [...(moved ? taken() : []), ...renames] } : {}), ...(titles.length ? { titles } : {}) }) });
 			const answer = (await response.json().catch(() => ({}))) as { error?: string; made?: OutlineCandidate[]; tags?: { name: string; html: string; children: string[] }[] };
 			const made = answer.made ?? [];
 			if (response.ok) {
 				// Their pages show them from here until the rebuild carries them there.
 				const { parts } = seriesParts(withDrafts(sent, made));
 				for (const { tag } of series) {
-					const key = tag.toLowerCase();
-					store(`outline-saved:${key}`, { lines: parts.find((part) => part.tag.toLowerCase() === key)?.lines ?? [], at: Date.now() });
+					const key = tagKey(tag);
+					store(`outline-saved:${tagKey(sentNames[key] ?? key)}`, { lines: savedLines(renamedTags(parts.find((part) => tagKey(part.tag) === key)?.lines ?? [], sentNames)), at: Date.now() });
 				}
 				before = withDrafts(sent, made);
+				renamed(titles);
 				settle(sentTree, sentSteps);
 				for (const { name, html, children } of answer.tags ?? []) store(`tag-saved:${tagKey(name)}`, { name, html, children, at: Date.now() });
 			}
 			link(made);
+			if (response.ok) renamedAs(sentNames);
 			if (!response.ok) throw new Error(answer.error ?? 'The series weren’t saved. Try again in a moment.');
-			onsaved?.(seriesParts(before).parts);
+			onsaved?.(seriesParts(before).parts.map((part) => ({ ...part, lines: savedLines(part.lines) })));
 		} catch (cause) {
 			failure = cause instanceof Error ? cause.message : 'The series weren’t saved. Try again in a moment.';
 		} finally {
@@ -226,9 +284,10 @@
 -->
 {#if failure}<Notice tone="error">{failure}</Notice>{/if}
 {#key opened}
-	<SeriesOutliner bind:this={outliner} lines={opened.lines} {pool} nest={view === 'nested'} small={part} pull={part ? lines : undefined} label="Series" {about} ondetails={(tag, anchor) => (detailed = { tag, anchor, tree })} onlines={edited} />
+	<SeriesOutliner bind:this={outliner} lines={opened.lines} pool={offered} nest={view === 'nested'} small={part} pull={part ? lines : undefined} label="Series" {about} describe={(tag) => tagEntry(tree, tagKey(tag))?.description ?? ''} ondescribe={(tag, description) => changeTag({ tag, description })} ondetails={(tag, anchor) => (detailed = { tag, anchor, tree })} onlines={edited} />
 {/key}
 {#if detailed}
 	{@const key = tagKey(detailed.tag)}
-	<SeriesDetails tag={detailed.tag} description={tagEntry(tree, key)?.description} subtags={tagChildren(tree, key).map((one) => one.name)} parent={tagAncestors(tree, key).at(-1)?.name} {suggestions} anchor={detailed.anchor} bind:open={() => true, (open) => { if (!open) closeDetails(); }} onchange={changeTag} />
+	{@const over = tagAncestors(tree, key).at(-1)?.name}
+	<SeriesDetails tag={detailed.tag} name={called(detailed.tag)} subtags={tagChildren(tree, key).map((one) => called(one.name))} parent={over && called(over)} {suggestions} anchor={detailed.anchor} bind:open={() => true, (open) => { if (!open) closeDetails(); }} onchange={nestTag} />
 {/if}

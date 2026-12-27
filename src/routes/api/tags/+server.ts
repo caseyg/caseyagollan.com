@@ -1,8 +1,9 @@
 import type { RequestHandler } from './$types';
-import { cleanTagChange, cleanTagSteps, cleanTagTree, editTag, tagChildren, tagSpeller, tagEntry, takeSteps, tagKey, tagName, tagParent, withEveryTag } from '$lib/tag-tree';
-import { cleanWrittenOutline, setOutline, type OutlineCandidate } from '$lib/tag-outline';
+import { cleanTagChange, cleanTagSteps, cleanTagTree, editTag, tagChildren, tagSpeller, tagEntry, takeSteps, takenNames, tagKey, tagName, tagParent, withEveryTag } from '$lib/tag-tree';
+import { cleanNewTitles, cleanWrittenOutline, setOutline, withNewTitles, withRenamedTags, type OutlineCandidate } from '$lib/tag-outline';
 import { placesInOrder } from '$lib/series-places';
 import { draftSeries } from '$lib/server/series-save';
+import { retitle } from '$lib/server/series-titles';
 import { tagOutlinesChange } from '$lib/server/tag-outline';
 import { commitTagTree, ownerDraftTags, readTagTree, tagUses, type TaggedFile } from '$lib/server/tag-tree';
 import { composerContext } from '$lib/server/publishing/composer-route';
@@ -54,7 +55,8 @@ export const GET: RequestHandler = async ({ request, url, platform }) => {
  * committed to the content repository as `pages/tags/tags.md`, and the rebuild that follows
  * carries it to every page. `{ action: 'tag', tag, … }` changes one tag and its outline;
  * `{ action: 'series', series: [{ tag, entries }], order }` the outlines given and the order series
- * are listed in. Outline lines with no `ref` become article drafts first. Each is one commit.
+ * are listed in. Outline lines with no `ref` become article drafts first. With either, `titles: [{ ref, title }]`
+ * renames posts and drafts, on every outline too; their addresses stay. Each is one commit.
  */
 export const POST: RequestHandler = async ({ request, platform }) => {
 	const env = platform?.env;
@@ -78,6 +80,8 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 	// What lines of words became. Sent back even when the save fails after, so the editor links them rather than asking again.
 	let made: OutlineCandidate[] = [];
 	try {
+		const titles = cleanNewTitles((body as Record<string, unknown>).titles);
+		const renamed = await retitle(env, config, titles);
 		if ((body as Record<string, unknown>).action === 'series') {
 			const { series, order, steps } = body as Record<string, unknown>;
 			const given = (Array.isArray(series) ? series.slice(0, 500) : []).flatMap((one) => {
@@ -85,14 +89,18 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 				return tag ? [{ tag, entries: cleanWrittenOutline((one as Record<string, unknown>).entries) }] : [];
 			});
 			const read = await readTagTree(config);
-			const spell = tagSpeller(read);
 			const taken = cleanTagSteps(steps);
+			const names = takenNames(read, getAllTags(await getAllPosts()).keys(), taken);
+			if (names.length) return Response.json({ error: `#${names[0]} is already a tag.` }, { status: 409, headers: PRIVATE });
 			const before = takeSteps(read, taken);
+			const renames = taken.some((step) => 'tag' in step && step.name);
+			const spell = tagSpeller(before);
 			const drafted = await draftSeries(env, given.map((one) => ({ ...one, tag: spell(one.tag) })));
 			made = drafted.made;
-			const file = await tagOutlinesChange(config, (outlines) => drafted.series.reduce((next, one) => setOutline(next, one.tag, one.entries, spell), outlines));
+			await renamed.drafts();
+			const file = await tagOutlinesChange(config, (outlines) => withRenamedTags(withNewTitles(drafted.series.reduce((next, one) => setOutline(next, one.tag, one.entries, spell), outlines), titles), spell));
 			const keys = Array.isArray(order) ? [...new Set(order.map((one) => tagKey(spell(tagName(one)))).filter(Boolean))] : null;
-			const commit = await commitTagTree(config, keys ? { ...before, series: placesInOrder(before.series, keys) } : before, [], undefined, file ? [file] : []);
+			const commit = await commitTagTree(config, keys ? { ...before, series: placesInOrder(before.series, keys) } : before, renames ? await taggedFiles() : [], undefined, [...renamed.files, ...(file ? [file] : [])]);
 			// The tags changed, as saved, for their pages to show before the rebuild.
 			const tags = [...new Set(taken.flatMap((step) => ('tag' in step ? [tagKey(spell(step.tag))] : [])))].flatMap((key) => {
 				const entry = tagEntry(before, key);
@@ -103,14 +111,15 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 		// Only a change to the tag itself writes it into the tree: an outline alone leaves a tag kept out of the file where it is.
 		const before = change ? await readTagTree(config) : null;
 		const tree = change && before ? (Object.keys(change).length > 1 ? editTag(before, change) : before) : cleanTagTree(body);
-		const also: { path: string; content: string }[] = [];
+		const also = [...renamed.files];
+		await renamed.drafts();
 		if (change && outline) {
 			// Kept under the tag as it is spelled after this save.
 			const spell = tagSpeller(tree);
 			const now = spell(change.name ?? change.tag);
 			const drafted = await draftSeries(env, [{ tag: now, entries: outline }]);
 			made = drafted.made;
-			const file = await tagOutlinesChange(config, (outlines) => setOutline(outlines, now, drafted.series[0].entries, spell));
+			const file = await tagOutlinesChange(config, (outlines) => withRenamedTags(withNewTitles(setOutline(outlines, now, drafted.series[0].entries, spell), titles), spell));
 			if (file) also.push(file);
 		}
 		const commit = await commitTagTree(config, tree, await taggedFiles(), undefined, also);
@@ -122,6 +131,7 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 		return Response.json({ tree, commit: commit?.commit ?? null, posts: commit?.posts ?? 0 }, { headers: PRIVATE });
 	} catch (cause) {
 		console.error('Tag file commit error:', cause);
+		if (cause instanceof ProtocolError && cause.status === 404) return Response.json({ error: cause.message, made }, { status: 404, headers: PRIVATE });
 		return Response.json({ error: 'The tags weren’t saved. Try again in a moment.', made }, { status: 502, headers: PRIVATE });
 	}
 };

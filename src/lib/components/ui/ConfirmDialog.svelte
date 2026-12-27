@@ -18,14 +18,16 @@
 		onconfirm: () => unknown;
 		/** Why agreeing didn't work, shown in the dialog. */
 		error?: string;
+		/** The agreeing answer has to wait, such as while what it does is worked out. */
+		waiting?: boolean;
 	}
 
-	let { open = $bindable(false), title, children, confirm, cancel = 'Cancel', onconfirm, error = '' }: Props = $props();
+	let { open = $bindable(false), title, children, confirm, cancel = 'Cancel', onconfirm, error = '', waiting = false }: Props = $props();
 
 	let busy = $state(false);
 
 	async function agree() {
-		if (busy) return;
+		if (busy || waiting) return;
 		busy = true;
 		try { await onconfirm(); } finally { busy = false; }
 	}
@@ -43,7 +45,7 @@
 		{#if error}<Notice tone="error">{error}</Notice>{/if}
 		<div class="confirm-dialog-answers">
 			<AlertDialogClose class="button button--secondary button--md">{cancel}</AlertDialogClose>
-			<button type="button" class="button button--primary button--md" disabled={busy} onclick={agree}>{confirm}</button>
+			<button type="button" class="button button--primary button--md" disabled={busy || waiting} onclick={agree}>{confirm}</button>
 		</div>
 	</AlertDialogContent>
 </AlertDialog>

@@ -7,6 +7,7 @@
 
 <script lang="ts">
 	let steps = $state(['Write', 'Read it aloud', 'Cut a third', 'Title', 'Post']);
+	let piles = $state(['Paper', 'Ink', 'Pull request #25', 'Glue']);
 	let groups = $state(['Write', 'Title', '# Later', 'Cut a third', '# Never']);
 	let drafts = $state(['Otso for reMarkable', 'Ftrain 2026', 'Pull request #25', 'The only secure computer']);
 </script>
@@ -25,6 +26,15 @@
 	<div class="frame">
 		<SortableList label="Drafts" order={drafts} locked={['Pull request #25']} onorder={(next) => (drafts = next)}>
 			{#snippet item(key)}<a class="text" href="#{key}">{key}</a>{/snippet}
+		</SortableList>
+	</div>
+</Story>
+
+<!-- With `oncombine`, an item dropped onto the middle of another joins it; over its edges the list sorts as ever. With the keyboard, Right puts the item picked up onto the one above. One item here takes none. -->
+<Story asChild name="Dropping onto">
+	<div class="frame">
+		<SortableList label="Supplies" order={piles} combinable={(_, onto) => onto !== 'Pull request #25'} onorder={(next) => (piles = next)} oncombine={(key, onto) => (piles = piles.filter((one) => one !== key).map((one) => (one === onto ? `${onto} + ${key}` : one)))}>
+			{#snippet item(key)}<span class="text">{key}</span>{/snippet}
 		</SortableList>
 	</div>
 </Story>
