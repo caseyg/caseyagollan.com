@@ -272,13 +272,18 @@
 		});
 	});
 
+	/** Anywhere on the page: Escape leaves the outline with nothing focused. */
+	function saveKeys(event: KeyboardEvent) {
+		if (!edit.editing || saving || !(event.metaKey || event.ctrlKey) || (event.key !== 'Enter' && event.key.toLowerCase() !== 's')) return;
+		event.preventDefault();
+		void done();
+	}
 	function onkeydown(event: KeyboardEvent) {
-		if ((event.key === 'Enter' || event.key.toLowerCase() === 's') && (event.metaKey || event.ctrlKey) && !saving) {
-			event.preventDefault();
-			void done();
-		} else if (event.key === 'Escape' && !saving && !(event.target as HTMLElement | null)?.closest('[role="combobox"], [role="listbox"], [role="textbox"]')) close();
+		if (event.key === 'Escape' && !saving && !(event.target as HTMLElement | null)?.closest('[role="combobox"], [role="listbox"], [role="textbox"]')) close();
 	}
 </script>
+
+<svelte:window onkeydown={saveKeys} />
 
 {#snippet editButton()}<Button variant="quiet" size="sm" icon="pencil" disabled={loading} onclick={() => open()}>Edit</Button>{/snippet}
 
