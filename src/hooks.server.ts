@@ -8,8 +8,11 @@ import { renamedTagPath } from '$lib/server/tag-redirect';
 /** Where tables live now. */
 const TABLES_SITE = 'https://sandtable.place/tables';
 
-/** Runs in the page before it is first drawn (see `firstPaint`). */
-const FIRST_PAINT = `(${firstPaint})()`;
+/**
+ * Runs in the page before it is first drawn (see `firstPaint`). Wrangler's bundler wraps the functions
+ * inside it in its own `__name` helper, which a page rendered on request would not have, so it is given one.
+ */
+const FIRST_PAINT = `((__name) => (${firstPaint})())((fn) => fn)`;
 
 export const handle: Handle = async ({ event, resolve }) => {
 	if (forbiddenForm(event.request, event.route.id)) {
