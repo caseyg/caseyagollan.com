@@ -1,7 +1,7 @@
 import { aiLevel, attributionParts, authorship } from '../authorship';
-import { postAiStatement } from '../post-ai';
+import { postAbout, postAiStatement } from '../post-ai';
 import type { Post } from '../posts-types';
-import type { SlopItem } from '../slop';
+import { AI_CUTOFF, type SlopItem } from '../slop';
 import { renderContentSync } from '../utils/renderContent';
 import { postIndex } from './post-index';
 
@@ -14,11 +14,20 @@ function postModels(post: Post, statement: string): string[] {
 	return [...models.values()];
 }
 
-/** Every post that says how much of it is an AI's, in the posts' order. One that says nothing is left out, never guessed at. */
+/** Every post that says how much of it is an AI's, or that it is about AI, in the posts' order. One that says neither is left out, never guessed at. */
 export function slopIndex(posts: Post[]): SlopItem[] {
 	return posts.flatMap((post) => {
 		const statement = postAiStatement(post);
 		const level = aiLevel(statement);
-		return statement && level ? [{ ...postIndex([post])[0], level, models: postModels(post, statement) }] : [];
+		const about = postAbout(post);
+		if (!level && !about.length) return [];
+		const line = postIndex([post])[0];
+		return [{
+			...line,
+			...(about.length ? { note: about.join(', ') } : {}),
+			level: level ?? (line.date < AI_CUTOFF ? 'pre' : undefined),
+			models: statement && level ? postModels(post, statement) : [],
+			about
+		}];
 	});
 }

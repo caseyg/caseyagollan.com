@@ -39,6 +39,8 @@ export const ArticleWithAnAiLabel: Story = { name: 'Article with an AI label', a
 export const FeaturedArticleWithAnAiLabel: Story = { name: 'Featured article with an AI label', args: { featured: true, post: someAi } };
 export const CompactArticleWithAnAiLabel: Story = { name: 'Compact article with an AI label', args: { compact: true, post: { ...someAi, properties: { 'ai-attribution': ['AIA PAI Nc Hin R Claude Fable 5.2 v1.0'] } } } };
 export const NoteWithAnAiLabel: Story = { name: 'Note with an AI label', args: { post: { ...note, content: someAi.content } } };
+/** Labelled with what it is about (`ai-about`), each label leading to the posts about the same. */
+export const ArticleAboutAlgorithmicArt: Story = { name: 'Article about algorithmic art', args: { post: { ...article, properties: { 'ai-about': ['AI', 'Algorithmic art'] } } } };
 /** The structured post types in a feed: their details (`PostFacts`) under the meta line, then their words. */
 export const Event: Story = { args: { post: types.event } };
 export const RSVP: Story = { args: { post: types.rsvp } };

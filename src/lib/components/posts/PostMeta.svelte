@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Chip } from '$lib/components/ui';
 	import AiLabel from './AiLabel.svelte';
+	import { aboutHref } from '$lib/slop';
 	import PostInteractions from './PostInteractions.svelte';
 	import { POST_TYPE_EMOJI, POST_TYPE_PLURALS } from '$lib/posts-types';
 	import { formatRelativeDate, formatAbsoluteDate } from '$lib/utils/formatDate';
@@ -23,6 +24,8 @@
 		action?: import('$lib/utils/post-details').PostAction;
 		/** The statement the post's AI label is read from (`postAiStatement`), when some of its words are an AI's. The statement itself is not shown. */
 		ai?: string;
+		/** The kinds of AI or algorithm the post is about (`postAbout`), each leading to the others about it. */
+		about?: string[];
 		/** The links out and counts follow the date, where the right edge would set them beside something else. */
 		packed?: boolean;
 		/** Its likes, reposts and replies when the site was built (`mentionCounts`), shown until today's are loaded. */
@@ -31,7 +34,7 @@
 		history?: Snippet;
 	}
 
-	let { type, date = '', year, showInteractions = true, permalink, syndication = [], showType = true, category, activeTag, indexActivities, action, ai, packed = false, counts, history }: Props = $props();
+	let { type, date = '', year, showInteractions = true, permalink, syndication = [], showType = true, category, activeTag, indexActivities, action, ai, about = [], packed = false, counts, history }: Props = $props();
 
 	function getCategories(cat: string | string[] | undefined): string[] {
 		if (!cat) return [];
@@ -92,6 +95,9 @@
 		{/if}
 		{#each categories as cat (cat)}
 			<Chip href="/tags/{cat.toLowerCase()}/" active={cat.toLowerCase() === activeTag?.toLowerCase()}>#<span class="p-category">{cat}</span></Chip>
+		{/each}
+		{#each about as subject (subject)}
+			<Chip href={aboutHref(subject)} variant="soft">{subject}</Chip>
 		{/each}
 		{#if ai}<span class="ai"><AiLabel statement={ai} look="beside" link /></span>{/if}
 	</div>

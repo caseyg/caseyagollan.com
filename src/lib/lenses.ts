@@ -20,7 +20,7 @@ export const LENSES: readonly Lens[] = [
 	{ value: 'parentheticals', label: 'Parentheticals', icon: '()', href: '/posts/parentheticals/' },
 	{ value: 'allcaps', label: 'All caps', icon: 'AA', href: '/posts/allcaps/' },
 	{ value: 'scarequotes', label: 'Scarequotes', icon: '““', href: '/posts/scarequotes/' },
-	{ value: 'slop', label: 'Slop levels', icon: '⚠️', href: '/posts/slop/' },
+	{ value: 'slop', label: 'AI slop and friends', icon: '⚠️', href: '/posts/slop/' },
 	...MEDIA_KINDS.map((kind) => ({ value: kind, label: MEDIA_LABELS[kind], icon: MEDIA_ICONS[kind], href: mediaHref(kind) }))
 ];
 

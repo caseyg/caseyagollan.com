@@ -13,7 +13,7 @@
 	import { articleLead } from '$lib/post-lead';
 	import { postPreview } from '$lib/post-preview';
 	import { imageShape, type ImageSize } from '$lib/image-size';
-	import { postAiStatement } from '$lib/post-ai';
+	import { postAbout, postAiStatement } from '$lib/post-ai';
 
 	interface Props {
 		post: Post;
@@ -58,6 +58,7 @@
 		indexActivities={post.indexActivities}
 		action={getPostAction(post)}
 		ai={postAiStatement(post)}
+		about={postAbout(post)}
 		packed={beside}
 		counts={post.mentionCounts}
 	/>

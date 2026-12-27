@@ -25,6 +25,10 @@
 		current?: string;
 		/** A control at the end of a line, such as Delete. */
 		action?: Snippet<[IndexItem]>;
+		/** A day (`2022-11-30`) the list, newest first, is parted at: `divider` is drawn before the first line dated earlier. */
+		divide?: string;
+		/** The words on the line that parts the list at `divide`. */
+		divider?: Snippet;
 		/** Focus the search field when the list is shown, as in a menu. */
 		autofocus?: boolean;
 		/** Offer a choice of order beside the search field: last edited, oldest, title or type. */
@@ -42,7 +46,7 @@
 		onplace?: (positions: Record<string, number>) => unknown;
 	}
 
-	let { items, label, query = $bindable(''), kinds = $bindable([]), filters = false, years = false, current, action, autofocus = false, sortable = false, order = $bindable('edited'), tagFilter = false, tags = $bindable([]), onplace }: Props = $props();
+	let { items, label, query = $bindable(''), kinds = $bindable([]), filters = false, years = false, current, action, divide, divider, autofocus = false, sortable = false, order = $bindable('edited'), tagFilter = false, tags = $bindable([]), onplace }: Props = $props();
 
 	// The order chosen is kept in this browser, and restored once the page is running.
 	let restored = false;
@@ -60,6 +64,7 @@
 	const groups = $derived(years ? byYear(shown) : [{ year: '', items: shown }]);
 	// In the own order, lines are dragged by a grip; only drafts the order keeps (on the drafts hub) can move.
 	const arranging = $derived(sortable && order === 'own' && !!onplace && !years);
+	const parted = $derived(divide && divider ? shown.find((item) => item.date && item.date < divide)?.key : undefined);
 	const byKey = $derived(new Map(shown.map((item) => [item.key, item])));
 	const locked = $derived(shown.filter((item) => item.position === undefined).map((item) => item.key));
 
@@ -136,10 +141,13 @@
 			</SortableList>
 		{:else}
 			{#each groups as group (group.year)}
+				<!-- Where a year's first line is the first one past it, the year's heading is too. -->
+				{#if parted && parted === group.items[0]?.key}<div class="divider"><p>{@render divider?.()}</p></div>{/if}
 				<section class:year={years}>
 					{#if years && group.year}<h3>{group.year}</h3>{/if}
 					<ul>
 						{#each group.items as item (item.key)}
+							{#if parted === item.key && item !== group.items[0]}<li class="divider"><p>{@render divider?.()}</p></li>{/if}
 							<li class:current={item.key === current}>{@render line(item)}</li>
 						{/each}
 					</ul>
@@ -159,16 +167,20 @@
 	.count { color: var(--text-muted); font-variant-numeric: tabular-nums; }
 	/* Long lists draw only what is on screen. */
 	section.year { content-visibility: auto; contain-intrinsic-size: auto 40rem; }
-	section + section { margin-top: var(--space-3); }
+	section + section, .divider + section { margin-top: var(--space-3); }
 	h3 { position: sticky; top: 0; z-index: 1; margin: 0; padding: var(--space-1) var(--space-2); background: var(--bg-primary); color: var(--text-muted); font-size: var(--fs-xs); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }
 	ul { margin: 0; padding: 0; list-style: none; }
 	li, .line { display: flex; align-items: center; gap: var(--space-1); border-radius: var(--radius-sm); }
 	.line { flex: 1; min-width: 0; }
 	li.current, .line.current { background: var(--surface-1); }
-	a { display: flex; flex: 1; align-items: baseline; gap: var(--space-2); min-width: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); color: inherit; font-size: var(--fs-sm); line-height: var(--lh-snug); text-decoration: none; }
-	a:hover { background: var(--surface-2); }
+	.divider { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-4) 0; padding: 0 var(--space-2); }
+	.divider::before, .divider::after { flex: 1; min-width: var(--space-3); border-top: 1px solid var(--border); content: ''; }
+	.divider p { max-width: 24rem; margin: 0; color: var(--text-muted); font-size: var(--fs-xs); line-height: var(--lh-snug); text-align: center; text-wrap: balance; }
+	.divider p :global(a) { color: inherit; text-underline-offset: var(--underline-offset); }
+	li:not(.divider) > a, .line > a { display: flex; flex: 1; align-items: baseline; gap: var(--space-2); min-width: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); color: inherit; font-size: var(--fs-sm); line-height: var(--lh-snug); text-decoration: none; }
+	li:not(.divider) > a:hover, .line > a:hover { background: var(--surface-2); }
 	a :global(svg) { flex: none; align-self: center; color: var(--text-muted); }
-	time { flex: none; width: 3.25rem; color: var(--text-muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+	a > time { flex: none; width: 3.25rem; color: var(--text-muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 	.full time { width: 6.25rem; }
 	@media (max-width: 30rem) { .full time { width: 5.75rem; } }
 	.title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

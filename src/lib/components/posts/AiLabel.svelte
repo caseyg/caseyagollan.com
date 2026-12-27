@@ -11,7 +11,7 @@
 	 * was, each with its maker's mark, maker and name ("Anthropic · Claude Fable 5.2"). Read
 	 * from the post's AI Attribution statement; nothing for one that states no proportion.
 	 */
-	let { statement, look = 'panel', link = false }: { statement: string; /** Leads to the slop levels page, at the posts of this level. */ link?: boolean; /** How the level is drawn: sign and name in one panel, the sign beside the highlighted name, the name as a classic sign header, or a whole sign with the models in its body beside or below the header. */ look?: 'panel' | 'apart' | 'header' | 'beside' | 'below' } = $props();
+	let { statement, look = 'panel', link = false }: { statement: string; /** Leads to the AI slop and friends page, at the posts of this level. */ link?: boolean; /** How the level is drawn: sign and name in one panel, the sign beside the highlighted name, the name as a classic sign header, or a whole sign with the models in its body beside or below the header. */ look?: 'panel' | 'apart' | 'header' | 'beside' | 'below' } = $props();
 	const level = $derived(aiLevel(statement));
 	const models = $derived((attributionParts(statement)?.model ?? '').split(/,\s*/).filter(Boolean));
 </script>
