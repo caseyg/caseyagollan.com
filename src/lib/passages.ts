@@ -16,6 +16,9 @@ export interface Passage {
 	block?: true;
 	/** The words are marked as an AI's: the model named, or empty when the mark names none. */
 	ai?: string;
+	/** The words just before it, or just after, when its post has the same words elsewhere, in any case: what tells them apart. */
+	before?: string;
+	after?: string;
 }
 
 /** What one post holds, in the order it is written. */
@@ -53,16 +56,22 @@ export function passagesByYear(groups: readonly PassageGroup[]): { year: string;
 const ENDS = 6;
 const encode = (text: string) => encodeURIComponent(text).replace(/-/g, '%2D');
 
-/**
- * The end of an address that opens a page at these words and marks them (a text fragment,
- * `#:~:text=`). Browsers without it open the page at its top.
- */
-export function textFragment(text: string): string {
+/** The words a passage is looked for by: all of a short one, or else how it begins and ends. A cut one has no end. */
+export function passageEnds(text: string): { start: string; end?: string } {
 	const cut = text.endsWith('…');
 	const lines = text.split('\n').map((line) => line.trim()).filter(Boolean);
 	const first = (lines[0] ?? '').split(' ');
 	const last = (lines.at(-1) ?? '').split(' ');
-	if (lines.length === 1 && first.length <= ENDS * 2 && !cut) return `#:~:text=${encode(lines[0])}`;
-	const start = encode(first.slice(0, ENDS).join(' '));
-	return `#:~:text=${start}${cut ? '' : `,${encode(last.slice(-ENDS).join(' '))}`}`;
+	if (lines.length === 1 && first.length <= ENDS * 2 && !cut) return { start: lines[0] };
+	return { start: first.slice(0, ENDS).join(' '), ...(cut ? {} : { end: last.slice(-ENDS).join(' ') }) };
+}
+
+/**
+ * The end of an address that opens a page at a passage and marks it (a text fragment,
+ * `#:~:text=before-,start,end,-after`). Browsers look for the words in any case and take the first,
+ * hence `before` and `after`. Browsers without it open the page at its top.
+ */
+export function textFragment({ text, before, after }: Passage): string {
+	const { start, end } = passageEnds(text);
+	return `#:~:text=${before ? `${encode(before)}-,` : ''}${encode(start)}${end ? `,${encode(end)}` : ''}${after ? `,-${encode(after)}` : ''}`;
 }

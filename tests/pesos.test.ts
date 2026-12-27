@@ -567,3 +567,17 @@ test('later posts of a syndicated thread are not imported as separate notes',asy
  expect((await processPesos(saved.env,{fetcher:saved.fetcher})).imported).toBe(0);
  expect(saved.writes).toHaveLength(0);
 });
+
+test('a content list past the ordinary 1 MB response limit is still read',async()=>{
+ const h=harness();
+ const network=spyOn(globalThis,'fetch').mockImplementation((async(input:string|URL|Request,init?:RequestInit)=>{
+  const u=String(input);
+  if(u.includes('dns-query')) return Response.json({Status:0,Answer:u.includes('AAAA') ? [] : [{type:1,data:'140.82.112.6'}]});
+  if(u.includes('/git/trees/')) return Response.json({tree:[{type:'blob',path:`files/${'x'.repeat(2*1024*1024)}`,sha:'0'}]});
+  return h.fetcher(input,init);
+ }) as typeof fetch);
+ try {
+  const result=await processPesos(h.env,{dryRun:true});
+  expect(result.failedFeeds).toBe(0);expect(result.feeds).toBe(2);
+ } finally {network.mockRestore();}
+});

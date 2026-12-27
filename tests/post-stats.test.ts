@@ -87,6 +87,14 @@ describe('postStats', () => {
 		expect(two.wordSeries.map(({ name }) => name)).not.toContain('Other');
 	});
 
+	test('a kind both Casey’s and other people’s gets two series with two names', () => {
+		const both = postStats({ ...data, entries: [...data.entries, entry('2026-12-01', 'bookmark', { w: 3 }), entry('2026-12-02', 'bookmark', { s: 1 })] }, NOW);
+		const names = both.series.map(({ name }) => name);
+		expect(names).toContain('Bookmarks');
+		expect(names).toContain('Others’ bookmarks');
+		expect(new Set(names).size).toBe(names.length);
+	});
+
 	test('a row’s strip has a mark for each month with posts', () => {
 		const notes = stats.types.find((t) => t.label === 'Notes')!;
 		expect(notes.marks!.filter(Boolean)).toEqual([{ label: 'December 2026', href: '/2026/12/', tip: { items: [{ icon: '📝', text: 'A' }], more: 0 } }]);
