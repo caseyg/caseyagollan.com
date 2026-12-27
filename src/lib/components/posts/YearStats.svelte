@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { BarChart, BarList, CellGrid, CompareBars, Heading, LineList, StatTable, WordCloud } from '$lib/components/ui';
+	import YearScrubber from './YearScrubber.svelte';
 	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { StatsData } from '$lib/post-stats';
@@ -43,6 +44,9 @@
 		const to = yearAddress(location.href, next);
 		if (to !== location.href) try { replaceState(to, page.state); } catch { /* The router isn't up yet: the next pick writes it. */ }
 	}
+	/** The years with posts, oldest first, as the scrubber runs. */
+	const stops = $derived([...years].reverse());
+	const counts = $derived(Object.fromEntries(overview.rows.map((row) => [row.year, row.cells.reduce((sum, cell) => sum + (cell?.value ?? 0), 0)])));
 	const EMOJI = 8;
 	const QUESTIONS = 12;
 	const figure = (n: number) => n.toLocaleString('en-US');
@@ -150,6 +154,10 @@
 			</section>
 		{/if}
 	</div>
+	{#if stops.length > 1}
+		<!-- Stays at the foot of the window for as long as the section is on screen. -->
+		<div class="scrubber"><YearScrubber years={stops} {year} {counts} onpick={pick} /></div>
+	{/if}
 </section>
 {/if}
 
@@ -175,6 +183,21 @@
 	@media (max-width: 60rem) {
 		.overview {
 			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+
+	/* Floats at the foot of the window while any of the section shows, and rests at the section's end. */
+	.scrubber {
+		position: sticky;
+		bottom: var(--space-4);
+		z-index: 2;
+		justify-self: center;
+		width: min(100%, 30rem);
+	}
+
+	@media print {
+		.scrubber {
+			display: none;
 		}
 	}
 

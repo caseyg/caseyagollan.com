@@ -65,6 +65,7 @@ export { default as HandleInput } from './HandleInput.svelte';
 export { default as SubscribeForm } from './SubscribeForm.svelte';
 export { default as SubscribePanel } from './SubscribePanel.svelte';
 export { takeSubscribeStatus, type SubscribeAnswer, type SubscribeStatus } from './subscribeStatus';
+export { default as ScrubberBar } from './ScrubberBar.svelte';
 export { default as Slider } from './Slider.svelte';
 export { default as SearchPick } from './SearchPick.svelte';
 export { default as SuggestField } from './SuggestField.svelte';
