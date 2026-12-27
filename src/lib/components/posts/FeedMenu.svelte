@@ -33,7 +33,7 @@
 	reads as part of the page it subscribes to. A Popover rather than a menu, since it holds a form
 	(SubscribePanel). On a phone it shows the feed icon alone.
 -->
-<Popover label="{label} to {scope ?? 'posts'}" align="start" bind:open triggerClass="feed-menu-trigger" panelClass="feed-menu">
+<Popover label="{label} to {scope ?? 'posts'}" align="start" bind:open triggerClass="feed-menu-trigger" panelClass="feed-menu" initialFocus=".subscribe-form-input">
 	{#snippet trigger()}<Icon name="rss" size={16} /><span class="label">{label}</span><MenuChevron />{/snippet}
 	<SubscribePanel {feeds} {scope} {email} {submit} {initial} />
 </Popover>

@@ -18,6 +18,13 @@
 
 	/** Remembers an email signup while the reader is away following, so it isn't offered again. */
 	const EMAIL_DONE = 'subscribe:email';
+
+	/** Words a reader may not know, linked to who explains them wherever the field's name uses them. */
+	const EXPLAINED: Record<string, string> = {
+		'Standard.site': 'https://standard.site/',
+		'Atmosphere account': 'https://atmosphereaccount.com/'
+	};
+	const TERMS = /(Standard\.site|Atmosphere account)/;
 </script>
 
 <script lang="ts">
@@ -47,7 +54,7 @@
 		initial?: SubscribeAnswer;
 	}
 
-	let { action = '/api/subscribe', label = 'Get new posts by email or Standard.site', hint, buttonLabel = 'Subscribe', hideLabel = false, submit, search, initial }: Props = $props();
+	let { action = '/api/subscribe', label = 'Get new posts by email, or on Standard.site with an Atmosphere account', hint, buttonLabel = 'Subscribe', hideLabel = false, submit, search, initial }: Props = $props();
 
 	const FALLBACK: Record<string, string> = {
 		invalid: 'That doesn’t look like an email address or a handle.',
@@ -79,7 +86,7 @@
 		} catch { /* storage is off: email is only offered again */ }
 	});
 
-	const prompt = $derived(emailed ? 'Also follow on Standard.site' : followed ? 'Also get new posts by email' : label);
+	const prompt = $derived(emailed ? 'Also follow on Standard.site with an Atmosphere account' : followed ? 'Also get new posts by email' : label);
 	const placeholder = $derived(emailed ? '@you.bsky.social' : followed ? 'you@example.com' : 'Email or @handle');
 
 	async function onsubmit(event: SubmitEvent) {
@@ -133,7 +140,9 @@
 	{#if !(emailed && followed)}
 		<form class="subscribe-form" method="post" {action} {onsubmit}>
 			<Field name="address" invalid={error ? true : undefined}>
-				<FieldLabel class={hideLabel && !emailed && !followed ? 'visually-hidden' : 'subscribe-form-label'}>{prompt}</FieldLabel>
+				<FieldLabel class={hideLabel && !emailed && !followed ? 'visually-hidden' : 'subscribe-form-label'}>
+					{#if hideLabel && !emailed && !followed}{prompt}{:else}{#each prompt.split(TERMS) as part, index (index)}{#if EXPLAINED[part]}<a href={EXPLAINED[part]} target="_blank" rel="noopener">{part}</a>{:else}{part}{/if}{/each}{/if}
+				</FieldLabel>
 				<div class="row">
 					<HandleInput bind:value={address} class="subscribe-form-input" name="address" required readonly={sending} suggest={!followed} autocomplete={emailed ? 'username' : 'email'} {placeholder} {search} onchange={() => (error = '')} />
 					<Button type="submit" variant="primary" disabled={sending}>{sending ? 'Sending…' : buttonLabel}</Button>
@@ -161,6 +170,18 @@
 		color: var(--text-secondary);
 		font-size: var(--fs-sm);
 		line-height: var(--lh-snug);
+	}
+
+	:global(.subscribe-form-label) a {
+		color: inherit;
+		text-decoration: underline;
+		text-underline-offset: 2px;
+	}
+
+	@media (hover: hover) {
+		:global(.subscribe-form-label) a:hover {
+			color: var(--text-primary);
+		}
 	}
 
 	.row {
