@@ -100,6 +100,10 @@ async function publicRequest(value: string, init: RequestInit, fetcher: typeof f
 /** Imported full-resolution photos get a separate bounded allowance. */
 export const safePublicImageFetch: PublicFetcher = (url,init)=>safePublicFetch(url,init,fetch,10*1024*1024);
 
+/** The site's own `/publishing.json`, which lists every post and outgrew the 1 MB default in December 2026. */
+export const MAX_MANIFEST_BYTES = 16 * 1024 * 1024;
+export const safePublicManifestFetch: PublicFetcher = (url,init)=>safePublicFetch(url,init,fetch,MAX_MANIFEST_BYTES);
+
 /** Saved social videos: Bluesky allows uploads up to 100 MB. */
 export const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
 export const safePublicVideoStream: PublicFetcher = (url,init)=>safePublicStream(url,init,fetch,MAX_VIDEO_BYTES);
