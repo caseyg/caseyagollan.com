@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { $createParagraphNode, $createRangeSelection, $createTextNode, $getRoot, $getSelection, $isRangeSelection, $setSelection, createEditor, type ElementNode, type RangeSelection } from 'lexical';
-import { $caretAt, $isAiNode, $selectPlaces, $selectedAi, $selectedPlaces, $setAi, $stepOutOfAi, $toggleAi, $typeIntoAi } from '../src/lib/components/editor/ai-node';
-import { $insertMarkdown, $pasteMarkdown, $replaceMarkdown, exportMarkdown, hasFormatting, importMarkdown, joinEmphasisAroundLinks, keepSpelling, looksLikeMarkdown, nodes, roundTrips, transformersFor } from '../src/lib/markdown-editor';
+import { $caretAt, $carriedOnRuns, $isAiNode, $selectPlaces, $selectedAi, $selectedPlaces, $setAi, $stepOutOfAi, $toggleAi, $typeIntoAi } from '../src/lib/components/editor/ai-node';
+import { $insertMarkdown, $pasteMarkdown, $replaceMarkdown, exportMarkdown, hasFormatting, importMarkdown, joinAiBlocks, joinEmphasisAroundLinks, keepSpelling, looksLikeMarkdown, nodes, roundTrips, transformersFor } from '../src/lib/markdown-editor';
 import { renderContent } from '../src/lib/utils/renderContent';
 import { $isFigureNode } from '../src/lib/components/editor/figure-node';
 import { $isQuoteBlockNode, $leaveQuoteOnEnter, $unquoteOnBackspace, $unquoteSelection } from '../src/lib/components/editor/quote-node';
@@ -360,7 +360,7 @@ describe('words an AI wrote', () => {
 			expect($selectedPlaces()).toEqual({ start: 28, end: 28 });
 			expect($selectPlaces(5, 6)).toBe(false);
 		}, { discrete: true });
-		expect(write()).toBe('Mine. <ai by="Claude">One **two** three.</ai>\n\n- <ai by="Claude">four</ai>\n- <ai by="Claude">five</ai>\n\nMine too.');
+		expect(write()).toBe('Mine. <ai by="Claude">One **two** three.</ai>\n\n<ai by="Claude">\n\n- four\n- five\n\n</ai>\n\nMine too.');
 	});
 });
 
@@ -392,5 +392,42 @@ describe('words changed elsewhere', () => {
 			expect(selection.anchor.getNode().getTextContent()).toBe('Two.');
 			expect(selection.anchor.offset).toBe(2);
 		});
+	});
+});
+
+describe('a passage of an AI\'s over several blocks', () => {
+	const passage = '<ai by="Claude">\n\n## Open questions\n\n- Is it **sincere**?\n- Whose [judgement](https://example.com/)?\n\nA paragraph.\n\n---\n\n1. One\n\n</ai>';
+
+	test('is written under one mark and read back from it', () => {
+		const { editor, write } = load(`Mine.\n\n${passage}\n\nMine too.`);
+		expect(write()).toBe(`Mine.\n\n${passage}\n\nMine too.`);
+		expect(roundTrips(`Mine.\n\n${passage}\n\nMine too.`)).toBe(true);
+		editor.read(() => {
+			expect($getRoot().getTextContent()).not.toContain('<');
+			// Five runs in the editor, the first of which carries the maker's mark.
+			expect($carriedOnRuns().size).toBe(4);
+		});
+	});
+
+	test('marks on each paragraph become one', () => {
+		const each = '<ai by="Claude">One.</ai>\n\n<ai by="Claude">Two.</ai>\n\n<ai by="ChatGPT">Three.</ai>';
+		expect(load(each).write()).toBe('<ai by="Claude">\n\nOne.\n\nTwo.\n\n</ai>\n\n<ai by="ChatGPT">Three.</ai>');
+		expect(roundTrips(each)).toBe(true);
+	});
+
+	test('the writer\'s words in it part it', () => {
+		const each = '<ai>One.</ai>\n\n<ai>Two</ai> and mine.\n\n<ai>Three.</ai>';
+		const { editor, write } = load(each);
+		expect(write()).toBe(each);
+		editor.read(() => expect($carriedOnRuns().size).toBe(1));
+	});
+
+	test('a list alone is a passage, a single line is not, and code after it stays out', () => {
+		expect(joinAiBlocks('- <ai>a</ai>\n- <ai>b</ai>\n\n```\n<ai>x</ai>\n```')).toBe('<ai>\n\n- a\n- b\n\n</ai>\n\n```\n<ai>x</ai>\n```');
+		expect(joinAiBlocks('# <ai>a</ai>\n\n- <ai>b</ai> c')).toBe('# <ai>a</ai>\n\n- <ai>b</ai> c');
+	});
+
+	test('it renders with the words and counts it had', () => {
+		expect(renderContent('<ai by="Claude">\n\n- a\n- b\n\nc\n\n</ai>').match(/<ai /g)?.length).toBe(1);
 	});
 });

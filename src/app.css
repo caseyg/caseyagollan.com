@@ -429,7 +429,9 @@ ai:is([by*='glm' i], [by*='z.ai' i], [by*='zhipu' i]) { --logo-ai: url('/logos/a
 ai:is([by*='deepseek' i]) { --logo-ai: url('/logos/ai/deepseek.svg'); --logo-ai-color: var(--brand-ai-deepseek); --ink-ai: var(--text-ai-deepseek); }
 
 ai:not(:has(> :is(p, ul, ol, blockquote, pre, h1, h2, h3, h4, table, figure)))::before,
-ai:has(> :is(p, ul, ol, blockquote, pre, h1, h2, h3, h4, table, figure)) > :is(p, h1, h2, h3, h4, blockquote):first-child::before {
+ai:has(> :is(p, ul, ol, blockquote, pre, h1, h2, h3, h4, table, figure)) > :is(p, h1, h2, h3, h4, blockquote):first-child::before,
+ai:has(> :is(p, ul, ol, blockquote, pre, h1, h2, h3, h4, table, figure)) > :is(ul, ol):first-child > li:first-child:not(:has(> p))::before,
+ai:has(> :is(p, ul, ol, blockquote, pre, h1, h2, h3, h4, table, figure)) > :is(ul, ol):first-child > li:first-child > p:first-child::before {
 	content: '';
 	display: inline-block;
 	width: 0.82em;
@@ -440,6 +442,8 @@ ai:has(> :is(p, ul, ol, blockquote, pre, h1, h2, h3, h4, table, figure)) > :is(p
 	mask: var(--logo-ai) center / contain no-repeat;
 }
 
+/* In the editor each paragraph of a passage is its own run; its first carries the mark (editor/AiPlugin). */
+ai[data-carries-on]::before,
 ai ai::before {
 	content: none !important;
 }

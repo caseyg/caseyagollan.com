@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Button, ChoiceMenu, Popover, Row, RowList, Switch } from '$lib/components/ui';
 	import ModelField from '$lib/components/ModelField.svelte';
+	import { liveModels } from '$lib/ai-models-live.svelte';
 	import { AI_PROVIDERS, aiAuthor, aiProvider } from '$lib/ai-providers';
 
 	interface Props {
@@ -45,7 +46,7 @@
 	const providers = [{ value: '', label: 'Not named' }, ...AI_PROVIDERS.map((name) => ({ value: name, label: name }))];
 	function pick(next: string) {
 		// A model is one provider's: another's doesn't stay beside the new name.
-		if (aiProvider(model) !== next) model = '';
+		if (aiProvider(model, liveModels.providers) !== next) model = '';
 		provider = next;
 	}
 
@@ -70,7 +71,7 @@
 	<form class="author-ask" tabindex="-1" onsubmit={(event) => { event.preventDefault(); event.stopPropagation(); answer(aiAuthor(provider, model)); }} {onkeydown}>
 		<RowList label="Who wrote this" flush>
 			<Row title="Provider">{#snippet action()}<ChoiceMenu label="Provider" text choices={providers} value={provider} onchange={pick} />{/snippet}</Row>
-			<Row title="Model" fill>{#snippet action()}<ModelField bare provider={provider || undefined} bind:value={() => model, (next) => { model = next; provider = aiProvider(next) ?? provider; }} placeholder="Not named" />{/snippet}</Row>
+			<Row title="Model" fill>{#snippet action()}<ModelField bare provider={provider || undefined} bind:value={() => model, (next) => { model = next; provider = aiProvider(next, liveModels.providers) ?? provider; }} placeholder="Not named" />{/snippet}</Row>
 			{#if stated}<Row title="Update AI attribution">{#snippet action()}<Switch bind:checked={update} aria-label="Update AI attribution" />{/snippet}</Row>{/if}
 		</RowList>
 		<div class="answers">
