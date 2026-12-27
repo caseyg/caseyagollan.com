@@ -21,6 +21,7 @@ export { default as SavedSocialPost } from './SavedSocialPost.svelte';
 export { default as SiteSocialPost } from './SiteSocialPost.svelte';
 export { default as ThreadGroup } from './ThreadGroup.svelte';
 export { default as TagList } from './TagList.svelte';
+export { default as SlopIndex } from './SlopIndex.svelte';
 export { default as TagIntro } from './TagIntro.svelte';
 export { default as TagIntroLive } from './TagIntroLive.svelte';
 export { default as TagOutline } from './TagOutline.svelte';
