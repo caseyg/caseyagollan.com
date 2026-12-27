@@ -493,6 +493,8 @@ test('a run reads only the receipts there are, and one file of known addresses',
   return h.fetcher(input,init);
  }) as typeof fetch;
  await processPesos(h.env,{fetcher});
+ // Learns the address of the post the first run added.
+ await processPesos(h.env,{fetcher});
  read.length=0;
  await processPesos(h.env,{fetcher});
  expect(asked).toBe(1);
