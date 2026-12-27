@@ -46,11 +46,17 @@ export function sampleStats(): StatsData {
 				...(random() < 0.2 ? { g: [tags[Math.floor(random() * tags.length)]] } : {}),
 				...(type === 'note' && random() < 0.08 ? { q: 1 as const } : {}),
 				...(type === 'reply' ? { a: handles[Math.floor(random() * handles.length)] } : {}),
-				...(type === 'bookmark' ? { o: sites[Math.floor(random() * sites.length)] } : {})
+				...(type === 'bookmark' ? { o: sites[Math.floor(random() * sites.length)] } : {}),
+				// Mostly afternoons and late evenings.
+				u: (random() < 0.6 ? 13 + Math.floor(random() * 5) : 21 + Math.floor(random() * 4)) % 24,
+				...(type === 'photo' ? (({ i, x }) => ({ i, x }))({ i: 1 + Math.floor(random() * 3), x: random() < 0.85 ? 3 : Math.floor(random() * 2) }) : {}),
+				...(random() < 0.25 ? { k: [sites[Math.floor(random() * sites.length)], 'example.edu'].slice(0, 1 + Math.floor(random() * 2)) } : {})
 			});
 		}
 	}
-	return { entries, people, names, tagNames: { indieweb: 'IndieWeb', readinggroup: 'readinggroup', cooperative: 'cooperative', research: 'research' } };
+	// Described pictures can't outnumber pictures.
+	for (const entry of entries) if (entry.i) entry.x = Math.min(entry.i, entry.x ?? 0);
+	return { entries, people, names, words: sampleWords(), tagNames: { indieweb: 'IndieWeb', readinggroup: 'readinggroup', cooperative: 'cooperative', research: 'research' } };
 }
 
 /** The sample's people as an owner might have grouped them: Ada's two accounts and her GitHub as one person. */
@@ -65,3 +71,21 @@ export const sampleMore = (): Identity[] => [
 	{ id: '@mika.example.dev', label: '@mika.example.dev', name: 'Mika Tanaka', href: 'https://bsky.app/profile/mika.example.dev', count: 0 },
 	{ id: '@mika@example.social', label: '@mika@example.social', name: 'Mika Tanaka', href: 'https://example.social/@mika', count: 0 }
 ];
+
+/** What the sample's years say: made-up words, the same on every run. */
+function sampleWords(): StatsData['words'] {
+	const pool = ['cooperative', 'reading', 'indieweb', 'garden', 'archive', 'library', 'notes', 'zine', 'bicycle', 'protocol', 'teaching', 'printing', 'weather', 'walking', 'kitchen', 'meeting', 'website', 'feeds', 'drafts', 'bookshelf', 'studio', 'tomatoes', 'syllabus', 'neighbors'];
+	const words: NonNullable<StatsData['words']> = {};
+	for (const [index, year] of ['2023', '2024', '2025', '2026'].entries()) {
+		const top = pool.map((word, at) => [word, Math.max(2, 30 - ((at * 7 + index * 5) % 29))] as [string, number]).sort((a, b) => b[1] - a[1]);
+		words[year] = {
+			top,
+			months: Array.from({ length: 12 }, (_, month) => ((month + index) % 3 ? pool[(month * 5 + index) % pool.length] : null)),
+			distinct: 900 + index * 140,
+			once: 520 + index * 60,
+			onceSome: ['infrastructure', 'collaboratively', 'unremarkable', 'hyperlinked', 'considering', 'bookbinding'],
+			emoji: [['🫶', 7 + index], ['🌱', 3], ['📚', 2], ['🎈', 1]]
+		};
+	}
+	return words;
+}

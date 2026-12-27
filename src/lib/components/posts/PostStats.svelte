@@ -4,6 +4,7 @@
 	import { peopleStats } from '$lib/people-stats';
 	import { postStats, type StatsData, type WritingRow } from '$lib/post-stats';
 	import ActivityTable from './ActivityTable.svelte';
+	import YearStats from './YearStats.svelte';
 
 	interface Props {
 		/** One small entry per public post; every figure is worked out from these. */
@@ -77,6 +78,8 @@
 			</section>
 		{/if}
 	</div>
+	<!-- One year at a time, read several ways. -->
+	<YearStats {data} {now} />
 	<!-- Other people's posts brought back to the site, apart from Casey's own above. -->
 	{#if stats.saved.length || persons.length}
 		<div class="tables others">

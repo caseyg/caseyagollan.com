@@ -4,6 +4,7 @@ import { fediverseHandle, SITE_IDENTITY } from '../identity';
 import { siteOf, type Identity } from '../people';
 import { linkAddresses } from '../people-profile-links';
 import type { SocialSnapshot } from '../social-snapshots';
+import { yearWords } from './year-words';
 import { countWords, plainExcerpt, type StatEntry, type StatNetwork, type StatsData } from '../post-stats';
 
 const NETWORK_HOSTS: Record<string, StatNetwork> = { 'bsky.app': 'bluesky' };
@@ -49,6 +50,14 @@ export function statsData(posts: Post[]): StatsData {
 		if (!written) entry.s = 1;
 		else if (post.type === 'repost' || post.properties?.['quotation-of']?.length) entry.q = 1;
 		if (post.photo?.length || post.video?.length) entry.p = 1;
+		// When in the day Casey posted: only Casey's own posts are read by the hour.
+		const hour = /T(\d\d):/.exec(post.date)?.[1];
+		if (written && hour) entry.u = +hour;
+		if (written && post.photo?.length) {
+			entry.i = post.photo.length;
+			const described = post.photo.filter((photo) => photo.alt?.trim()).length;
+			if (described) entry.x = described;
+		}
 		const snapshot = post.socialSnapshots?.[0];
 		const networks = new Set<StatNetwork>();
 		for (const copy of post.syndication ?? []) {
@@ -84,7 +93,7 @@ export function statsData(posts: Post[]): StatsData {
 		}
 		return entry;
 	});
-	return { entries, tagNames, people, names };
+	return { entries, tagNames, people, names, words: yearWords(posts.filter((post, index) => !entries[index].s)) };
 }
 
 const LINK = /https?:\/\/[^\s<>"')\]]+/g;

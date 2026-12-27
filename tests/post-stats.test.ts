@@ -130,7 +130,7 @@ describe('statsData', () => {
 
 	test('a written post keeps its words, copies, tags and address', () => {
 		const { entries, tagNames } = statsData([post({ content: 'Four words right here', category: ['IndieWeb'], syndication: ['https://social.coop/@caseyg/123', 'https://bsky.app/profile/x/post/y'], photo: [{ url: 'a.jpg' }] })]);
-		expect(entries[0]).toEqual({ d: '2026-12-01', t: 'note', w: 4, p: 1, n: ['bluesky', 'mastodon'], g: ['indieweb'], h: '/2026/12/01/s/', l: 'Four words right here' });
+		expect(entries[0]).toEqual({ d: '2026-12-01', t: 'note', w: 4, p: 1, u: 10, i: 1, n: ['bluesky', 'mastodon'], g: ['indieweb'], h: '/2026/12/01/s/', l: 'Four words right here' });
 		expect(tagNames).toEqual({ indieweb: 'IndieWeb' });
 	});
 

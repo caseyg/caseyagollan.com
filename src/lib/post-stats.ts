@@ -20,6 +20,11 @@ export interface StatEntry {
 	q?: 1;
 	/** Carries a picture or a video. */
 	p?: 1;
+	/** The hour of the day it was posted, 0 to 23, by the clock where it was posted. */
+	u?: number;
+	/** Pictures it carries, and how many of them are described in alt text. */
+	i?: number;
+	x?: number;
 	/** Networks the post went to, or came from. */
 	n?: StatNetwork[];
 	/** Tags, lower case. */
@@ -44,12 +49,30 @@ export interface StatsData {
 	people: Record<string, string>;
 	/** The names people go by, by handle. */
 	names?: Record<string, string>;
+	/** What Casey's own posts of each year say, word by word, by year: worked out when the site is built. */
+	words?: Record<string, YearWords>;
+}
+
+/** The words of one year of Casey's own posts. Common words (the, and, with) are left out. */
+export interface YearWords {
+	/** The words used most, most first, with how often. */
+	top: [string, number][];
+	/** The word that belongs to each month, January first: used there more than anywhere else in the year. */
+	months: (string | null)[];
+	/** Different words used. */
+	distinct: number;
+	/** Words used exactly once. */
+	once: number;
+	/** The longest of the words used once. */
+	onceSome: string[];
+	/** Emoji, most used first, with how often. */
+	emoji: [string, number][];
 }
 
 /** The stats as everyone gets them: nothing about whose posts a like, repost, reply or bookmark answers. */
 export function withoutPeople(data: StatsData): StatsData {
 	// Nor how their posts begin: the page everyone gets names Casey's own posts only.
-	return { entries: data.entries.map(({ a: _a, o: _o, k: _k, ...entry }) => (entry.s ? (({ l: _l, ...rest }) => rest)(entry) : entry)), tagNames: data.tagNames, people: {} };
+	return { entries: data.entries.map(({ a: _a, o: _o, k: _k, ...entry }) => (entry.s ? (({ l: _l, ...rest }) => rest)(entry) : entry)), tagNames: data.tagNames, people: {}, ...(data.words ? { words: data.words } : {}) };
 }
 
 export interface StatRow {
