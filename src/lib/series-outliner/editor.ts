@@ -3,12 +3,12 @@ import { registerPlainText } from '@lexical/plain-text';
 import { mergeRegister } from '@lexical/utils';
 import {
 	$createTextNode, $getRoot, $getSelection, $isRangeSelection, $isTextNode, $setSelection, COMMAND_PRIORITY_HIGH, CONTROLLED_TEXT_INSERTION_COMMAND, COPY_COMMAND, createEditor, CUT_COMMAND,
-	DELETE_CHARACTER_COMMAND, DELETE_LINE_COMMAND, DELETE_WORD_COMMAND, HISTORY_MERGE_TAG, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_DOWN_COMMAND, PASTE_COMMAND, REMOVE_TEXT_COMMAND, TextNode, type LexicalEditor, type PointType
+	CLEAR_HISTORY_COMMAND, DELETE_CHARACTER_COMMAND, DELETE_LINE_COMMAND, DELETE_WORD_COMMAND, HISTORY_MERGE_TAG, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_DOWN_COMMAND, PASTE_COMMAND, REMOVE_TEXT_COMMAND, TextNode, type LexicalEditor, type PointType
 } from 'lexical';
-import { sameRef, type NewTitle, type OutlineCandidate, type OutlineLine } from '../tag-outline';
+import { sameRef, type CombinedDrafts, type NewTitle, type OutlineCandidate, type OutlineLine } from '../tag-outline';
 import { tagKey } from '../tag-tree';
 import { $createLine, $drawSeries, $fillLine, $isLine, $isNamed, $isPiece, $lineOf, $lines, $linkOf, $row, $rowLine, $selected, $settleLine, $tagOf, LineNode, OUTLINER_NODES } from './nodes';
-import { carried, exactly, HEADING, headingAt, indented, isHeading, levelOf, linkedLine, lineWords, nested, rowsFromText, rowsToText, stepSpot, withDrafts, type Headings, type Range, type Spot } from './rows';
+import { carried, combineRows, exactly, HEADING, headingAt, indented, isHeading, levelOf, linkedLine, lineWords, nested, rowsFromText, rowsToText, stepSpot, withDrafts, type Headings, type Range, type Spot } from './rows';
 
 export interface OutlinerOptions {
 	/** The document holds every series, each under its own heading, and whether they nest in one another. */
@@ -160,6 +160,23 @@ export function $titled(titles: readonly NewTitle[]) {
 		const named = link && $isNamed(line) ? byRef.get(sameRef(link.ref)) : undefined;
 		if (link && named !== undefined) line.setLink({ ...link, named });
 	}
+}
+
+/** Two drafts are one now, on every line that linked either. Undo doesn't go behind it: one of them is no more. */
+export function combine(editor: LexicalEditor, change: CombinedDrafts<OutlineLine>) {
+	editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
+	editor.update(() => {
+		$setSelection(null);
+		const lines = $lines();
+		const before = lines.map($row);
+		combineRows(before, change).forEach((row, index) => {
+			if (!row) lines[index].remove();
+			else if (row !== before[index]) {
+				lines[index].setDepth(row.depth);
+				if (row.ref === change.as.ref) $fillLine(lines[index], row);
+			}
+		});
+	}, { discrete: true, tag: HISTORY_MERGE_TAG });
 }
 
 /** Other lines that link what the cursor's line does, by another title than is written there. */

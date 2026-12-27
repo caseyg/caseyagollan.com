@@ -69,8 +69,10 @@ describe('drafts on the Otso drafts hub', () => {
 		await store.place({ [first.id]: 42 });
 		await hub.edit(second.id, doc => { doc.meta!.custom = 'kept'; });
 		expect(await previewCombine(store, first.id, second.id)).toEqual({ kind: 'article', title: 'One / Two', tags: ['a', 'b'], notes: [] });
+		// Titles written in the series editor and not saved yet.
+		expect((await previewCombine(store, first.id, second.id, { into: 'Uno' })).title).toBe('Uno / Two');
 		expect(await store.list()).toHaveLength(2);
-		expect(await combineStoredDrafts(store, first.id, second.id)).toMatchObject({ id: first.id, from: second.id, kept: false });
+		expect(await combineStoredDrafts(store, first.id, second.id)).toMatchObject({ id: first.id, into: first.id, from: second.id, kept: false });
 		expect(await store.list()).toMatchObject([{ id: first.id, title: 'One / Two', tags: ['a', 'b'], position: 42 }]);
 		expect((await store.read(first.id))!.draft).toMatchObject({ fields: { content: 'First\n\nSecond' }, extra: { custom: 'kept' } });
 		expect(await store.read(second.id)).toBeNull();

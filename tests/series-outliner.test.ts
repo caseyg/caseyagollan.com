@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { $createRangeSelection, $getRoot, $getSelection, $isRangeSelection, $setSelection, type LexicalEditor } from 'lexical';
-import { $bringIn, $choose, $cutLines, $enter, $erase, $indent, $linkMade, $makeHeading, $moveLines, $namedSeries, $newSeries, $paste, $step, $titled, createOutliner, registerOutliner, readRows, writeRows } from '../src/lib/series-outliner/editor';
+import { $bringIn, $choose, $cutLines, $enter, $erase, $indent, $linkMade, $makeHeading, $moveLines, $namedSeries, $newSeries, $paste, $step, $titled, combine, createOutliner, registerOutliner, readRows, writeRows } from '../src/lib/series-outliner/editor';
 import { $lines, $linkOf, $settleLine, LineNode } from '../src/lib/series-outliner/nodes';
-import { carried, editOver, find, fromNested, HEADING, headingAt, indented, nested, nestedRows, newNames, newTitles, plainNames, renamedTags, rowsFromText, rowsToText, savedLines, seriesChange, seriesParts, seriesRows, spotFor, stepSpot, titled, withDrafts, withNames } from '../src/lib/series-outliner/rows';
+import { carried, combinedPool, combinedRows, editOver, find, fromNested, HEADING, headingAt, indented, nested, nestedRows, newNames, newTitles, plainNames, renamedTags, rowsFromText, rowsToText, savedLines, seriesChange, seriesParts, seriesRows, spotFor, stepSpot, titled, withDrafts, withNames } from '../src/lib/series-outliner/rows';
 import type { OutlineCandidate, OutlineLine } from '../src/lib/tag-outline';
 import { takeSteps } from '../src/lib/tag-tree';
 
@@ -318,6 +318,27 @@ describe('renaming what a line links', () => {
 		act(editor, () => $titled(titles));
 		expect(newTitles(readRows(editor))).toEqual([]);
 		expect(titled([poem, why], titles)).toEqual([{ ...poem, title: 'Poem town, again', named: 'Poem town, again' }, why]);
+	});
+});
+
+describe('two drafts made one', () => {
+	const draft = (id: string, title: string, depth = 0): OutlineLine => ({ ref: `draft:${id}`, title, named: title, draft: true, href: `/new/article/?draft=${id}`, depth });
+	const change = { from: 'draft:b', into: 'draft:a', as: draft('a', 'A / B') };
+	const heading = (name: string): OutlineLine => ({ ref: `/tags/${name}/`, title: `#${name}`, href: `/tags/${name}/`, depth: HEADING });
+	const rows = [heading('one'), draft('a', 'A'), draft('b', 'B'), words('under', 1), heading('two'), draft('b', 'B')];
+
+	test('in the document as in its rows, series by series', () => {
+		const after = combinedRows(rows, change);
+		expect(after.map((row) => `${row.depth} ${row.title}`)).toEqual(['-1 #one', '0 A / B', '0 under', '-1 #two', '0 A / B']);
+		const editor = outliner(rows);
+		combine(editor, change);
+		expect(readRows(editor).map(({ ref, title, named, depth }) => ({ ref, title, named, depth }))).toEqual(after.map(({ ref, title, named, depth }) => ({ ref, title, named, depth })));
+		// What was saved changed the same way, so there is nothing to save.
+		expect(seriesChange(after, readRows(editor))).toBeNull();
+	});
+	test('the one gone can’t be linked again', () => {
+		const pool = combinedPool([{ ref: 'draft:a', title: 'A', tags: ['x'] }, { ref: 'draft:b', title: 'B', tags: ['x', 'y'] }], change);
+		expect(pool).toEqual([{ ref: 'draft:a', title: 'A / B', named: 'A / B', href: '/new/article/?draft=a', tags: ['x', 'y'] }]);
 	});
 });
 

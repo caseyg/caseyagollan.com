@@ -6,9 +6,9 @@
 	import { ownerSignedIn } from '$lib/owner';
 	import { tagKey, type TagUse } from '$lib/tag-tree';
 	import { TagPageEdit } from '$lib/tag-page-edit.svelte';
-	import { draftRef, type OutlineCandidate, type OutlineLine, type SeriesProgress } from '$lib/tag-outline';
+	import { draftRef, type CombinedDrafts, type OutlineCandidate, type OutlineLine, type SeriesProgress } from '$lib/tag-outline';
 	import { keepTitles, withKeptTitles } from '$lib/kept-titles';
-	import { newTitles, savedEntries, savedLines, withDrafts } from '$lib/series-outliner/rows';
+	import { combinedPool, combinedRows, newTitles, savedEntries, savedLines, withDrafts } from '$lib/series-outliner/rows';
 
 	interface Props {
 		/** The tag as the site was built with it. */
@@ -66,7 +66,7 @@
 	let loading = $state(false);
 	let saving = $state(false);
 	let failure = $state('');
-	let csrf = '';
+	let csrf = $state('');
 	let uses = $state<Record<string, TagUse>>({});
 	let suggestions = $state<string[]>([]);
 	let pool = $state.raw<OutlineCandidate[]>([]);
@@ -195,6 +195,14 @@
 		edit.editing = true;
 	}
 
+	/** Two of its drafts made one, which is saved already, whatever becomes of the form. */
+	function combined(change: CombinedDrafts<OutlineLine>) {
+		outlineBefore = combinedRows(outlineBefore, change);
+		pool = combinedPool(pool, change);
+		edit.outline = combinedRows(edit.outline ?? builtLines, change);
+		if (!demo) store(outlineSavedKey, { lines: edit.outline, at: Date.now() });
+	}
+
 	const same = (a: string[], b: string[]) => a.length === b.length && a.every((one, i) => one === b[i]);
 
 	/** What Done would send: only what differs from the tag and outline as they were read. */
@@ -283,7 +291,7 @@
 		void done();
 	}
 	function onkeydown(event: KeyboardEvent) {
-		if (event.key === 'Escape' && !saving && !(event.target as HTMLElement | null)?.closest('[role="combobox"], [role="listbox"], [role="textbox"]')) close();
+		if (event.key === 'Escape' && !saving && !(event.target as HTMLElement | null)?.closest('[role="combobox"], [role="listbox"], [role="textbox"], [role="alertdialog"]')) close();
 	}
 </script>
 
@@ -298,7 +306,7 @@
 		<TextField label="Name" hideLabel placeholder="Name" bind:value={name} autocapitalize="off" autocomplete="off" spellcheck={false} />
 		<TextField label="Description" hideLabel placeholder="Description" multiline bind:value={description} />
 		<TagsField label="Subtags" placeholder="Subtags" icon="hash" bind:value={subtags} suggestions={suggestions.filter((tag) => tagKey(tag) !== tagKey(name))} />
-		<SeriesOutliner bind:this={outliner} lines={start} {pool} tag={before?.name ?? builtName} label="Outline of #{name || builtName}" onlines={(next) => (outline = next)} />
+		<SeriesOutliner bind:this={outliner} lines={start} {pool} tag={before?.name ?? builtName} label="Outline of #{name || builtName}" onlines={(next) => (outline = next)} oncombined={combined} {csrf} {demo} />
 		<Disclosure bind:open={more}>
 			{#snippet summary()}More{/snippet}
 			<RowList label="Where #{name || builtName} sits" flush>

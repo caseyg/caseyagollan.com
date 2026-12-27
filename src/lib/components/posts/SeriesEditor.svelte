@@ -3,8 +3,8 @@
 	import { browser } from '$app/environment';
 	import { Notice } from '$lib/components/ui';
 	import { keepTitles, withKeptTitles } from '$lib/kept-titles';
-	import { editOver, fromNested, linkedLine, nestedRows, newNames, newTitles, plainNames, renamedTags, savedLines, seriesChange, seriesParts, tagOf, titled, withDrafts, withNames, type SeriesPart } from '$lib/series-outliner/rows';
-	import { draftRef, sameRef, type NewTitle, type OutlineCandidate, type OutlineLine, type SeriesOutline } from '$lib/tag-outline';
+	import { combinedPool, combinedRows, editOver, fromNested, linkedLine, nestedRows, newNames, newTitles, plainNames, renamedTags, savedLines, seriesChange, seriesParts, tagOf, titled, withDrafts, withNames, type SeriesPart } from '$lib/series-outliner/rows';
+	import { draftRef, sameRef, type CombinedDrafts, type NewTitle, type OutlineCandidate, type OutlineLine, type SeriesOutline } from '$lib/tag-outline';
 	import { sameTags, tagAncestors, tagChildren, tagEntry, tagKey, tagsOver, tagSummary, takenNames, takeSteps, withStep, type NestedTag, type TagChange, type TagStep, type TagTree } from '$lib/tag-tree';
 	import SeriesDetails from './SeriesDetails.svelte';
 	import SeriesOutliner from './SeriesOutliner.svelte';
@@ -32,9 +32,11 @@
 		saving?: boolean;
 		/** The series as saved. */
 		onsaved?: (series: SeriesPart[]) => void;
+		/** Two drafts were made one, which is saved already. */
+		oncombined?: (change: CombinedDrafts<OutlineLine>) => void;
 	}
 
-	let { rows: built, pool: links, tree: builtTree, csrf = '', demo = false, keep, part = false, every = [], current, view = $bindable('flat'), changed = $bindable(false), saving = $bindable(false), onsaved }: Props = $props();
+	let { rows: built, pool: links, tree: builtTree, csrf = '', demo = false, keep, part = false, every = [], current, view = $bindable('flat'), changed = $bindable(false), saving = $bindable(false), onsaved, oncombined }: Props = $props();
 
 	/** Which way this browser last looked at them. */
 	const VIEW = 'series-view';
@@ -146,6 +148,20 @@
 		if (!demo) keepTitles(titles);
 	}
 
+	/** Two drafts made one, on what was saved as on what is being edited: the outliner has it from here. */
+	let combinations: CombinedDrafts<OutlineLine>[] = [];
+	function combined(change: CombinedDrafts<OutlineLine>) {
+		const next = combinedRows(before, change);
+		const was = seriesParts(before).parts;
+		if (!demo) seriesParts(next).parts.forEach(({ tag, lines }, index) => {
+			if (JSON.stringify(lines) !== JSON.stringify(was[index]?.lines)) store(`outline-saved:${tag.toLowerCase()}`, { lines: savedLines(lines), at: Date.now() });
+		});
+		before = next;
+		pool = combinedPool(pool, change);
+		combinations = [...combinations, change];
+		oncombined?.(change);
+	}
+
 	/** Tags saved under these names, which everything goes by from here on. */
 	function renamedAs(sent: Record<string, string>) {
 		if (!Object.keys(sent).length) return;
@@ -168,7 +184,7 @@
 	/** With only some of the series here: one there is already, named here, comes in with its lines and what is being written. */
 	function lines(tag: string): OutlineLine[] {
 		const held = every.find((one) => tagKey(one.tag) === tagKey(tag))?.lines;
-		return held ? [...latest(held), ...(current && !held.some((line) => sameRef(line.ref) === sameRef(current.ref)) ? [linkedLine(current, 0)] : [])] : [];
+		return held ? [...combinations.reduce(combinedRows, latest(held)), ...(current && !held.some((line) => sameRef(line.ref) === sameRef(current.ref)) ? [linkedLine(current, 0)] : [])] : [];
 	}
 
 	/** What the outliner can link; tags open to renaming there as they are on its lines. */
@@ -284,7 +300,7 @@
 -->
 {#if failure}<Notice tone="error">{failure}</Notice>{/if}
 {#key opened}
-	<SeriesOutliner bind:this={outliner} lines={opened.lines} pool={offered} nest={view === 'nested'} small={part} pull={part ? lines : undefined} label="Series" {about} describe={(tag) => tagEntry(tree, tagKey(tag))?.description ?? ''} ondescribe={(tag, description) => changeTag({ tag, description })} ondetails={(tag, anchor) => (detailed = { tag, anchor, tree })} onlines={edited} />
+	<SeriesOutliner bind:this={outliner} lines={opened.lines} pool={offered} nest={view === 'nested'} small={part} pull={part ? lines : undefined} label="Series" {about} describe={(tag) => tagEntry(tree, tagKey(tag))?.description ?? ''} ondescribe={(tag, description) => changeTag({ tag, description })} ondetails={(tag, anchor) => (detailed = { tag, anchor, tree })} onlines={edited} oncombined={combined} {csrf} {demo} locked={current?.ref} />
 {/key}
 {#if detailed}
 	{@const key = tagKey(detailed.tag)}

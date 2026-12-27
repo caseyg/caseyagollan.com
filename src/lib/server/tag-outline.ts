@@ -2,7 +2,7 @@ import { TAG_OUTLINES } from '../data/tag-outlines';
 import { TAG_TREE } from '../data/tag-tree';
 import { getPostPermalink, type Post } from '../posts-types';
 import { oncePerPosts, tagsWithPages } from '../posts';
-import { cleanOutline, draftRef, hideDraft, isWritten, outlineFor, outlineLines, replaceRef, seriesPlace, type SeriesPlace, seriesProgress, type SeriesOutline, type SeriesProgress, sameRef, sharedRefs, type OutlineCandidate, type OutlineEntry, type OutlineLine, type TagOutline } from '../tag-outline';
+import { cleanOutline, combineInOutlines, draftRef, hideDraft, isWritten, outlineFor, outlineLines, replaceRef, seriesPlace, type SeriesPlace, seriesProgress, type SeriesOutline, type SeriesProgress, sameRef, sharedRefs, type OutlineCandidate, type OutlineEntry, type OutlineLine, type TagOutline } from '../tag-outline';
 import { readTagOutlinesFile, TAG_OUTLINES_PATH, tagOutlinesFile } from '../tag-outline-file';
 import { sourceTags } from '../source-tag';
 import { arrangeSeries, type SeriesPlaces, type SeriesPlacing } from '../series-places';
@@ -301,6 +301,16 @@ export async function dropOutlineDraft(config: Config, ref: string, fetcher?: Fe
 		await changeTagOutlines(config, (outlines) => hideDraft(outlines, ref), 'Take a deleted draft off its tag pages', fetcher);
 	} catch (cause) {
 		console.error('Tag outline drop error:', cause);
+	}
+}
+
+/** A composer draft added to another (`into`, now `as` with this title): one line stands for both on every outline. Never throws. */
+export async function combineOutlineDrafts(config: Config, { from, into, as, title }: { from?: string; into: string; as: string; title: string }, fetcher?: Fetcher): Promise<void> {
+	try {
+		const change = { ...(from ? { from: draftRef(from) } : {}), into: draftRef(into), as: { ref: draftRef(as), title, depth: 0 } };
+		await changeTagOutlines(config, (outlines) => combineInOutlines(outlines, change), 'Combine two drafts on their tag pages', fetcher);
+	} catch (cause) {
+		console.error('Tag outline combine error:', cause);
 	}
 }
 

@@ -1,4 +1,4 @@
-import { isDraftRef, MAX_OUTLINE_DEPTH, outlineRef, sameRef, type NewTitle, type OutlineCandidate, type OutlineEntry, type OutlineLine } from '../tag-outline';
+import { combineLines, isDraftRef, MAX_OUTLINE_DEPTH, outlineRef, sameRef, type CombinedDrafts, type NewTitle, type OutlineCandidate, type OutlineEntry, type OutlineLine } from '../tag-outline';
 import { MAX_TAG_DEPTH, tagKey, tagName, tagsOver, type NestedTag, type TagTree } from '../tag-tree';
 
 /**
@@ -330,6 +330,31 @@ export function titled<T extends OutlineLine | OutlineCandidate>(rows: readonly 
 	return rows.map((row) => {
 		const title = byRef.get(sameRef(row.ref));
 		return title === undefined || row.named === undefined ? row : { ...row, title, named: title };
+	});
+}
+
+/** A document's rows with two drafts made one in each of its series, null for a row that leaves. */
+export function combineRows(rows: readonly OutlineLine[], change: CombinedDrafts<OutlineLine>): (OutlineLine | null)[] {
+	const next: (OutlineLine | null)[] = [];
+	for (let at = 0; at < rows.length; ) {
+		let end = at + 1;
+		while (end < rows.length && !isHeading(rows[end].depth)) end++;
+		next.push(...combineLines(rows.slice(at, end), change));
+		at = end;
+	}
+	return next;
+}
+/** The same, without the rows that leave. */
+export const combinedRows = (rows: readonly OutlineLine[], change: CombinedDrafts<OutlineLine>): OutlineLine[] => combineRows(rows, change).filter((row) => row !== null);
+
+/** What a line can link once two drafts are one. */
+export function combinedPool(pool: readonly OutlineCandidate[], { from, into, as }: CombinedDrafts<OutlineLine>): OutlineCandidate[] {
+	const other = pool.find((one) => one.ref === from);
+	return pool.flatMap((one) => {
+		if (one === other) return [];
+		if (one.ref !== into) return [one];
+		const tags = [...new Set([...(one.tags ?? []), ...(other?.tags ?? [])])];
+		return [{ ...one, ref: as.ref, title: as.title, href: as.href, named: as.named, ...(tags.length ? { tags } : {}) }];
 	});
 }
 
