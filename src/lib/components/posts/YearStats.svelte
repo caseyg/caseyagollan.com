@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { BarChart, BarList, CellGrid, CompareBars, Heading, LineList, StatTable, WordCloud } from '$lib/components/ui';
+	import { BarChart, BarList, Blank, CellGrid, CompareBars, Heading, LineList, StatTable, WordCloud } from '$lib/components/ui';
 	import YearScrubber from './YearScrubber.svelte';
 	import { tick } from 'svelte';
 	import { replaceState } from '$app/navigation';
@@ -62,6 +62,9 @@
 	/** The years with posts, oldest first, as the scrubber runs. */
 	const stops = $derived([...years].reverse());
 	const counts = $derived(Object.fromEntries(overview.rows.map((row) => [row.year, row.cells.reduce((sum, cell) => sum + (cell?.value ?? 0), 0)])));
+	/** Whether the data names linked sites at all: only the owner's does, and only then is there a place for them. */
+	const sited = $derived(data.entries.some((entry) => entry.k?.length));
+	const words = $derived(stats.words);
 	const EMOJI = 8;
 	const QUESTIONS = 12;
 	const figure = (n: number) => n.toLocaleString('en-US');
@@ -96,76 +99,66 @@
 			<CellGrid label="Posts by hour of the week in {year}" rows={stats.hours.rows} ticks={stats.hours.ticks} unit="posts" />
 			{#if stats.hours.figures.length}<StatTable label="Hours of {year}" rows={stats.hours.figures} />{/if}
 		</section>
-		{#if stats.words?.top.length}
-			<section aria-labelledby="year-words">
-				<Heading id="year-words" level={3} size="subtitle">Words of {year}</Heading>
-				<WordCloud label="Words that were {year}'s more than any other year's" words={stats.words.top.map(([text, count]) => ({ text, count }))} />
+		<section aria-labelledby="year-words">
+			<Heading id="year-words" level={3} size="subtitle">Words of {year}</Heading>
+			{#if stats.words?.top.length}
+				<WordCloud label="Words that were {year}'s more than any other year's" words={(stats.words?.top ?? []).map(([text, count]) => ({ text, count }))} />
 				<StatTable
 					label="Words of {year}"
-					rows={[
-						...(stats.words.fresh.length ? [{ label: 'New this year', values: [''] }, { label: stats.words.fresh.join(', '), indent: true, values: [''] }] : []),
-						{ label: 'Different words', gap: stats.words.fresh.length > 0, values: [figure(stats.words.distinct)] },
-						{ label: 'Used once', values: [figure(stats.words.once)] },
-						...(stats.words.onceSome.length ? [{ label: stats.words.onceSome.join(', '), indent: true, values: [''] }] : []),
-						...(stats.words.emoji.length ? [{ label: 'Emoji', gap: true, values: [stats.words.emoji.slice(0, EMOJI).map(([emoji, count]) => (count > 1 ? `${emoji} ${count}` : emoji)).join('  ')] }] : [])
-					]}
+					rows={words ? [
+						...(words.fresh.length ? [{ label: 'New this year', values: [''] }, { label: words.fresh.join(', '), indent: true, values: [''] }] : []),
+						{ label: 'Different words', gap: words.fresh.length > 0, values: [figure(words.distinct)] },
+						{ label: 'Used once', values: [figure(words.once)] },
+						...(words.onceSome.length ? [{ label: words.onceSome.join(', '), indent: true, values: [''] }] : []),
+						...(words.emoji.length ? [{ label: 'Emoji', gap: true, values: [words.emoji.slice(0, EMOJI).map(([emoji, count]) => (count > 1 ? `${emoji} ${count}` : emoji)).join('  ')] }] : [])
+					] : []}
 				/>
-			</section>
-		{/if}
-		{#if stats.voice.length}
-			<section aria-labelledby="year-voice">
-				<Heading id="year-voice" level={3} size="subtitle">Voice</Heading>
-				<StatTable label="Habits of the writing in {year}" rows={stats.voice} />
-			</section>
-		{/if}
-		{#if stats.words?.questions.length}
-			<section aria-labelledby="year-questions">
-				<Heading id="year-questions" level={3} size="subtitle">Questions</Heading>
-				<LineList label="Questions asked in {year}" lines={stats.words.questions.slice(0, QUESTIONS).map(([text, href]) => ({ text, href }))} />
-			</section>
-		{/if}
-		{#if stats.whose}
-			<section aria-labelledby="year-whose">
-				<Heading id="year-whose" level={3} size="subtitle">Whose words</Heading>
-				<StatTable label="Whose words the posts of {year} are" columns={['Words', '']} rows={stats.whose} />
-			</section>
-		{/if}
-		{#if stats.from.length > 1}
-			<section aria-labelledby="year-from">
-				<Heading id="year-from" level={3} size="subtitle">First posted on</Heading>
-				<BarList label="Where the posts of {year} were first posted" unit="posts" rows={stats.from} />
-			</section>
-		{/if}
+			{:else}<Blank label="No words of {year}" />{/if}
+		</section>
+		<section aria-labelledby="year-voice">
+			<Heading id="year-voice" level={3} size="subtitle">Voice</Heading>
+			{#if stats.voice.length}<StatTable label="Habits of the writing in {year}" rows={stats.voice} />{:else}<Blank label="No habits of writing in {year}" />{/if}
+		</section>
+		<section aria-labelledby="year-questions">
+			<Heading id="year-questions" level={3} size="subtitle">Questions</Heading>
+			{#if stats.words?.questions.length}<LineList label="Questions asked in {year}" lines={(stats.words?.questions ?? []).slice(0, QUESTIONS).map(([text, href]) => ({ text, href }))} />{:else}<Blank label="No questions in {year}" />{/if}
+		</section>
+		<section aria-labelledby="year-whose">
+			<Heading id="year-whose" level={3} size="subtitle">Whose words</Heading>
+			{#if stats.whose}<StatTable label="Whose words the posts of {year} are" columns={['Words', '']} rows={stats.whose ?? []} />{:else}<Blank label="No words by anyone else in {year}" />{/if}
+		</section>
+		<section aria-labelledby="year-from">
+			<Heading id="year-from" level={3} size="subtitle">First posted on</Heading>
+			{#if stats.from.length > 1}<BarList label="Where the posts of {year} were first posted" unit="posts" rows={stats.from} />{:else}<Blank label="Posts of {year} were first posted in one place" />{/if}
+		</section>
 		<section aria-labelledby="year-lengths">
 			<Heading id="year-lengths" level={3} size="subtitle">Lengths</Heading>
 			<BarChart title="Posts by words" buckets={stats.lengths.buckets} />
 			{#if stats.lengths.figures.length}<StatTable label="Lengths in {year}" rows={stats.lengths.figures} />{/if}
 		</section>
-		{#if stats.compare}
-			<section aria-labelledby="year-compare">
-				<Heading id="year-compare" level={3} size="subtitle">Against {stats.compare.then}{#if stats.compare.through}<span class="through">, to {stats.compare.through}</span>{/if}</Heading>
-				<CompareBars label="{year} against {stats.compare.then}" nowLabel={String(year)} thenLabel={String(stats.compare.then)} rows={stats.compare.rows} />
-			</section>
-		{/if}
-		{#if stats.pictures}
-			<section aria-labelledby="year-pictures">
-				<Heading id="year-pictures" level={3} size="subtitle">Pictures</Heading>
-				{#if stats.pictures.seen.length}<WordCloud label="What the pictures of {year} show, by their descriptions" words={stats.pictures.seen.map(([text, count]) => ({ text, count }))} />{/if}
-				<CellGrid label="Pictures of {year} in order, filled where described" rows={stats.pictures.rows} />
-				<StatTable label="Pictures of {year}" rows={stats.pictures.figures} />
-			</section>
-		{/if}
-		{#if stats.biggest}
-			<section aria-labelledby="year-biggest">
-				<Heading id="year-biggest" level={3} size="subtitle">Busiest day: <a href={stats.biggest.href}>{stats.biggest.label}</a></Heading>
-				<StatTable label="The busiest day of {year}" rows={[{ label: 'Posts', values: [figure(stats.biggest.count)] }]} />
-				<BarList label="Posts of {stats.biggest.label} by words" unit="words" rows={stats.biggest.rows} />
-			</section>
-		{/if}
-		{#if stats.sites.length}
+		<section aria-labelledby="year-compare">
+			<Heading id="year-compare" level={3} size="subtitle">Against {stats.compare?.then ?? year - 1}{#if stats.compare?.through}<span class="through">, to {stats.compare?.through}</span>{/if}</Heading>
+			{#if stats.compare}<CompareBars label="{year} against {stats.compare?.then}" nowLabel={String(year)} thenLabel={String(stats.compare?.then)} rows={stats.compare?.rows ?? []} />{:else}<Blank label="Nothing to set {year} against" />{/if}
+		</section>
+		<section aria-labelledby="year-pictures">
+			<Heading id="year-pictures" level={3} size="subtitle">Pictures</Heading>
+			{#if stats.pictures}
+				{#if stats.pictures?.seen.length}<WordCloud label="What the pictures of {year} show, by their descriptions" words={(stats.pictures?.seen ?? []).map(([text, count]) => ({ text, count }))} />{/if}
+				<CellGrid label="Pictures of {year} in order, filled where described" rows={stats.pictures?.rows ?? []} />
+				<StatTable label="Pictures of {year}" rows={stats.pictures?.figures ?? []} />
+			{:else}<Blank label="No pictures in {year}" />{/if}
+		</section>
+		<section aria-labelledby="year-biggest">
+			<Heading id="year-biggest" level={3} size="subtitle">Busiest day{#if stats.biggest}: <a href={stats.biggest?.href}>{stats.biggest?.label}</a>{/if}</Heading>
+			{#if stats.biggest}
+				<StatTable label="The busiest day of {year}" rows={[{ label: 'Posts', values: [figure(stats.biggest?.count ?? 0)] }]} />
+				<BarList label="Posts of {stats.biggest?.label} by words" unit="words" rows={stats.biggest?.rows ?? []} />
+			{:else}<Blank label="No busiest day in {year}" />{/if}
+		</section>
+		{#if sited}
 			<section aria-labelledby="year-sites">
 				<Heading id="year-sites" level={3} size="subtitle">Sites linked</Heading>
-				<BarList label="Sites linked most in {year}" unit="posts" rows={stats.sites} />
+				{#if stats.sites.length}<BarList label="Sites linked most in {year}" unit="posts" rows={stats.sites} />{:else}<Blank label="No sites linked in {year}" />{/if}
 			</section>
 		{/if}
 	</div>
