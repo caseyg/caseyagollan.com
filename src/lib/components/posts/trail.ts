@@ -11,10 +11,10 @@ export const POSTS_CRUMB: Segment = { label: 'Posts', href: '/posts/', icon: '�
 export const TAGS_CRUMB: Segment = { label: 'Series and tags', href: '/tags/', icon: '🏷️' };
 
 /** The posts as numbers. */
-export const STATS_CRUMB: Segment = { label: 'Stats', href: '/posts/stats/', icon: '📊' };
+export const STATS_CRUMB: Segment = { label: 'Data', href: '/posts/data/', icon: '📊' };
 
 /** Whose posts the posts answer. */
-export const PEOPLE_CRUMB: Segment = { label: 'People', href: '/posts/stats/people', icon: '👥' };
+export const PEOPLE_CRUMB: Segment = { label: 'People', href: '/posts/data/people', icon: '👥' };
 
 /** The page with every way to follow the posts: email and the feeds. */
 export const SUBSCRIBE_CRUMB: Segment = { label: 'Subscribe', href: '/subscribe/', icon: '✉️' };

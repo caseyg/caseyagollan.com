@@ -8,7 +8,7 @@
 </script>
 
 <!--
-	/posts/stats/: the posts as numbers. Everything is worked out in the browser from one small entry
+	/posts/data/: the posts as numbers. Everything is worked out in the browser from one small entry
 	per public post, so the spans of time count back from today. The owner alone also gets drafts and
 	the sending queue (`unpublished`), which the live page reads from the owner-only endpoints.
 -->

@@ -1,4 +1,4 @@
-// The numbers behind /posts/stats/. Pure and client-safe: the page is prerendered with one compact
+// The numbers behind /posts/data/. Pure and client-safe: the page is prerendered with one compact
 // entry per post, and everything shown is worked out from those and today's date, so "30 days" and
 // "ago" stay true between builds.
 

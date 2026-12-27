@@ -13,7 +13,7 @@
 	];
 </script>
 
-<!-- Figures compared across spans of time, as at the head of /posts/stats/. `indent` marks a part of the row above, `gap` starts a group. -->
+<!-- Figures compared across spans of time, as at the head of /posts/data/. `indent` marks a part of the row above, `gap` starts a group. -->
 <Story name="Across spans of time" args={{ label: 'Stats', columns: ['30 days', '1 year', 'All time'], rows }} />
 <Story name="Single figures" args={{ label: 'Unpublished', rows: [{ label: 'Drafts', values: ['7'] }, { label: 'On the hill chart', indent: true, values: ['4'] }, { label: 'Waiting to be sent', values: ['0'] }] }} />
 <Story name="Nothing to count" args={{ label: 'Stats', columns: ['30 days', '1 year', 'All time'], rows: [{ label: 'Posts', values: ['0', '0', '0'] }, { label: 'Words per post', values: ['–', '–', '–'] }] }} />
