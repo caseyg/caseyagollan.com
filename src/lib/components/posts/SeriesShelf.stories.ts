@@ -6,7 +6,7 @@ const meta = { title: 'Posts/SeriesShelf', component: SeriesShelf } satisfies Me
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** The series at the top of /tags: each unfolds to its outline with the chevron; the name goes to its page. */
+/** The series under a tag, on its page: each unfolds to its outline with the chevron; the name goes to its page. */
 export const Shelf: Story = {
 	args: {
 		series: [
