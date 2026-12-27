@@ -31,7 +31,7 @@
 <PostsLayout>
 	<DropdownArchiveHeader current="#{data.name}" options={data.allTags} count={data.totalPosts || undefined} parents={data.parents}>
 		{#snippet pinned()}{#if data.feeds.feeds.length}<FeedMenu feeds={data.feeds.feeds} scope="#{data.name}" />{/if}{/snippet}
-		<TagIntro name={data.name} description={data.description} {children} />
+		<TagIntro name={data.name} description={data.description} {children} series={data.series} />
 	</DropdownArchiveHeader>
 	{#key data.name}<TagSeriesLive tag={data.name} lines={data.outline} {demoCandidates} />{/key}
 	<PostFeed postsByDay={data.postsByDay} activeTag={data.tag} />

@@ -21,6 +21,8 @@ export { default as TagList } from './TagList.svelte';
 export { default as TagIntro } from './TagIntro.svelte';
 export { default as TagOutline } from './TagOutline.svelte';
 export { default as SeriesNav } from './SeriesNav.svelte';
+export { default as SeriesProgress } from './SeriesProgress.svelte';
+export { default as SeriesShelf } from './SeriesShelf.svelte';
 export { default as TagSeries } from './TagSeries.svelte';
 export { default as TagSeriesEditor } from './TagSeriesEditor.svelte';
 export { default as TagSeriesLive } from './TagSeriesLive.svelte';

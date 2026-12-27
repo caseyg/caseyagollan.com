@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { Chip, Heading, Prose } from '$lib/components/ui';
+	import type { SeriesProgress as Progress } from '$lib/tag-outline';
+	import SeriesProgress from './SeriesProgress.svelte';
 
 	export interface TagChild {
 		name: string;
@@ -9,6 +11,8 @@
 		count?: number;
 		/** Drafts carrying it, shown when it has no posts. */
 		drafts?: number;
+		/** Its series' progress, when its page has one: such tags stand apart, first. */
+		series?: Progress;
 	}
 
 	interface Props {
@@ -18,24 +22,31 @@
 		description?: string;
 		/** The tags organized under this one. */
 		children?: TagChild[];
+		/** The progress of the series this tag's page holds. */
+		series?: Progress;
 	}
 
-	let { name, description = '', children = [] }: Props = $props();
+	let { name, description = '', children = [], series }: Props = $props();
+	const serial = $derived(children.filter((child) => child.series));
+	const plain = $derived(children.filter((child) => !child.series));
 </script>
 
 <!-- A tag page's visible header: its name, what it is about, and the tags under it. -->
 <div class="tag-intro">
+	{#if series}<p class="series-line">Series <SeriesProgress progress={series} /></p>{/if}
 	<Heading level={1} size="display">#{name}</Heading>
 	{#if description}
 		<Prose class="tag-description">{@html description}</Prose>
 	{/if}
-	{#if children.length}
-		<ul class="tag-children" aria-label="Tags under #{name}">
-			{#each children as child (child.name)}
+	{#snippet chips(list: TagChild[], label: string)}
+		<ul class="tag-children" aria-label={label}>
+			{#each list as child (child.name)}
 				<li>
 					<Chip href={child.href} variant="soft" size="sm">
 						#{child.name}
-						{#if child.count}
+						{#if child.series}
+							<span class="count"><SeriesProgress progress={child.series} compact /></span>
+						{:else if child.count}
 							<span class="count">{child.count}<span class="visually-hidden"> {child.count === 1 ? 'post' : 'posts'}</span></span>
 						{:else if child.drafts}
 							<span class="count">{child.drafts} {child.drafts === 1 ? 'draft' : 'drafts'}</span>
@@ -44,7 +55,9 @@
 				</li>
 			{/each}
 		</ul>
-	{/if}
+	{/snippet}
+	{#if serial.length}{@render chips(serial, `Series under #${name}`)}{/if}
+	{#if plain.length}{@render chips(plain, `Tags under #${name}`)}{/if}
 </div>
 
 <style>
@@ -64,6 +77,15 @@
 
 	.tag-intro :global(.tag-description > :last-child) {
 		margin-block-end: 0;
+	}
+
+	.series-line {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		margin: 0;
+		color: var(--text-secondary);
+		font-size: var(--fs-sm);
 	}
 
 	.count {

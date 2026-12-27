@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { cleanOutline, hideDraft, seriesHillItems, seriesPlace, outlineFor, outlineLines, outlineRef, outlinesHold, refFromHillKey, removeEntry, replaceRef, showDraft, withOutline, type TagOutline } from '../src/lib/tag-outline';
+import { cleanOutline, hideDraft, seriesHillItems, seriesPlace, seriesProgress, outlineFor, outlineLines, outlineRef, outlinesHold, refFromHillKey, removeEntry, replaceRef, showDraft, withOutline, type TagOutline } from '../src/lib/tag-outline';
 import { parseTagOutlinesFile, readTagOutlinesFile, tagOutlinesFile } from '../src/lib/tag-outline-file';
 
 const series: TagOutline[] = [
@@ -133,5 +133,21 @@ describe('a series hill', () => {
 			{ ref: 'draft:one', title: 'One', depth: 1 }
 		];
 		expect(seriesHillItems(items, entries).map((item) => [item.key, item.hidden])).toEqual([['p:/2026/12/01/two/', false], ['c:one', false]]);
+	});
+});
+
+describe('seriesProgress', () => {
+	test('counts published pieces of all, drafts counted and tag pages not', () => {
+		const lines = [
+			{ ref: '/2026/12/01/a/', title: 'A', href: '/2026/12/01/a/', depth: 0 },
+			{ ref: '/tags/micropub/', title: '#Micropub', href: '/tags/micropub/', depth: 1 },
+			{ ref: 'draft:b', title: 'B', depth: 1, draft: true },
+			{ ref: '/2026/12/09/c/', title: 'C', depth: 0, draft: true }
+		];
+		expect(seriesProgress(lines)).toEqual({ published: 1, total: 3 });
+	});
+	test('an outline of tags alone is no series', () => {
+		expect(seriesProgress([{ ref: '/tags/a/', title: '#a', href: '/tags/a/', depth: 0 }])).toBeUndefined();
+		expect(seriesProgress([])).toBeUndefined();
 	});
 });

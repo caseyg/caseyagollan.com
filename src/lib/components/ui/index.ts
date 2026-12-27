@@ -42,6 +42,7 @@ export { default as StatTable } from './StatTable.svelte';
 export { default as TimeStrip } from './TimeStrip.svelte';
 export { default as Popover } from './Popover.svelte';
 export { default as ProgressBar } from './ProgressBar.svelte';
+export { default as ProgressDots } from './ProgressDots.svelte';
 export { default as PullDown } from './PullDown.svelte';
 export { default as Prose } from './Prose.svelte';
 export { default as Row } from './Row.svelte';

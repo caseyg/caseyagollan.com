@@ -224,3 +224,16 @@ export function seriesHillItems<T extends { key: string; hidden?: boolean }>(ite
 	const place = (item: T) => refs.indexOf(sameRef(refFromHillKey(item.key) || '\0'));
 	return items.filter((item) => place(item) >= 0).sort((a, b) => place(a) - place(b)).map((item) => ({ ...item, hidden: false }));
 }
+
+/** How far a series has come: its published posts and all its pieces, drafts counted (tag pages aren't). */
+export interface SeriesProgress {
+	published: number;
+	total: number;
+}
+
+/** A series' progress from its lines; none when it holds no posts or drafts, only tags. */
+export function seriesProgress(lines: OutlineLine[]): SeriesProgress | undefined {
+	const pieces = lines.filter((line) => !line.ref.startsWith('/tags/'));
+	if (!pieces.length) return undefined;
+	return { published: pieces.filter((line) => line.href && !line.draft).length, total: pieces.length };
+}

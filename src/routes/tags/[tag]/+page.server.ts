@@ -8,7 +8,8 @@ import { tagAncestors, tagChildren, tagEntry, tagKey } from '$lib/tag-tree';
 import { renderContent } from '$lib/utils/renderContent';
 import { draftCounts } from '$lib/server/bundled-drafts';
 import { TAG_OUTLINES } from '$lib/data/tag-outlines';
-import { outlinedTags, tagOutlineLines } from '$lib/server/tag-outline';
+import { outlinedTags, tagOutlineLines, tagSeries } from '$lib/server/tag-outline';
+import { seriesProgress } from '$lib/tag-outline';
 import type { EntryGenerator } from './$types';
 import { building } from '$app/environment';
 import { editorSession } from '$lib/server/publishing/syndication-editor';
@@ -39,6 +40,9 @@ export const load: PageServerLoad = async ({ params, request, platform, setHeade
 		setHeaders({ 'cache-control': 'no-store' });
 	}
 
+	// Every series, by its lower-case tag: they stand apart in the tag switcher and among the tags under this one.
+	const series = new Map(tagSeries(allPosts, withPages).map((one) => [one.key, one.progress]));
+
 	const postsByDay = getPostsByDay(posts);
 	const postsByDayArray = Array.from(postsByDay.entries()).sort((a, b) => b[0].localeCompare(a[0]));
 
@@ -47,12 +51,13 @@ export const load: PageServerLoad = async ({ params, request, platform, setHeade
 	const tagCounts = getAllTags(allPosts);
 	const allTags = Array.from(tagCounts.entries())
 		.filter(([tagName]) => !hidden.has(tagName.toLowerCase()) || tagName.toLowerCase() === key)
-		.sort((a, b) => b[1] - a[1])
+		.sort((a, b) => Number(series.has(b[0].toLowerCase())) - Number(series.has(a[0].toLowerCase())) || b[1] - a[1])
 		.map(([tagName, count]) => ({
 			value: tagName,
 			label: `#${tagName}`,
 			href: `/tags/${tagName.toLowerCase()}/`,
-			count
+			count,
+			...(series.size ? { group: series.has(tagName.toLowerCase()) ? 'Series' : 'Tags' } : {})
 		}));
 
 	const link = (entry: { name: string }) => ({ name: entry.name, href: `/tags/${tagKey(entry.name)}/` });
@@ -67,14 +72,15 @@ export const load: PageServerLoad = async ({ params, request, platform, setHeade
 		parents: tagAncestors(TAG_TREE, key).filter((one) => withPages.has(tagKey(one.name))).map(link),
 		children: tagChildren(TAG_TREE, key)
 			.filter((one) => !hidden.has(tagKey(one.name)))
-			.flatMap((one): { name: string; key: string; href?: string; count?: number; drafts?: number }[] => {
+			.flatMap((one): { name: string; key: string; href?: string; count?: number; drafts?: number; series?: { published: number; total: number } }[] => {
 				const child = tagKey(one.name);
-				if (withPages.has(child)) return [{ ...link(one), key: child, count: getPostsByTag(allPosts, child).length }];
+				if (withPages.has(child)) return [{ ...link(one), key: child, count: getPostsByTag(allPosts, child).length, series: series.get(child) }];
 				// A tag only drafts carry has no page yet: it shows by name, with the drafts the build knows of.
 				return [{ name: one.name, key: child, drafts: draftCounts(TAG_TREE).get(child) ?? 0 }];
 			}),
 		feeds: { title: `#${key}`, feeds: posts.length ? tagFeeds(tag) : [] } satisfies ScopedFeeds,
 		outline,
+		series: seriesProgress(outline),
 		postsByDay: postsByDayArray,
 		totalPosts: postsByDayArray.reduce((count, [, entries]) => count + entries.length, 0),
 		allTags

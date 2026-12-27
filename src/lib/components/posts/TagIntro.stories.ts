@@ -18,3 +18,7 @@ export const DescriptionOnly: Story = { args: { name: 'IndieWeb', description } 
 export const ChildrenOnly: Story = { args: { name: 'IndieWeb', children } };
 export const NameOnly: Story = { args: { name: 'changelog' } };
 export const LongDescription: Story = { args: { name: 'IndieWeb', description: description.repeat(4) + '<ul><li>One</li><li>Two</li></ul>', children } };
+/** A series' own page: "Series" and how far it has come above its name. */
+export const Series: Story = { args: { name: 'Leaving Squarespace', description: '<p>How this site came to be, one post at a time.</p>', series: { published: 3, total: 5 } } };
+/** Series among the tags under this one stand apart, first, with their progress. */
+export const SeriesAmongChildren: Story = { args: { name: 'IndieWeb', description, children: [{ name: 'Leaving Squarespace', href: '/tags/leaving-squarespace/', count: 3, series: { published: 3, total: 5 } }, ...children] } };
