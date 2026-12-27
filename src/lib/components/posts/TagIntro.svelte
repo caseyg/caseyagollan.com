@@ -1,8 +1,9 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { Chip, Heading, Prose } from '$lib/components/ui';
-	import type { SeriesProgress as Progress } from '$lib/tag-outline';
+	import { progressWords, type OutlineLine, type SeriesProgress as Progress } from '$lib/tag-outline';
 	import SeriesProgress from './SeriesProgress.svelte';
+	import SeriesDots from './SeriesDots.svelte';
 
 	export interface TagChild {
 		name: string;
@@ -25,18 +26,20 @@
 		children?: TagChild[];
 		/** The progress of the series this tag's page holds. */
 		series?: Progress;
+		/** The series' outline, for its dots to go to each piece. */
+		lines?: OutlineLine[];
 		/** The owner's controls, after the tags under it. */
 		actions?: Snippet;
 	}
 
-	let { name, description = '', children = [], series, actions }: Props = $props();
+	let { name, description = '', children = [], series, lines = [], actions }: Props = $props();
 	const serial = $derived(children.filter((child) => child.series));
 	const plain = $derived(children.filter((child) => !child.series));
 </script>
 
 <!-- A tag page's visible header: its name, what it is about, and the tags under it. -->
 <div class="tag-intro">
-	{#if series}<p class="series-line">Series <SeriesProgress progress={series} /></p>{/if}
+	{#if series}<p class="series-line">Series {#if lines.length}<SeriesDots {lines} tag={name} /> <span class="series-count">{progressWords(series)}</span>{:else}<SeriesProgress progress={series} />{/if}</p>{/if}
 	<Heading level={1} size="display">#{name}</Heading>
 	{#if description}
 		<Prose class="tag-description">{@html description}</Prose>
@@ -81,6 +84,11 @@
 
 	.tag-intro :global(.tag-description > :last-child) {
 		margin-block-end: 0;
+	}
+
+	.series-count {
+		color: var(--text-muted);
+		font-variant-numeric: tabular-nums;
 	}
 
 	.series-line {
