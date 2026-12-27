@@ -17,6 +17,7 @@
 		"backfill-social-snapshots": "bun utils/backfill-social-snapshots.ts",
 		"update-library-covers": "bun utils/update-library-covers.ts",
 		"update-library-metadata": "bun utils/update-library-metadata.ts --fetch",
+		"timelens": "bun utils/build-timelens.ts",
 		"update-library": "bun utils/librarything-to-graph.js",
 		"build:search": "bun utils/build-search.ts",
 		"models": "bun utils/ai-models.ts",
