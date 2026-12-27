@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { cleanOutline, cleanWrittenOutline, inSeries, seriesHref, sharedRefs, hideDraft, seriesHillItems, showOutlinedDrafts, progressWords, seriesPlace, seriesProgress, outlineFor, outlineLines, outlineRef, outlinesHold, refFromHillKey, removeEntry, replaceRef, setOutline, showDraft, withOutline, writingSeries, type TagOutline } from '../src/lib/tag-outline';
+import { combineInOutlines, placesTaken, cleanOutline, cleanWrittenOutline, inSeries, seriesHref, sharedRefs, hideDraft, seriesHillItems, showOutlinedDrafts, progressWords, seriesPlace, seriesProgress, outlineFor, outlineLines, outlineRef, outlinesHold, refFromHillKey, removeEntry, replaceRef, setOutline, showDraft, withOutline, writingSeries, type TagOutline } from '../src/lib/tag-outline';
 import { parseTagOutlinesFile, readTagOutlinesFile, tagOutlinesFile } from '../src/lib/tag-outline-file';
 import { seriesLineNote } from '../src/lib/series-hill';
 
@@ -90,6 +90,21 @@ describe('outline rules', () => {
 		const outlines = hideDraft(showDraft(series, 'draft:new', 'New', ['Essays', 'Making a website']), 'draft:new');
 		expect(outlinesHold(outlines, 'draft:new')).toBe(false);
 		expect(outlines.map((outline) => outline.tag)).toEqual(['Making a website']);
+	});
+
+	test('two drafts made one share a line, in the place of the one gone where only that was there', () => {
+		const outlines: TagOutline[] = [
+			{ tag: 'Both', entries: [{ ref: 'draft:b', title: 'B', depth: 0 }, { ref: '/x/', title: 'X', depth: 1 }, { ref: 'draft:a', title: 'A', depth: 0, related: true }] },
+			{ tag: 'One', entries: [{ ref: '/y/', title: 'Y', depth: 0 }, { ref: 'draft:b', title: 'B', depth: 1 }, { ref: '/z/', title: 'Z', depth: 2 }] }
+		];
+		const as = { ref: 'draft:a', title: 'A / B', depth: 0 };
+		expect(placesTaken(outlines, 'draft:a', 'draft:b')).toEqual(['One']);
+		expect(combineInOutlines(outlines, { from: 'draft:b', into: 'draft:a', as })).toEqual([
+			{ tag: 'Both', entries: [{ ref: '/x/', title: 'X', depth: 0 }, { ref: 'draft:a', title: 'A / B', depth: 0, related: true }] },
+			{ tag: 'One', entries: [{ ref: '/y/', title: 'Y', depth: 0 }, { ref: 'draft:a', title: 'A / B', depth: 1 }, { ref: '/z/', title: 'Z', depth: 2 }] }
+		]);
+		// One that couldn't be deleted keeps its line.
+		expect(combineInOutlines(outlines, { into: 'draft:a', as })[1]).toEqual(outlines[1]);
 	});
 
 	test('a draft published links to its post', () => {

@@ -4,11 +4,14 @@
 	import type { TextEditorAdapter } from '@ui-sdk/core/trigger-menu';
 	import type { LexicalEditor } from 'lexical';
 	import Button from '../ui/Button.svelte';
+	import CombineDrafts from './CombineDrafts.svelte';
 	import Icon, { type IconName } from '../ui/Icon.svelte';
 	// Suggestions are drawn as a menu, whose styles live with it.
 	import '../ui/ChoiceMenu.svelte';
+	import { dropPlace } from '../ui/sortable-list';
+	import type { IndexItem } from '$lib/post-index';
 	import { tagKey } from '$lib/tag-tree';
-	import { sameRef, type NewTitle, type OutlineCandidate, type OutlineLine } from '$lib/tag-outline';
+	import { draftRef, isDraftRef, sameRef, type CombinedDrafts, type NewTitle, type OutlineCandidate, type OutlineLine } from '$lib/tag-outline';
 	// Svelte keeps names that start with $ for itself, so Lexical's are reached through their modules.
 	import * as ops from '$lib/series-outliner/editor';
 	import * as nodes from '$lib/series-outliner/nodes';
@@ -34,9 +37,17 @@
 		small?: boolean;
 		label?: string;
 		onlines?: (lines: OutlineLine[]) => void;
+		/** Lets a draft be dropped onto another, which asks and then makes them one, at once: every copy of the lines and the pool has to follow (`combinedRows`, `combinedPool`). */
+		oncombined?: (change: CombinedDrafts<OutlineLine>) => void;
+		/** What combining needs. */
+		csrf?: string;
+		/** Combines on the page only, for Storybook and `?owner=demo`. */
+		demo?: boolean;
+		/** The draft being written beside this, which is never combined here. */
+		writing?: string;
 	}
 
-	let { lines, pool = [], tag, nest = false, about, ondetails, pull, small = false, label = 'Outline', onlines }: Props = $props();
+	let { lines, pool = [], tag, nest = false, about, ondetails, pull, small = false, label = 'Outline', onlines, oncombined, csrf = '', demo = false, writing }: Props = $props();
 	const every = $derived(tag === undefined);
 
 	let holder: HTMLDivElement;
@@ -208,12 +219,15 @@
 	interface Drag {
 		id: number;
 		range: Range;
+		rows: OutlineLine[];
 		depths: number[];
 		x: number;
 		y: number;
 		/** Past the few pixels a press may wander. */
 		going: boolean;
 		spot: Spot | null;
+		/** The line it would be combined with. */
+		onto: number | null;
 	}
 	let drag = $state.raw<Drag | null>(null);
 	let bar = $state<{ top: number; depth: number } | null>(null);
@@ -235,32 +249,40 @@
 		if (index < 0) return;
 		event.preventDefault();
 		editor.getEditorState().read(() => {
-			const depths = nodes.$lines().map((line) => line.getDepth());
+			const rows = nodes.$lines().map(nodes.$row);
+			const depths = rows.map((row) => row.depth);
 			const chosen = ops.$selectedRange();
 			// A mark among several selected lines drags them all.
 			const range = chosen && chosen.to - chosen.from > 1 && index >= chosen.from && index < chosen.to ? chosen : carried(depths, index, index);
-			drag = { id: event.pointerId, range, depths, x: event.clientX, y: event.clientY, going: false, spot: null };
+			drag = { id: event.pointerId, range, rows, depths, x: event.clientX, y: event.clientY, going: false, spot: null, onto: null };
 		});
 		paper.setPointerCapture(event.pointerId);
+	}
+
+	const free = (line: OutlineLine) => isDraftRef(line.ref) && !(writing && sameRef(line.ref) === sameRef(writing));
+	/** Whether the line dragged, with what is under it, can be put onto the one at `index`. */
+	function takes({ rows, range, depths }: Drag, index: number): boolean {
+		const [from, into] = [rows[range.from], rows[index]];
+		return !!oncombined && (index < range.from || index >= range.to) && free(from) && free(into) && sameRef(from.ref) !== sameRef(into.ref) && carried(depths, range.from, range.from).to === range.to;
 	}
 
 	function moveTo(event: PointerEvent) {
 		if (!drag || event.pointerId !== drag.id) return;
 		if (!drag.going && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 4) return;
 		const all = elements();
-		const gap = all.findIndex((element) => {
-			const box = element.getBoundingClientRect();
-			return event.clientY < box.top + box.height / 2;
-		});
+		const place = dropPlace(all.map((element, index) => ({ key: String(index), top: element.getBoundingClientRect().top, bottom: element.getBoundingClientRect().bottom })), event.clientY, (key) => takes(drag!, Number(key)));
+		const onto = 'onto' in place ? Number(place.onto) : null;
 		const step = parseFloat(getComputedStyle(paper).getPropertyValue('--step')) * parseFloat(getComputedStyle(document.documentElement).fontSize);
 		const from = drag.depths[drag.range.from];
 		const steps = Math.round((event.clientX - drag.x) / step);
 		const depth = isHeading(from) ? Math.min(-1, from - steps) : Math.max(0, from + steps);
-		const at = gap < 0 ? all.length : gap;
-		const spot = spotFor(drag.depths, drag.range, at, depth, nest);
-		drag = { ...drag, going: true, spot };
+		const spot = 'onto' in place ? null : spotFor(drag.depths, drag.range, place.index, depth, nest);
+		drag = { ...drag, going: true, spot, onto };
 		bar = spot && { top: spot.gap < all.length ? all[spot.gap].offsetTop : all[all.length - 1].offsetTop + all[all.length - 1].offsetHeight, depth: isHeading(spot.depth) ? levelOf(spot.depth) : spot.depth + levelOf(drag.depths.slice(0, spot.gap).findLast(isHeading) ?? -1) };
-		all.forEach((element, index) => element.classList.toggle('moving', index >= drag!.range.from && index < drag!.range.to));
+		all.forEach((element, index) => {
+			element.classList.toggle('moving', index >= drag!.range.from && index < drag!.range.to);
+			element.classList.toggle('onto', index === onto);
+		});
 		const edge = 64;
 		if (event.clientY < edge) window.scrollBy(0, -12);
 		else if (event.clientY > window.innerHeight - edge) window.scrollBy(0, 12);
@@ -268,14 +290,35 @@
 
 	function drop(event: PointerEvent, keep = true) {
 		if (!drag || event.pointerId !== drag.id) return;
-		const { range, spot, going } = drag;
+		const { range, rows, spot, onto, going } = drag;
 		endDrag();
+		if (onto !== null && keep) return ask(rows[range.from], rows[onto]);
 		if (going && spot && keep) editor?.update(() => ops.$moveLines(range, spot));
 	}
 	function endDrag() {
 		drag = null;
 		bar = null;
-		for (const element of elements()) element.classList.remove('moving');
+		for (const element of elements()) element.classList.remove('moving', 'onto');
+	}
+
+	/* A draft dropped onto another. */
+	let combining = $state<CombineDrafts>();
+	let asked: [from: OutlineLine, into: OutlineLine] | undefined;
+	function ask(from: OutlineLine, into: OutlineLine) {
+		asked = [from, into];
+		const item = ({ ref, title, href = '' }: OutlineLine): IndexItem => ({ key: ref, draftId: ref.slice(draftRef('').length), title, href, kind: /^\/new\/(\w+)/.exec(href)?.[1] ?? 'article', date: '' });
+		// A title written here and not saved yet is the one it goes by.
+		const unsaved = ({ title, named }: OutlineLine) => (named !== undefined && title !== named ? title : undefined);
+		const [intoTitle, fromTitle] = [unsaved(into), unsaved(from)];
+		void combining?.ask(item(from), item(into), { ...(intoTitle ? { intoTitle } : {}), ...(fromTitle ? { fromTitle } : {}) });
+	}
+	function combined(now: IndexItem, kept: boolean) {
+		if (!asked || !editor) return;
+		const [from, into] = asked;
+		const named = from.named !== undefined || into.named !== undefined ? { named: now.title } : {};
+		const change = { ...(kept ? {} : { from: from.ref }), into: into.ref, as: { ref: draftRef(now.draftId!), title: now.title, href: now.href, depth: 0, draft: true, ...named } };
+		oncombined?.(change);
+		ops.combine(editor, change);
 	}
 
 	/** A finger on a mark drags the line; anywhere else it scrolls the page. Only a listener that isn't passive can say so. */
@@ -315,7 +358,8 @@
 <!--
 	A series written as an outline, in one rich text field: each line links a post, a tag or a draft, or
 	is words that become an article draft when the outline is saved. `[[` finds posts and drafts, `#` tags,
-	and words find the drafts they match; writing in a post's or draft's title renames it; Tab nests, a line's mark drags it, Option+arrows move it. With
+	and words find the drafts they match; writing in a post's or draft's title renames it; Tab nests, a line's mark drags it, onto another draft to
+	combine the two, Option+arrows move it. With
 	no `tag`, every series in one document, each under its name: Enter on an empty line at a series' end,
 	`# ` or the button starts one, and with `nest` they sit in one another as the tags do.
 -->
@@ -372,6 +416,7 @@
 			{/if}
 		</div>
 	{/if}
+	{#if oncombined}<CombineDrafts bind:this={combining} {csrf} sample={demo ? {} : undefined} oncombined={(item, _into, _from, kept) => combined(item, kept)} />{/if}
 	{#if every && !small}<div class="new"><Button variant="quiet" size="sm" icon="plus" onclick={() => add()}>New series</Button></div>{/if}
 </div>
 
@@ -579,6 +624,15 @@
 
 	.paper :global(.moving) {
 		opacity: 0.4;
+	}
+
+	.paper :global(.onto) {
+		border-radius: var(--radius-sm);
+		background: var(--accent);
+	}
+
+	.paper :global(.outliner-line.onto[data-kind] span) {
+		color: var(--text-primary);
 	}
 
 	.dragging .paper,

@@ -218,6 +218,46 @@ export function hideDraft(outlines: TagOutline[], ref: string): TagOutline[] {
 	return next;
 }
 
+/** One draft added to another: `into` is `as` now, and `from` is gone (none when it couldn't be deleted). */
+export interface CombinedDrafts<T extends OutlineEntry = OutlineEntry> {
+	from?: string;
+	into: string;
+	as: T;
+}
+
+/**
+ * One outline's lines with two of its drafts made one, null for a line that leaves: the draft that
+ * took the other in keeps its place, or takes the other's where only that was there. Lines nested
+ * under one that leaves move up a level.
+ */
+export function combineLines<T extends OutlineEntry>(lines: readonly T[], { from, into, as }: CombinedDrafts<T>): (T | null)[] {
+	const isInto = (line: T) => sameRef(line.ref) === sameRef(into);
+	let there = lines.some(isInto);
+	const left: number[] = [];
+	return lines.map((line) => {
+		while (left.length && line.depth <= left[left.length - 1]) left.pop();
+		const depth = line.depth - left.length;
+		const gone = from !== undefined && sameRef(line.ref) === sameRef(from);
+		if (gone && there) {
+			left.push(line.depth);
+			return null;
+		}
+		if (gone || isInto(line)) {
+			there = true;
+			return { ...as, depth, related: undefined, ...(line.related ? { related: true } : {}) };
+		}
+		return depth === line.depth ? line : { ...line, depth };
+	});
+}
+
+/** Every tag's outline with two drafts made one. */
+export const combineInOutlines = (outlines: TagOutline[], change: CombinedDrafts): TagOutline[] =>
+	outlines.map((outline) => ({ ...outline, entries: cleanOutline(combineLines(outline.entries, change).filter((entry) => entry !== null)) }));
+
+/** The series where a draft would take the place of the one added to it. */
+export const placesTaken = (outlines: TagOutline[], into: string, from: string): string[] =>
+	outlines.filter(({ entries }) => entries.some((entry) => sameRef(entry.ref) === sameRef(from)) && !entries.some((entry) => sameRef(entry.ref) === sameRef(into))).map((outline) => outline.tag);
+
 /** A draft published: its lines now point at the post. */
 export function replaceRef(outlines: TagOutline[], from: string, to: string, title?: string): TagOutline[] {
 	const target = outlineRef(to);

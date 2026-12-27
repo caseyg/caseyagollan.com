@@ -21,11 +21,14 @@
 	let into = $state.raw<IndexItem>();
 	let from = $state.raw<IndexItem>();
 	let result = $state.raw<Result>();
+	/** Titles written for them that aren't saved yet. */
+	let titles: { intoTitle?: string; fromTitle?: string } = {};
 	let ready = $state(false);
 	let error = $state('');
 
-	/** Asks whether to add draft `source` to the end of draft `target`, and does it on yes. */
-	export async function ask(source: IndexItem, target: IndexItem) {
+	/** Asks whether to add draft `source` to the end of draft `target`, and does it on yes. `unsaved` are titles they were given and don't have yet. */
+	export async function ask(source: IndexItem, target: IndexItem, unsaved: { intoTitle?: string; fromTitle?: string } = {}) {
+		titles = unsaved;
 		from = source;
 		into = target;
 		error = '';
@@ -37,7 +40,7 @@
 		};
 		open = true;
 		if (sample) return;
-		const answer = await fetch(`/api/drafts/combine?${new URLSearchParams({ into: target.draftId ?? '', from: source.draftId ?? '' })}`, { headers: { accept: 'application/json' } }).catch(() => undefined);
+		const answer = await fetch(`/api/drafts/combine?${new URLSearchParams({ into: target.draftId ?? '', from: source.draftId ?? '', ...titles })}`, { headers: { accept: 'application/json' } }).catch(() => undefined);
 		const body = (await answer?.json().catch(() => null)) as (Result & { error?: string }) | null | undefined;
 		// Another two were dropped together meanwhile.
 		if (from !== source || into !== target) return;
@@ -54,7 +57,7 @@
 			open = false;
 			return oncombined({ ...target, kind: result.kind, title: result.title, tags: result.tags }, target, source, false);
 		}
-		const answer = await fetch('/api/drafts/combine', { method: 'POST', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: JSON.stringify({ into: target.draftId, from: source.draftId }) }).catch(() => undefined);
+		const answer = await fetch('/api/drafts/combine', { method: 'POST', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: JSON.stringify({ into: target.draftId, from: source.draftId, ...titles }) }).catch(() => undefined);
 		const body = (await answer?.json().catch(() => null)) as { item?: IndexItem; kept?: boolean; error?: string } | null | undefined;
 		if (!answer?.ok || !body?.item) { error = body?.error ?? 'The drafts couldn’t be combined.'; return; }
 		open = false;
@@ -63,7 +66,7 @@
 </script>
 
 <!--
-	The question asked when a draft is dropped onto another in the drafts list: what the two become
+	The question asked when a draft is dropped onto another in the drafts list or a series: what the two become
 	(type, title, tags) and anything that doesn't carry over. Open it with `ask(from, into)`.
 	Storybook `Posts/CombineDrafts`.
 -->

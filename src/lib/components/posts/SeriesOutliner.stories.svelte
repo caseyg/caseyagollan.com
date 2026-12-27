@@ -16,19 +16,19 @@
 	];
 </script>
 
-<!-- One series. A post's or draft's title is text to write in, which renames it; a tag is one piece. Tab and Shift+Tab nest, Option+arrows or a drag by the dot move a line with all under it, [[ finds posts and drafts, # tags; plain words offer the drafts they match and otherwise become one on saving. The link button marks a line related. -->
+<!-- One series. A post's or draft's title is text to write in, which renames it; a tag is one piece. Tab and Shift+Tab nest, Option+arrows or a drag by the dot move a line with all under it; a draft dropped onto another asks to combine them; [[ finds posts and drafts, # tags; plain words offer the drafts they match and otherwise become one on saving. The link button marks a line related. -->
 <Story name="One series" asChild>
-	<SeriesOutliner lines={SAMPLE_SERIES} pool={SAMPLE_POOL} tag="Making a website" />
+	<SeriesOutliner lines={SAMPLE_SERIES} pool={SAMPLE_POOL} tag="Making a website" demo oncombined={() => {}} />
 </Story>
 
 <!-- Every series in one document, each under its name and what its tag says, which a press opens. Enter on an empty line at a series' end, “# ” or the button starts another. -->
 <Story name="Every series" asChild>
-	<SeriesOutliner lines={SAMPLE_EVERY_SERIES} pool={SAMPLE_POOL} label="Series" about={() => 'Description\nUnder #technology'} ondetails={() => {}} />
+	<SeriesOutliner lines={SAMPLE_EVERY_SERIES} pool={SAMPLE_POOL} label="Series" about={() => 'Description\nUnder #technology'} ondetails={() => {}} demo oncombined={() => {}} />
 </Story>
 
 <!-- The same series nested as their tags are: Tab, or a drag sideways, puts one under another. -->
 <Story name="Nested series" asChild>
-	<SeriesOutliner lines={NESTED} pool={SAMPLE_POOL} nest label="Series" about={(_, bare) => (bare ? '' : 'Description')} ondetails={() => {}} />
+	<SeriesOutliner lines={NESTED} pool={SAMPLE_POOL} nest label="Series" about={(_, bare) => (bare ? '' : 'Description')} ondetails={() => {}} demo oncombined={() => {}} />
 </Story>
 
 <!-- Nothing on it yet. -->

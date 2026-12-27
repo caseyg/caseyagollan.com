@@ -6,8 +6,8 @@
 	import { Button, Heading, Notice, type SearchPickItem } from '$lib/components/ui';
 	import type { PinnedPost } from '$lib/composer-pins';
 	import type { IndexItem } from '$lib/post-index';
-	import { seriesParts, seriesRows } from '$lib/series-outliner/rows';
-	import { sameRef, writingSeries, type OutlineCandidate, type OutlineLine, type SeriesOutline } from '$lib/tag-outline';
+	import { combinedRows, seriesParts, seriesRows } from '$lib/series-outliner/rows';
+	import { sameRef, writingSeries, type CombinedDrafts, type OutlineCandidate, type OutlineLine, type SeriesOutline } from '$lib/tag-outline';
 	import type { TagTree } from '$lib/tag-tree';
 
 	interface Props {
@@ -122,6 +122,10 @@
 		outlines = [...outlines.map((one) => saved.find((other) => other.tag.toLowerCase() === one.tag.toLowerCase()) ?? one).filter((one) => saved.includes(one) || !gone(one.tag)), ...saved.filter((one) => !outlines.some((other) => other.tag.toLowerCase() === one.tag.toLowerCase()))].filter((one) => one.lines.length);
 		opened = null;
 	}
+	/** Two drafts made one there, which is saved already. */
+	function combined(change: CombinedDrafts<OutlineLine>) {
+		outlines = outlines.map((one) => ({ ...one, lines: combinedRows(one.lines, change) }));
+	}
 	/** Saves the series rather than the post, whose own ⌘S is the window's. */
 	function onkeydown(event: KeyboardEvent) {
 		if (!(event.metaKey || event.ctrlKey) || (event.key !== 'Enter' && event.key.toLowerCase() !== 's')) return;
@@ -180,7 +184,7 @@
 	{#if opened}
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div class="editing" {onkeydown}>
-			<SeriesEditor bind:this={editor} part rows={opened.rows} pool={opened.pool} tree={opened.tree} every={opened.every} current={opened.here} csrf={opened.csrf} demo={!!demo} keep={opened.keep} bind:changed bind:saving onsaved={took} />
+			<SeriesEditor bind:this={editor} part rows={opened.rows} pool={opened.pool} tree={opened.tree} every={opened.every} current={opened.here} csrf={opened.csrf} demo={!!demo} keep={opened.keep} bind:changed bind:saving onsaved={took} oncombined={combined} />
 			<div class="buttons">
 				<Button variant="primary" size="sm" disabled={saving || !changed} onclick={() => editor?.save()}>{saving ? 'Saving…' : 'Save series'}</Button>
 				<Button variant="quiet" size="sm" disabled={saving} onclick={close}>Cancel</Button>
