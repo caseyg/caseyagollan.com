@@ -1,6 +1,6 @@
 import { mount, unmount } from 'svelte';
 import SubscribePanel from './SubscribePanel.svelte';
-import { takeSubscribeStatus, type SubscribeStatus } from './subscribeStatus';
+import { takeSubscribeStatus, type SubscribeAnswer } from './subscribeStatus';
 
 const EMBEDS = '.embed-subscribe';
 
@@ -11,7 +11,7 @@ const EMBEDS = '.embed-subscribe';
  */
 export function subscribeEmbeds(node: HTMLElement) {
 	const drawn = new Map<HTMLElement, ReturnType<typeof mount>>();
-	let initial: SubscribeStatus | undefined;
+	let initial: SubscribeAnswer | undefined;
 	let read = false;
 
 	function scan() {

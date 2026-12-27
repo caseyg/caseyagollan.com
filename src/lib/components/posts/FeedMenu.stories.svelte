@@ -2,23 +2,22 @@
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import FeedMenu from './FeedMenu.svelte';
 	import { typeFeeds } from '$lib/feeds';
-	import type { SubscribeOutcome } from '$lib/components/ui';
+	import { subscribeStandIn } from '$lib/components/ui/subscribeStandIn';
 
-	const subscribed = () => new Promise<SubscribeOutcome>((resolve) => setTimeout(() => resolve({ ok: true, status: 'subscribed' }), 600));
 	const openIt = async ({ canvasElement }: { canvasElement: HTMLElement }) => canvasElement.querySelector<HTMLElement>('.feed-menu-trigger')?.click();
 
 	const { Story } = defineMeta({
 		title: 'Posts/FeedMenu',
 		component: FeedMenu,
 		parameters: { docs: { story: { height: '420px' } }, layout: 'centered' },
-		args: { submit: subscribed }
+		args: { submit: subscribeStandIn }
 	});
 </script>
 
 <!-- The Subscribe control pinned beside the trail on /posts, type and tag pages (PageHeader `pinned`). Icon only on a phone. -->
 <Story name="Default" />
 
-<!-- Email signup first (SubscribeForm, sent to Buttondown by the Worker), then RSS, Atom and JSON Feed. -->
+<!-- Email or Standard.site first (SubscribeForm), then RSS, Atom and JSON Feed. -->
 <Story name="Open" play={openIt} />
 
 <!-- Feeds only, where email signup is not wanted. -->
