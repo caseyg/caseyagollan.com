@@ -51,3 +51,28 @@ describe('commitTagTree', () => {
 		expect(committed[1].contents).toBe('---\ncategory:\n  - IndieWeb\n---\nA');
 	});
 });
+
+describe('commitTagTree with a tag’s outline', () => {
+	test('the outline file goes in the same commit as the tag file, and alone when the tags are as they were', async () => {
+		const { commitTagTree } = await import('../src/lib/server/tag-tree');
+		const repo: Record<string, string> = { 'pages/tags/tags.md': '# IndieWeb\n' };
+		const commits: string[][] = [];
+		const fetcher = (async (input: string | URL | Request, init?: RequestInit) => {
+			const url = String(input);
+			if (url.endsWith('/graphql')) {
+				commits.push(JSON.parse(String(init?.body)).variables.input.fileChanges.additions.map((file: { path: string }) => file.path));
+				return Response.json({ data: { createCommitOnBranch: { commit: { oid: `c${commits.length}` } } } });
+			}
+			if (url.includes('/git/ref/')) return Response.json({ object: { sha: 'h0' } });
+			const path = decodeURIComponent(url.split('/contents/')[1].split('?')[0]);
+			return Response.json({ type: 'file', path, sha: 's', encoding: 'base64', content: Buffer.from(repo[path]).toString('base64') });
+		}) as typeof fetch;
+		const config = { owner: 'o', repo: 'r', branch: 'main', token: 't' } as never;
+		const outline = [{ path: 'pages/tags/outlines.md', content: '# IndieWeb\n\n- [A](/a/)\n' }];
+		const described = { tags: [{ name: 'IndieWeb', depth: 0, description: 'Own your words.' }], hidden: [], renamed: {} };
+		expect(await commitTagTree(config, described, [], fetcher, outline)).toEqual({ commit: 'c1', posts: 0 });
+		const same = { tags: [{ name: 'IndieWeb', depth: 0, description: '' }], hidden: [], renamed: {} };
+		expect(await commitTagTree(config, same, [], fetcher, outline)).toEqual({ commit: 'c2', posts: 0 });
+		expect(commits).toEqual([['pages/tags/tags.md', 'pages/tags/outlines.md'], ['pages/tags/outlines.md']]);
+	});
+});

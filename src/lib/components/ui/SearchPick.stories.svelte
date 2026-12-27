@@ -22,3 +22,11 @@
 		{#if picked}<p>Picked {picked}</p>{/if}
 	</div>
 </Story>
+
+<!-- The likeliest choices are listed before anything is typed, and what is typed can be made as something new. -->
+<Story name="Likely choices and something new">
+	<div style="max-width: 28rem; display: grid; gap: 1rem;">
+		<SearchPick label="Add to outline" placeholder="Add to outline…" icon="plus" {items} idle={items.slice(0, 2)} create="New draft" createIcon="drafts" onpick={(value) => (picked = value)} oncreate={(text) => (picked = `new: ${text}`)} />
+		{#if picked}<p>Picked {picked}</p>{/if}
+	</div>
+</Story>

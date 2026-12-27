@@ -53,6 +53,7 @@
 		'#year-in-hand, .layers > section > :first-child',
 		() => (section ? parseFloat(getComputedStyle(section).scrollMarginTop) || 0 : 0)
 	);
+	$effect(() => () => holder.release());
 	const scrub = (next: number) =>
 		holder.through(async () => {
 			pick(next);

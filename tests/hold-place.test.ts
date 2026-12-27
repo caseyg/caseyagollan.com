@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { nearestPlace, standIn } from '../src/lib/hold-place';
+import { nearestPlace, roomNeeded, standIn } from '../src/lib/hold-place';
 
 describe('holding a place while the page changes', () => {
 	test('the place nearest the line is the one held, above it or below', () => {
@@ -17,5 +17,10 @@ describe('holding a place while the page changes', () => {
 		expect(standIn(order, present(['year', 'days', 'hours', 'busiest']), 'pictures')).toBe('hours');
 		expect(standIn(order, present(['busiest']), 'days')).toBe('busiest');
 		expect(standIn(order, present([]), 'days')).toBeUndefined();
+	});
+
+	test('a short year is given the height its place needs to reach the line', () => {
+		// The place is 1,200px down a container whose top is 300px above the window's; the window is 800 tall, the line 60 down it.
+		expect(roomNeeded(900, -300, 800, 60)).toBe(1940);
 	});
 });

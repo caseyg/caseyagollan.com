@@ -62,6 +62,9 @@ export const readChoice = (params: URLSearchParams): SlopChoice => ({
 	models: params.getAll('model')
 });
 
+/** The slop levels page showing one level, where that level's labels lead. */
+export const levelHref = (level: AiLevel) => `/posts/slop/?level=${level}`;
+
 /** Writes the choice into an address's query, leaving the rest of it. */
 export function writeChoice(params: URLSearchParams, { levels, models }: SlopChoice) {
 	params.delete('level');

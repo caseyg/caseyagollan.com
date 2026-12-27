@@ -1,7 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import { MEDIA_LABELS, mediaHref, type MediaKind } from '$lib/media-gallery';
 import type { Facets } from '$lib/posts-filter';
-import { mediaPages } from '$lib/server/media-page';
+import { mediaPagePlanned } from '$lib/server/media-page';
 import type { PageServerLoad } from './$types';
 
 // Rendered on request from prerendered data, as /posts/filter is: whose and which page are in the query.
@@ -22,6 +22,6 @@ export const load: PageServerLoad = async (event) => {
 		kind,
 		title: MEDIA_LABELS[kind],
 		own,
-		...(await mediaPages(event, kind, own, pageParam))
+		...(await mediaPagePlanned(event, kind, own, pageParam))
 	};
 };

@@ -1,5 +1,7 @@
 import type { RequestHandler } from './$types';
 import { cleanTagChange, cleanTagTree, editTag, tagChildren, tagSpeller, tagEntry, tagKey, tagParent, withEveryTag } from '$lib/tag-tree';
+import { cleanOutline, withOutline } from '$lib/tag-outline';
+import { tagOutlinesChange } from '$lib/server/tag-outline';
 import { commitTagTree, ownerDraftTags, readTagTree, tagUses, type TaggedFile } from '$lib/server/tag-tree';
 import { composerContext } from '$lib/server/publishing/composer-route';
 import { getAllTags } from '$lib/posts';
@@ -67,13 +69,25 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 	// `{ action: 'tag', tag, … }`: one tag changed from its page, applied to the file as it is now.
 	const change = (body as Record<string, unknown>).action === 'tag' ? cleanTagChange(body) : null;
 	if ((body as Record<string, unknown>).action === 'tag' && !change) return Response.json({ error: 'Name a tag.' }, { status: 400, headers: PRIVATE });
+	// With `outline`, the tag's outline is saved too, in the same commit: one save and one rebuild for all its page changes.
+	const entries = change && 'outline' in body ? cleanOutline((body as Record<string, unknown>).outline) : null;
 	try {
-		const tree = change ? editTag(await readTagTree(config), change) : cleanTagTree(body);
-		const commit = await commitTagTree(config, tree, await taggedFiles());
+		// Only a change to the tag itself writes it into the tree: an outline alone leaves a tag kept out of the file where it is.
+		const before = change ? await readTagTree(config) : null;
+		const tree = change && before ? (Object.keys(change).length > 1 ? editTag(before, change) : before) : cleanTagTree(body);
+		const also: { path: string; content: string }[] = [];
+		if (change && entries) {
+			// Kept under the tag as it is spelled after this save; one under a spelling it had before is replaced.
+			const spell = tagSpeller(tree);
+			const now = spell(change.name ?? change.tag);
+			const file = await tagOutlinesChange(config, (outlines) => withOutline(outlines.filter((outline) => tagKey(outline.tag) === tagKey(now) || tagKey(spell(outline.tag)) !== tagKey(now)), now, entries));
+			if (file) also.push(file);
+		}
+		const commit = await commitTagTree(config, tree, await taggedFiles(), undefined, also);
 		if (change) {
 			// The tag as saved, its description rendered, for its page to show before the rebuild.
 			const entry = tagEntry(tree, tagKey(change.name ?? change.tag));
-			return Response.json({ tag: entry ? { name: entry.name, html: entry.description ? renderContent(entry.description, 'markdown') : '' } : null, commit: commit?.commit ?? null, posts: commit?.posts ?? 0 }, { headers: PRIVATE });
+			return Response.json({ ...(entries ? { entries } : {}), tag: entry ? { name: entry.name, html: entry.description ? renderContent(entry.description, 'markdown') : '' } : null, commit: commit?.commit ?? null, posts: commit?.posts ?? 0 }, { headers: PRIVATE });
 		}
 		return Response.json({ tree, commit: commit?.commit ?? null, posts: commit?.posts ?? 0 }, { headers: PRIVATE });
 	} catch (cause) {
