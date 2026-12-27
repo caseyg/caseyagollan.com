@@ -8,6 +8,7 @@
 	import HCard from '$lib/components/HCard.svelte';
 	import { fediverseHandle } from '$lib/identity';
 	import { jsonLdScript, postJsonLd } from '$lib/json-ld';
+	import { videoMoments } from '$lib/video-moments';
 	import { PostsLayout, DateArchiveHeader, PostMeta, PostTitle, PostContent, PostMedia, PostDetails, NoteCard, RespondBar, PostHistory, SeriesNav, SeriesSidebar } from '$lib/components/posts';
 
 	import { getPostAction } from '$lib/utils/post-details';
@@ -76,7 +77,7 @@
 
 	<!-- Drawn anew for each post, so what one asked for as it opened (its responses) isn't left on the next. -->
 	{#key permalink}
-		<article class="{data.post.microformatType ?? 'h-entry'} post" {...disclosure && { 'ai-disclosure': disclosure.value }} {...named}>
+		<article class="{data.post.microformatType ?? 'h-entry'} post" {@attach videoMoments} {...disclosure && { 'ai-disclosure': disclosure.value }} {...named}>
 			<HCard variant="author" />
 
 			{#if ends}<SeriesNav series={data.series} {context} {permalink} size="mini" />{/if}

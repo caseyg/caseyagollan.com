@@ -27,6 +27,7 @@ After the owner signs in with a passkey, dated posts show an Edit link that open
 
 - Only the fields a post type needs are shown. Optional fields (photos, photo by URL, reply-to on notes, location, tags, and slug/date/format) open from icons in the toolbar under the text, and stay open when they hold a value. Without JavaScript every field is shown.
 - Photos and videos upload to the media endpoint through `/new/media/`, with alt text per photo. Photos can also be added by URL.
+- An uploaded video can be turned into a post: its transcript and captioned pictures are written into the draft on the drafts hub, under the video, as each is ready (`src/lib/server/video-post/`). It needs the `MEDIA`, `AI` and `VIDEO_POSTS` bindings.
 - Location takes a place name or the browser's current position (a `geo:` URI with accuracy).
 - Tags, slug, published date and time (in `PUBLISHING_TIMEZONE`), content type (text, Markdown or HTML, with the rich text editor for Markdown) and configured syndication targets are available on every type where they apply.
 - `/new/bookmark/?url=…&title=…&selection=…` prefills a bookmark, and the composer's footer offers a bookmarklet that does this for the current page. `in-reply-to`, `like-of` and `repost-of` query parameters prefill the matching editors.

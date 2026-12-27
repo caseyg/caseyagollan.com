@@ -100,7 +100,7 @@
 	<div class="layers">
 		<section aria-labelledby="year-days">
 			<Heading id="year-days" level={3} size="subtitle">Days</Heading>
-			<CellGrid label="Posts each day of {span}, with the word of each month" rows={stats.days.rows} unit="posts" />
+			<CellGrid label="Posts each day of {span}, with the word of each month" rows={stats.days.rows} unit="posts" wordHref={searchFor} onword={find} />
 			<StatTable label="Days of {span}" rows={stats.days.figures} />
 		</section>
 		<section aria-labelledby="year-hours">
@@ -114,10 +114,12 @@
 				<WordCloud label="Words that were {span}'s more than any other year's" words={(stats.words?.top ?? []).map(([text, count]) => ({ text, count, href: searchFor(text) }))} onpick={find} />
 				<StatTable
 					label="Words of {span}"
+					wordHref={searchFor}
+					onword={find}
 					rows={words ? [
-						...(words.fresh.length ? [{ label: 'New this year', values: [''] }, { label: words.fresh.join(', '), indent: true, values: [''] }] : []),
+						...(words.fresh.length ? [{ label: 'New this year', values: [''] }, { label: words.fresh.join(', '), words: words.fresh, indent: true, values: [''] }] : []),
 						...(words.distinct ? [{ label: 'Different words', gap: words.fresh.length > 0, values: [figure(words.distinct)] }, { label: 'Used once', values: [figure(words.once)] }] : []),
-						...(words.onceSome.length ? [{ label: words.onceSome.join(', '), indent: true, values: [''] }] : []),
+						...(words.onceSome.length ? [{ label: words.onceSome.join(', '), words: words.onceSome, indent: true, values: [''] }] : []),
 						...(words.emoji.length ? [{ label: 'Emoji', gap: true, values: [words.emoji.slice(0, EMOJI).map(([emoji, count]) => (count > 1 ? `${emoji} ${count}` : emoji)).join('  ')] }] : [])
 					] : []}
 				/>
