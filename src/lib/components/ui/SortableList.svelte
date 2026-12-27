@@ -156,7 +156,8 @@
 	}
 
 	:global([data-drag-preview].sortable-list-item) {
-		background: var(--bg-primary);
+		/* The copy carries the item's own see-through background inline. */
+		background: var(--bg-primary) !important;
 		box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 0.3);
 		opacity: 1;
 	}
