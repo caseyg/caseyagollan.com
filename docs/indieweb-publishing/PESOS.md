@@ -158,8 +158,18 @@ an import permanently.
 Worker logs include `pesos_scan` counts, `pesos_scan_failed`, and
 `pesos_provider_failed` with a feed name. Provider feed failures preserve their
 checkpoints and allow other feeds to proceed. A missing/invalid Mastodon token
-therefore need not stop Bluesky. An unavailable historical Mastodon alias also
-pauses Mastodon feeds with their checkpoints intact while Bluesky continues.
+therefore need not stop Bluesky.
+
+Mastodon posts already on the site are looked up at their own server once, to learn
+the author's address for them. When a server doesn't answer, its posts keep the address
+they have, the rest of the import goes on, and the server is asked again next run
+(`pesos_alias_skipped` in the logs). Only Casey's own instance can pause the Mastodon
+feeds this way, with their checkpoints intact: that is where one post has two addresses.
+
+The first read of a feed, and every page behind its newest, is the past. Those posts
+carry `_pesosArchive: true` (see Archive imports), so catching up after a long pause
+sends no Webmentions or social copies, and up to ten a feed are added in a run instead
+of two.
 What each post says is kept in sixteen files (`private/pesos/index-shards/`, by the first letter of
 its blob hash), so a run doesn't read one per post; a new or changed post is read from GitHub once.
 
