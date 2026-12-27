@@ -196,15 +196,22 @@ export async function syndicationOnce(bucket: R2Bucket, event: DeliveryEvent, se
 }
 
 /**
- * An article's Bluesky post carries a card naming its Standard.site records, written first.
- * If the records can't be written, the post still goes out with a plain link card.
+ * An article's Bluesky post always carries a link card with the article's title, description and
+ * main picture. With the site's AT Protocol records switched on, the card also names its
+ * Standard.site records, written first; if they can't be written, the plain card goes out.
  */
 async function articleCard(bucket: R2Bucket, event: DeliveryEvent, service: Service, config: SyndicationConfig, fetcher: PublicFetcher, resuming: boolean, sources?: PhotoSources): Promise<LinkCard | undefined> {
  const document = event.document;
- if (service !== 'bluesky' || !config.atproto || !config.bluesky || !document || resuming) return;
+ if (service !== 'bluesky' || !document || resuming) return;
+ const plain = async (): Promise<LinkCard> => {
+  // A picture that can't be read or shrunk leaves the card without one.
+  const image = document.cover ? (await preparePhotos('bluesky', [{ url: document.cover.url, alt: document.cover.alt ?? '' }], sources ?? {}).catch(() => []))[0] : undefined;
+  return { uri: event.source, title: document.title, description: document.description ?? '', ...(image ? { image } : {}) };
+ };
+ if (!config.atproto || !config.bluesky) return plain();
  return standardSiteCard(bucket, config.bluesky, { url: event.source, document }, { fetcher, photos: sources }).catch(() => {
   console.warn(JSON.stringify({ event: 'standard_site_card_fallback' }));
-  return { uri: event.source, title: document.title, description: document.description ?? '' };
+  return plain();
  });
 }
 
