@@ -1,9 +1,11 @@
 import { error, redirect } from '@sveltejs/kit';
+import type { GalleryItem } from '$lib/media-gallery';
 import type { Post } from '$lib/posts';
 import { facetLabels, facetMenu, facetsHref, matchesFacets, parseFacets } from '$lib/posts-filter';
 import { feedSource, readEntries } from '$lib/server/feed-source';
 import { indexFacetEntries, type FeedIndex } from '$lib/server/posts-feed';
 import { pageSize } from '$lib/server/list-pages';
+import { isPhotoWall, photosShown, photoWall } from '$lib/server/photo-wall';
 import { pageNumber, postsByDayArray } from '$lib/server/posts-page';
 import type { PageServerLoad } from './$types';
 import { TAG_TREE } from '$lib/data/tag-tree';
@@ -39,15 +41,17 @@ export const load: PageServerLoad = async ({ url, platform }) => {
 		if (matchesFacets(entry, facets)) matches.push(i);
 	});
 	// Photos alone show as the same gallery as /type/photos.
-	const photosOnly = facets.types.length === 1 && facets.types[0] === 'photo';
+	const photosOnly = isPhotoWall(facets);
 	const size = pageSize(facets);
 	const totalPages = Math.max(1, Math.ceil(matches.length / size));
 	const page = pageNumber(pageParam, totalPages);
 	const onPage = matches.slice((page - 1) * size, page * size);
 
-	let posts: Post[];
+	let posts: Post[] = [];
+	let photos: GalleryItem[] = [];
 	try {
-		posts = await readEntries(source, index.chunkSize, onPage);
+		if (photosOnly) photos = await photosShown(platform, url.origin, facets);
+		else posts = await readEntries(source, index.chunkSize, onPage);
 	} catch (cause) {
 		console.error('Could not read feed data', cause);
 		error(503, 'Posts temporarily unavailable. Please try again shortly.');
@@ -59,9 +63,9 @@ export const load: PageServerLoad = async ({ url, platform }) => {
 
 	return {
 		tagHome,
-		postsByDay: photosOnly ? [] : postsByDayArray(posts),
-		photos: photosOnly ? posts.map(({ slug, date, photo }) => ({ slug, date, photo })) : undefined,
-		totalPosts: matches.length,
+		postsByDay: postsByDayArray(posts),
+		photos: photosOnly ? photoWall(photos, page) : undefined,
+		totalPosts: photosOnly ? photos.length : matches.length,
 		page,
 		totalPages,
 		// Rendered on request, so its menu is built here rather than in the browser.

@@ -21,16 +21,15 @@
 		heads?: ArrayLike<number>;
 		/** How many rows are drawn before the list is measured, and without script. */
 		start?: number;
+		/** How far past the window rows are drawn, in windows. Less of it keeps a list light while it goes by fast. */
+		past?: number;
 		/** Told where the rows are on the page, whenever that changes: where each begins, and where to scroll for the list to begin under the navigation. */
 		onlayout?: (tops: Float64Array, above: number) => void;
 		/** Told which rows are drawn, from one up to another. */
 		ondraw?: (first: number, end: number) => void;
 	}
 
-	let { sizes, row, heads, start = 0, onlayout, ondraw }: Props = $props();
-
-	/** How far past the window rows are drawn, in windows. */
-	const PAST = 1;
+	let { sizes, row, heads, start = 0, past = 1, onlayout, ondraw }: Props = $props();
 
 	let list: HTMLDivElement;
 	// Read when a row is drawn; what changes later is put right through `tops`.
@@ -80,11 +79,14 @@
 		return { row: held, off: (tops?.[held] ?? 0) - (scrolled() - drift) };
 	}
 
-	export function goTo({ row, off }: ListPlace) {
-		if (!tops || row >= tops.length - 1) return;
+	/** Says whether it got there: a list that is still to be added to may be too short. */
+	export function goTo({ row, off }: ListPlace): boolean {
+		if (!tops || row >= tops.length - 1) return false;
 		drift = 0;
-		scrollTo({ top: scrolled() * -1 + scrollY + tops[row] - off, behavior: 'instant' });
+		const y = scrolled() * -1 + scrollY + tops[row] - off;
+		scrollTo({ top: y, behavior: 'instant' });
 		look();
+		return Math.abs(scrollY - y) < 2;
 	}
 
 	function told() {
@@ -106,8 +108,8 @@
 		if (!tops) return;
 		const y = scrolled() - drift;
 		const count = tops.length - 1;
-		const first = Math.max(0, Math.min(count, firstAtLeast(tops, y - innerHeight * PAST) - 1));
-		const end = Math.min(count, firstAtLeast(tops, y + innerHeight * (1 + PAST)));
+		const first = Math.max(0, Math.min(count, firstAtLeast(tops, y - innerHeight * past) - 1));
+		const end = Math.min(count, firstAtLeast(tops, y + innerHeight * (1 + past)));
 		if (first !== drawn[0] || end !== drawn[1]) {
 			drawn = [first, end];
 			ondraw?.(first, end);
@@ -167,6 +169,11 @@
 		});
 	});
 
+	$effect(() => {
+		void past;
+		untrack(look);
+	});
+
 	onMount(() => {
 		tops = stackRows(heights);
 		told();
@@ -222,7 +229,9 @@
 </div>
 
 <style>
+	/* A first heading's margin is part of the list, as it is measured, not of what is above it. */
 	.list {
+		display: flow-root;
 		overflow-anchor: none;
 		scroll-margin-top: var(--sticky-top, 0px);
 	}

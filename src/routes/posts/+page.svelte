@@ -1,18 +1,27 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import type { PageData, Snapshot } from './$types';
 	import Nav from '$lib/components/Nav.svelte';
-	import { DraftHillLive, FeedMenu, FeedScope, MediaBar, PhotoGrid, PostsBrowse, PostsLayout, PostStream } from '$lib/components/posts';
+	import { DraftHillLive, FeedMenu, FeedScope, MediaBar, MediaWall, PostsBrowse, PostsLayout, PostStream } from '$lib/components/posts';
 	import { PageHeader, Pagination, type ListPlace } from '$lib/components/ui';
 	import { postsCrumb } from '$lib/components/posts/trail';
-	import { facetsHref, PAGE_SIZE } from '$lib/posts-filter';
-	import type { Post } from '$lib/posts-types';
+	import { facetsHref, PAGE_SIZE, photoTilesPath } from '$lib/posts-filter';
+	import { tileLoader } from '$lib/gallery-tiles';
+	import type { PhotoWall } from '$lib/server/photo-wall';
 
 	// /posts/filter draws this page too, and adds `photos` when only photos are chosen.
-	let { data }: { data: PageData & { photos?: Pick<Post, 'slug' | 'date' | 'photo'>[]; tagHome?: string } } = $props();
+	let { data }: { data: PageData & { photos?: PhotoWall; tagHome?: string } } = $props();
 
 	// Coming back from a post, or reloading, finds the same post in the same place.
 	let stream = $state<PostStream>();
-	export const snapshot: Snapshot<ListPlace | undefined> = { capture: () => stream?.capture(), restore: (place) => stream?.restore(place) };
+	export const snapshot: Snapshot<ListPlace | number | undefined> = {
+		capture: () => (stream ? stream.capture() : scrollY),
+		restore: async (place) => {
+			await tick();
+			if (typeof place === 'number') scrollTo({ top: place, behavior: 'instant' });
+			else stream?.restore(place);
+		}
+	};
 
 	const filtered = $derived(data.filterLabels.length > 0);
 	const shownLabel = $derived(data.filterLabels.join(', '));
@@ -54,14 +63,16 @@
 		<p class="empty">No posts match these filters.</p>
 	{/if}
 	{#if data.photos}<MediaBar current="photo" />{/if}
-	{#if data.photos?.length}
-		<PhotoGrid posts={data.photos} label={shownLabel} />
+	{#if data.photos}
+		{#key facetsHref(data.facets, data.page)}
+			<MediaWall {...data.photos} page={data.page} load={tileLoader((page) => photoTilesPath(data.facets, page))} label={shownLabel} />
+		{/key}
 	{:else}
 		{#key facetsHref(data.facets, data.page)}
 			<PostStream bind:this={stream} posts={data.postsByDay.flatMap(([, posts]) => posts)} facets={data.totalPages > 1 ? data.facets : undefined} from={(data.page - 1) * PAGE_SIZE} />
 		{/key}
 	{/if}
-	{#if data.photos}{@render pages()}{:else}<noscript>{@render pages()}</noscript>{/if}
+	<noscript>{@render pages()}</noscript>
 </PostsLayout>
 
 <style>

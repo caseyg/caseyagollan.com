@@ -3,9 +3,11 @@
 
 	interface Props {
 		dateKey: string;
+		/** Going by too fast to read: only its shape, and it does not stick. Dozens of sticking dates a frame are more than a phone can hold. */
+		passing?: boolean;
 	}
 
-	let { dateKey }: Props = $props();
+	let { dateKey, passing = false }: Props = $props();
 
 	const segments = $derived.by(() => {
 		const [year, month, day] = dateKey.split('-');
@@ -17,8 +19,8 @@
 	});
 </script>
 
-<h2 class="date-header">
-	<span class="pill"><SegmentedPill {segments} label="Posts from {dateKey}" /></span>
+<h2 class="date-header" class:passing>
+	{#if passing}<span class="shape">&nbsp;</span>{:else}<span class="pill"><SegmentedPill {segments} label="Posts from {dateKey}" /></span>{/if}
 </h2>
 
 <style>
@@ -35,6 +37,19 @@
 		font-size: var(--fs-xs);
 		font-weight: var(--fw-regular);
 		line-height: 1;
+	}
+
+	.date-header.passing {
+		position: static;
+	}
+
+	/* As large as the pill, so nothing moves when it takes its place. */
+	.shape {
+		width: 7.5rem;
+		padding: var(--space-1) 0;
+		border-radius: var(--radius-sm);
+		background: var(--surface-2);
+		line-height: var(--lh-normal);
 	}
 
 	.date-header:first-child {

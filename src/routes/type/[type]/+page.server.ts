@@ -1,6 +1,7 @@
 import { getAllPosts, getPostsByType, POST_TYPES, POST_TYPE_PLURALS } from '$lib/posts';
 import { getFeedEntries } from '$lib/server/posts-feed';
 import { firstPage } from '$lib/server/list-pages';
+import { photoEntries, photoWall } from '$lib/server/photo-wall';
 import { postsByDayArray } from '$lib/server/posts-page';
 import { error } from '@sveltejs/kit';
 import { type Facets, TYPE_ICONS, type PostType } from '$lib/posts-filter';
@@ -27,11 +28,9 @@ export const load: PageServerLoad = async ({ params }) => {
 
 	const { posts: shown, pages } = firstPage(posts, await getFeedEntries(), { types: [singularType as PostType] });
 
-	// Photos render as a gallery, which needs only each post's photos, date and address.
-	const photos =
-		singularType === 'photo'
-			? shown.filter((post) => post.photo?.length).map(({ slug, date, photo }) => ({ slug, date, photo }))
-			: undefined;
+	// Photos are a wall of tiles, which needs only each post's first photo, date and address.
+	const wall = singularType === 'photo' ? photoEntries(await getFeedEntries()).map(({ at: _, ...item }) => item) : undefined;
+	const photos = wall && photoWall(wall);
 
 	return {
 		postsMenuSelection: { types: [singularType as PostType] } as Partial<Facets>,
@@ -42,6 +41,6 @@ export const load: PageServerLoad = async ({ params }) => {
 		postsByDay: photos ? [] : postsByDayArray(shown),
 		photos,
 		pages,
-		totalPosts: photos ? posts.filter((post) => post.photo?.length).length : posts.length
+		totalPosts: wall?.length ?? posts.length
 	};
 };

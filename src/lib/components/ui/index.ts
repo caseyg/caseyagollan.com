@@ -87,5 +87,6 @@ export { default as Stars } from './Stars.svelte';
 export { default as DotNav } from './DotNav.svelte';
 export type { DotNavItem } from './DotNav.svelte';
 export { default as SparkBars } from './SparkBars.svelte';
+export { default as ScrubbedList } from './ScrubbedList.svelte';
 export { default as VirtualList, type ListPlace } from './VirtualList.svelte';
 export { default as VirtualMasonry } from './VirtualMasonry.svelte';

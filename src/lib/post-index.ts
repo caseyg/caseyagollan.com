@@ -140,18 +140,6 @@ export function kindCounts(items: readonly IndexItem[]): [string, number][] {
 	return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
 
-/** The items under one heading each per year, newest first as given; items with no date go first, unheaded. */
-export function byYear(items: readonly IndexItem[]): { year: string; items: IndexItem[] }[] {
-	const groups: { year: string; items: IndexItem[] }[] = [];
-	for (const item of items) {
-		const year = item.date.slice(0, 4);
-		const last = groups.at(-1);
-		if (last && last.year === year) last.items.push(item);
-		else groups.push({ year, items: [item] });
-	}
-	return groups;
-}
-
 /** A draft saved by the composer (or Quill, Otso) in the private drafts repository or on the drafts hub. */
 export interface ComposerDraftSummary { id: string; kind: string; title: string; updated: string; tags?: string[]; position?: number }
 /** A post marked draft in the content repository, on the published branch or an open pull request. */

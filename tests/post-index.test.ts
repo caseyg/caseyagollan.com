@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { byYear, editLinks, composerDraftItem, contentDraftItem, filterIndex, kindCounts, kindLabel, mergeDrafts, sortIndex, isIndexOrder, type IndexItem } from '../src/lib/post-index';
+import { editLinks, composerDraftItem, contentDraftItem, filterIndex, kindCounts, kindLabel, mergeDrafts, sortIndex, isIndexOrder, type IndexItem } from '../src/lib/post-index';
 
 const items: IndexItem[] = [
 	{ key: 'a', href: '/a/', kind: 'note', title: 'Café hours on Sunday', date: '2026-12-06', tags: ['food'] },
@@ -21,10 +21,6 @@ describe('post index', () => {
 		expect(kindCounts(items)).toEqual([['article', 1], ['like', 1], ['note', 1]]);
 		expect(kindLabel('reply')).toBe('Replies');
 		expect(kindLabel('note', 1)).toBe('Note');
-	});
-
-	test('groups by year in the order given', () => {
-		expect(byYear(items).map((group) => [group.year, group.items.length])).toEqual([['2026', 2], ['2025', 1]]);
 	});
 
 	test('drafts from both places become one list, last saved first, undated last', () => {

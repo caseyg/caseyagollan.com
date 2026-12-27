@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import type { PageData } from './$types';
+	import type { PageData, Snapshot } from './$types';
 	import Nav from '$lib/components/Nav.svelte';
 	import { FeedMenu, PostIndex, PostsLayout, PostsSwitch } from '$lib/components/posts';
-	import { PageHeader } from '$lib/components/ui';
+	import { PageHeader, type ListPlace } from '$lib/components/ui';
 	import { postsCrumb } from '$lib/components/posts/trail';
 	import { editLinks, type IndexItem } from '$lib/post-index';
 	import { ownerSignedIn } from '$lib/owner';
@@ -13,6 +13,17 @@
 	let all = $state<IndexItem[]>();
 	let query = $state('');
 	let kinds = $state<string[]>([]);
+
+	// Coming back from a post, or reloading, finds the same line in the same place, searched and filtered as it was.
+	let list = $state<PostIndex>();
+	export const snapshot: Snapshot<{ query: string; kinds: string[]; place?: ListPlace }> = {
+		capture: () => ({ query, kinds: $state.snapshot(kinds), place: list?.capture() }),
+		restore: (was) => {
+			({ query, kinds } = was);
+			list?.restore(was.place);
+		}
+	};
+
 	// Signed in, each line opens the post's editor (Casey, 2026-12-07); `?owner=demo` off production too.
 	let owner = $state(false);
 	onMount(() => {
@@ -41,5 +52,5 @@
 		{#snippet actions()}<PostsSwitch current="posts" />{/snippet}
 	</PageHeader>
 	
-	<PostIndex {items} label="Posts" filters={!!all} years bind:query bind:kinds />
+	<PostIndex bind:this={list} {items} label="Posts" filters={!!all} years bind:query bind:kinds />
 </PostsLayout>

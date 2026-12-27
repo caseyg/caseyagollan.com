@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { letGo } from '$lib/let-go';
 	import type { Post } from '$lib/posts-types';
 	import PostCard from './PostCard.svelte';
 	import ThreadGroup from './ThreadGroup.svelte';
@@ -16,4 +17,12 @@
 </script>
 
 <!-- One post of a `PostStream`: a conversation, or a card. -->
-{#if shown.indexThreadPosts}<ThreadGroup post={shown} {showType} {activeTag} />{:else}<PostCard post={shown} {showType} {activeTag} />{/if}
+<div {@attach letGo}>
+	{#if shown.indexThreadPosts}<ThreadGroup post={shown} {showType} {activeTag} />{:else}<PostCard post={shown} {showType} {activeTag} />{/if}
+</div>
+
+<style>
+	div {
+		display: contents;
+	}
+</style>

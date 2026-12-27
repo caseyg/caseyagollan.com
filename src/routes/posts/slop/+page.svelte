@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import type { PageData } from './$types';
+	import type { PageData, Snapshot } from './$types';
 	import Nav from '$lib/components/Nav.svelte';
 	import { PostsLayout, SlopIndex } from '$lib/components/posts';
-	import { PageHeader } from '$lib/components/ui';
+	import { PageHeader, type ListPlace } from '$lib/components/ui';
 	import { lensCrumb, postsCrumb } from '$lib/components/posts/trail';
 	import { findLens } from '$lib/lenses';
 	import type { IndexItem } from '$lib/post-index';
@@ -12,6 +12,10 @@
 	let { data }: { data: PageData } = $props();
 
 	const title = findLens('slop')!.label;
+
+	// Coming back from a post, or reloading, finds the same line in the same place.
+	let list = $state<SlopIndex>();
+	export const snapshot: Snapshot<ListPlace | undefined> = { capture: () => list?.capture(), restore: (place) => list?.restore(place) };
 
 	let all = $state.raw<IndexItem[]>();
 	const items = $derived(withPreAi(data.stated, all ?? data.first));
@@ -34,5 +38,5 @@
 
 <PostsLayout>
 	<PageHeader trail={[postsCrumb('slop'), lensCrumb('slop')]} {title} />
-	<SlopIndex {items} preTotal={data.preTotal} />
+	<SlopIndex bind:this={list} {items} preTotal={data.preTotal} />
 </PostsLayout>

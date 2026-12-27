@@ -5,8 +5,11 @@
 	import ToggleChip from '../ui/ToggleChip.svelte';
 	import ChoiceMenu from '../ui/ChoiceMenu.svelte';
 	import SortableList from '../ui/SortableList.svelte';
+	import ScrubbedList from '../ui/ScrubbedList.svelte';
+	import type { ListPlace } from '../ui/VirtualList.svelte';
 	import { moving } from '$lib/draft-order';
-	import { activeTags, byYear, filterIndex, indexPlaces, INDEX_ORDERS, kindCounts, kindIcon, kindLabel, placeId, sortIndex, tagCounts, keepOrder, keptOrder, type IndexItem, type IndexOrder } from '$lib/post-index';
+	import { yearRows } from '$lib/year-rows';
+	import { activeTags, filterIndex, indexPlaces, INDEX_ORDERS, kindCounts, kindIcon, kindLabel, placeId, sortIndex, tagCounts, keepOrder, keptOrder, type IndexItem, type IndexOrder } from '$lib/post-index';
 
 	interface Props {
 		/** The lines to list, newest first. */
@@ -19,7 +22,7 @@
 		kinds?: string[];
 		/** Show the type filter: one chip per type the items have. */
 		filters?: boolean;
-		/** Years as headings, each line dated by its day; otherwise each line carries its whole date. */
+		/** Years as headings, each line dated by its day, scrolled with the page and drawn only near the window; otherwise each line carries its whole date. */
 		years?: boolean;
 		/** The line for the page being viewed. */
 		current?: string;
@@ -61,10 +64,22 @@
 	const shown = $derived(filterIndex(sortable ? sortIndex(items, order) : items, query, kinds, picked));
 	const counts = $derived(filters ? kindCounts(items) : []);
 	const tagged = $derived(tagFilter ? tagCounts(items) : []);
-	const groups = $derived(years ? byYear(shown) : [{ year: '', items: shown }]);
+	/** The line the list is parted before. */
+	const parted = $derived(divide && divider ? shown.findIndex((item) => item.date && item.date < divide) : -1);
+	const lined = $derived(years ? yearRows(shown.map((item) => item.date), { head: 39, part: 90, item: () => 27 }, parted) : undefined);
+
+	// Coming back, the reader's place may be in the part of the list that is still to come.
+	let list = $state<ScrubbedList>();
+	let waiting = $state.raw<ListPlace>();
+	export const capture = (): ListPlace | undefined => (scrollY > 0 ? list?.place() : undefined);
+	export function restore(place: ListPlace | undefined) {
+		waiting = place;
+	}
+	$effect(() => {
+		if (lined && waiting && list?.goTo(waiting)) waiting = undefined;
+	});
 	// In the own order, lines are dragged by a grip; only drafts the order keeps (on the drafts hub) can move.
 	const arranging = $derived(sortable && order === 'own' && !!onplace && !years);
-	const parted = $derived(divide && divider ? shown.find((item) => item.date && item.date < divide)?.key : undefined);
 	const byKey = $derived(new Map(shown.map((item) => [item.key, item])));
 	const locked = $derived(shown.filter((item) => item.position === undefined).map((item) => item.key));
 
@@ -139,20 +154,23 @@
 			<SortableList {label} order={shown.map((item) => item.key)} {locked} name={(key) => byKey.get(key)?.title} onorder={dropped}>
 				{#snippet item(key)}{@const one = byKey.get(key)}{#if one}<div class="line" class:current={key === current}>{@render line(one)}</div>{/if}{/snippet}
 			</SortableList>
+		{:else if lined}
+			<!-- Searched or filtered, it is another list, from its top. -->
+			{#key lined}
+				<ScrubbedList bind:this={list} sizes={lined.sizes} heads={lined.heads} months={lined.months} start={Math.min(lined.rows.length, 120)}>
+					{#snippet row(i)}
+						{@const { year, item, parts } = lined.rows[i]}
+						{#if year}<h3>{year}</h3>{:else if parts}<div class="divider"><p>{@render divider?.()}</p></div>{:else}<div class="line" class:current={shown[item].key === current}>{@render line(shown[item])}</div>{/if}
+					{/snippet}
+				</ScrubbedList>
+			{/key}
 		{:else}
-			{#each groups as group (group.year)}
-				<!-- Where a year's first line is the first one past it, the year's heading is too. -->
-				{#if parted && parted === group.items[0]?.key}<div class="divider"><p>{@render divider?.()}</p></div>{/if}
-				<section class:year={years}>
-					{#if years && group.year}<h3>{group.year}</h3>{/if}
-					<ul>
-						{#each group.items as item (item.key)}
-							{#if parted === item.key && item !== group.items[0]}<li class="divider"><p>{@render divider?.()}</p></li>{/if}
-							<li class:current={item.key === current}>{@render line(item)}</li>
-						{/each}
-					</ul>
-				</section>
-			{/each}
+			<ul>
+				{#each shown as item, i (item.key)}
+					{#if i === parted}<li class="divider"><p>{@render divider?.()}</p></li>{/if}
+					<li class:current={item.key === current}>{@render line(item)}</li>
+				{/each}
+			</ul>
 		{/if}
 	</div>
 </div>
@@ -165,10 +183,7 @@
 	.kinds { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 	.kinds :global(.toggle-chip) { display: inline-flex; align-items: center; gap: var(--space-1); }
 	.count { color: var(--text-muted); font-variant-numeric: tabular-nums; }
-	/* Long lists draw only what is on screen. */
-	section.year { content-visibility: auto; contain-intrinsic-size: auto 40rem; }
-	section + section, .divider + section { margin-top: var(--space-3); }
-	h3 { position: sticky; top: 0; z-index: 1; margin: 0; padding: var(--space-1) var(--space-2); background: var(--bg-primary); color: var(--text-muted); font-size: var(--fs-xs); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }
+	h3 { position: sticky; top: var(--sticky-top, 0px); z-index: 1; margin: var(--space-3) 0 0; padding: var(--space-1) var(--space-2); background: var(--bg-primary); color: var(--text-muted); font-size: var(--fs-xs); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }
 	ul { margin: 0; padding: 0; list-style: none; }
 	li, .line { display: flex; align-items: center; gap: var(--space-1); border-radius: var(--radius-sm); }
 	.line { flex: 1; min-width: 0; }

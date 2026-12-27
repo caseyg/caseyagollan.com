@@ -60,7 +60,8 @@ export class Scrubbing {
 		this.#settled = setTimeout(() => {
 			this.rushing = false;
 			this.#page.onsettle?.();
-		}, 90);
+			// A finger on the scrubber slows down many times on its way; only where it rests is worth drawing.
+		}, this.held ? 200 : 90);
 	}
 
 	follow(): () => void {
