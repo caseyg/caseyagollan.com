@@ -6,7 +6,7 @@
 	import { POSTS_CRUMB } from '$lib/components/posts/trail';
 	import { CombineDrafts, DraftActions, DraftMenu } from '$lib/components/posts';
 	import { Notice, PageHeader } from '$lib/components/ui';
-	import { mergeDrafts, type IndexItem } from '$lib/post-index';
+	import { mergeDrafts, type DraftSeries, type IndexItem } from '$lib/post-index';
 	import { watchDrafts } from '$lib/drafts-events';
 	import { invalidateAll } from '$app/navigation';
 
@@ -62,6 +62,14 @@
 		void data.content.then((items) => { if (current) content = items; });
 		return () => { current = false; };
 	});
+	let series = $state.raw<DraftSeries[]>([]);
+	$effect.pre(() => { series = data.signedIn ? data.series : []; });
+	$effect(() => {
+		if (!data.signedIn) return;
+		let current = true;
+		void data.seriesNow.then((now) => { if (current) series = now; });
+		return () => { current = false; };
+	});
 	let removed = $state<string[]>([]);
 	const items = $derived(data.signedIn ? mergeDrafts(drafts, content).filter((item) => !removed.includes(item.key)) : []);
 	let query = $state('');
@@ -93,7 +101,7 @@
 		<div data-sveltekit-reload>
 			{#if data.draftsError}<Notice tone="error">{data.draftsError}</Notice>{/if}
 			{#if orderError}<Notice tone="error">{orderError}</Notice>{/if}
-			<PostIndex items={shown} label="Drafts" filters tagFilter sortable bind:query bind:kinds bind:tags onplace={place} oncombine={(from, into) => void combining?.ask(from, into)}>
+			<PostIndex items={shown} label="Drafts" filters tagFilter sortable {series} bind:query bind:kinds bind:tags onplace={place} oncombine={(from, into) => void combining?.ask(from, into)}>
 				{#snippet action(item)}
 					{#if item.draftId}<DraftMenu {item} ondelete={(one) => actions?.remove(one)} onmove={(one, kind) => actions?.move(one, kind)} />{/if}
 				{/snippet}

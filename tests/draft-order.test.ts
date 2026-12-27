@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { moving, sortedPlaces } from '../src/lib/draft-order';
 import { changedDraft } from '../src/lib/drafts-events';
-import { activeTags, filterIndex, indexPlaces, sortIndex, tagCounts, type IndexItem } from '../src/lib/post-index';
+import { activeTags, filterIndex, groupBySeries, indexPlaces, sortIndex, tagCounts, type IndexItem } from '../src/lib/post-index';
 
 const places = [{ id: 'a', position: 3000 }, { id: 'b', position: 2000 }, { id: 'c', position: 1000 }];
 
@@ -50,4 +50,18 @@ describe('the drafts list in the own order, and by tags', () => {
 		expect(changedDraft(JSON.stringify({ type: 'changed', draft: { id: 'abc' } }))).toBe('ABC');
 		expect(changedDraft('pong')).toBeUndefined();
 	});
+});
+
+test('the own order puts drafts under their series, in the outline’s order, the rest after', () => {
+	const item = (id: string): IndexItem => ({ key: `composer:${id}`, href: '#', kind: 'note', title: id, date: '', draftId: id });
+	const content: IndexItem = { key: 'content:/2026/12/01/changelog/', href: '#', kind: 'article', title: 'Changelog', date: '' };
+	const { groups, rest } = groupBySeries([item('A'), item('B'), content, item('C'), item('D')], [
+		{ key: 'ai', name: 'AI', refs: ['/2026/01/01/published/', 'draft:C', 'draft:a'] },
+		{ key: 'meta', name: 'meta', refs: ['/2026/12/01/changelog', 'draft:C'] },
+		{ key: 'done', name: 'done', refs: ['/2026/01/01/published/'] }
+	]);
+	expect(groups.map((group) => [group.name, group.lines.map((line) => line.item.title)])).toEqual([['AI', ['C', 'A']], ['meta', ['Changelog', 'C']]]);
+	expect(rest.map((line) => line.item.title)).toEqual(['B', 'D']);
+	const keys = [...groups.flatMap((group) => group.lines), ...rest].map((line) => line.key);
+	expect(new Set(keys).size).toBe(keys.length);
 });

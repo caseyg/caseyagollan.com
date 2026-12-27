@@ -2,6 +2,7 @@ import { COMPOSER_KINDS, type ComposerKind } from './composer-kinds';
 import type { IconName } from './components/ui/Icon.svelte';
 import { POST_TYPE_PLURALS } from './posts-types';
 import { sortedPlaces, type Place } from './draft-order';
+import { draftRef, sameRef } from './tag-outline';
 
 /**
  * One line of a concise list of posts or drafts (`posts/PostIndex`): /posts lists every post this
@@ -133,6 +134,38 @@ export function indexPlaces(items: readonly IndexItem[]): Place[] {
 	return items.map((item) => ({ id: placeId(item), position: item.position ?? (Date.parse(item.date) || 0) }));
 }
 
+/** A series as drafts lists group by it: its tag and what is on its outline, in order. */
+export interface DraftSeries {
+	/** Lower-case tag. */
+	key: string;
+	name: string;
+	/** Outline refs (`src/lib/tag-outline.ts`). */
+	refs: string[];
+}
+
+/** A line of a list grouped by series. One item is a line in every series it is in, so a line has a key of its own. */
+export interface IndexLine { key: string; item: IndexItem }
+export interface SeriesGroup { key: string; name: string; lines: IndexLine[] }
+
+/** What an outline calls a draft: a composer draft by its id, one in the content repository by its address. */
+const itemRef = (item: IndexItem) => sameRef(item.draftId ? draftRef(item.draftId) : item.key.replace(/^content:/, '')).toLowerCase();
+
+/** The items under the series they are in, each in its outline's order, and the rest in the order given. A series with none of them is left out. */
+export function groupBySeries(items: readonly IndexItem[], series: readonly DraftSeries[]): { groups: SeriesGroup[]; rest: IndexLine[] } {
+	const byRef = new Map(items.map((item) => [itemRef(item), item]));
+	const placed = new Set<string>();
+	const groups = series.flatMap(({ key, name, refs }) => {
+		const lines = refs.flatMap((ref) => {
+			const item = byRef.get(sameRef(ref).toLowerCase());
+			if (!item) return [];
+			placed.add(item.key);
+			return [{ key: `${key} ${item.key}`, item }];
+		});
+		return lines.length ? [{ key, name, lines }] : [];
+	});
+	return { groups, rest: items.filter((item) => !placed.has(item.key)).map((item) => ({ key: item.key, item })) };
+}
+
 /** How many items of each type, most first. */
 export function kindCounts(items: readonly IndexItem[]): [string, number][] {
 	const counts = new Map<string, number>();
@@ -176,6 +209,12 @@ export const DEMO_DRAFTS: IndexItem[] = [
 	{ key: 'demo:6', href: '#', kind: 'article', title: 'Ftrain 2026', date: '', draftId: 'demo-6', tags: ['writing'], position: Date.parse('2026-11-20T12:00:00-05:00') },
 	{ key: 'demo:7', href: '#', kind: 'article', title: 'Otso for Remarkable', date: '', draftId: 'demo-7', tags: ['otso', 'apps', 'writing'], position: Date.parse('2026-11-10T12:00:00-05:00') },
 	{ key: 'demo:8', href: '#', kind: 'article', title: 'The only secure computer', date: '', draftId: 'demo-8', tags: ['ai'], position: Date.parse('2026-11-01T12:00:00-05:00') }
+];
+
+/** Sample series over the sample drafts; one draft is in both. */
+export const DEMO_SERIES: DraftSeries[] = [
+	{ key: 'ai', name: 'ai', refs: ['draft:demo-8', 'draft:demo-5'] },
+	{ key: 'e-ink', name: 'e-ink', refs: ['draft:demo-7', 'draft:demo-8', 'draft:demo-6'] }
 ];
 
 /** The same lines leading to each post's editor (`/2026/12/06/slug/edit/`), for the signed-in owner. */

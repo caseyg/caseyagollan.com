@@ -9,7 +9,7 @@
 	import type { ListPlace } from '../ui/VirtualList.svelte';
 	import { moving } from '$lib/draft-order';
 	import { yearRows } from '$lib/year-rows';
-	import { activeTags, filterIndex, indexPlaces, INDEX_ORDERS, kindCounts, kindIcon, kindLabel, placeId, sortIndex, tagCounts, keepOrder, keptOrder, type IndexItem, type IndexOrder } from '$lib/post-index';
+	import { activeTags, filterIndex, groupBySeries, indexPlaces, INDEX_ORDERS, kindCounts, kindIcon, kindLabel, placeId, sortIndex, tagCounts, keepOrder, keptOrder, type DraftSeries, type IndexItem, type IndexLine, type IndexOrder } from '$lib/post-index';
 
 	interface Props {
 		/** The lines to list, newest first. */
@@ -47,11 +47,13 @@
 		 * positions a move gives, by draft id (usually one; more when drafts sat too close to fit between).
 		 */
 		onplace?: (positions: Record<string, number>) => unknown;
+		/** The series "Your own order" puts drafts under, each in its outline's order, before the drafts in none. */
+		series?: readonly DraftSeries[];
 		/** Lets a draft dragged in "Your own order" be dropped onto another composer draft, to combine the two. */
 		oncombine?: (from: IndexItem, into: IndexItem) => unknown;
 	}
 
-	let { items, label, query = $bindable(''), kinds = $bindable([]), filters = false, years = false, current, action, divide, divider, autofocus = false, sortable = false, order = $bindable('edited'), tagFilter = false, tags = $bindable([]), onplace, oncombine }: Props = $props();
+	let { items, label, query = $bindable(''), kinds = $bindable([]), filters = false, years = false, current, action, divide, divider, autofocus = false, sortable = false, order = $bindable('edited'), tagFilter = false, tags = $bindable([]), onplace, oncombine, series = [] }: Props = $props();
 
 	// The order chosen is kept in this browser, and restored once the page is running.
 	let restored = false;
@@ -80,8 +82,20 @@
 	});
 	// In the own order, lines are dragged by a grip; only drafts the order keeps (on the drafts hub) can move.
 	const arranging = $derived(sortable && order === 'own' && !!onplace && !years);
-	const byKey = $derived(new Map(shown.map((item) => [item.key, item])));
-	const locked = $derived(shown.filter((item) => item.position === undefined).map((item) => item.key));
+	// In the own order, drafts in a series stand under its name, in the order of its outline; only the others are Casey's to drag up and down here.
+	const grouped = $derived(sortable && order === 'own' && !years ? groupBySeries(shown, series) : { groups: [], rest: shown.map((item) => ({ key: item.key, item })) });
+	const headKey = (key: string) => `# ${key}`;
+	const heads = $derived(new Map<string, { name: string; href?: string }>([
+		...grouped.groups.map((group) => [headKey(group.key), { name: group.name, href: `/tags/${encodeURIComponent(group.key)}/` }] as const),
+		...(grouped.groups.length && grouped.rest.length ? [[headKey(''), { name: 'No series' }] as const] : [])
+	]));
+	const seriesRows = $derived(grouped.groups.flatMap((group) => [headKey(group.key), ...group.lines.map((line) => line.key)]));
+	const top = $derived(heads.has(headKey('')) ? [...seriesRows, headKey('')] : seriesRows);
+	const lines = $derived<IndexLine[]>([...grouped.groups.flatMap((group) => group.lines), ...grouped.rest]);
+	const rowKeys = $derived([...top, ...grouped.rest.map((line) => line.key)]);
+	const byKey = $derived(new Map(lines.map((line) => [line.key, line.item])));
+	// A draft in a series can still be dropped onto another; a draft with no place of its own can't move among the rest.
+	const locked = $derived([...grouped.groups.flatMap((group) => group.lines).filter((line) => !line.item.draftId), ...grouped.rest.filter((line) => line.item.position === undefined)].map((line) => line.key));
 
 	/** A line was dropped among the lines shown: place it between its new neighbours, which a search or filter may have left others between. */
 	function dropped(next: string[], key: string) {
@@ -94,7 +108,10 @@
 		const kept = Object.fromEntries(Object.entries(changes).filter(([id]) => movable.has(id)));
 		if (Object.keys(kept).length) onplace?.(kept);
 	}
-	const combinable = (key: string, onto: string) => !!byKey.get(key)?.draftId && !!byKey.get(onto)?.draftId;
+	const combinable = (key: string, onto: string) => {
+		const from = byKey.get(key), into = byKey.get(onto);
+		return !!from?.draftId && !!into?.draftId && from.draftId !== into.draftId;
+	};
 	function combined(key: string, onto: string) {
 		const from = byKey.get(key), into = byKey.get(onto);
 		if (from && into) oncombine?.(from, into);
@@ -122,7 +139,7 @@
 	per post type and per tag. /posts lists every post with it, /posts/edit/ and the composer's Drafts
 	menu the drafts. Filtering happens as you type; an empty result is an empty list. In "Your own
 	order" with `onplace`, each line has a grip to drag it (or Space to pick it up), as in the Otso apps,
-	and with `oncombine` a draft can be dropped onto another.
+	and with `oncombine` a draft can be dropped onto another. Drafts in a `series` stand under its name there.
 -->
 <div class="post-index">
 	<div class="tools">
@@ -155,10 +172,14 @@
 		</a>
 		{#if action}{@render action(item)}{/if}
 	{/snippet}
+	{#snippet heading(key: string)}
+		{@const head = heads.get(key)}
+		{#if head}<h3 class="series">{#if head.href}<a href={head.href}>{head.name}</a>{:else}{head.name}{/if}</h3>{/if}
+	{/snippet}
 	<div class="lines" class:full={!years} class:arranging aria-label={label} role="region">
 		{#if arranging}
-			<SortableList {label} order={shown.map((item) => item.key)} {locked} name={(key) => byKey.get(key)?.title} onorder={dropped} oncombine={oncombine && combined} {combinable}>
-				{#snippet item(key)}{@const one = byKey.get(key)}{#if one}<div class="line" class:current={key === current}>{@render line(one)}</div>{/if}{/snippet}
+			<SortableList {label} order={rowKeys} {locked} headings={[...heads.keys()]} fixedTop={top.length} name={(key) => byKey.get(key)?.title} onorder={dropped} oncombine={oncombine && combined} {combinable}>
+				{#snippet item(key)}{@const one = byKey.get(key)}{#if one}<div class="line" class:current={one.key === current}>{@render line(one)}</div>{:else}{@render heading(key)}{/if}{/snippet}
 			</SortableList>
 		{:else if lined}
 			<!-- Searched or filtered, it is another list, from its top. The one it takes the place of keeps its own rows until it is gone. -->
@@ -172,8 +193,9 @@
 			{/each}
 		{:else}
 			<ul>
-				{#each shown as item (item.key)}
-					<li class:current={item.key === current}>{@render line(item)}</li>
+				{#each rowKeys as key (key)}
+					{@const item = byKey.get(key)}
+					{#if item}<li class:current={item.key === current}>{@render line(item)}</li>{:else}<li>{@render heading(key)}</li>{/if}
 				{/each}
 			</ul>
 		{/if}
@@ -189,6 +211,9 @@
 	.kinds :global(.toggle-chip) { display: inline-flex; align-items: center; gap: var(--space-1); }
 	.count { color: var(--text-muted); font-variant-numeric: tabular-nums; }
 	h3 { position: sticky; top: var(--sticky-top, 0px); z-index: 1; margin: var(--space-3) 0 0; padding: var(--space-1) var(--space-2); background: var(--bg-primary); color: var(--text-muted); font-size: var(--fs-xs); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }
+	h3.series { position: static; }
+	h3.series a { color: inherit; text-decoration: none; }
+	h3.series a:hover { text-decoration: underline; text-underline-offset: var(--underline-offset); }
 	ul { margin: 0; padding: 0; list-style: none; }
 	li, .line { display: flex; align-items: center; gap: var(--space-1); border-radius: var(--radius-sm); }
 	.line { flex: 1; min-width: 0; }

@@ -15,6 +15,7 @@
 		{ path: '/2026/11/25/changelog/', folder: 'articles', title: '2026-11-25 Changelog', date: '2026-11-25T23:00:00-05:00', pull: { number: 21, title: 'Draft November 25 changelog' } },
 		{ path: '/2025/09/07/testing-ia-writer-as-a/', folder: 'articles', title: 'Testing iA writer as a micropub client', date: '2025-09-07T14:09:09.524Z' }
 	] };
+	const series = Promise.resolve([{ key: 'indieweb', name: 'indieweb', refs: ['/2025/09/07/testing-ia-writer-as-a/', `draft:${composer[1].id}`] }]);
 	// Never settles, as while GitHub is still answering.
 	const waiting = new Promise<typeof content>(() => {});
 </script>
@@ -32,6 +33,8 @@
 
 <!-- One list, last saved first, wherever each draft is kept; a pull request's draft says which. -->
 <Story name="Composer and content drafts" args={{ drafts: composer, content, currentId: composer[0].id }} template={bar} />
+<!-- Choose "Your own order": drafts in a series stand under its name. -->
+<Story name="With series" args={{ drafts: composer, content, series, currentId: composer[0].id }} template={bar} />
 <!-- The private drafts show at once; the content repository's join the list when GitHub answers. -->
 <Story name="Looking on GitHub" args={{ drafts: composer, content: waiting }} template={bar} />
 <Story name="Content drafts only" args={{ content }} template={bar} />

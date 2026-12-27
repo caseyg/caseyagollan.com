@@ -6,11 +6,11 @@
 	import DraftMenu from '../posts/DraftMenu.svelte';
 	import DraftActions from '../posts/DraftActions.svelte';
 	import type { ComposerKind } from '$lib/composer-kinds';
-	import { composerDraftItem, contentDraftItem, mergeDrafts, type ContentDraftSummary, type IndexItem } from '$lib/post-index';
+	import { composerDraftItem, contentDraftItem, mergeDrafts, type ContentDraftSummary, type DraftSeries } from '$lib/post-index';
 
 	/** A draft the composer saved to the private drafts repository. */
 	/** `updated` is empty for a draft another app wrote without saying when. */
-	interface ComposerDraft { id: string; kind: ComposerKind; title: string; updated: string }
+	interface ComposerDraft { id: string; kind: ComposerKind; title: string; updated: string; tags?: string[]; position?: number }
 	interface ContentDrafts { drafts: ContentDraftSummary[]; error?: string }
 	interface Props {
 		/** Composer drafts. Leave out when the private drafts repository is not configured. */
@@ -19,6 +19,8 @@
 		error?: string;
 		/** Content repository drafts. A promise adds them to the list once it settles. */
 		content?: ContentDrafts | Promise<ContentDrafts>;
+		/** The series "Your own order" puts drafts under, once read. */
+		series?: Promise<DraftSeries[]>;
 		/** The composer draft open in the form. */
 		currentId?: string;
 		/** Sent with the delete form. */
@@ -29,7 +31,7 @@
 		ondelete?: (id: string) => unknown;
 		onmove?: (id: string, kind: ComposerKind) => unknown;
 	}
-	let { drafts, error, content, currentId, csrf, back = '/new/note/', ondelete, onmove }: Props = $props();
+	let { drafts, error, content, series, currentId, csrf, back = '/new/note/', ondelete, onmove }: Props = $props();
 
 	let loaded = $state<ContentDrafts>();
 	$effect(() => {
@@ -39,6 +41,12 @@
 		let current = true;
 		// A failed lookup lists nothing more; Casey asked for no error line here (2026-12-07).
 		Promise.resolve(pending).then(value => { if (current) loaded = value; }, () => { if (current) loaded = { drafts: [] }; });
+		return () => { current = false; };
+	});
+	let grouped = $state.raw<DraftSeries[]>([]);
+	$effect(() => {
+		let current = true;
+		void series?.then((read) => { if (current) grouped = read; });
 		return () => { current = false; };
 	});
 	// One list, last saved first, wherever each draft is kept.
@@ -54,7 +62,7 @@
 	<!-- Full page loads: opening a draft must start the form from the draft, not the current state. -->
 	<div class="draft-list" data-sveltekit-reload>
 		{#if error}<Notice tone="error">{error}</Notice>{/if}
-		<PostIndex {items} label="Drafts" filters sortable bind:query bind:kinds current={currentId ? `composer:${currentId}` : undefined}>
+		<PostIndex {items} label="Drafts" filters sortable series={grouped} bind:query bind:kinds current={currentId ? `composer:${currentId}` : undefined}>
 			{#snippet action(item)}
 				{#if item.draftId}<DraftMenu {item} ondelete={(one) => actions?.remove(one)} onmove={(one, kind) => actions?.move(one, kind)} />{/if}
 			{/snippet}

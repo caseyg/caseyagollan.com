@@ -10,6 +10,8 @@ export interface SortableListOptions {
 	onOrderChange?: (order: string[], details: SortableListChange) => void;
 	/** Keys of items that stay where they are; the others still move past them. */
 	locked?: string[];
+	/** How many items at the top keep their order: they can only be dropped onto another, and none is moved in among them. */
+	fixedTop?: number;
 	/** The name screen readers hear for an item. */
 	label?: (key: string) => string | undefined;
 	/** An item was dropped onto another rather than between two: the order stays as it was. Leave out for a list that is only sorted. */
@@ -51,6 +53,7 @@ export const sortableList = definePrimitive({
 		defaultOrder: 'list',
 		onOrderChange: 'callback',
 		locked: 'list',
+		fixedTop: 'number',
 		label: 'callback',
 		onCombine: 'callback',
 		canCombine: 'callback'
@@ -66,12 +69,19 @@ export const sortableList = definePrimitive({
 	sync: (options) => ({ ...(options.order === undefined ? {} : { order: options.order }), locked: options.locked ?? [] }),
 	api: (context) => {
 		const change = createChange(context);
+		/** Whether an item is among those at the top that keep their order. */
+		const fixed = (key: string) => {
+			const at = context.store.get().order.indexOf(key);
+			return at >= 0 && at < (context.options().fixedTop ?? 0);
+		};
+		/** Whether an item's handle does nothing. */
+		const held = (key: string) => context.store.get().locked.includes(key) || (fixed(key) && !context.options().onCombine);
 		const reorder = createReorder(context, {
 			slot: 'item',
 			key: 'order',
 			draft: 'moving',
 			set: (value, details) => change('order', value, details),
-			disabled: (item) => context.store.get().locked.includes(item.key),
+			disabled: (item) => held(item.key),
 			label: (key) => context.options().label?.(key),
 			preview: true
 		});
@@ -97,9 +107,9 @@ export const sortableList = definePrimitive({
 
 		let end: (() => void) | undefined;
 		context.onDestroy(() => end?.());
-		/** The drag of a list whose items combine: `createReorder`'s own only ever sorts, so this aims it. */
+		/** The drag of a list whose items combine or whose top is fixed: `createReorder`'s own only ever sorts anywhere, so this aims it. */
 		function pointerdown(event: PointerEvent, key: string) {
-			if (!context.options().onCombine) return reorder.pointerdown(event, key);
+			if (!context.options().onCombine && !context.options().fixedTop) return reorder.pointerdown(event, key);
 			const el = elements.get(key);
 			if (!el || store.get().moving || !event.isPrimary || event.button !== 0) return;
 			end?.();
@@ -112,7 +122,10 @@ export const sortableList = definePrimitive({
 				});
 				const found = dropPlace(rows, y, (onto) => takes(key, onto));
 				if ('onto' in found) aim(found.onto);
-				else { aim(null); reorder.moveTo(found.index); }
+				else {
+					aim(null);
+					if (!fixed(key)) reorder.moveTo(Math.max(found.index, context.options().fixedTop ?? 0));
+				}
 				preview?.el.toggleAttribute('data-onto', 'onto' in found);
 			};
 			let preview: ReturnType<typeof bindDragPreview> | undefined;
@@ -159,6 +172,16 @@ export const sortableList = definePrimitive({
 				if (event.key === 'ArrowLeft') event.preventDefault();
 				aim(null);
 			}
+			const top = context.options().fixedTop ?? 0;
+			if (moving && !moving.pointer && top) {
+				const sorts = ['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key);
+				const at = moving.order.indexOf(moving.key);
+				if (sorts && fixed(moving.key)) return event.preventDefault();
+				if (event.key === 'Home' || (event.key === 'ArrowUp' && at <= top)) {
+					event.preventDefault();
+					return reorder.moveTo(top);
+				}
+			}
 			reorder.keydown(event, key);
 		}
 		function bind(el: HTMLElement, part: { key: string; props: { value: string } }) {
@@ -166,7 +189,7 @@ export const sortableList = definePrimitive({
 			const leave = reorder.bind(el, part);
 			return () => { if (elements.get(part.key) === el) elements.delete(part.key); leave(); };
 		}
-		return { reorder, name, bind, pointerdown, keydown };
+		return { reorder, name, held, bind, pointerdown, keydown };
 	},
 	slots: (slot) => ({
 		root: slot({
@@ -185,7 +208,7 @@ export const sortableList = definePrimitive({
 		handle: slot<{ value: string }>({
 			props: { value: 'string' },
 			attrs: (state, part) => {
-				const locked = state.locked.includes(part.key);
+				const locked = state.locked.includes(part.key) || part.api.held(part.key);
 				return {
 					type: 'button',
 					'aria-label': `Move ${part.api.name(part.key)}`,
