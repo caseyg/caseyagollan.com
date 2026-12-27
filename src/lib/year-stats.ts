@@ -145,11 +145,10 @@ export function yearInAddress(href: string, years: number[]): number | undefined
 	return named && /^\d{4}$/.test(named) && years.includes(+named) ? +named : undefined;
 }
 
-/** The address with a year picked: named, unless it is the one the page opens with. */
-export function yearAddress(href: string, year: number, opening: number | undefined): string {
+/** The address with a year picked. Every year is named, the newest too, so a link copied this year still opens this year next year. */
+export function yearAddress(href: string, year: number): string {
 	const address = new URL(href);
-	if (year === opening) address.searchParams.delete('year');
-	else address.searchParams.set('year', String(year));
+	address.searchParams.set('year', String(year));
 	return address.href;
 }
 

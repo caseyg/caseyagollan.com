@@ -39,8 +39,8 @@
 	function pick(next: number) {
 		picked = next;
 		if (!address) return;
-		// The newest year is the page as it opens, so it needs no name. No history is added: Back leaves the page.
-		const to = yearAddress(location.href, next, years[0]);
+		// No history is added: Back leaves the page.
+		const to = yearAddress(location.href, next);
 		if (to !== location.href) try { replaceState(to, page.state); } catch { /* The router isn't up yet: the next pick writes it. */ }
 	}
 	const EMOJI = 8;

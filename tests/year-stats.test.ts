@@ -69,13 +69,13 @@ describe('year stats', () => {
 		expect(figures[at + 1].label).toBe('Jan 5, 2023 – Jun 1, 2025');
 	});
 
-	test('a year is named in the address, unless it is the one the page opens with', () => {
+	test('a year picked is named in the address, the newest too', () => {
 		expect(yearInAddress('https://x.test/posts/stats/?year=2018', [2026, 2018])).toBe(2018);
 		expect(yearInAddress('https://x.test/posts/stats/?year=2019', [2026, 2018])).toBeUndefined();
 		expect(yearInAddress('https://x.test/posts/stats/?year=soon', [2026, 2018])).toBeUndefined();
 		expect(yearInAddress('https://x.test/posts/stats/', [2026, 2018])).toBeUndefined();
-		expect(yearAddress('https://x.test/posts/stats/?owner=demo', 2018, 2026)).toBe('https://x.test/posts/stats/?owner=demo&year=2018');
-		expect(yearAddress('https://x.test/posts/stats/?year=2018', 2026, 2026)).toBe('https://x.test/posts/stats/');
+		expect(yearAddress('https://x.test/posts/stats/?owner=demo', 2018)).toBe('https://x.test/posts/stats/?owner=demo&year=2018');
+		expect(yearAddress('https://x.test/posts/stats/?year=2018', 2026)).toBe('https://x.test/posts/stats/?year=2026');
 	});
 
 	test('lengths sort posts by words, with the middle post’s', () => {
