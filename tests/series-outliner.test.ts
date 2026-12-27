@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { $getRoot, $getSelection, type LexicalEditor } from 'lexical';
-import { $bringIn, $choose, $enter, $erase, $indent, $linkMade, $makeHeading, $moveLines, $namedSeries, $newSeries, $paste, $step, createOutliner, readRows, writeRows } from '../src/lib/series-outliner/editor';
+import { $createRangeSelection, $getRoot, $getSelection, $isRangeSelection, $setSelection, type LexicalEditor } from 'lexical';
+import { $bringIn, $choose, $cutLines, $enter, $erase, $indent, $linkMade, $makeHeading, $moveLines, $namedSeries, $newSeries, $paste, $step, $titled, createOutliner, readRows, writeRows } from '../src/lib/series-outliner/editor';
 import { $lines, $linkOf, $settleLine, LineNode } from '../src/lib/series-outliner/nodes';
-import { carried, editOver, find, fromNested, HEADING, headingAt, indented, nested, nestedRows, rowsFromText, rowsToText, seriesChange, seriesParts, seriesRows, spotFor, stepSpot, withDrafts } from '../src/lib/series-outliner/rows';
+import { carried, editOver, find, fromNested, HEADING, headingAt, indented, nested, nestedRows, newTitles, rowsFromText, rowsToText, savedLines, seriesChange, seriesParts, seriesRows, spotFor, stepSpot, titled, withDrafts } from '../src/lib/series-outliner/rows';
 import type { OutlineCandidate, OutlineLine } from '../src/lib/tag-outline';
 import { takeSteps } from '../src/lib/tag-tree';
 
@@ -87,6 +87,10 @@ describe('text and rows', () => {
 });
 
 describe('saving every series at once', () => {
+	test('what is linked twice is kept once, and what was under it still nests', () => {
+		const link = (ref: string, depth: number): OutlineLine => ({ ref, title: ref, depth });
+		expect(savedLines([link('draft:a', 0), link('draft:b', 0), link('draft:a', 1), link('draft:c', 2)])).toEqual([link('draft:a', 0), link('draft:b', 0), link('draft:c', 1)]);
+	});
 	const before = seriesRows([{ tag: 'One', lines: [words('a'), words('b', 1)] }, { tag: 'Two', lines: [words('c')] }]);
 	const [one, a, b, two, c] = before;
 	const entry = (title: string, depth = 0) => ({ ref: '', title, depth });
@@ -251,5 +255,68 @@ describe('series nested in one another', () => {
 		expect(editor.getEditorState().read(() => $namedSeries(false))).toEqual(['gardens', 'e-ink']);
 		act(editor, () => $bringIn(['e-ink'], () => [words('One'), words('Two', 1), post]));
 		expect(shape(editor)).toEqual(['-1 Gardens', '0 Soil', '-1 e-ink', '0 One', '1 Two', '0 Poem town']);
+	});
+});
+
+describe('renaming what a line links', () => {
+	const why: OutlineLine = { ref: '/2026/12/01/why/', title: 'Why I left', href: '/2026/12/01/why/', depth: 0, named: 'Why I left' };
+	const poem: OutlineLine = { ref: 'draft:d1', title: 'Poem town', href: '/new/article/?draft=d1', draft: true, depth: 0, named: 'Poem town' };
+	const note: OutlineLine = { ref: '/2026/12/02/note/', title: 'A note by its words', href: '/2026/12/02/note/', depth: 0 };
+	/** Selects from one line's offset to another's. */
+	const select = (from: number, start: number, to: number, end: number) => {
+		const selection = $createRangeSelection();
+		const text = (line: number) => $lines()[line].getFirstChildOrThrow().getKey();
+		selection.anchor.set(text(from), start, 'text');
+		selection.focus.set(text(to), end, 'text');
+		$setSelection(selection);
+	};
+	const type = (words: string) => { const selection = $getSelection(); if ($isRangeSelection(selection)) selection.insertText(words); };
+
+	test('writing in a title keeps the line on its post, and says what it was', () => {
+		const editor = outliner([why, note]);
+		act(editor, () => { $lines()[0].selectEnd(); type(' Squarespace'); });
+		expect(readRows(editor)).toEqual([{ ...why, title: 'Why I left Squarespace' }, note]);
+		expect(newTitles(readRows(editor))).toEqual([{ ref: why.ref, title: 'Why I left Squarespace' }]);
+	});
+	test('a title rubbed out is the one it was until another is written; Backspace again takes the line out', () => {
+		const editor = outliner([why]);
+		act(editor, () => { select(0, 0, 0, 10); type(''); });
+		expect(readRows(editor)).toEqual([why]);
+		act(editor, () => { $lines()[0].select(); type('Leaving'); });
+		expect(readRows(editor)).toEqual([{ ...why, title: 'Leaving' }]);
+		act(editor, () => { select(0, 0, 0, 7); type(''); });
+		act(editor, () => { $lines()[0].select(); expect($erase(true)).toBe(true); });
+		expect(readRows(editor)).toEqual([]);
+	});
+	test('Enter within a title starts a line after it rather than cut it', () => {
+		const editor = outliner([why]);
+		act(editor, () => { select(0, 3, 0, 3); $enter(POOL); });
+		expect(shape(editor)).toEqual(['0 Why I left', '0 ']);
+	});
+	test('what is linked by its words is still one piece', () => {
+		const editor = outliner([note]);
+		act(editor, () => { $lines()[0].selectEnd(); expect($erase(true)).toBe(true); });
+		expect(readRows(editor)).toEqual([]);
+	});
+	test('a selection over lines takes the links it touches whole, and never joins two titles', () => {
+		const editor = outliner([why, words('Between'), poem, words('After')]);
+		act(editor, () => { select(0, 3, 2, 4); expect($cutLines()).toBe(true); });
+		expect(readRows(editor).map((row) => row.title)).toEqual(['After']);
+		const kept = outliner([why, words('Between'), poem]);
+		act(kept, () => { select(0, 10, 1, 3); expect($cutLines()).toBe(true); });
+		expect(readRows(kept)).toEqual([why, words('ween'), poem]);
+		const pressed = outliner([why, poem]);
+		act(pressed, () => { select(0, 0, 1, 0); expect($cutLines()).toBe(false); type('Leaving'); });
+		expect(readRows(pressed)).toEqual([{ ...why, title: 'Leaving' }, poem]);
+		const plain = outliner([words('One'), words('Two')]);
+		act(plain, () => { select(0, 1, 1, 1); expect($cutLines()).toBe(false); });
+	});
+	test('once saved, the new title is the one it has', () => {
+		const editor = outliner([poem]);
+		act(editor, () => { $lines()[0].selectEnd(); type(', again'); });
+		const titles = newTitles(readRows(editor));
+		act(editor, () => $titled(titles));
+		expect(newTitles(readRows(editor))).toEqual([]);
+		expect(titled([poem, why], titles)).toEqual([{ ...poem, title: 'Poem town, again', named: 'Poem town, again' }, why]);
 	});
 });

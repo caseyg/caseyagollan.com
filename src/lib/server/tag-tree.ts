@@ -32,7 +32,7 @@ export type TaggedFile = { path: string; tags: string[] };
  * Commits the tree to the content repository, which the site is next built from. A tag renamed or
  * merged since the last save is also renamed in the posts (and content drafts) that carry it, in
  * the same commit, so one rebuild carries both. `also` are other files saved with it (a tag's
- * outline, changed on its page along with the tag), in that commit too. Answers the commit and how
+ * outline, changed on its page along with the tag; posts renamed in it), in that commit too. Answers the commit and how
  * many posts changed, or null when nothing changed.
  */
 export async function commitTagTree(config: Config, tree: TagTree, files: TaggedFile[] = [], fetcher?: Fetcher, also: { path: string; content: string }[] = []): Promise<{ commit: string; posts: number } | null> {
@@ -46,7 +46,7 @@ export async function commitTagTree(config: Config, tree: TagTree, files: Tagged
 	const fresh = Object.entries(clean.renamed).filter(([old, now]) => before.renamed[old] !== now);
 	const touched = new Set(fresh.flatMap(([old, now]) => [old, tagKey(now)]));
 	const candidates = touched.size ? files.filter((file) => file.tags.some((tag) => tag === '*' || touched.has(tagKey(tag)))).map((file) => file.path).filter((path) => POST_PATH.test(path)) : [];
-	const posts = candidates.length ? await retagged(store, candidates, clean) : [];
+	const posts = candidates.length ? await retagged(store, candidates, clean, new Map(also.map((file) => [file.path, file.content]))) : [];
 	if (!posts.length && !also.length) {
 		if (current?.content === markdown) return null;
 		const { commit } = await store.write(TAG_TREE_PATH, markdown, { ...(current ? { sha: current.sha } : {}), message: 'Update tags' });
@@ -54,7 +54,7 @@ export async function commitTagTree(config: Config, tree: TagTree, files: Tagged
 	}
 	// One commit holds at most 200 files; a larger rename goes in several, the tag file in the first.
 	const batches: { path: string; content: string }[][] = [];
-	const all = [...(current?.content === markdown ? [] : [{ path: TAG_TREE_PATH, content: markdown }]), ...also, ...posts];
+	const all = [...(current?.content === markdown ? [] : [{ path: TAG_TREE_PATH, content: markdown }]), ...also.filter((file) => !posts.some((post) => post.path === file.path)), ...posts];
 	for (let at = 0; at < all.length; at += 200) batches.push(all.slice(at, at + 200));
 	let commit = '';
 	for (const files of batches) {
@@ -63,12 +63,12 @@ export async function commitTagTree(config: Config, tree: TagTree, files: Tagged
 	return { commit, posts: posts.length };
 }
 
-/** The files among `paths` whose tags the tree renames, rewritten. */
-async function retagged(store: ReturnType<typeof createGitHubStore>, paths: string[], tree: TagTree) {
+/** The files among `paths` whose tags the tree renames, rewritten; one already changed for the same commit (`changed`) as it is there. */
+async function retagged(store: ReturnType<typeof createGitHubStore>, paths: string[], tree: TagTree, changed: Map<string, string>) {
 	const files: { path: string; content: string }[] = [];
 	for (let at = 0; at < paths.length; at += 100) {
 		for (const file of await store.readMany(paths.slice(at, at + 100))) {
-			const content = retagMarkdown(file.content, tree);
+			const content = retagMarkdown(changed.get(file.path) ?? file.content, tree);
 			if (content !== null) files.push({ path: file.path, content });
 		}
 	}
