@@ -51,6 +51,7 @@ dist-storybook/
 .sources/
 .map-cache/
 .atproto-records.json
+.arena-import/
 
 # Small copies of the newest photos, made by the build (utils/build-photo-thumbs.ts)
 /static/thumbs

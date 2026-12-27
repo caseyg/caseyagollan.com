@@ -8,7 +8,8 @@
  // The meta line already says what was liked, reposted or replied to, so only the saved post is shown here.
  // Notes and replies draw their context inside their own card, so they get only the remaining details.
  // Structured details (an event's time and place, an RSVP, a checkin, a book) are drawn by PostFacts.
- let { post }: { post: Post } = $props();
+ /** `brief` on a card in a feed, where a long collection is cut short. */
+ let { post, brief = false }: { post: Post; brief?: boolean } = $props();
  const own = $derived(post.type === 'note' || post.type === 'reply');
  const snapshots = $derived(own ? [] : postDetailSnapshots(post));
  const details = $derived(renderPostDetails(post,{omitQuotations:own,omitReply:own || post.type === 'rsvp' || post.type === 'issue',omitLinkPreviews:own,omitReactionLabel:true,omitSnapshots:true,omitFacts:true}));
@@ -17,7 +18,7 @@
 {#each snapshots as snapshot (snapshot.url)}
  <SocialCard><SavedSocialPost {snapshot} /></SocialCard>
 {/each}
-<PostFacts {post} />
+<PostFacts {post} {brief} />
 {#if details}
  <div class="post-details social-card-scope">{@html localizeLinks(details)}</div>
 {/if}

@@ -129,6 +129,7 @@ export interface Work {
 	name: string;
 	url?: string;
 	authors: string[];
+	photo?: string;
 }
 
 export function work(value: unknown): Work | undefined {
@@ -140,7 +141,8 @@ export function work(value: unknown): Work | undefined {
 	const url = safeHref(one(p, 'url'));
 	const name = one(p, 'name') || (url ? url.replace(/^https?:\/\/(www\.)?/, '') : '') || one(p, 'uid');
 	if (!name) return;
-	return { name, url, authors: (p.author ?? []).map(named).filter(Boolean) };
+	const photo = safeHref(one(p, 'photo'));
+	return { name, url, authors: (p.author ?? []).map(named).filter(Boolean), ...(photo ? { photo } : {}) };
 }
 
 export const RSVP_ANSWERS = { yes: 'Going', maybe: 'Maybe going', interested: 'Interested', no: 'Not going' } as const;
@@ -171,6 +173,7 @@ export type PostFact =
 	| { kind: 'exercise'; activity?: string; distance?: string; duration?: { value: string; label: string } }
 	| { kind: 'food'; property: 'ate' | 'drank'; verb: string; name: string }
 	| { kind: 'collection'; items: Work[] }
+	| { kind: 'collected'; items: Work[] }
 	| { kind: 'issue'; repository: { url: string; name: string } };
 
 const replyTarget = (post: Post) => safeHref(post.inReplyTo) ?? safeHref(one(post.properties ?? {}, 'in-reply-to'));
@@ -260,7 +263,9 @@ export function postFacts(post: Post): PostFact[] {
 		if (name) facts.push({ kind: 'food', property, verb, name });
 	}
 
-	if (p.children?.length) facts.push({ kind: 'collection', items: p.children.slice(0, 100).map(work).filter((item): item is Work => !!item) });
+	if (p.children?.length) facts.push({ kind: 'collection', items: p.children.slice(0, 500).map(work).filter((item): item is Work => !!item).map((item) => (item.url && !item.photo && post.childPictures?.[item.url] ? { ...item, photo: post.childPictures[item.url] } : item)) });
+	const collected = (p['collected-in'] ?? []).map(work).filter((item): item is Work => !!item);
+	if (collected.length) facts.push({ kind: 'collected', items: collected });
 
 	// Any other post can say where it was written; an event's place is part of the event.
 	if (post.type !== 'event' && post.microformatType !== 'h-event') for (const value of p.location ?? []) {

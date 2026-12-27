@@ -1,7 +1,9 @@
 import { flattenSocialSnapshots } from '../src/lib/social-snapshots';
 import { Glob } from 'bun';
 import { libraryMetadata } from '../src/lib/library-metadata';
-import { arenaDocuments } from './arena';
+import { arenaDocuments, type ArenaDocument } from './arena';
+import { arenaImport, arenaPostDocument } from './arena-search';
+import type { Post } from '../src/lib/posts-types';
 import { wikiDocuments } from './wiki-search';
 import { loadWikiVault } from './wiki-vault';
 import { readFile, rm, writeFile } from 'node:fs/promises';
@@ -23,6 +25,8 @@ arena.catch(() => {});
 const { index, errors } = await pagefind.createIndex();
 if (!index) throw new Error(errors.join('\n'));
 let count = 0;
+/** Are.na items that are posts here, by their address there: each is one result, at its page on the site. */
+const arenaPosts = new Map<string, Post>();
 /** The same documents as plain text for `search_site` (`/mcp`), which runs in the Worker where Pagefind can't. */
 const agentDocuments: AgentSearchDocument[] = [];
 async function add(url: string, title: string, type: string, metadata: Record<string, unknown>, html: string, filters: Record<string, string[]> = {}) {
@@ -36,6 +40,11 @@ try {
 		if (!Object.hasOwn(PLURAL_TO_SINGULAR, folder)) continue;
 		const post = parsePost(await readFile(`content/${path}`, 'utf8'), folder, file);
 		if (!isPublicPost(post)) continue;
+		const source = arenaImport(post);
+		if (source) {
+			arenaPosts.set(source, post);
+			continue;
+		}
 		const tags = [post.category ?? []].flat().join(', ');
 		const authors = postAuthors(post);
 		const title = postSearchTitle(post);
@@ -60,11 +69,13 @@ try {
 		// `source` keeps the cag.wiki address, which the homepage graph's pins and blocks are keyed by.
 		await add(page.url, page.title, 'wiki', { author: 'Casey Gollan', tags: page.tags.join(', '), year: page.year[0] ?? '', source: page.source }, `<h1>${escape(page.title)}</h1>${page.html}`, { Tag: page.tags, Author: ['Casey Gollan'], Year: page.year });
 	}
-	// Casey's public Are.na channels and blocks, at their Are.na addresses.
-	const arenaItems = await arena;
+	// Casey's public Are.na: an item the site has a post for at that post, the rest at their Are.na addresses.
+	const arenaItems: (ArenaDocument & { source?: string; tags?: string })[] = (await arena).filter((item) => !arenaPosts.has(item.url));
+	const listed = new Map((await arena).map((item) => [item.url, item]));
+	for (const [source, post] of arenaPosts) arenaItems.push(arenaPostDocument(post, source, listed.get(source)));
 	for (const item of arenaItems) {
 		const year = item.date.slice(0, 4);
-		await add(item.url, item.title, 'arena', { ...(item.image ? { image: item.image, image_alt: item.imageAlt ?? '' } : {}), date: item.date, author: 'Casey Gollan', kind: item.kind, detail: item.detail }, item.html, { Author: ['Casey Gollan'], Year: year ? [year] : [] });
+		await add(item.url, item.title, 'arena', { ...(item.image ? { image: item.image, image_alt: item.imageAlt ?? '' } : {}), date: item.date, author: 'Casey Gollan', kind: item.kind, detail: item.detail, ...(item.tags ? { tags: item.tags } : {}), ...(item.source ? { source: item.source } : {}) }, item.html, { Author: ['Casey Gollan'], Year: year ? [year] : [] });
 	}
 	// The full build writes elsewhere so it can run beside `vite build`, which copies static/.
 	const outputPath = process.env.PAGEFIND_OUTPUT || 'static/pagefind';

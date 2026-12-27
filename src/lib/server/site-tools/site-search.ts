@@ -11,10 +11,10 @@ export const AGENT_INDEX_PATH = `/pagefind/${AGENT_INDEX_FILE}`;
 const TEXT_LIMIT = 700;
 
 /** One searchable document: url, title, type, date and the start of its text. */
-/** `k` is what kind of thing within its type, where that matters: an Are.na `channel` as against a block in one. */
-export interface AgentSearchDocument { u: string; t: string; y: string; d?: string; g?: string; k?: string; x: string }
+/** `k` is what kind of thing within its type, where that matters: an Are.na `channel` as against a block in one. `s` is its address there, when `u` is the site's post of it. */
+export interface AgentSearchDocument { u: string; t: string; y: string; d?: string; g?: string; k?: string; s?: string; x: string }
 
-export interface SiteSearchResult { url: string; title: string; type: string; kind?: string; date?: string; tags?: string; excerpt: string; score: number }
+export interface SiteSearchResult { url: string; title: string; type: string; kind?: string; source?: string; date?: string; tags?: string; excerpt: string; score: number }
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", '#039': "'", nbsp: ' ' };
 export const plainText = (html: string) =>
@@ -27,7 +27,8 @@ export function agentSearchDocument(url: string, title: string, type: string, me
 	const date = typeof metadata.date === 'string' && metadata.date ? metadata.date.slice(0, 10) : typeof metadata.year === 'string' && metadata.year ? String(metadata.year) : undefined;
 	const tags = typeof metadata.tags === 'string' && metadata.tags ? metadata.tags : undefined;
 	const kind = type === 'arena' && typeof metadata.kind === 'string' && metadata.kind ? metadata.kind.toLowerCase() : undefined;
-	return { u: url, t: title, y: type, ...(date ? { d: date } : {}), ...(tags ? { g: tags } : {}), ...(kind ? { k: kind } : {}), x: body.slice(0, TEXT_LIMIT) };
+	const source = type === 'arena' && typeof metadata.source === 'string' && metadata.source ? metadata.source : undefined;
+	return { u: url, t: title, y: type, ...(date ? { d: date } : {}), ...(tags ? { g: tags } : {}), ...(kind ? { k: kind } : {}), ...(source ? { s: source } : {}), x: body.slice(0, TEXT_LIMIT) };
 }
 
 const words = (value: string) => value.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -52,7 +53,7 @@ export function searchDocuments(documents: AgentSearchDocument[], query: string,
 		if (matched < Math.max(1, terms.length <= 2 ? terms.length : Math.ceil(terms.length * 0.6))) continue;
 		if (terms.length > 1 && (title.includes(phrase) || text.includes(phrase))) score += 8;
 		score *= matched / terms.length;
-		results.push({ url: doc.u, title: doc.t, type: doc.y, ...(doc.k ? { kind: doc.k } : {}), ...(doc.d ? { date: doc.d } : {}), ...(doc.g ? { tags: doc.g } : {}), excerpt: excerpt(doc.x, terms), score });
+		results.push({ url: doc.u, title: doc.t, type: doc.y, ...(doc.k ? { kind: doc.k } : {}), ...(doc.s ? { source: doc.s } : {}), ...(doc.d ? { date: doc.d } : {}), ...(doc.g ? { tags: doc.g } : {}), excerpt: excerpt(doc.x, terms), score });
 	}
 	return results.sort((a, b) => b.score - a.score || (b.date ?? '').localeCompare(a.date ?? '')).slice(0, Math.min(Math.max(options.limit ?? 8, 1), 20));
 }
@@ -127,7 +128,7 @@ export function findDocuments(documents: AgentSearchDocument[], options: FindOpt
 	if (query) {
 		// The ranked search stops at twenty; count every match so the total is true.
 		total = countMatches(pool, query, by_type);
-		results = searchDocuments(pool, query, { limit }).map(({ score: _score, excerpt, ...rest }) => ({ ...rest, text: excerpt }));
+		results = searchDocuments(pool, query, { limit }).map(({ score: _score, excerpt, source: _source, ...rest }) => ({ ...rest, text: excerpt }));
 	} else {
 		for (const doc of pool) by_type[doc.y] = (by_type[doc.y] ?? 0) + 1;
 		total = pool.length;

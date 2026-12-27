@@ -70,6 +70,41 @@ consolidated from two networks has both. `bun utils/tag-sources.ts --write` tags
 before this. `publicationRevision` leaves the source tag out, so tagging a post never sends its
 Webmentions again.
 
+## Are.na
+
+Casey's public Are.na profile is imported too (`pesos/arena.ts`), as far as it can be read by anyone:
+open and closed items, never private ones, whoever's token the request carries.
+
+| On Are.na | On the site |
+| --- | --- |
+| A block Casey made | A bookmark of its source, or of the block when it has none, dated by the block |
+| Someone else's block or channel Casey connected | A bookmark, dated by the connection |
+| Casey's own channel | A collection; `children` lists what Casey put in it, newest at the top |
+| A connection | `collected-in` on the item's post: h-cites with the channel's name, address and the time |
+
+`syndication` is the item's Are.na address and `pesos-source` is `arena:block:<id>` or
+`arena:channel:<id>`. An image block keeps its picture as `photo`; `featured` is a small copy that
+collections show. What other people add to Casey's channels is left out, and a group's channel is only
+named as where a block was put. Are.na has no list of the connections Casey makes in other people's
+channels, so those are not imported.
+
+Each run reads the newest hundred blocks and up to ten channels whose `updated_at` changed, works out
+what every post should say, and writes only what differs, at most 20 files. Connecting an old block
+changes its post and the collection rather than adding a post, and neither sends Webmentions again. A
+new bookmark is delivered like any other. A post already on the site keeps its title and words.
+
+- `PESOS_ARENA_SINCE`: items from before it are never created by the cron, so an old item can't arrive
+  as news. Unset, nothing is imported from Are.na.
+- `ARENA_CLIENT_ID`: the app Casey signs in to on `/account`, under Saves (`arena-oauth.ts`; PKCE, no
+  secret, scope `read`). Without it the import reads as a guest, at 30 requests a minute.
+
+`bun utils/import-arena.ts --root <content checkout>` is the backfill: everything the site has no post
+for, marked `_pesosArchive` (below). It counts first and writes with `--write`, copying pictures to the
+media bucket. It can be run again; a finished one has nothing to do.
+
+Site search has one result for an item: its post when there is one, else its Are.na address
+(`utils/arena-search.ts`). Both are the type `arena`.
+
 ## Imported URLs and migration
 
 New imports use the original social post ID as their slug, including likes and
@@ -125,6 +160,9 @@ Worker logs include `pesos_scan` counts, `pesos_scan_failed`, and
 checkpoints and allow other feeds to proceed. A missing/invalid Mastodon token
 therefore need not stop Bluesky. An unavailable historical Mastodon alias also
 pauses Mastodon feeds with their checkpoints intact while Bluesky continues.
+What each post says is kept in sixteen files (`private/pesos/index-shards/`, by the first letter of
+its blob hash), so a run doesn't read one per post; a new or changed post is read from GitHub once.
+
 Content index and delivery receipt reads use at most four concurrent operations;
 in-flight reads finish before a failed scan releases its lease. Credentials and upstream response bodies are
 never logged. Structured `pesos_stage` and `pesos_progress` events identify the

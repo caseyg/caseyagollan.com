@@ -334,6 +334,20 @@ test('renamed captured posts refresh cached paths and permalinks without importi
  expect(cached.properties['pesos-source']).toEqual(['mastodon:post:123']);
 });
 
+test('a later scan reads the index from its shards, not a file per post',async()=>{
+ const h = harness({existing:'---\ndate: 2020-01-01\n---\nExisting note'});
+ await processPesos(h.env,{fetcher:h.fetcher});
+ const shard = JSON.parse(h.files.get('private/pesos/index-shards/i.json')!.value);
+ expect(shard.initial.path).toBe('notes/2026-11-06-0.md');
+ const get = h.bucket.get.bind(h.bucket);
+ const reads: string[] = [];
+ h.bucket.get = (async(key:string)=>{reads.push(key);return get(key);}) as typeof h.bucket.get;
+ h.files.delete('private/pesos/lease.json');
+ await processPesos(h.env,{fetcher:h.fetcher});
+ expect(reads).toContain('private/pesos/index-shards/i.json');
+ expect(reads.filter(key=>key === 'private/pesos/index/initial.json')).toEqual([]);
+});
+
 test('Mastodon interactions require public visibility and an explicitly unlocked original author',()=>{
  for (const kind of ['like','post'] as const) for (const visibility of ['public','unlisted','private','direct',undefined]) for (const locked of [true,false,undefined]) {
   const original = {...mastodon,visibility,account:locked === undefined ? undefined : {locked}};

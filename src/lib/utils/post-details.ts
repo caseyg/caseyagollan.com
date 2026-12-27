@@ -180,6 +180,7 @@ function renderFacts(post: Post): string {
  for (const [key, verb] of ACTIVITIES) for (const value of p[key] ?? []) html += `<p>${key === 'read-of' ? READ_LABELS[text(p, 'read-status')] ?? verb : verb} ${citation(value, `u-${key}`)}</p>`;
  for (const value of p.exercise ?? []) html += exercise(value);
  if (p.children?.length) html += `<ul class="collection">${p.children.slice(0, 100).map(value => `<li>${citation(value, 'u-children').replace(/class="p-children h-cite"/, 'class="h-cite"')}</li>`).join('')}</ul>`;
+ if (p['collected-in']?.length) html += `<p>Collected in ${p['collected-in'].map(value => citation(value, 'u-collected-in')).join(', ')}</p>`;
  if (post.microformatType === 'h-recipe') {
   const facts = [text(p, 'yield') && `Makes <span class="p-yield">${escape(text(p, 'yield'))}</span>`, text(p, 'duration') && `Takes <data class="dt-duration" value="${escape(text(p, 'duration'))}">${escape(durationLabel(text(p, 'duration')))}</data>`].filter(Boolean);
   if (facts.length) html += `<p>${facts.join(' · ')}</p>`;

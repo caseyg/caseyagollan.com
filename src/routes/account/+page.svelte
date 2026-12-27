@@ -8,6 +8,7 @@
 	import { rememberOwner } from '$lib/owner';
 	import NewsletterSettings from '$lib/components/NewsletterSettings.svelte';
 	import BlueskySettings from '$lib/components/BlueskySettings.svelte';
+	import ArenaSettings from '$lib/components/ArenaSettings.svelte';
 	import MastodonSettings from '$lib/components/MastodonSettings.svelte';
 	import PostFormat from '$lib/components/account/PostFormat.svelte';
 	import DeliverySettings from '$lib/components/account/DeliverySettings.svelte';
@@ -225,6 +226,7 @@
 					<div id="sending"><DeliverySettings csrf={owner.csrf} /></div>
 					<div id="newsletter"><NewsletterSettings csrf={owner.csrf} /></div>
 				{:else if value === 'saves'}
+					<ArenaSettings csrf={owner.csrf} result={page.url.searchParams.get('arena')} message={page.url.searchParams.get('message')} />
 					<div id="sources"><SourceCache csrf={owner.csrf} /></div>
 					<div id="pictures"><PictureText csrf={owner.csrf} /></div>
 				{:else if value === 'security'}
