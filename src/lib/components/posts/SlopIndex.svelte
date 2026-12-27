@@ -5,7 +5,7 @@
 	import { aiLabel } from '$lib/authorship';
 	import ModelMark from '$lib/components/ModelMark.svelte';
 	import { Icon, ToggleChip } from '$lib/components/ui';
-	import { AI_CUTOFF, filterSlop, levelCounts, nameCounts, readChoice, SLOP_LEVELS, UNNAMED, writeChoice, type SlopChoice, type SlopItem } from '$lib/slop';
+	import { AI_CUTOFF, filterSlop, levelCounts, nameCounts, readChoice, SLOP_LEVELS, subjectName, UNNAMED, writeChoice, type SlopChoice, type SlopItem } from '$lib/slop';
 	import AiLevelIcon from './AiLevelIcon.svelte';
 	import type { ListPlace } from '$lib/components/ui';
 	import PostIndex from './PostIndex.svelte';
@@ -65,7 +65,7 @@
 				<ToggleChip
 					disabled={!count && !chosen(choice[row], name)}
 					bind:pressed={() => chosen(choice[row], name), (on) => choose({ ...choice, [row]: switched(choice[row], name, on) })}
-				>{#if name === UNNAMED}{unnamed}{:else}{#if row === 'providers'}<ModelMark by={name} />{/if}{name}{/if}<span class="count">{count}</span></ToggleChip>
+				>{#if name === UNNAMED}{unnamed}{:else}{#if row === 'providers'}<ModelMark by={name} />{/if}{row === 'about' ? subjectName(name) : name}{/if}<span class="count">{count}</span></ToggleChip>
 			{/each}
 		</div>
 	{/each}

@@ -199,5 +199,5 @@
 	.full time { width: 6.25rem; }
 	@media (max-width: 30rem) { .full time { width: 5.75rem; } }
 	.title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.note { flex: none; color: var(--text-muted); font-size: var(--fs-xs); white-space: nowrap; }
+	.note { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); font-size: var(--fs-xs); white-space: nowrap; }
 </style>
