@@ -21,6 +21,8 @@
 		label?: string;
 		/** A place left `undefined` has no square, such as the 30th of February. */
 		cells: (Cell | undefined)[];
+		/** A word or two at the end of the row. */
+		note?: string;
 	}
 
 	interface Props {
@@ -33,12 +35,17 @@
 		ticks?: { at: number; label: string }[];
 		/** What a value counts, said in the tooltip after it: "posts". Leave out to say no figure. */
 		unit?: string;
+		/** The row picked, counted from 0: its label stands out and the other rows step back. */
+		picked?: number;
+		/** Makes rows something to pick: each label is a button, and pressing a square with nowhere to go picks its row. */
+		onpick?: (row: number) => void;
 	}
 
-	let { title, label, rows, ticks = [], unit }: Props = $props();
+	let { title, label, rows, ticks = [], unit, picked, onpick }: Props = $props();
 
 	const columns = $derived(Math.max(1, ...rows.map((row) => row.cells.length)));
 	const labelled = $derived(rows.some((row) => row.label));
+	const noted = $derived(rows.some((row) => row.note));
 	const most = $derived(Math.max(1, ...rows.flatMap((row) => row.cells.map((cell) => cell?.value ?? 0))));
 	/** Four strengths of the ink; the square root keeps one post visible beside a busy day. */
 	const level = (value: number) => (value <= 0 ? 0 : Math.min(4, 1 + Math.floor(3 * Math.sqrt(value / most) + 0.0001)));
@@ -63,10 +70,19 @@
 		if (chosen) event.preventDefault();
 		chosen = false;
 	}
+	function pick(event: MouseEvent) {
+		const target = (event.target as HTMLElement).closest<HTMLElement>('[data-at]');
+		if (!onpick || !target || target instanceof HTMLAnchorElement) return;
+		onpick(+target.dataset.at!.split(':')[0]);
+	}
 	function step(event: KeyboardEvent) {
 		if (event.key === 'Escape') active = undefined;
 		if (event.key === 'Enter' && shown?.href) {
 			grid?.querySelector<HTMLAnchorElement>(`[data-at="${active!.row}:${active!.column}"]`)?.click();
+			return;
+		}
+		if (event.key === 'Enter' && active && onpick && event.target === grid) {
+			onpick(active.row);
 			return;
 		}
 		const moves: Record<string, [number, number]> = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] };
@@ -92,6 +108,7 @@
 		document.addEventListener('pointerdown', away);
 		return () => document.removeEventListener('pointerdown', away);
 	});
+	// Where the square being read is across the grid, as a share of the squares' own width.
 	const place = $derived(active ? ((active.column + 0.5) / columns) * 100 : 0);
 </script>
 
@@ -105,7 +122,7 @@
 -->
 <figure class="cell-grid">
 	{#if title}<figcaption>{title}</figcaption>{/if}
-	<div class="frame" class:labelled>
+	<div class="frame" class:labelled class:noted class:picking={picked !== undefined}>
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 		<div
 			class="grid"
@@ -117,20 +134,26 @@
 			onpointermove={point}
 			onpointerdown={point}
 			onpointerleave={leave}
+			onclick={pick}
 			onkeydown={step}
 			onblur={() => (active = undefined)}
 		>
 			{#each rows as row, r (r)}
-				{#if labelled}<span class="row-label" aria-hidden="true">{row.label ?? ''}</span>{/if}
+				{#if labelled && onpick}
+					<button type="button" class="row-label" class:picked={picked === r} aria-pressed={picked === r} onclick={() => onpick(r)}>{row.label ?? ''}</button>
+				{:else if labelled}
+					<span class="row-label" aria-hidden="true">{row.label ?? ''}</span>
+				{/if}
 				{#each Array.from({ length: columns }, (_, c) => row.cells[c]) as cell, c (c)}
 					{#if !cell}
 						<span class="none"></span>
 					{:else if cell.href}
-						<a class="cell level-{level(cell.value)}" class:hollow={cell.hollow} class:ringed={cell.ringed} class:active={active?.row === r && active?.column === c} href={cell.href} tabindex="-1" aria-hidden="true" data-at="{r}:{c}" onclick={go}></a>
+						<a class="cell level-{level(cell.value)}" class:hollow={cell.hollow} class:ringed={cell.ringed} class:back={picked !== undefined && picked !== r} class:active={active?.row === r && active?.column === c} href={cell.href} tabindex="-1" aria-hidden="true" data-at="{r}:{c}" onclick={go}></a>
 					{:else}
-						<span class="cell level-{level(cell.value)}" class:hollow={cell.hollow} class:ringed={cell.ringed} class:active={active?.row === r && active?.column === c} data-at="{r}:{c}"></span>
+						<span class="cell level-{level(cell.value)}" class:hollow={cell.hollow} class:ringed={cell.ringed} class:back={picked !== undefined && picked !== r} class:pickable={!!onpick} class:active={active?.row === r && active?.column === c} data-at="{r}:{c}"></span>
 					{/if}
 				{/each}
+				{#if noted}<span class="row-note">{row.note ?? ''}</span>{/if}
 			{/each}
 			{#if shown && active}
 				<div class="tip" use:roomAbove={active} style:--above="{100 - (100 * active.row) / rows.length}%" style:--below="{(100 * (active.row + 1)) / rows.length}%" style:left={place > 50 ? undefined : `${place}%`} style:right={place > 50 ? `${100 - place}%` : undefined}>
@@ -189,6 +212,55 @@
 
 	.frame:not(.labelled) .grid {
 		grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+	}
+
+	.frame.noted .grid {
+		grid-template-columns: var(--label, 0) repeat(var(--columns), minmax(0, 1fr)) minmax(0, var(--note, 4.75rem));
+	}
+
+	.row-note {
+		align-self: center;
+		overflow: hidden;
+		padding-inline-start: var(--space-2);
+		color: var(--text-secondary);
+		font-size: var(--fs-2xs);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	button.row-label {
+		padding: 0;
+		border: 0;
+		background: none;
+		font: inherit;
+		font-size: var(--fs-2xs);
+		font-variant-numeric: tabular-nums;
+		text-align: start;
+		cursor: pointer;
+	}
+
+	button.row-label:hover,
+	button.row-label.picked {
+		color: var(--text-primary);
+	}
+
+	button.row-label.picked {
+		font-weight: var(--fw-semibold, 600);
+	}
+
+	button.row-label:focus-visible {
+		outline: var(--focus-ring);
+		outline-offset: 1px;
+		border-radius: 2px;
+	}
+
+	.cell.pickable {
+		cursor: pointer;
+	}
+
+	/* Rows not picked step back, so the picked one reads as the year in hand. */
+	.cell.back {
+		opacity: 0.45;
 	}
 
 	.grid:focus-visible {

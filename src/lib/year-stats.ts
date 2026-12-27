@@ -26,6 +26,8 @@ export interface GridRow {
 	label?: string;
 	/** Places with no square (the 30th of February) are left empty. */
 	cells: (GridCell | undefined)[];
+	/** A word or two at the end of the row, such as the word that was the month's. */
+	note?: string;
 }
 
 /** One measure of a year set against the same stretch of the year before. */
@@ -44,9 +46,15 @@ export interface YearStats {
 	lengths: { buckets: ChartBucket[]; figures: StatRow[] };
 	/** Against the year before, over the same stretch: undefined for the first year. */
 	compare?: { then: number; through?: string; rows: CompareRow[] };
-	words?: YearWords & { monthRows: StatRow[] };
+	/** Where the year's posts were first posted: this site, or a network they were brought back from. */
+	from: { label: string; value: number }[];
+	/** Whose words the year's are, where an AI wrote any: Casey's and an AI's. */
+	whose?: StatRow[];
+	words?: YearWords;
+	/** Habits of the year's writing: questions, asides, held letters, capitals. */
+	voice: StatRow[];
 	biggest?: { label: string; href: string; count: number; rows: (Pick<WritingRow, 'label' | 'href' | 'icon'> & { value: number })[] };
-	pictures?: { rows: GridRow[]; figures: StatRow[] };
+	pictures?: { rows: GridRow[]; figures: StatRow[]; seen: [string, number][] };
 	/** Sites the year's posts link to, most first: there only where the data names them, which is for the owner alone. */
 	sites: { label: string; href: string; value: number }[];
 }
@@ -68,7 +76,68 @@ const longDay = (day: string) => {
 };
 const dayHref = (day: string) => `/${day.replaceAll('-', '/')}/`;
 const hourName = (hour: number) => (hour === 0 ? 'midnight' : hour === 12 ? 'noon' : hour < 12 ? `${hour} AM` : `${hour - 12} PM`);
+/** "9:41 PM" */
+const clock = (minutes: number) => `${Math.floor(minutes / 60) % 12 || 12}:${String(minutes % 60).padStart(2, '0')} ${minutes < 720 ? 'AM' : 'PM'}`;
 const iconOf = (entry: StatEntry) => POST_TYPE_EMOJI[(entry.q ? 'quotation' : entry.t) as keyof typeof POST_TYPE_EMOJI];
+
+/** Posts made within this many minutes of the one before are one sitting. */
+const SITTING = 30;
+const FROM: [StatEntry['f'], string][] = [[undefined, 'This site'], ['b', 'Bluesky'], ['m', 'Mastodon'], ['t', 'Twitter']];
+/** A cloud of what the pictures show needs this many words to say anything. */
+const SEEN_LEAST = 8;
+
+export interface YearsOverview {
+	/** A row per year from the first to this one, a square per week: years with nothing are rows too. */
+	rows: (GridRow & { year: number })[];
+	figures: StatRow[];
+}
+
+/** Every year at once, a square per week: where the posting was, and where it stopped. */
+export function yearsOverview(data: StatsData, now: Date = new Date()): YearsOverview {
+	const today = iso(utc(now.getFullYear(), now.getMonth(), now.getDate()));
+	const own = data.entries.filter((entry) => isOwn(entry) && entry.d <= today).sort((a, b) => a.d.localeCompare(b.d));
+	if (!own.length) return { rows: [], figures: [] };
+	const first = +own[0].d.slice(0, 4);
+	const last = +today.slice(0, 4);
+	const weekOf = (day: string) => Math.min(52, Math.floor((Date.parse(day) - Date.parse(`${day.slice(0, 4)}-01-01`)) / DAY / 7));
+	const weeks = new Map<string, StatEntry[]>();
+	const counts = new Map<number, number>();
+	for (const entry of own) {
+		const key = `${entry.d.slice(0, 4)}:${weekOf(entry.d)}`;
+		weeks.set(key, [...(weeks.get(key) ?? []), entry]);
+		counts.set(+entry.d.slice(0, 4), (counts.get(+entry.d.slice(0, 4)) ?? 0) + 1);
+	}
+	const rows = Array.from({ length: last - first + 1 }, (_, at) => {
+		const year = first + at;
+		return {
+			year,
+			label: String(year),
+			cells: Array.from({ length: 53 }, (_, week): GridCell | undefined => {
+				const start = iso(new Date(Date.parse(`${year}-01-01`) + week * 7 * DAY));
+				if (+start.slice(0, 4) !== year) return undefined;
+				const posts = weeks.get(`${year}:${week}`) ?? [];
+				return { value: posts.length, label: `Week of ${shortDay(start)}, ${year}`, ...(posts.length ? { tip: bucketTip(posts) } : {}), ...(start > today ? { hollow: true } : {}) };
+			})
+		};
+	});
+	// The longest time with nothing posted, between two posts.
+	let quiet = { length: 0, from: '', to: '' };
+	for (let at = 1; at < own.length; at++) {
+		const length = Math.round((Date.parse(own[at].d) - Date.parse(own[at - 1].d)) / DAY);
+		if (length > quiet.length) quiet = { length, from: own[at - 1].d, to: own[at].d };
+	}
+	const busiest = [...counts].reduce((most, year) => (year[1] > most[1] ? year : most));
+	const full = (day: string) => `${shortDay(day)}, ${day.slice(0, 4)}`;
+	return {
+		rows,
+		figures: [
+			{ label: 'First post', values: [full(own[0].d)] },
+			{ label: 'Busiest year', values: [`${busiest[0]}`] },
+			{ label: plural(busiest[1], 'post'), indent: true, values: [''] },
+			...(quiet.length > 30 ? [{ label: 'Longest quiet', values: [plural(quiet.length, 'day')] }, { label: `${full(quiet.from)} – ${full(quiet.to)}`, indent: true, values: [''] }] : [])
+		]
+	};
+}
 
 /** The years that have posts of Casey's own, newest first. */
 export function statYears(data: StatsData): number[] {
@@ -111,8 +180,10 @@ export function yearStats(data: StatsData, year: number, now: Date = new Date())
 	for (const entry of own) byDay.set(entry.d, [...(byDay.get(entry.d) ?? []), entry]);
 
 	// The days: a row per month, a square per day, and the longest run and the longest break.
+	const yearWords = data.words?.[String(year)];
 	const days: GridRow[] = MONTHS.map((month, index) => ({
 		label: month.slice(0, 3),
+		...(yearWords?.months[index] ? { note: yearWords.months[index]! } : {}),
 		cells: Array.from({ length: 31 }, (_, at) => {
 			const date = utc(year, index, at + 1);
 			if (date.getUTCMonth() !== index) return undefined;
@@ -149,8 +220,9 @@ export function yearStats(data: StatsData, year: number, now: Date = new Date())
 	// The hours of the week: a row per weekday from Monday, a square per hour.
 	const timed = own.filter((entry) => entry.u !== undefined);
 	const weekday = (entry: StatEntry) => (utc(+entry.d.slice(0, 4), +entry.d.slice(5, 7) - 1, +entry.d.slice(8, 10)).getUTCDay() + 6) % 7;
+	const hourOf = (entry: StatEntry) => Math.min(23, Math.floor(entry.u! / 60));
 	const slots = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => [] as StatEntry[]));
-	for (const entry of timed) slots[weekday(entry)][entry.u!].push(entry);
+	for (const entry of timed) slots[weekday(entry)][hourOf(entry)].push(entry);
 	const busiest = slots.flatMap((hours, day) => hours.map((list, hour) => ({ day, hour, count: list.length }))).reduce((most, slot) => (slot.count > most.count ? slot : most), { day: 0, hour: 0, count: 0 });
 	const hours: GridRow[] = WEEKDAYS.map((name, day) => ({
 		label: name.slice(0, 3),
@@ -162,10 +234,18 @@ export function yearStats(data: StatsData, year: number, now: Date = new Date())
 		}))
 	}));
 	const partOf = (hour: number) => PARTS.find(({ from, to }) => hour >= from && hour < to)!;
+	// Sittings: posts that each came within half an hour of the one before, the same day.
+	let sitting = { count: 0, day: '', at: 0 };
+	let going = { count: 0, day: '', at: 0, last: 0 };
+	for (const entry of [...timed].sort((a, b) => a.d.localeCompare(b.d) || a.u! - b.u!)) {
+		going = going.day === entry.d && entry.u! - going.last <= SITTING ? { ...going, count: going.count + 1, last: entry.u! } : { count: 1, day: entry.d, at: entry.u!, last: entry.u! };
+		if (going.count > sitting.count) sitting = { count: going.count, day: going.day, at: going.at };
+	}
 	const hourFigures: StatRow[] = timed.length
 		? [
 				...(busiest.count ? [{ label: 'Busiest hour', values: [`${WEEKDAYS[busiest.day].slice(0, 3)} ${hourName(busiest.hour)}`] }] : []),
-				...PARTS.map((part, index) => ({ label: part.label, gap: index === 0, values: [share(timed.filter((entry) => partOf(entry.u!) === part).length, timed.length)] }))
+				...(sitting.count > 1 ? [{ label: 'Most in one sitting', values: [plural(sitting.count, 'post')] }, { label: `${shortDay(sitting.day)}, from ${clock(sitting.at)}`, indent: true, values: [''] }] : []),
+				...PARTS.map((part, index) => ({ label: part.label, gap: index === 0, values: [share(timed.filter((entry) => partOf(hourOf(entry)) === part).length, timed.length)] }))
 			]
 		: [];
 
@@ -215,11 +295,32 @@ export function yearStats(data: StatsData, year: number, now: Date = new Date())
 			}
 		: undefined;
 
-	// The words, from the build.
-	const yearWords = data.words?.[String(year)];
-	const words = yearWords
-		? { ...yearWords, monthRows: yearWords.months.flatMap((word, index) => (word ? [{ label: MONTHS[index], values: [word] }] : [])) }
+	// Where the posts were first posted.
+	const from = FROM.map(([mark, label]) => ({ label, value: own.filter((entry) => entry.f === mark).length })).filter(({ value }) => value);
+
+	// Whose words: Casey's, and an AI's where it wrote any.
+	const total = own.reduce((sum, entry) => sum + entry.w, 0);
+	const ai = own.reduce((sum, entry) => sum + (entry.r ?? 0), 0);
+	const whose: StatRow[] | undefined = ai
+		? [
+				{ label: 'Casey', values: [number(total - ai), share(total - ai, total)] },
+				{ label: 'AI', values: [number(ai), share(ai, total)] },
+				{ label: 'Posts with an AI’s words', gap: true, values: [number(own.filter((entry) => entry.r).length), share(own.filter((entry) => entry.r).length, own.length)] }
+			]
 		: undefined;
+
+	// The words and the habits of the writing, from the build.
+	const words = yearWords;
+	const list = (some: string[]): StatRow[] => (some.length ? [{ label: some.join(', '), indent: true, values: [''] }] : []);
+	const voice: StatRow[] = yearWords
+		? [
+				...(yearWords.asked ? [{ label: 'Questions asked', values: [number(yearWords.asked)] }] : []),
+				...(yearWords.asides ? [{ label: 'Asides (in parentheses)', values: [number(yearWords.asides)] }] : []),
+				...(yearWords.doubled ? [{ label: 'Marks doubled?? or more!!', values: [number(yearWords.doubled)] }] : []),
+				...(yearWords.stretched[0] ? [{ label: 'Letters helllld', values: [number(yearWords.stretched[0])] }, ...list(yearWords.stretched[1])] : []),
+				...(yearWords.shouted[0] ? [{ label: 'Words in CAPITALS', values: [number(yearWords.shouted[0])] }, ...list(yearWords.shouted[1])] : [])
+			]
+		: [];
 
 	// The busiest day.
 	const top = [...byDay].reduce<[string, StatEntry[]] | undefined>((most, day) => (!most || day[1].length > most[1].length ? day : most), undefined);
@@ -245,6 +346,7 @@ export function yearStats(data: StatsData, year: number, now: Date = new Date())
 				rows: Array.from({ length: Math.ceil(squares.length / PICTURES_A_ROW) }, (_, row) => ({
 					cells: Array.from({ length: PICTURES_A_ROW }, (_, at) => squares[row * PICTURES_A_ROW + at])
 				})),
+				seen: (yearWords?.seen.length ?? 0) >= SEEN_LEAST ? yearWords!.seen : [],
 				figures: [
 					{ label: 'Pictures', values: [number(squares.length)] },
 					{ label: 'Described', values: [`${number(described)} (${share(described, squares.length)})`] }
@@ -267,7 +369,10 @@ export function yearStats(data: StatsData, year: number, now: Date = new Date())
 		hours: { rows: hours, ticks: [0, 6, 12, 18].map((at) => ({ at, label: at === 0 ? '12a' : at === 12 ? '12p' : at < 12 ? `${at}a` : `${at - 12}p` })), figures: hourFigures },
 		lengths,
 		compare,
+		from,
+		whose,
 		words,
+		voice,
 		biggest,
 		pictures,
 		sites

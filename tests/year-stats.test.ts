@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { withoutPeople, type StatEntry, type StatsData } from '../src/lib/post-stats';
 import { statsData } from '../src/lib/server/post-stats';
 import { yearWords } from '../src/lib/server/year-words';
-import { statYears, yearStats } from '../src/lib/year-stats';
+import { statYears, yearsOverview, yearStats } from '../src/lib/year-stats';
 import type { Post } from '../src/lib/posts-types';
 
 const NOW = new Date(2026, 11, 5);
@@ -32,10 +32,41 @@ describe('year stats', () => {
 
 	test('the hours of the week, by the clock where each post was made', () => {
 		// December 6, 2026 is a Sunday.
-		const stats = yearStats(data([entry('2026-12-06', 'note', { u: 23 }), entry('2026-11-29', 'note', { u: 23 }), entry('2026-11-30', 'note', { u: 9 })]), 2026, new Date(2026, 11, 27));
+		const stats = yearStats(data([entry('2026-12-06', 'note', { u: 23 * 60 + 5 }), entry('2026-11-29', 'note', { u: 23 * 60 + 50 }), entry('2026-11-30', 'note', { u: 9 * 60 })]), 2026, new Date(2026, 11, 27));
 		expect(stats.hours.rows[6].cells[23]).toMatchObject({ value: 2, ringed: true });
 		expect(stats.hours.rows[0].cells[9]?.value).toBe(1);
 		expect(stats.hours.figures[0]).toEqual({ label: 'Busiest hour', values: ['Sun 11 PM'] });
+	});
+
+	test('the most posts in one sitting: each within half an hour of the one before', () => {
+		const stats = yearStats(
+			data([entry('2026-03-01', 'note', { u: 600 }), entry('2026-03-01', 'note', { u: 620 }), entry('2026-03-01', 'note', { u: 649 }), entry('2026-03-01', 'note', { u: 700 }), entry('2026-03-02', 'note', { u: 5 })]),
+			2026,
+			NOW
+		);
+		const at = stats.hours.figures.findIndex((row) => row.label === 'Most in one sitting');
+		expect(stats.hours.figures[at].values).toEqual(['3 posts']);
+		expect(stats.hours.figures[at + 1].label).toBe('Mar 1, from 10:00 AM');
+	});
+
+	test('where the posts were first posted, and whose words they are', () => {
+		const stats = yearStats(data([entry('2026-01-01', 'note', { w: 60 }), entry('2026-01-02', 'note', { w: 20, f: 'b' }), entry('2026-01-03', 'article', { w: 120, r: 50 }), entry('2026-01-04', 'like', { s: 1, f: 'm' })]), 2026, NOW);
+		expect(stats.from).toEqual([{ label: 'This site', value: 2 }, { label: 'Bluesky', value: 1 }]);
+		expect(stats.whose?.slice(0, 2)).toEqual([{ label: 'Casey', values: ['150', '75%'] }, { label: 'AI', values: ['50', '25%'] }]);
+		expect(yearStats(data([entry('2026-01-01', 'note', { w: 60 })]), 2026, NOW).whose).toBeUndefined();
+	});
+
+	test('every year at once, a square per week, with the longest quiet', () => {
+		const { rows, figures } = yearsOverview(data([entry('2023-01-03', 'note'), entry('2023-01-05', 'note'), entry('2025-06-01', 'note'), entry('2026-12-01', 'note'), entry('2024-02-02', 'like', { s: 1 })]), NOW);
+		expect(rows.map((row) => row.year)).toEqual([2023, 2024, 2025, 2026]);
+		expect(rows[0].cells[0]).toMatchObject({ value: 2, label: 'Week of Jan 1, 2023' });
+		// A year with nothing of Casey's own is still a row.
+		expect(rows[1].cells.every((cell) => !cell?.value)).toBe(true);
+		// Weeks after today are still to come.
+		expect(rows[3].cells[50]?.hollow).toBe(true);
+		const at = figures.findIndex((row) => row.label === 'Longest quiet');
+		expect(figures[at].values).toEqual(['878 days']);
+		expect(figures[at + 1].label).toBe('Jan 5, 2023 – Jun 1, 2025');
 	});
 
 	test('lengths sort posts by words, with the middle post’s', () => {
@@ -96,6 +127,46 @@ describe('year words', () => {
 		expect(words.onceSome).toContain('growing');
 	});
 
+	test('only Casey’s own words: nothing an AI wrote, nothing quoted', () => {
+		const words = yearWords([
+			post({ content: 'Lighthouse lighthouse. <ai by="Claude">Sprocket sprocket sprocket.</ai>\n\n> Marmalade marmalade, said someone else.' }),
+			post({ content: 'Gasket gasket gasket.', properties: { 'ai-attribution': ['AIA EAI v1.0'] } })
+		])['2026'];
+		expect(words.top).toEqual([['lighthouse', 2]]);
+	});
+
+	test('the words that are this year’s, and the ones new to it', () => {
+		const words = yearWords([
+			post({ date: '2025-03-01T10:00:00-05:00', content: 'Website website website notes notes. Garden.' }),
+			post({ date: '2026-03-01T10:00:00-05:00', content: 'Website website notes. Tablet tablet tablet tablet. Garden garden.' })
+		]);
+		// "website" is every year's; "tablet" is this one's alone.
+		expect(words['2026'].top[0]).toEqual(['tablet', 4]);
+		expect(words['2026'].top.map(([word]) => word)).not.toContain('website');
+		expect(words['2026'].fresh).toEqual(['tablet']);
+		expect(words['2025'].fresh).toEqual([]);
+	});
+
+	test('questions, with their posts, and the habits of the writing', () => {
+		const words = yearWords([
+			post({ date: '2026-03-01T10:00:00-05:00', content: 'It was soooo quiet (which I liked). Is anybody else keeping a paper calendar?? I LOVE it and love it. NASA agrees.' }),
+			post({ date: '2026-04-01T10:00:00-05:00', content: 'What?? Really?' })
+		])['2026'];
+		expect(words.asked).toBe(1);
+		expect(words.questions).toEqual([['Is anybody else keeping a paper calendar??', '/2026/03/01/s/']]);
+		expect(words.asides).toBe(1);
+		expect(words.doubled).toBe(2);
+		expect(words.stretched).toEqual([1, ['soooo']]);
+		// "LOVE" is also written small, so it is shouted; "NASA" never is, so it is a name.
+		expect(words.shouted).toEqual([1, ['LOVE']]);
+	});
+
+	test('what the pictures show, from their descriptions', () => {
+		const photo = (alt: string) => post({ type: 'photo', photo: [{ url: 'a.jpg', alt }] });
+		const words = yearWords([photo('A window at night'), photo('A window and a table'), photo('Window showing a street')])['2026'];
+		expect(words.seen).toEqual([['window', 3]]);
+	});
+
 	test('rides with the stats, the public page included, from Casey’s own posts only', () => {
 		const full = statsData([post({ content: 'Sourdough sourdough' }), post({ type: 'like', content: 'Liked words liked words', properties: { 'like-of': ['https://example.com/x'] } })]);
 		expect(full.words?.['2026'].top).toEqual([['sourdough', 2]]);
@@ -104,6 +175,6 @@ describe('year words', () => {
 
 	test('notes the hour and the pictures described', () => {
 		const [one] = statsData([post({ date: '2026-12-01T23:15:00-05:00', type: 'photo', photo: [{ url: 'a.jpg', alt: 'A dog' }, { url: 'b.jpg' }] })]).entries;
-		expect(one).toMatchObject({ u: 23, i: 2, x: 1 });
+		expect(one).toMatchObject({ u: 23 * 60 + 15, i: 2, x: 1 });
 	});
 });

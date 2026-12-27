@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { BarChart, BarList, CellGrid, CompareBars, Heading, SegmentedPill, StatTable, WordCloud } from '$lib/components/ui';
+	import { BarChart, BarList, CellGrid, CompareBars, Heading, LineList, StatTable, WordCloud } from '$lib/components/ui';
 	import type { StatsData } from '$lib/post-stats';
-	import { statYears, yearStats } from '$lib/year-stats';
+	import { statYears, yearsOverview, yearStats } from '$lib/year-stats';
 
 	interface Props {
 		/** One small entry per public post, and the words of each year. */
@@ -15,32 +15,37 @@
 	let { data, now = new Date(), year: start }: Props = $props();
 
 	const years = $derived(statYears(data));
-	let picked = $state<string | undefined>();
-	const year = $derived(+(picked ?? start ?? years[0] ?? now.getFullYear()));
+	const overview = $derived(yearsOverview(data, now));
+	let picked = $state<number | undefined>();
+	const year = $derived(picked ?? start ?? years[0] ?? now.getFullYear());
 	const stats = $derived(yearStats(data, year, now));
 	const EMOJI = 8;
+	const QUESTIONS = 12;
+	const figure = (n: number) => n.toLocaleString('en-US');
 </script>
 
 <!--
-	One year of Casey's own posts read several ways, the year picked above them: its days, the hours
-	of its weeks, how long its posts ran, the same stretch of the year before, its words, its busiest
-	day, its pictures and, for the owner, the sites it linked. Likes and reposts count only in the
-	comparison with the year before, on rows of their own.
+	Casey's own posts a year at a time. Every year is first drawn at once, a row each and a square per
+	week, which is also how a year is picked (its label, or any of its squares). The year in hand is
+	then read several ways: its days with the word that was each month's, the hours of its weeks and
+	its longest sitting, where its posts were first posted, how long they ran, the same stretch of the
+	year before, whose words they are where an AI wrote some, the words that were this year's and no
+	other's, habits of the writing, the questions it asked, what its pictures show, its busiest day
+	and, for the owner, the sites it linked. Words, habits and questions are read from Casey's own
+	words only. Likes and reposts count only in the comparison, on rows of their own.
 -->
 {#if years.length}
 <section class="year-stats" aria-labelledby="year-stats-heading">
-	<div class="head">
-		<Heading id="year-stats-heading">Year</Heading>
-		{#if years.length > 1}
-			<div class="years">
-				<SegmentedPill label="Year" size="md" tone="quiet" segments={years.map((one) => ({ value: String(one), label: String(one) }))} value={String(year)} onValueChange={(value) => (picked = value)} />
-			</div>
-		{/if}
+	<Heading id="year-stats-heading">Years</Heading>
+	<div class="overview">
+		<CellGrid label="Posts each week of every year" rows={overview.rows} unit="posts" picked={overview.rows.findIndex((row) => row.year === year)} onpick={(row) => (picked = overview.rows[row].year)} />
+		<StatTable label="All the years" rows={overview.figures} />
 	</div>
+	<Heading id="year-in-hand" level={3}>{year}</Heading>
 	<div class="layers">
 		<section aria-labelledby="year-days">
 			<Heading id="year-days" level={3} size="subtitle">Days</Heading>
-			<CellGrid label="Posts each day of {year}" rows={stats.days.rows} unit="posts" />
+			<CellGrid label="Posts each day of {year}, with the word of each month" rows={stats.days.rows} unit="posts" />
 			<StatTable label="Days of {year}" rows={stats.days.figures} />
 		</section>
 		<section aria-labelledby="year-hours">
@@ -48,6 +53,46 @@
 			<CellGrid label="Posts by hour of the week in {year}" rows={stats.hours.rows} ticks={stats.hours.ticks} unit="posts" />
 			{#if stats.hours.figures.length}<StatTable label="Hours of {year}" rows={stats.hours.figures} />{/if}
 		</section>
+		{#if stats.words?.top.length}
+			<section aria-labelledby="year-words">
+				<Heading id="year-words" level={3} size="subtitle">Words of {year}</Heading>
+				<WordCloud label="Words that were {year}'s more than any other year's" words={stats.words.top.map(([text, count]) => ({ text, count }))} />
+				<StatTable
+					label="Words of {year}"
+					rows={[
+						...(stats.words.fresh.length ? [{ label: 'New this year', values: [''] }, { label: stats.words.fresh.join(', '), indent: true, values: [''] }] : []),
+						{ label: 'Different words', gap: stats.words.fresh.length > 0, values: [figure(stats.words.distinct)] },
+						{ label: 'Used once', values: [figure(stats.words.once)] },
+						...(stats.words.onceSome.length ? [{ label: stats.words.onceSome.join(', '), indent: true, values: [''] }] : []),
+						...(stats.words.emoji.length ? [{ label: 'Emoji', gap: true, values: [stats.words.emoji.slice(0, EMOJI).map(([emoji, count]) => (count > 1 ? `${emoji} ${count}` : emoji)).join('  ')] }] : [])
+					]}
+				/>
+			</section>
+		{/if}
+		{#if stats.voice.length}
+			<section aria-labelledby="year-voice">
+				<Heading id="year-voice" level={3} size="subtitle">Voice</Heading>
+				<StatTable label="Habits of the writing in {year}" rows={stats.voice} />
+			</section>
+		{/if}
+		{#if stats.words?.questions.length}
+			<section aria-labelledby="year-questions">
+				<Heading id="year-questions" level={3} size="subtitle">Questions</Heading>
+				<LineList label="Questions asked in {year}" lines={stats.words.questions.slice(0, QUESTIONS).map(([text, href]) => ({ text, href }))} />
+			</section>
+		{/if}
+		{#if stats.whose}
+			<section aria-labelledby="year-whose">
+				<Heading id="year-whose" level={3} size="subtitle">Whose words</Heading>
+				<StatTable label="Whose words the posts of {year} are" columns={['Words', '']} rows={stats.whose} />
+			</section>
+		{/if}
+		{#if stats.from.length > 1}
+			<section aria-labelledby="year-from">
+				<Heading id="year-from" level={3} size="subtitle">First posted on</Heading>
+				<BarList label="Where the posts of {year} were first posted" unit="posts" rows={stats.from} />
+			</section>
+		{/if}
 		<section aria-labelledby="year-lengths">
 			<Heading id="year-lengths" level={3} size="subtitle">Lengths</Heading>
 			<BarChart title="Posts by words" buckets={stats.lengths.buckets} />
@@ -59,39 +104,19 @@
 				<CompareBars label="{year} against {stats.compare.then}" nowLabel={String(year)} thenLabel={String(stats.compare.then)} rows={stats.compare.rows} />
 			</section>
 		{/if}
-		{#if stats.words?.top.length}
-			<section aria-labelledby="year-words">
-				<Heading id="year-words" level={3} size="subtitle">Words</Heading>
-				<WordCloud label="Words used most in {year}" words={stats.words.top.map(([text, count]) => ({ text, count }))} />
-				<StatTable
-					label="Words of {year}"
-					rows={[
-						{ label: 'Different words', values: [stats.words.distinct.toLocaleString('en-US')] },
-						{ label: 'Used once', values: [stats.words.once.toLocaleString('en-US')] },
-						...(stats.words.onceSome.length ? [{ label: stats.words.onceSome.join(', '), indent: true, values: [''] }] : []),
-						...(stats.words.emoji.length ? [{ label: 'Emoji', gap: true, values: [stats.words.emoji.slice(0, EMOJI).map(([emoji, count]) => (count > 1 ? `${emoji} ${count}` : emoji)).join('  ')] }] : [])
-					]}
-				/>
-			</section>
-		{/if}
-		{#if stats.words?.monthRows.length}
-			<section aria-labelledby="year-month-words">
-				<Heading id="year-month-words" level={3} size="subtitle">A word for each month</Heading>
-				<StatTable label="The word of each month of {year}" rows={stats.words.monthRows} />
+		{#if stats.pictures}
+			<section aria-labelledby="year-pictures">
+				<Heading id="year-pictures" level={3} size="subtitle">Pictures</Heading>
+				{#if stats.pictures.seen.length}<WordCloud label="What the pictures of {year} show, by their descriptions" words={stats.pictures.seen.map(([text, count]) => ({ text, count }))} />{/if}
+				<CellGrid label="Pictures of {year} in order, filled where described" rows={stats.pictures.rows} />
+				<StatTable label="Pictures of {year}" rows={stats.pictures.figures} />
 			</section>
 		{/if}
 		{#if stats.biggest}
 			<section aria-labelledby="year-biggest">
 				<Heading id="year-biggest" level={3} size="subtitle">Busiest day: <a href={stats.biggest.href}>{stats.biggest.label}</a></Heading>
-				<StatTable label="The busiest day of {year}" rows={[{ label: 'Posts', values: [stats.biggest.count.toLocaleString('en-US')] }]} />
+				<StatTable label="The busiest day of {year}" rows={[{ label: 'Posts', values: [figure(stats.biggest.count)] }]} />
 				<BarList label="Posts of {stats.biggest.label} by words" unit="words" rows={stats.biggest.rows} />
-			</section>
-		{/if}
-		{#if stats.pictures}
-			<section aria-labelledby="year-pictures">
-				<Heading id="year-pictures" level={3} size="subtitle">Pictures described</Heading>
-				<CellGrid label="Pictures of {year} in order, filled where described" rows={stats.pictures.rows} />
-				<StatTable label="Pictures of {year}" rows={stats.pictures.figures} />
 			</section>
 		{/if}
 		{#if stats.sites.length}
@@ -113,19 +138,18 @@
 		border-top: 1px solid var(--border);
 	}
 
-	.head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-3) var(--space-5);
+	/* Every year at once beside what they add up to; the figures go under on a narrow page. */
+	.overview {
+		display: grid;
+		grid-template-columns: minmax(0, 44rem) minmax(14rem, 20rem);
+		align-items: start;
+		gap: var(--space-5) var(--space-7);
 	}
 
-	/* Years past the width of a phone scroll sideways. */
-	.years {
-		min-width: 0;
-		max-width: 100%;
-		overflow-x: auto;
-		scrollbar-width: none;
+	@media (max-width: 60rem) {
+		.overview {
+			grid-template-columns: minmax(0, 1fr);
+		}
 	}
 
 	.layers {

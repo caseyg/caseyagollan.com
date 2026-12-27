@@ -39,6 +39,7 @@ export { default as BarChart } from './BarChart.svelte';
 export { default as ChartTip } from './ChartTip.svelte';
 export { default as BarList } from './BarList.svelte';
 export { default as CellGrid } from './CellGrid.svelte';
+export { default as LineList } from './LineList.svelte';
 export { default as CompareBars } from './CompareBars.svelte';
 export { default as WordCloud } from './WordCloud.svelte';
 export { default as StatTable } from './StatTable.svelte';

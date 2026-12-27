@@ -20,8 +20,12 @@ export interface StatEntry {
 	q?: 1;
 	/** Carries a picture or a video. */
 	p?: 1;
-	/** The hour of the day it was posted, 0 to 23, by the clock where it was posted. */
+	/** When in the day Casey posted it: minutes after midnight, by the clock where it was posted. */
 	u?: number;
+	/** Of its words (`w`), how many an AI wrote: all of a post stated as entirely an AI's, else its runs marked `<ai>`. */
+	r?: number;
+	/** Where Casey first posted it, when not on this site: `t` Twitter, `m` Mastodon, `b` Bluesky. */
+	f?: 't' | 'm' | 'b';
 	/** Pictures it carries, and how many of them are described in alt text. */
 	i?: number;
 	x?: number;
@@ -53,10 +57,16 @@ export interface StatsData {
 	words?: Record<string, YearWords>;
 }
 
-/** The words of one year of Casey's own posts. Common words (the, and, with) are left out. */
+/**
+ * What one year of Casey's own posts says. Casey's own words only: nothing an AI wrote (a post stated
+ * as entirely an AI's, a run marked `<ai>`) and nothing quoted from someone else. Common words (the,
+ * and, with) are left out.
+ */
 export interface YearWords {
-	/** The words used most, most first, with how often. */
+	/** The words that are this year's: used more than Casey's other years would predict. Most used first, with how often. */
 	top: [string, number][];
+	/** Words used this year and in no year before it, most used first. */
+	fresh: string[];
 	/** The word that belongs to each month, January first: used there more than anywhere else in the year. */
 	months: (string | null)[];
 	/** Different words used. */
@@ -67,6 +77,19 @@ export interface YearWords {
 	onceSome: string[];
 	/** Emoji, most used first, with how often. */
 	emoji: [string, number][];
+	/** Questions asked, and the newest of them: each with its post's address. */
+	asked: number;
+	questions: [string, string][];
+	/** Asides in parentheses. */
+	asides: number;
+	/** Marks doubled up: "??", "!!", "?!". */
+	doubled: number;
+	/** Words with a letter held ("soooo"): how many times, and the longest. */
+	stretched: [number, string[]];
+	/** Words in capitals that Casey also writes small ("LOVE", not "NYT"): how many times, and the most used. */
+	shouted: [number, string[]];
+	/** What the year's pictures show, from the words that describe them: in how many pictures each. */
+	seen: [string, number][];
 }
 
 /** The stats as everyone gets them: nothing about whose posts a like, repost, reply or bookmark answers. */
