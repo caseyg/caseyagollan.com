@@ -29,9 +29,9 @@
 </script>
 
 <svelte:head>
-	<title>Tags - Casey Gollan</title>
-	<meta name="description" content="Every tag on posts by Casey Gollan" />
-	<meta property="og:title" content="Tags - Casey Gollan" />
+	<title>Series and tags - Casey Gollan</title>
+	<meta name="description" content="Every series and tag on posts by Casey Gollan" />
+	<meta property="og:title" content="Series and tags - Casey Gollan" />
 	<meta property="og:type" content="website" />
 </svelte:head>
 
@@ -42,17 +42,24 @@
 <PostsLayout width="columns">
 	<PageHeader trail={[postsCrumb('tags'), { ...TAGS_CRUMB, current: true }]} clear>
 		<div class="title">
-			<Heading level={1} size="display">Tags</Heading>
+			<Heading level={1} size="display">Series and tags</Heading>
 			{#if owner}{@render edit()}{/if}
 		</div>
 	</PageHeader>
 	<SeriesCards series={data.series} />
-	{#if data.series.length}<h2 id="all-tags" class="visually-hidden">All tags</h2>{/if}
-	<TagOutline tags={outline} />
-	{#if data.tags.length}<TagList tags={data.tags} />{/if}
+	<!-- Where the Tags tile on /posts lands, under the series. -->
+	<section id="all-tags" class="all-tags" aria-labelledby="all-tags-heading">
+		<h2 id="all-tags-heading" class="visually-hidden">Tags</h2>
+		<TagOutline tags={outline} />
+		{#if data.tags.length}<TagList tags={data.tags} />{/if}
+	</section>
 </PostsLayout>
 
 <style>
+	.all-tags {
+		scroll-margin-top: calc(var(--nav-lane) + var(--space-4));
+	}
+
 	.title {
 		display: flex;
 		flex-wrap: wrap;

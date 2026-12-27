@@ -169,7 +169,7 @@ export function facetMenu(entries: FacetEntry[], tagNames: Record<string, string
 		group
 	});
 	const tagOptions: MenuOption[] = [...serial.map((tag) => tagOption(tag, 'Series')), ...shownTags.map((tag) => tagOption(tag, 'Tag'))];
-	if (Object.keys(tagNames).length) tagOptions.push({ value: 'tags', label: 'All tags', href: '/tags/', icon: '🏷️', group: 'Tag' });
+	if (Object.keys(tagNames).length) tagOptions.push({ value: 'tags', label: 'Series and tags', href: '/tags/', icon: '🏷️', group: 'Tag' });
 
 	const yearOptions: MenuOption[] = [...new Set([...facets.years, ...years.keys()])].sort().reverse().map((year) => ({
 		value: year,

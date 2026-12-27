@@ -9,7 +9,7 @@
 		icon?: string;
 		/** How many there are, after the label. */
 		count?: number;
-		/** What `count` counts, for assistive technology: "photos". */
+		/** What `count` counts, for assistive technology: "photos". Give a count only where the label says what is counted. */
 		unit?: string;
 		/** A small picture of what is there, above the label. Decoration: the label and count say it. */
 		children?: Snippet;

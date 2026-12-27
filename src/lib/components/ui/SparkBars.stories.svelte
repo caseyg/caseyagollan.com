@@ -15,6 +15,10 @@
 <Story asChild name="Cells">
 	<div style="width:9rem;height:3rem"><SparkBars values={years} shape="cells" label="Photos each year" /></div>
 </Story>
+<!-- A span given as a list is stacked from the baseline, each place a strength of the ink: here articles, notes, replies. -->
+<Story asChild name="Stacked">
+	<div style="width:9rem;height:3rem"><SparkBars values={months.map((count, at) => [at % 5 ? 0 : 1, Math.ceil(count / 2), Math.floor(count / 3)])} label="Posts each month by kind" /></div>
+</Story>
 <Story asChild name="One busy month">
 	<div style="width:9rem;height:3rem"><SparkBars values={[1, 0, 0, 1, 90, 2, 1, 0]} /></div>
 </Story>

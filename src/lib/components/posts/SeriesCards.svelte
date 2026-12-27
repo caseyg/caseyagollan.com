@@ -14,7 +14,7 @@
 
 <!-- The shelf at the top of /tags: every series as a card, as many across as fit. -->
 {#if series.length}
-	<section aria-labelledby="series-cards-heading">
+	<section id="series" aria-labelledby="series-cards-heading">
 		<h2 id="series-cards-heading" class="visually-hidden">Series</h2>
 		<ul>
 			{#each series as one (one.href)}<li><SeriesCard series={one} {places} /></li>{/each}
@@ -23,6 +23,11 @@
 {/if}
 
 <style>
+	/* The Series tile on /posts lands here, clear of the navigation. */
+	section {
+		scroll-margin-top: calc(var(--nav-lane) + var(--space-4));
+	}
+
 	ul {
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));

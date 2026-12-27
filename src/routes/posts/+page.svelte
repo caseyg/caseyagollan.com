@@ -59,7 +59,7 @@
 </PostsLayout>
 
 <style>
-	/* One row: the hill's heading at the start, the switch at the end; the open chart runs on under both. */
+	/* One row: the hill's button at the start, the switch at the end; the open chart runs on under both. */
 	.feed-head {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto;
@@ -68,8 +68,6 @@
 	.hill {
 		grid-area: 1 / 1 / 2 / -1;
 		min-width: 0;
-		/* The heading sits on the switch's centre line. */
-		padding-block-start: calc((var(--nav-height) - 1lh) / 2);
 	}
 
 	.scope {

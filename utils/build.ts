@@ -49,6 +49,8 @@ async function run(step: Step) {
 
 try {
 	await Promise.all([PAGEFIND, '.svelte-kit/build-wiki'].map((path) => rm(path, { recursive: true, force: true })));
+	// Before vite, which copies static/ as it starts: the small photos the Photos tile on /posts shows.
+	await run({ name: 'thumbs', cmd: ['bun', 'utils/build-photo-thumbs.ts'] });
 	const from = performance.now();
 	const wiki = fetchWikiVault().then(
 		async (vault) => {

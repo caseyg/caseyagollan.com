@@ -20,6 +20,6 @@
 	<div style="display:grid;grid-template-columns:repeat(3,9rem);gap:0.75rem">
 		<LinkTile href="#" label="Photos" icon="📷" count={1064}><SparkBars shape="cells" values={[2, 0, 14, 60, 212, 340, 180, 44]} /></LinkTile>
 		<LinkTile href="#" label="Tags" icon="🏷️" count={26} />
-		<LinkTile href="#" label="Stats" icon="📊" count={1250}><SparkBars values={[3, 0, 5, 8, 2, 0, 0, 1, 4, 9, 14, 6]} /></LinkTile>
+		<LinkTile href="#" label="Stats" icon="📊"><SparkBars values={[3, 0, 5, 8, 2, 0, 0, 1, 4, 9, 14, 6]} /></LinkTile>
 	</div>
 </Story>
