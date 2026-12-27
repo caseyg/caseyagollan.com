@@ -1,5 +1,5 @@
 import type { Handle } from '@sveltejs/kit';
-import { firstPaint } from '$lib/first-paint';
+import firstPaint from '$lib/first-paint.js?raw';
 import { forbiddenForm } from '$lib/server/form-origin';
 import { withOwnerHint } from '$lib/server/owner-hint';
 import { withSecurityHeaders } from '$lib/server/security-headers';
@@ -8,8 +8,8 @@ import { renamedTagPath } from '$lib/server/tag-redirect';
 /** Where tables live now. */
 const TABLES_SITE = 'https://sandtable.place/tables';
 
-/** Runs in the page before it is first drawn (see `firstPaint`). */
-const FIRST_PAINT = `(${firstPaint})()`;
+/** Runs in the page before it is first drawn: the file's script, without its opening comment. */
+const FIRST_PAINT = firstPaint.slice(firstPaint.indexOf('*/') + 2).trim();
 
 export const handle: Handle = async ({ event, resolve }) => {
 	if (forbiddenForm(event.request, event.route.id)) {
