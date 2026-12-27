@@ -152,14 +152,13 @@
 	}
 
 	.when {
-		margin-inline-start: var(--space-1);
 		color: var(--text-muted);
 		font-size: var(--fs-xs);
 		white-space: nowrap;
 	}
 
 	li :global(.wip) {
-		margin-inline-start: var(--space-1);
+		padding-block: 0;
 		vertical-align: 0.1em;
 		white-space: nowrap;
 	}

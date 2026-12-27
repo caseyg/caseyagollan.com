@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Button, HillSpark } from '$lib/components/ui';
 	import { hasDrafts, seriesHill, type HillPlaces } from '$lib/series-hill';
+	import { sameRef } from '$lib/tag-outline';
 	import SeriesProgress from './SeriesProgress.svelte';
 	import type { ShelfSeries } from './SeriesShelf.svelte';
 	import TagSeries from './TagSeries.svelte';
@@ -25,7 +26,8 @@
 	$effect(() => {
 		if (!given && drafts) void seriesHill(series.name).then((hill) => (read = hill.places));
 	});
-	const xs = $derived([...((given ?? read)?.values() ?? [])]);
+	const places = $derived(given ?? read);
+	const xs = $derived(series.lines.flatMap((line) => (line.draft && !line.related ? (places?.get(sameRef(line.ref)) ?? []) : [])));
 </script>
 
 <!-- A series on /tags: how far it has come, its outline, and where its drafts stand on the hill. -->

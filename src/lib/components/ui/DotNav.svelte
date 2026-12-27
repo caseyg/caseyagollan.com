@@ -15,6 +15,8 @@
 </script>
 
 <script lang="ts">
+	import { Tooltip, TooltipContent, TooltipTrigger } from '@ui-sdk/svelte/tooltip';
+
 	interface Props {
 		items: DotNavItem[];
 		/** Names the dots for assistive technology. */
@@ -22,19 +24,25 @@
 	}
 
 	let { items, label }: Props = $props();
-	const uid = $props.id();
 </script>
 
 <!-- Steps as dots that go somewhere: filled for done, hollow for to come, ringed for here; each with a tip on hover or focus. -->
 <ol class="dot-nav" aria-label={label}>
-	{#each items as item, index (item.key)}
+	{#each items as item (item.key)}
+		{@const link = item.current ? undefined : item.href}
 		<li>
-			{#if item.href && !item.current}
-				<a class="dot" class:done={item.done} href={item.href} aria-describedby="{uid}-tip-{index}"><span class="visually-hidden">{item.label}</span></a>
-			{:else}
-				<button type="button" class="dot" class:done={item.done} class:current={item.current} aria-current={item.current ? 'page' : undefined} aria-describedby="{uid}-tip-{index}"><span class="visually-hidden">{item.label}</span></button>
-			{/if}
-			<span class="tip" role="tooltip" id="{uid}-tip-{index}"><span class="tip-label">{item.label}</span>{#if item.detail}<span class="tip-detail">{item.detail}</span>{/if}</span>
+			<!-- A dot that goes nowhere shows its tip on a tap too. -->
+			<Tooltip type="label" delay={100} toggleable={!link}>
+				<TooltipTrigger class="dot-nav-dot" data-done={item.done || undefined} aria-current={item.current ? 'page' : undefined}>
+					{#snippet render({ props })}
+						{#if link}<a {...props} href={link}></a>{:else}<button {...props} type="button"></button>{/if}
+					{/snippet}
+				</TooltipTrigger>
+				<TooltipContent class="dot-nav-tip" side="bottom" sideOffset={4} collisionPadding={8}>
+					<span class="dot-nav-label">{item.label}</span>
+					{#if item.detail}<span class="dot-nav-detail">{item.detail}</span>{/if}
+				</TooltipContent>
+			</Tooltip>
 		</li>
 	{/each}
 </ol>
@@ -52,27 +60,29 @@
 	}
 
 	li {
-		position: relative;
 		display: inline-flex;
 	}
 
 	/* A dot is small; its target isn't. */
-	.dot {
-		padding: 0;
-		border: 0;
-		background: none;
-		font: inherit;
-		cursor: default;
+	:global(.dot-nav-dot) {
 		display: inline-grid;
 		place-items: center;
 		width: 14px;
 		height: 18px;
-		color: var(--text-primary);
+		padding: 0;
+		border: 0;
 		border-radius: var(--radius-sm);
-		outline-offset: 1px;
+		background: none;
+		color: var(--text-primary);
+		font: inherit;
+		cursor: default;
 	}
 
-	.dot::before {
+	:global(a.dot-nav-dot) {
+		cursor: pointer;
+	}
+
+	:global(.dot-nav-dot)::before {
 		content: '';
 		width: 8px;
 		height: 8px;
@@ -81,48 +91,40 @@
 		box-sizing: border-box;
 	}
 
-	.dot.done::before {
+	:global(.dot-nav-dot[data-done])::before {
 		border-color: currentColor;
 		background: currentColor;
 	}
 
-	.dot.current::before {
+	:global(.dot-nav-dot[aria-current])::before {
 		box-shadow: 0 0 0 2px var(--bg-primary), 0 0 0 3.5px currentColor;
 	}
 
-	a.dot:hover::before {
-		transform: scale(1.25);
+	:global(a.dot-nav-dot:hover)::before {
+		scale: 1.25;
 	}
 
-	.tip {
-		position: absolute;
-		z-index: 20;
-		inset-block-start: calc(100% + 4px);
-		inset-inline-start: 50%;
-		translate: -50% 0;
-		display: none;
-		width: max-content;
-		max-width: 16rem;
+	:global(.dot-nav-tip) {
+		box-sizing: border-box;
+		max-width: min(16rem, var(--available-width, 16rem));
+		margin: 0;
 		padding: var(--space-1) var(--space-2);
-		background: var(--bg-primary);
 		border: 1px solid var(--border);
 		border-radius: var(--radius-sm);
-		font-size: var(--fs-xs);
-		line-height: var(--lh-snug);
-		pointer-events: none;
-	}
-
-	li:hover > .tip,
-	.dot:focus-visible + .tip,
-	button.dot:focus + .tip {
-		display: grid;
-	}
-
-	.tip-label {
+		background: var(--bg-primary);
 		color: var(--text-primary);
+		font-size: var(--fs-xs);
+		font-weight: var(--fw-regular, 400);
+		line-height: var(--lh-snug);
+		box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 0.3);
 	}
 
-	.tip-detail {
+	:global(.dot-nav-label),
+	:global(.dot-nav-detail) {
+		display: block;
+	}
+
+	:global(.dot-nav-detail) {
 		color: var(--text-muted);
 	}
 </style>
