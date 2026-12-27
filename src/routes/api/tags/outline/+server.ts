@@ -51,7 +51,7 @@ export const GET: RequestHandler = async ({ request, url, platform }) => {
 	const { composer, content } = await allDrafts(env);
 	const series = outlines.map((outline) => outline.tag);
 	const tags = new Set([...tagsWithPages(posts), ...TAG_TREE.tags.map((one) => tagKey(one.name)), ...series.map(tagKey)]);
-	const { lines, candidates, others } = ownerOutline(tag, entries, posts, composer, content, tags, series);
+	const { lines, candidates, others } = ownerOutline(tag, entries, posts, composer, content, tags, outlines);
 	return Response.json({ csrf: session.csrf, canSave: !!config, lines, candidates, others }, { headers: PRIVATE });
 };
 
