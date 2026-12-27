@@ -19,6 +19,19 @@ export interface SlopItem extends IndexItem {
 	models: string[];
 }
 
+/** Subjects known by an abbreviation, which stands for the name where there is little room. */
+const ABBREVIATED: Record<string, string> = {
+	'large language models': 'LLM',
+	'small language models': 'SLM',
+	'machine learning': 'ML',
+	'computer vision': 'CV',
+	'natural language processing': 'NLP'
+};
+/** A subject as a line in the list and a post say it: "NLP". */
+export const subjectShort = (subject: string) => ABBREVIATED[subject.toLowerCase()] ?? subject;
+/** A subject as its filter says it, with its abbreviation: "Natural language processing (NLP)". */
+export const subjectName = (subject: string) => (subjectShort(subject) === subject ? subject : `${subject} (${subjectShort(subject)})`);
+
 /** The choice for posts an AI had a hand in that don't say whose it was, or which model. */
 export const UNNAMED = 'unnamed';
 

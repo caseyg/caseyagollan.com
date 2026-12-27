@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { Post } from '../src/lib/posts-types';
 import { slopIndex } from '../src/lib/server/slop';
-import { filterSlop, levelCounts, nameCounts, readChoice, slopAuthor, UNNAMED, withPreAi, writeChoice, type SlopChoice } from '../src/lib/slop';
+import { filterSlop, levelCounts, nameCounts, readChoice, slopAuthor, subjectName, subjectShort, UNNAMED, withPreAi, writeChoice, type SlopChoice } from '../src/lib/slop';
 
 const post = (slug: string, content: string, stated?: string): Post => ({
 	slug, title: slug, date: '2026-12-01T12:00:00-05:00', type: 'article', content, contentFormat: 'markdown',
@@ -69,11 +69,12 @@ describe('slop levels', () => {
 	test('posts about AI are listed by subject, with no level unless they state one or predate ChatGPT', () => {
 		const about = (slug: string, date: string, ...subjects: string[]) => ({ ...post(slug, 'Words.'), date, properties: { 'ai-about': subjects } }) as unknown as Post;
 		const list = slopIndex([about('new', '2024-01-01T12:00:00-05:00', 'AI', 'Machine learning'), about('lewitt', '2010-01-01T12:00:00-05:00', 'Algorithmic art'), post('silent', 'Nothing.')]);
-		expect(list.map((item) => [item.title, item.level, item.note])).toEqual([['new', undefined, 'AI, Machine learning'], ['lewitt', 'pre', 'Algorithmic art']]);
+		expect(list.map((item) => [item.title, item.level, item.note])).toEqual([['new', undefined, 'ML'], ['lewitt', 'pre', 'Algorithmic art']]);
 		expect(slugs(filterSlop(list, choice({ about: ['algorithmic art'] })))).toEqual(['lewitt']);
 		expect(filterSlop(list, choice({ levels: ['none', 'some', 'mostly', 'slop'] }))).toEqual([]);
 		expect(nameCounts(list, 'about', choice({ levels: ['pre'] }))).toEqual([['AI', 0], ['Algorithmic art', 1], ['Machine learning', 0]]);
 		expect(nameCounts(list, 'models', choice())).toEqual([]);
+		expect([subjectName('Machine learning'), subjectName('Bots'), subjectShort('Bots')]).toEqual(['Machine learning (ML)', 'Bots', 'Bots']);
 	});
 
 	test('the choice goes into the address and back', () => {
