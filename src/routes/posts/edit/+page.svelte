@@ -4,7 +4,7 @@
 	import OwnerSignIn from '$lib/components/composer/OwnerSignIn.svelte';
 	import { PostIndex, PostsLayout, PostsSwitch } from '$lib/components/posts';
 	import { POSTS_CRUMB } from '$lib/components/posts/trail';
-	import { DraftActions, DraftMenu } from '$lib/components/posts';
+	import { CombineDrafts, DraftActions, DraftMenu } from '$lib/components/posts';
 	import { Notice, PageHeader } from '$lib/components/ui';
 	import { mergeDrafts, type IndexItem } from '$lib/post-index';
 	import { watchDrafts } from '$lib/drafts-events';
@@ -47,6 +47,13 @@
 		await Promise.all(Object.keys(positions).map(reread));
 	}
 
+	let combining = $state<CombineDrafts>();
+	/** Two drafts are one now: it stands where the draft dropped on did. The hub's word of both changes follows. */
+	function combined(item: IndexItem, into: IndexItem, from: IndexItem, kept: boolean) {
+		orderError = kept ? `“${from.title}” was added but couldn’t be deleted.` : '';
+		drafts = drafts.flatMap((one) => one.key === into.key ? [{ ...item, position: one.position }] : one.key === from.key && !kept ? [] : [one]);
+	}
+
 	let content = $state<IndexItem[]>([]);
 	$effect(() => {
 		if (!data.signedIn) return;
@@ -86,12 +93,13 @@
 		<div data-sveltekit-reload>
 			{#if data.draftsError}<Notice tone="error">{data.draftsError}</Notice>{/if}
 			{#if orderError}<Notice tone="error">{orderError}</Notice>{/if}
-			<PostIndex items={shown} label="Drafts" filters tagFilter sortable bind:query bind:kinds bind:tags onplace={place}>
+			<PostIndex items={shown} label="Drafts" filters tagFilter sortable bind:query bind:kinds bind:tags onplace={place} oncombine={(from, into) => void combining?.ask(from, into)}>
 				{#snippet action(item)}
 					{#if item.draftId}<DraftMenu {item} ondelete={(one) => actions?.remove(one)} onmove={(one, kind) => actions?.move(one, kind)} />{/if}
 				{/snippet}
 			</PostIndex>
 		</div>
+		<CombineDrafts bind:this={combining} csrf={data.csrf} oncombined={combined} sample={sample ? {} : undefined} />
 		<DraftActions bind:this={actions} csrf={data.csrf} back="/posts/edit/" ondelete={sample ? (item) => { removed = [...removed, item.key]; } : undefined} onmove={sample ? (item, kind) => { moved = { ...moved, [item.key]: kind }; } : undefined} />
 	{/if}
 </PostsLayout>

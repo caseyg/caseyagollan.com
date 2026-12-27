@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import * as Automerge from '@automerge/automerge';
 import { createDraftStore } from '../src/lib/server/publishing/composer';
 import { createHubDraftStore, fileKey, hubClient, type DraftDoc } from '../src/lib/server/publishing/drafts-hub';
+import { combineStoredDrafts, previewCombine } from '../src/lib/server/publishing/draft-combine';
 import { DraftRoom, markdown, path, summary, type RoomStorage } from './fixtures/otso-drafts-hub/room';
 
 const b64 = (value: string) => btoa(Array.from(new TextEncoder().encode(value), byte => String.fromCharCode(byte)).join(''));
@@ -96,6 +97,23 @@ describe('drafts on the Otso drafts hub', () => {
 		// A whole number is still written as a float, as the apps write it.
 		await store.place({ [saved.id]: 2000 });
 		expect(((await hub.room(saved.id)).doc as DraftDoc).position).toBe(2000);
+	});
+
+	test('one draft added to another keeps the first’s place and deletes the second', async () => {
+		const { hub, store } = setup();
+		const first = await store.save('article', { name: 'One', content: 'First', category: 'a', format: 'markdown' });
+		const second = await store.save('article', { name: 'Two', content: 'Second', category: 'b', format: 'markdown' });
+		await store.place({ [first.id]: 42 });
+		await hub.edit(second.id, doc => { doc.meta!.custom = 'kept'; });
+		expect(await previewCombine(store, first.id, second.id)).toEqual({ kind: 'article', title: 'One / Two', tags: ['a', 'b'], notes: [] });
+		expect(await store.list()).toHaveLength(2);
+		expect(await combineStoredDrafts(store, first.id, second.id)).toMatchObject({ id: first.id, from: second.id, kept: false });
+		expect(await store.list()).toMatchObject([{ id: first.id, title: 'One / Two', tags: ['a', 'b'], position: 42 }]);
+		expect((await store.read(first.id))!.draft).toMatchObject({ fields: { content: 'First\n\nSecond' }, extra: { custom: 'kept' } });
+		expect(await store.read(second.id)).toBeNull();
+		await expect(combineStoredDrafts(store, first.id, second.id)).rejects.toThrow('deleted elsewhere');
+		await expect(combineStoredDrafts(store, first.id, first.id)).rejects.toThrow('itself');
+		expect(await store.list()).toHaveLength(1);
 	});
 
 	test('a deleted draft has no line and is not moved', async () => {

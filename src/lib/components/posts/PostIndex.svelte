@@ -47,9 +47,11 @@
 		 * positions a move gives, by draft id (usually one; more when drafts sat too close to fit between).
 		 */
 		onplace?: (positions: Record<string, number>) => unknown;
+		/** Lets a draft dragged in "Your own order" be dropped onto another composer draft, to combine the two. */
+		oncombine?: (from: IndexItem, into: IndexItem) => unknown;
 	}
 
-	let { items, label, query = $bindable(''), kinds = $bindable([]), filters = false, years = false, current, action, divide, divider, autofocus = false, sortable = false, order = $bindable('edited'), tagFilter = false, tags = $bindable([]), onplace }: Props = $props();
+	let { items, label, query = $bindable(''), kinds = $bindable([]), filters = false, years = false, current, action, divide, divider, autofocus = false, sortable = false, order = $bindable('edited'), tagFilter = false, tags = $bindable([]), onplace, oncombine }: Props = $props();
 
 	// The order chosen is kept in this browser, and restored once the page is running.
 	let restored = false;
@@ -92,6 +94,11 @@
 		const kept = Object.fromEntries(Object.entries(changes).filter(([id]) => movable.has(id)));
 		if (Object.keys(kept).length) onplace?.(kept);
 	}
+	const combinable = (key: string, onto: string) => !!byKey.get(key)?.draftId && !!byKey.get(onto)?.draftId;
+	function combined(key: string, onto: string) {
+		const from = byKey.get(key), into = byKey.get(onto);
+		if (from && into) oncombine?.(from, into);
+	}
 	function pickTag(tag: string, on: boolean) {
 		const fold = (one: string) => one.toLowerCase();
 		const rest = picked.filter((one) => fold(one) !== fold(tag));
@@ -114,7 +121,8 @@
 	A concise list of posts or drafts: a line each, a search field over it, and optionally a chip
 	per post type and per tag. /posts lists every post with it, /posts/edit/ and the composer's Drafts
 	menu the drafts. Filtering happens as you type; an empty result is an empty list. In "Your own
-	order" with `onplace`, each line has a grip to drag it (or Space to pick it up), as in the Otso apps.
+	order" with `onplace`, each line has a grip to drag it (or Space to pick it up), as in the Otso apps,
+	and with `oncombine` a draft can be dropped onto another.
 -->
 <div class="post-index">
 	<div class="tools">
@@ -149,7 +157,7 @@
 	{/snippet}
 	<div class="lines" class:full={!years} class:arranging aria-label={label} role="region">
 		{#if arranging}
-			<SortableList {label} order={shown.map((item) => item.key)} {locked} name={(key) => byKey.get(key)?.title} onorder={dropped}>
+			<SortableList {label} order={shown.map((item) => item.key)} {locked} name={(key) => byKey.get(key)?.title} onorder={dropped} oncombine={oncombine && combined} {combinable}>
 				{#snippet item(key)}{@const one = byKey.get(key)}{#if one}<div class="line" class:current={key === current}>{@render line(one)}</div>{/if}{/snippet}
 			</SortableList>
 		{:else if lined}

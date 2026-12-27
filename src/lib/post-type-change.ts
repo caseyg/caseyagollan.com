@@ -13,7 +13,7 @@ const CITES = ['read', 'watch', 'listen', 'play', 'jam'] as const;
 const cite = (extra: string[] = []) => ['cite-name', 'cite-author', 'cite-url', ...extra];
 const ADDRESS = ['street-address', 'locality', 'region', 'country-name'];
 /** The form fields each type has beyond the ones every type shares (text, tags, slug, date). */
-const OWN: Record<ComposerKind, string[]> = {
+export const OWN: Record<ComposerKind, string[]> = {
 	note: ['in-reply-to'], article: ['name', 'summary', 'featured'], reply: ['in-reply-to'], quotation: ['quote', ...cite()], issue: ['in-reply-to', 'name'],
 	bookmark: ['bookmark-of', 'name'], like: ['like-of'], repost: ['repost-of'], rsvp: ['in-reply-to', 'rsvp'], collection: ['name', 'children'],
 	photo: [], video: ['video'], audio: ['audio', 'name'],
@@ -23,13 +23,13 @@ const OWN: Record<ComposerKind, string[]> = {
 	exercise: ['activity', 'distance', 'duration'], recipe: ['name', 'ingredients', 'yield', 'duration']
 };
 /** The field that names the post, or the thing it is about. */
-const TITLE: Partial<Record<ComposerKind, string>> = {
+export const TITLE: Partial<Record<ComposerKind, string>> = {
 	article: 'name', issue: 'name', bookmark: 'name', collection: 'name', audio: 'name', event: 'name', venue: 'name', recipe: 'name',
 	review: 'item-name', food: 'food-name', drink: 'food-name', checkin: 'venue-name', quotation: 'cite-name',
 	...Object.fromEntries(CITES.map(kind => [kind, 'cite-name']))
 };
 /** The field holding the address the post is about. A collection's links are handled apart. */
-const LINK: Partial<Record<ComposerKind, string>> = {
+export const LINK: Partial<Record<ComposerKind, string>> = {
 	note: 'in-reply-to', reply: 'in-reply-to', rsvp: 'in-reply-to', issue: 'in-reply-to', bookmark: 'bookmark-of', like: 'like-of', repost: 'repost-of',
 	quotation: 'cite-url', review: 'item-url', checkin: 'venue-url', venue: 'venue-url',
 	...Object.fromEntries(CITES.map(kind => [kind, 'cite-url']))
@@ -41,7 +41,7 @@ const PLACES = new Set<ComposerKind>(['checkin', 'venue']);
 const NO_PHOTOS = new Set<ComposerKind>(['like', 'repost', 'video', 'audio']);
 const hasText = (kind: ComposerKind) => kind !== 'like';
 /** What a note calls each field that has nowhere to go. */
-const NAMES: Record<string, string> = {
+export const NAMES: Record<string, string> = {
 	summary: 'summary', rsvp: 'RSVP', start: 'start time', end: 'end time', rating: 'rating', 'read-status': 'reading status', 'cite-author': 'author',
 	activity: 'activity', distance: 'distance', duration: 'duration', yield: 'yield', name: 'headline', quote: 'quotation'
 };
