@@ -29,7 +29,7 @@
 		// The visitor may have moved to another gallery meanwhile.
 		if (asked !== data) return;
 		items = addItems(items, more.items);
-		last = more.page;
+		last = Math.max(last, more.page);
 	}
 
 	// Opening a post and coming back finds the same tiles in the same place.
