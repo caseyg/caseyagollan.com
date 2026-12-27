@@ -37,7 +37,7 @@
 					<ul>
 						{#each group.passages as passage, i (i)}
 							<li>
-								<a class="passage" class:block={passage.block} href="{group.href}{running ? textFragment(passage.text) : ''}" data-sveltekit-reload>
+								<a class="passage" class:block={passage.block} href="{group.href}{running ? textFragment(passage) : ''}" data-sveltekit-reload>
 									{#if passage.ai !== undefined}<ai by={passage.ai || undefined}>{passage.text}</ai>{:else}{passage.text}{/if}
 								</a>
 							</li>
