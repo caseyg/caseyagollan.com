@@ -2,12 +2,12 @@ import { createEmptyHistoryState, registerHistory } from '@lexical/history';
 import { registerPlainText } from '@lexical/plain-text';
 import { mergeRegister } from '@lexical/utils';
 import {
-	$createTextNode, $getRoot, $getSelection, $isRangeSelection, $setSelection, COMMAND_PRIORITY_HIGH, CONTROLLED_TEXT_INSERTION_COMMAND, COPY_COMMAND, createEditor, CUT_COMMAND,
+	$createTextNode, $getRoot, $getSelection, $isRangeSelection, $isTextNode, $setSelection, COMMAND_PRIORITY_HIGH, CONTROLLED_TEXT_INSERTION_COMMAND, COPY_COMMAND, createEditor, CUT_COMMAND,
 	DELETE_CHARACTER_COMMAND, DELETE_LINE_COMMAND, DELETE_WORD_COMMAND, HISTORY_MERGE_TAG, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_DOWN_COMMAND, PASTE_COMMAND, REMOVE_TEXT_COMMAND, TextNode, type LexicalEditor, type PointType
 } from 'lexical';
 import { sameRef, type NewTitle, type OutlineCandidate, type OutlineLine } from '../tag-outline';
 import { tagKey } from '../tag-tree';
-import { $createLine, $drawSeries, $fillLine, $isLine, $isNamed, $isPiece, $lineOf, $lines, $linkOf, $row, $rowLine, $selected, $settleLine, LineNode, OUTLINER_NODES } from './nodes';
+import { $createLine, $drawSeries, $fillLine, $isLine, $isNamed, $isPiece, $lineOf, $lines, $linkOf, $row, $rowLine, $selected, $settleLine, $tagOf, LineNode, OUTLINER_NODES } from './nodes';
 import { carried, exactly, HEADING, headingAt, indented, isHeading, levelOf, linkedLine, lineWords, nested, rowsFromText, rowsToText, stepSpot, withDrafts, type Headings, type Range, type Spot } from './rows';
 
 export interface OutlinerOptions {
@@ -17,7 +17,9 @@ export interface OutlinerOptions {
 	pool: () => readonly OutlineCandidate[];
 	/** The suggestions have this key: Enter and Tab choose one, arrows move among them, Escape closes them. */
 	menuTakes?: (event: KeyboardEvent) => boolean;
-	/** What is written under each series' name, as `$drawSeries` takes it. */
+	/** Shift+Enter on a series' name: true when that opens what is under it. */
+	ondescribe?: (line: LineNode) => boolean;
+	/** What is drawn under each series' name, as `$drawSeries` takes it. */
 	about?: () => Parameters<typeof $drawSeries>[1];
 }
 
@@ -85,6 +87,14 @@ export function $step(direction: 1 | -1, nest = false) {
 export function $cursorLine(): LineNode | null {
 	const selection = $getSelection();
 	return $isRangeSelection(selection) && selection.isCollapsed() ? $lineOf(selection.anchor.getNode()) : null;
+}
+
+/** The cursor this far into a line's words. */
+export function $putCursor(line: LineNode, offset: number) {
+	const text = line.getFirstChild();
+	const at = Math.min(offset, line.getTextContentSize());
+	if ($isTextNode(text)) text.select(at, at);
+	else line.select();
 }
 
 /** How far into its line the cursor is. */
@@ -221,14 +231,14 @@ export function $namedSeries(typing: boolean): string[] {
 	const at = $cursorLine();
 	return $lines().flatMap((line) => {
 		if (!isHeading(line.getDepth()) || (typing && at?.is(line) && !$linkOf(line))) return [];
-		return tagKey(line.getTextContent().replace(/^#/, '').trim()) || [];
+		return tagKey($tagOf(line)) || [];
 	});
 }
 
 /** Puts the lines each of these series holds already first under its name, leaving out those that are there. */
 export function $bringIn(series: readonly string[], held: (tag: string) => readonly OutlineLine[]) {
 	for (const line of $lines()) {
-		const key = isHeading(line.getDepth()) ? tagKey(line.getTextContent().replace(/^#/, '').trim()) : '';
+		const key = isHeading(line.getDepth()) ? tagKey($tagOf(line)) : '';
 		if (!key || !series.includes(key)) continue;
 		const lines = held(key);
 		// What stands under the name already gives way to the same line in its place.
@@ -414,7 +424,7 @@ function $leaveLink(before: { key: string; offset: number } | null): boolean {
 }
 
 /** Everything the outliner answers to. Returns how to take it down. */
-export function registerOutliner(editor: LexicalEditor, { headings, pool, menuTakes = () => false, about }: OutlinerOptions): () => void {
+export function registerOutliner(editor: LexicalEditor, { headings, pool, menuTakes = () => false, about, ondescribe }: OutlinerOptions): () => void {
 	let cursor: { key: string; offset: number } | null = null;
 	const nest = headings === 'nested';
 	const enter = () => {
@@ -469,7 +479,10 @@ export function registerOutliner(editor: LexicalEditor, { headings, pool, menuTa
 			return event.key === 'Enter' && !plain;
 		}, COMMAND_PRIORITY_HIGH),
 		editor.registerCommand(INSERT_PARAGRAPH_COMMAND, enter, COMMAND_PRIORITY_HIGH),
-		editor.registerCommand(INSERT_LINE_BREAK_COMMAND, enter, COMMAND_PRIORITY_HIGH),
+		editor.registerCommand(INSERT_LINE_BREAK_COMMAND, () => {
+			const line = $cursorLine();
+			return (!!line && isHeading(line.getDepth()) && !!ondescribe?.(line)) || enter();
+		}, COMMAND_PRIORITY_HIGH),
 		...[DELETE_CHARACTER_COMMAND, DELETE_WORD_COMMAND, DELETE_LINE_COMMAND].map((command) => editor.registerCommand(command, (backward) => $cutLines() || $erase(backward, nest), COMMAND_PRIORITY_HIGH)),
 		editor.registerCommand(REMOVE_TEXT_COMMAND, $cutLines, COMMAND_PRIORITY_HIGH),
 		editor.registerCommand(CONTROLLED_TEXT_INSERTION_COMMAND, (input) => {

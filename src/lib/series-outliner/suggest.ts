@@ -1,7 +1,7 @@
 import type { EditorChange, TextEditorAdapter } from '@ui-sdk/core/trigger-menu';
 import type { LexicalEditor } from 'lexical';
 import { $cursorLine, $cursorOffset } from './editor';
-import { $linkOf, type LineNode } from './nodes';
+import { $linkOf, $tagOf, type LineNode } from './nodes';
 import { isHeading } from './rows';
 
 /**
@@ -122,6 +122,6 @@ export function $typed(): Typed | null {
 }
 
 function $seriesOver(from: LineNode): string | null {
-	for (let line: LineNode | null = from; line; line = line.getPreviousSibling() as LineNode | null) if (isHeading(line.getDepth())) return line.getTextContent().replace(/^#/, '').trim();
+	for (let line: LineNode | null = from; line; line = line.getPreviousSibling() as LineNode | null) if (isHeading(line.getDepth())) return $tagOf(line);
 	return null;
 }

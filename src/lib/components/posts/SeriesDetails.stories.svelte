@@ -8,7 +8,7 @@
 
 <!-- Everything set. -->
 <Story name="Filled in" asChild>
-	<SeriesDetails tag="indieweb" description="Owning the place you publish from." subtags={['webmention', 'atmosphere']} parent="technology" suggestions={SUGGESTIONS} anchor={{ x: 40, y: 40 }} open />
+	<SeriesDetails tag="indieweb" subtags={['webmention', 'atmosphere']} parent="technology" suggestions={SUGGESTIONS} anchor={{ x: 40, y: 40 }} open />
 </Story>
 
 <!-- A new series. -->

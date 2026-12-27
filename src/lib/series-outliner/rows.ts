@@ -1,5 +1,5 @@
 import { isDraftRef, MAX_OUTLINE_DEPTH, outlineRef, sameRef, type NewTitle, type OutlineCandidate, type OutlineEntry, type OutlineLine } from '../tag-outline';
-import { MAX_TAG_DEPTH, tagKey, tagsOver, type NestedTag, type TagTree } from '../tag-tree';
+import { MAX_TAG_DEPTH, tagKey, tagName, tagsOver, type NestedTag, type TagTree } from '../tag-tree';
 
 /**
  * The series editor's document as plain rows, and the rules for moving them: safe anywhere, no
@@ -277,12 +277,52 @@ export function savedLines(lines: readonly OutlineLine[]): OutlineLine[] {
 export const savedEntries = (lines: readonly OutlineLine[]): OutlineEntry[] =>
 	lines.map((line) => ({ ref: line.ref, title: line.title, depth: line.depth, ...(line.related ? { related: true } : {}) }));
 
-/** The posts and drafts whose lines give them another title than they have. */
-export function newTitles(rows: readonly OutlineLine[]): NewTitle[] {
+const isTagRef = (ref: string) => ref.startsWith('/tags/');
+/** The tag a line links, as it is named until a save, whatever has been written over it; words on a line are the name themselves. */
+export const tagOf = ({ ref, title, named }: Pick<OutlineLine, 'ref' | 'title' | 'named'>) => (isTagRef(ref) && named !== undefined ? named : title).replace(/^#/, '').trim();
+
+/** What is linked by another title than it has, tags with them. */
+export function rewritten(rows: readonly OutlineLine[]): NewTitle[] {
 	const titles = new Map<string, NewTitle>();
 	for (const { ref, title, named } of rows) if (named !== undefined && title && title !== named) titles.set(sameRef(ref), { ref, title });
 	return [...titles.values()];
 }
+/** The posts and drafts whose lines give them another title than they have. */
+export const newTitles = (rows: readonly OutlineLine[]): NewTitle[] => rewritten(rows).filter((one) => !isTagRef(one.ref));
+
+/** The tags given another name, by lower-case tag, with those `before` that these lines don't show. */
+export function newNames(rows: readonly OutlineLine[], before: Readonly<Record<string, string>> = {}): Record<string, string> {
+	const names = { ...before };
+	for (const row of rows) if (isTagRef(row.ref) && row.named !== undefined) delete names[tagKey(tagOf(row))];
+	for (const row of rows) {
+		const name = isTagRef(row.ref) && row.named !== undefined ? tagName(row.title) : '';
+		if (tagKey(name) && name !== tagName(tagOf(row))) names[tagKey(tagOf(row))] = name;
+	}
+	return names;
+}
+
+/** Lines with their tags by the names they have, for everything that goes by those. */
+export const plainNames = (rows: readonly OutlineLine[]): OutlineLine[] =>
+	rows.map((row) => {
+		if (!isTagRef(row.ref) || row.named === undefined) return row;
+		const { named, ...rest } = row;
+		return { ...rest, title: named };
+	});
+
+/** Lines, or what they can link, with tags open to renaming: by the names given them, or as they are. */
+export const withNames = <T extends OutlineLine | OutlineCandidate>(rows: readonly T[], names: Readonly<Record<string, string>>): T[] =>
+	rows.map((row) => {
+		if (!isTagRef(row.ref)) return row;
+		const name = names[tagKey(tagOf(row))];
+		return { ...row, title: name === undefined ? `#${tagOf(row)}` : `#${name}`, named: `#${tagOf(row)}` };
+	});
+
+/** Lines, or what they can link, after a save renamed their tags. */
+export const renamedTags = <T extends OutlineLine | OutlineCandidate>(rows: readonly T[], names: Readonly<Record<string, string>>): T[] =>
+	rows.map((row) => {
+		const name = isTagRef(row.ref) ? names[tagKey(tagOf(row))] : undefined;
+		return name === undefined ? row : { ...row, ref: `/tags/${tagKey(name)}/`, href: `/tags/${tagKey(name)}/`, title: `#${name}` };
+	});
 
 /** Lines, or what they can link, with these titles now the ones their posts and drafts have. */
 export function titled<T extends OutlineLine | OutlineCandidate>(rows: readonly T[], titles: readonly NewTitle[]): T[] {

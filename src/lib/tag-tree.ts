@@ -472,19 +472,30 @@ export function editTag(tree: TagTree, change: TagChange): TagTree {
 	return next;
 }
 
-/** One change the series editor made to the tags: how those it shows nest, or one tag's description, parent or subtags. */
+/** One change the series editor made to the tags: how those it shows nest, or one tag's description, parent, subtags or name (names last, as the others go by the old ones). */
 export type TagStep = { nesting: NestedTag[] } | TagChange;
 
-/** Steps from a request, made safe. The series editor renames nothing, which would retag posts. */
+/** Steps from a request, made safe. */
 export const cleanTagSteps = (value: unknown): TagStep[] =>
 	(Array.isArray(value) ? value.slice(0, 500) : []).flatMap((one): TagStep[] => {
 		const nesting = (one as Record<string, unknown> | null)?.nesting;
 		if (nesting) return [{ nesting: cleanNesting(nesting) }];
 		const change = cleanTagChange(one);
-		if (!change) return [];
-		const { name: _, ...rest } = change;
-		return [rest];
+		return change ? [change] : [];
 	});
+
+/** The names these steps give tags that another tag already has: renaming to one would merge the two. */
+export function takenNames(tree: TagTree, others: Iterable<string>, steps: readonly TagStep[]): string[] {
+	const spell = tagSpeller(tree);
+	const have = new Set([...tree.tags.map((tag) => tag.name), ...others].map((name) => tagKey(spell(name))));
+	return steps.flatMap((step) => {
+		if (!('tag' in step) || !step.name) return [];
+		const key = tagKey(step.name);
+		const clash = have.has(key) && key !== tagKey(spell(step.tag));
+		have.add(key);
+		return clash ? [step.name] : [];
+	});
+}
 
 /** The tree after these steps, one after another, tags spelled as it spells them. */
 export function takeSteps(tree: TagTree, steps: readonly TagStep[]): TagTree {
