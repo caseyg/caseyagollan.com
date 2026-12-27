@@ -76,6 +76,11 @@
 	let showOptions = $state(false);
 	let postOptions = $state<PostOptions>();
 	// The textarea stays the form field; the rich editor is a view over it, loaded in the browser only.
+	const attribution = $derived(properties['ai-attribution']?.[0] ?? '');
+	function setAttribution(next?: string) {
+		const { 'ai-attribution': _, ...rest } = properties;
+		properties = next ? { ...rest, 'ai-attribution': [next] } : rest;
+	}
 	let Editor = $state<typeof import('$lib/components/MarkdownEditor.svelte').default>();
 	let source = $state(false);
 	const rich = $derived(!!Editor && format === 'markdown' && !source);
@@ -241,15 +246,15 @@
 	<AttachedPhotos bind:photos />
 	{#if editor.path}<ComposerHistory source={{ path: editor.path, pr: editor.pull?.number }} bind:open={showHistory} bind:viewing={viewingOld} onrestore={restoreVersion} />{/if}
 	{#if rich && Editor}
-		<div class="rich" hidden={viewingOld}><Editor bind:this={richEditor} bind:value={content} label="Content" bare upload={reaction ? undefined : send} bind:uploading={placing} onerror={message => { uploadError = message; }} bind:mainImage={() => (picksMain ? properties.featured?.[0] ?? '' : undefined), src => { if (src) properties.featured = [src]; else { const { featured: _, ...rest } = properties; properties = rest; } }} /></div>
+		<div class="rich" hidden={viewingOld}><Editor bind:this={richEditor} bind:value={content} bind:attribution={() => attribution, setAttribution} label="Content" bare upload={reaction ? undefined : send} bind:uploading={placing} onerror={message => { uploadError = message; }} bind:mainImage={() => (picksMain ? properties.featured?.[0] ?? '' : undefined), src => { if (src) properties.featured = [src]; else { const { featured: _, ...rest } = properties; properties = rest; } }} /></div>
 	{/if}
 	<div hidden={rich || viewingOld}>
 		<MarkdownSource bind:this={sourceField} links={format === 'markdown'} bind:value={content} label="Content" placeholder={reaction ? 'Add a comment (optional)' : 'Write something'} rows={reaction ? 3 : 8} mono={format !== 'text'} upload={reaction ? undefined : send} bind:uploading={placing} onerror={message => { uploadError = message; }} />
 	</div>
 	{#if editor.convertedFromHtml}<p class="hint">This post was stored as HTML. It opens as Markdown, and saving stores it as Markdown.</p>
 	{:else if format === 'html'}<p class="hint">This post uses HTML that has no Markdown equivalent, so it stays HTML.</p>{/if}
-	<PostOptions bind:this={postOptions} bind:open={showOptions} bind:format bind:source={() => (Editor ? source : undefined), next => { source = !!next; }} marked={/<ai[\s>]/.test(content)}
-			bind:attribution={() => properties['ai-attribution']?.[0] ?? '', next => { if (next) properties['ai-attribution'] = [next]; else { const { 'ai-attribution': _, ...rest } = properties; properties = rest; } }}
+	<PostOptions bind:this={postOptions} bind:open={showOptions} bind:format bind:source={() => (Editor ? source : undefined), next => { source = !!next; }} text={content}
+			bind:attribution={() => attribution, setAttribution}
 			bind:history={() => historyShown(postType, properties), next => { const value = historyValue(postType, !!next); const { [VERSION_HISTORY]: _, ...rest } = properties; properties = value ? { ...rest, [VERSION_HISTORY]: [value] } : rest; }} />
 	<ComposerToolbar label="Post options">
 		{#if !reaction}

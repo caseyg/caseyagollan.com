@@ -10,8 +10,9 @@
 	import type { Upload } from '$lib/inline-image';
 	import MarkdownPastePlugin from '$lib/components/editor/MarkdownPastePlugin.svelte';
 	import AiPlugin from '$lib/components/editor/AiPlugin.svelte';
+	import PasteAuthorPlugin from '$lib/components/editor/PasteAuthorPlugin.svelte';
 	import { $selectedAi as selectedAi, $setAi as setAi } from '$lib/components/editor/ai-node';
-	import { AI_MODELS } from '$lib/authorship';
+	import { AI_MODELS, attributionWithMarks } from '$lib/authorship';
 	import Popover from '$lib/components/ui/Popover.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import ModelField from '$lib/components/ModelField.svelte';
@@ -25,6 +26,7 @@
 		type EditorState, type LexicalEditor
 	} from 'svelte-lexical';
 	import { $replaceMarkdown as replaceMarkdown, exportMarkdown, importMarkdown, keepSpelling, nodes, transformersFor } from '$lib/markdown-editor';
+	import { renderContentSync } from '$lib/utils/renderContent';
 	import { Prose } from '$lib/components/ui';
 
 	interface Props {
@@ -39,6 +41,11 @@
 		 */
 		mainImage?: string;
 		/**
+		 * The post's hand-written AI attribution, empty for none; leave undefined where there is none to
+		 * write. Marking pasted words as an AI's changes it, unless told not to.
+		 */
+		attribution?: string;
+		/**
 		 * Sends a picture to the site's media. With it, pictures dropped on the text or pasted into it
 		 * go in where they land, shown faded until the upload answers with the address.
 		 */
@@ -51,7 +58,7 @@
 		onerror?: (message: string) => void;
 	}
 
-	let { value = $bindable(''), label, bare = false, mainImage = $bindable(), upload, attach, uploading = $bindable(0), onerror }: Props = $props();
+	let { value = $bindable(''), label, bare = false, mainImage = $bindable(), attribution = $bindable(), upload, attach, uploading = $bindable(0), onerror }: Props = $props();
 
 	let images: ImagePlugin | undefined = $state();
 	/** Puts pictures into the text where the cursor is. */
@@ -148,6 +155,11 @@
 		run(editor => editor.focus());
 	}
 
+	/** A hand-written attribution takes in the words just marked. */
+	function takeMark() {
+		if (attribution) attribution = attributionWithMarks(attribution, renderContentSync(value, 'markdown'));
+	}
+
 	type Tool = { title: string; action: (editor: LexicalEditor, button?: HTMLElement) => void; icon?: IconName; text?: string; menu?: boolean };
 	// Empty block type: the format buttons always apply, and Text resets.
 	const groups: { label: string; tools: Tool[] }[] = [
@@ -208,6 +220,7 @@
 		<FigurePlugin />
 		<QuotePlugin />
 		<AiPlugin />
+		<PasteAuthorPlugin stated={!!attribution} onmark={takeMark} />
 		<ImagePlugin bind:this={images} {upload} {attach} bind:uploading {onerror} />
 		<MarkdownPastePlugin {transformers} />
 		<MarkdownShortcutPlugin {transformers} />

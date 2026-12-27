@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { $createParagraphNode, $createRangeSelection, $createTextNode, $getRoot, $getSelection, $isRangeSelection, $setSelection, createEditor, type ElementNode } from 'lexical';
-import { $isAiNode, $selectedAi, $setAi, $stepOutOfAi, $toggleAi } from '../src/lib/components/editor/ai-node';
+import { $createParagraphNode, $createRangeSelection, $createTextNode, $getRoot, $getSelection, $isRangeSelection, $setSelection, createEditor, type ElementNode, type RangeSelection } from 'lexical';
+import { $caretAt, $isAiNode, $selectPlaces, $selectedAi, $selectedPlaces, $setAi, $stepOutOfAi, $toggleAi, $typeIntoAi } from '../src/lib/components/editor/ai-node';
 import { $insertMarkdown, $pasteMarkdown, $replaceMarkdown, exportMarkdown, hasFormatting, importMarkdown, joinEmphasisAroundLinks, keepSpelling, looksLikeMarkdown, nodes, roundTrips, transformersFor } from '../src/lib/markdown-editor';
 import { renderContent } from '../src/lib/utils/renderContent';
 import { $isFigureNode } from '../src/lib/components/editor/figure-node';
@@ -320,6 +320,47 @@ describe('words an AI wrote', () => {
 		const { editor, write } = load('<ai>One two</ai>');
 		editor.update(() => { $selectText(7, 7); $stepOutOfAi(); $type(' three'); }, { discrete: true });
 		expect(write()).toBe('<ai>One two</ai> three');
+	});
+
+	test('words typed over the end of a run land after it', () => {
+		const { editor, write } = load('<ai>One two</ai>');
+		editor.update(() => { $selectText(4, 7); expect($typeIntoAi('2')).toBe(true); }, { discrete: true });
+		expect(write()).toBe('<ai>One </ai>2');
+	});
+
+	test('a new line in the middle of a run parts it, and both halves stay the AI\'s', () => {
+		const { editor, write } = load('<ai by="Claude">One two</ai>');
+		editor.update(() => {
+			$selectText(4, 4);
+			$stepOutOfAi();
+			($getSelection() as RangeSelection).insertParagraph();
+			$type('Mine. ');
+		}, { discrete: true });
+		expect(write()).toBe('<ai by="Claude">One </ai>\n\nMine. <ai by="Claude">two</ai>');
+	});
+
+	test('typing in a link inside a run keeps one link, with what is typed the writer\'s', () => {
+		const { editor, write } = load('<ai by="Claude">One [two three](https://example.com/) four</ai>');
+		editor.update(() => { $selectText(8, 8); $stepOutOfAi(); $type('and '); }, { discrete: true });
+		const markdown = '<ai by="Claude">One </ai>[<ai by="Claude">two </ai>and <ai by="Claude">three</ai>](https://example.com/)<ai by="Claude"> four</ai>';
+		expect(write()).toBe(markdown);
+		expect(load(markdown).write()).toBe(markdown);
+		expect(renderContent(markdown).match(/<a /g)?.length).toBe(1);
+	});
+
+	test('a passage is found again by its place in the text, whatever nodes it went into', () => {
+		const { editor, write } = load('Mine. One **two** three.\n\n- four\n- five\n\nMine too.');
+		editor.update(() => {
+			$selectText(5, 6);
+			expect($selectedPlaces()).toEqual({ start: 5, end: 6 });
+			// Spaces at either end are nobody's words.
+			expect($selectPlaces(5, 24 - 4 + 8)).toBe(true);
+			$setAi('Claude');
+			$caretAt(28);
+			expect($selectedPlaces()).toEqual({ start: 28, end: 28 });
+			expect($selectPlaces(5, 6)).toBe(false);
+		}, { discrete: true });
+		expect(write()).toBe('Mine. <ai by="Claude">One **two** three.</ai>\n\n- <ai by="Claude">four</ai>\n- <ai by="Claude">five</ai>\n\nMine too.');
 	});
 });
 

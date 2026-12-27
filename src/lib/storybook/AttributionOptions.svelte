@@ -10,14 +10,14 @@
 	 * in the post's YAML, the toolkit's icons, the statement as a hashtag, and the chip a
 	 * reader sees on the post.
 	 */
-	let { statement = '', marked = false }: { statement?: string; marked?: boolean } = $props();
+	let { statement = '', text = '' }: { statement?: string; text?: string } = $props();
 	// svelte-ignore state_referenced_locally
 	let attribution = $state(statement);
 	const said = $derived(statedAttribution(attribution));
 </script>
 
 <div class="story">
-	<PostOptions format="markdown" source={false} slug="" published="" bind:attribution {marked} />
+	<PostOptions format="markdown" source={false} slug="" published="" bind:attribution {text} />
 	<dl>
 		<dt>YAML</dt>
 		<dd><pre>{attribution ? `ai-attribution: ${attribution}` : ' '}</pre></dd>

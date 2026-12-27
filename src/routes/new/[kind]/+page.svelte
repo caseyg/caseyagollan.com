@@ -135,6 +135,7 @@
 	let videoInput: HTMLInputElement | undefined = $state();
 	let audioInput: HTMLInputElement | undefined = $state();
 
+	let attribution = $state(untrack(() => value('ai-attribution')));
 	let Editor = $state<typeof import('$lib/components/MarkdownEditor.svelte').default>();
 	let source = $state(false);
 	const rich = $derived(!!Editor && format === 'markdown' && !source);
@@ -576,7 +577,7 @@
 			{#if draft}<ComposerHistory source={{ draft: draft.id }} bind:open={showHistory} bind:viewing={viewingOld} onrestore={restoreVersion} timeZone={data.timeZone} />{/if}
 			{#if hasContent}
 				{#if rich && Editor}
-					<div class="rich" hidden={viewingOld}><Editor bind:this={richEditor} bind:value={content} label="Content" bare upload={inText && hasPhotos ? send : undefined} attach={kind === 'photo' && hasPhotos ? files => void upload(files, 'photo') : undefined} bind:uploading={placing} onerror={message => { uploadError = message; }} bind:mainImage={() => (kind === 'article' ? featured : undefined), src => { featured = src ?? ''; }} /></div>
+					<div class="rich" hidden={viewingOld}><Editor bind:this={richEditor} bind:value={content} bind:attribution label="Content" bare upload={inText && hasPhotos ? send : undefined} attach={kind === 'photo' && hasPhotos ? files => void upload(files, 'photo') : undefined} bind:uploading={placing} onerror={message => { uploadError = message; }} bind:mainImage={() => (kind === 'article' ? featured : undefined), src => { featured = src ?? ''; }} /></div>
 				{/if}
 				<div hidden={rich || viewingOld}>
 					<MarkdownSource bind:this={sourceField} links={format === 'markdown'} bind:value={content} label="Content" placeholder={PLACEHOLDERS[kind]} rows={kind === 'article' ? 12 : 4} mono={format !== 'text'} long={kind === 'article'} upload={inText && hasPhotos ? send : undefined} attach={kind === 'photo' && hasPhotos ? files => void upload(files, 'photo') : undefined} bind:uploading={placing} onerror={message => { uploadError = message; }} />
@@ -632,7 +633,7 @@
 			<div class="panel" hidden={!open.tags}>
 				<TagsField label="Tags" icon="hash" id="field-tags" name="category" bind:value={tags} suggestions={knownTags} placeholder="Add tags" />
 			</div>
-			<PostOptions bind:this={postOptions} bind:open={open.options} bind:format={() => (hasContent ? format : undefined), next => { if (next) format = next; }} bind:source={() => (Editor && hasContent ? source : undefined), next => { source = !!next; }} headline={kind === 'review' ? value('name') : undefined} slug={value('slug')} {suggestedSlug} published={value('published')} timeZone={data.timeZone} attribution={hasContent ? value('ai-attribution') : undefined} bind:history={versionHistory} />
+			<PostOptions bind:this={postOptions} bind:open={open.options} bind:format={() => (hasContent ? format : undefined), next => { if (next) format = next; }} bind:source={() => (Editor && hasContent ? source : undefined), next => { source = !!next; }} headline={kind === 'review' ? value('name') : undefined} slug={value('slug')} {suggestedSlug} published={value('published')} timeZone={data.timeZone} text={content} bind:attribution={() => (hasContent ? attribution : undefined), next => { attribution = next ?? ''; }} bind:history={versionHistory} />
 
 			{#if copies}
 				<div class="panel" hidden={!open.copies}>

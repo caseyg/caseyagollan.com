@@ -28,7 +28,7 @@
 
 <!-- The post's AI Attribution statement, asked one question at a time: each row appears once the one before it has an answer, and "Entirely human" asks nothing more. Under the options, what the answers write as they change: the YAML line, the toolkit's icons, the hashtag, and the chip on the post. -->
 <Story asChild name="AI attribution from the marks">
-	<AttributionOptions marked />
+	<AttributionOptions text={'I wrote this sentence, and this one too. <ai by="Claude Fable 5.2">A model wrote this one.</ai>'} />
 </Story>
 
 <Story asChild name="AI attribution half answered">
