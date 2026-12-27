@@ -85,7 +85,7 @@ test('the page behind /posts/filter draws the photo grid it is given for photos 
 	expect(page).toContain("width={data.photos ? 'full' : 'reading'}");
 });
 
-test('"By Casey" keeps what Casey wrote and drops likes and plain reposts', () => {
+test('"by Casey" keeps what Casey wrote and drops likes and plain reposts', () => {
 	const quote: Post = { ...repost, slug: 'q', content: 'Worth reading.' };
 	expect([like, repost, quote, note].map(entryOwn)).toEqual([false, false, true, true]);
 	// Likes and reposts of one post rolled together are still someone else's post.
@@ -96,7 +96,7 @@ test('"By Casey" keeps what Casey wrote and drops likes and plain reposts', () =
 	expect(entryOwn({ ...like, indexThreadPosts: [like, { ...note, type: 'reply' }] })).toBe(true);
 });
 
-test('"By Casey" has its own address and narrows every other facet', () => {
+test('"by Casey" has its own address and narrows every other facet', () => {
 	expect(parseFacets(new URLSearchParams('by=casey'))).toEqual({ types: [], tags: [], years: [], own: true });
 	expect(parseFacets(new URLSearchParams('by=someone')).own).toBeUndefined();
 	expect(facetsHref({ own: true })).toBe('/posts/filter?by=casey');
@@ -104,7 +104,7 @@ test('"By Casey" has its own address and narrows every other facet', () => {
 	// A lone year or tag keeps its own page only while everything is shown.
 	expect(facetsHref({ years: ['2026'], own: true })).toBe('/posts/filter?years=2026&by=casey');
 	expect(facetsHref({ types: ['note'], own: undefined })).toBe('/posts/filter?types=notes');
-	expect(facetLabels({ types: ['note'], own: true })).toEqual(['Notes', 'By Casey']);
+	expect(facetLabels({ types: ['note'], own: true })).toEqual(['Notes', 'by Casey']);
 
 	const mixed: FacetEntry[] = [{ types: ['note'], tags: [], year: '2026', own: true }, { types: ['like'], tags: [], year: '2026' }, { types: ['reply', 'like'], tags: [], year: '2025', own: true }];
 	expect(mixed.filter((entry) => matchesFacets(entry, { types: [], tags: [], years: [], own: true })).length).toBe(2);

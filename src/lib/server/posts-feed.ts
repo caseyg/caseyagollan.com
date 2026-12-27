@@ -11,7 +11,7 @@ export interface FeedIndex {
 	entries: PostType[][];
 	tags: string[][];
 	years: string[];
-	/** 1 where the entry is Casey's own (`entryOwn`), for the feed's "By Casey". */
+	/** 1 where the entry is Casey's own (`entryOwn`), for the feed's "by Casey". */
 	own?: number[];
 	/** What the tiles at the top of /posts draw, for the feed rendered on request. */
 	browse?: PostsBrowse;
