@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import Nav from '$lib/components/Nav.svelte';
-	import { PostFeed, DropdownArchiveHeader, PostsLayout, FeedMenu, SeriesShelf, TagIntroLive, TagSeriesLive } from '$lib/components/posts';
+	import { PostFeed, DropdownArchiveHeader, PostsLayout, FeedMenu, SeriesShelf, TagIntroLive, TagSeriesLive, ListPagination } from '$lib/components/posts';
 
 	import { ownerTagUses } from '$lib/owner-tag-uses';
 	import type { TagUse } from '$lib/tag-tree';
@@ -40,4 +40,5 @@
 	{#key data.name}<TagSeriesLive tag={data.name} lines={data.outline} {demoCandidates} {demoOthers} />{/key}
 	<SeriesShelf series={data.seriesUnder} />
 	<PostFeed postsByDay={data.postsByDay} activeTag={data.tag} />
+	<ListPagination pages={data.pages} />
 </PostsLayout>

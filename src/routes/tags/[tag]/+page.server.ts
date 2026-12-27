@@ -1,5 +1,8 @@
 import type { Facets } from '$lib/posts-filter';
-import { getAllPosts, getPostsByTag, getPostsByDay, getAllTags, tagsWithPages } from '$lib/posts';
+import { getAllPosts, getPostsByTag, getAllTags, tagsWithPages } from '$lib/posts';
+import { getFeedEntries } from '$lib/server/posts-feed';
+import { firstPage } from '$lib/server/list-pages';
+import { postsByDayArray } from '$lib/server/posts-page';
 import { error } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import { tagFeeds, type ScopedFeeds } from '$lib/feeds';
@@ -50,8 +53,7 @@ export const load: PageServerLoad = async ({ params, request, platform, setHeade
 		.filter((one) => under.has(one.key) && !lined.has(sameRef(`/tags/${one.key}/`)))
 		.map((one) => ({ name: one.name, href: `/tags/${one.key}/`, summary: tagSummary(tagEntry(TAG_TREE, one.key)?.description ?? '') || undefined, progress: one.progress, lines: one.lines }));
 
-	const postsByDay = getPostsByDay(posts);
-	const postsByDayArray = Array.from(postsByDay.entries()).sort((a, b) => b[0].localeCompare(a[0]));
+	const { posts: shown, pages } = firstPage(posts, await getFeedEntries(), { tags: [key, ...tagDescendants(TAG_TREE, key).map((one) => tagKey(one.name))] });
 
 	// Every tag with counts, most used first, for the menu on the last crumb; hidden tags stay out of it.
 	const hidden = new Set(TAG_TREE.hidden);
@@ -89,8 +91,9 @@ export const load: PageServerLoad = async ({ params, request, platform, setHeade
 		outline,
 		series: seriesProgress(outline),
 		seriesUnder,
-		postsByDay: postsByDayArray,
-		totalPosts: postsByDayArray.reduce((count, [, entries]) => count + entries.length, 0),
+		postsByDay: postsByDayArray(shown),
+		pages,
+		totalPosts: posts.length,
 		allTags
 	};
 };
