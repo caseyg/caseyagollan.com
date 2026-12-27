@@ -30,6 +30,8 @@
 	import SocialCopies from '$lib/components/composer/SocialCopies.svelte';
 	import { SHARED_COPY_FIELD, copiesFromFields, copyField, copyNetworks, copyTextFromHtml } from '$lib/social-copies';
 	import PostOptions from '$lib/components/composer/PostOptions.svelte';
+	import VideoPosts from '$lib/components/composer/VideoPosts.svelte';
+	import { postVideos } from '$lib/video-post';
 	import ComposerHistory from '$lib/components/composer/ComposerHistory.svelte';
 	import { VERSION_HISTORY, historyShown, type PostVersion } from '$lib/post-history';
 	import { Notice, Page, PageHeader, CheckboxGroup, TagsField, ToggleChip } from '$lib/components/ui';
@@ -343,6 +345,14 @@
 		void goLive(id, sha);
 	}
 
+	/** Videos the post can be written from, once it is Markdown: their words go into the draft on the hub. */
+	const filmed = $derived(data.signedIn && data.videoPosts && data.liveDrafts && hasContent && format === 'markdown' ? postVideos(videos, content) : []);
+	/** Saves the post and opens it live, so what is written into the draft elsewhere shows here. */
+	async function openLive(): Promise<string | undefined> {
+		await saveDraft();
+		return failure ? undefined : draft?.id;
+	}
+
 	let liveSettled = false;
 	function submit(event: SubmitEvent) {
 		const pressed = (event.submitter as HTMLButtonElement | null)?.value ?? 'publish';
@@ -616,6 +626,7 @@
 					{/each}
 				</ul>
 			{/if}
+			{#if data.signedIn && filmed.length}<VideoPosts videos={filmed} markdown={content} draft={isHubDraft(draft?.id) ? draft?.id : undefined} csrf={data.csrf} ready={openLive} disabled={submitting || saving === 'saving' || uploading + placing > 0} />{/if}
 			{#if uploading}<p class="hint" aria-live="polite">Uploading…</p>{/if}
 			{#if uploadError}<Notice tone="error">{uploadError}</Notice>{/if}
 			{#if kind === 'photo' && !photos.length}<p class="hint">Add photos with the image button below.</p>{/if}

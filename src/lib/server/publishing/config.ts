@@ -16,6 +16,10 @@ export interface PublishingEnvironment extends IndieAuthEnvironment {
 	PUBLISHING_MEDIA_BASE_URL?: string;
 	/** Cloudflare Images; shrinks photos too large for a social network. */
 	IMAGES?: ImagesBinding;
+	/** Cloudflare Media Transformations: pictures and sound taken out of a video (`src/lib/server/video-post/`). */
+	MEDIA?: MediaBinding;
+	/** The jobs that turn an uploaded video into a post, one per draft (`src/lib/server/video-post/store.ts`). */
+	VIDEO_POSTS?: { idFromName(name: string): unknown; get(id: never): unknown };
 	PUBLISHING_STATE?: R2Bucket;
 	PUBLISHING_MASTODON_INSTANCE?: string;
 	PUBLISHING_MASTODON_TOKEN?: string;
