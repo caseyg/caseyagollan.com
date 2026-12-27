@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { $createRangeSelection, $getRoot, $getSelection, $isRangeSelection, $setSelection, type LexicalEditor } from 'lexical';
-import { $bringIn, $choose, $cutLines, $enter, $erase, $indent, $linkMade, $makeHeading, $moveLines, $namedSeries, $newSeries, $paste, $step, $titled, createOutliner, readRows, writeRows } from '../src/lib/series-outliner/editor';
+import { $bringIn, $choose, $cutLines, $enter, $erase, $indent, $linkMade, $makeHeading, $moveLines, $namedSeries, $newSeries, $paste, $step, $titled, createOutliner, registerOutliner, readRows, writeRows } from '../src/lib/series-outliner/editor';
 import { $lines, $linkOf, $settleLine, LineNode } from '../src/lib/series-outliner/nodes';
-import { carried, editOver, find, fromNested, HEADING, headingAt, indented, nested, nestedRows, newTitles, rowsFromText, rowsToText, savedLines, seriesChange, seriesParts, seriesRows, spotFor, stepSpot, titled, withDrafts } from '../src/lib/series-outliner/rows';
+import { carried, editOver, find, fromNested, HEADING, headingAt, indented, nested, nestedRows, newNames, newTitles, plainNames, renamedTags, rowsFromText, rowsToText, savedLines, seriesChange, seriesParts, seriesRows, spotFor, stepSpot, titled, withDrafts, withNames } from '../src/lib/series-outliner/rows';
 import type { OutlineCandidate, OutlineLine } from '../src/lib/tag-outline';
 import { takeSteps } from '../src/lib/tag-tree';
 
@@ -318,5 +318,29 @@ describe('renaming what a line links', () => {
 		act(editor, () => $titled(titles));
 		expect(newTitles(readRows(editor))).toEqual([]);
 		expect(titled([poem, why], titles)).toEqual([{ ...poem, title: 'Poem town, again', named: 'Poem town, again' }, why]);
+	});
+});
+
+describe('renaming tags', () => {
+	const rows = seriesRows([{ tag: 'ai', lines: [words('a')] }, { tag: 'art', lines: [{ ref: '/tags/ai/', title: '#ai', href: '/tags/ai/', depth: 0 }] }]);
+
+	test('writing in a series’ name renames its tag everywhere it is, which goes by its old name until a save', async () => {
+		const editor = outliner(withNames(rows, {}));
+		registerOutliner(editor, { headings: 'flat', pool: () => [] });
+		act(editor, () => { const line = $lines()[0].selectEnd(); line.insertText('s'); });
+		await Promise.resolve();
+		const now = readRows(editor);
+		expect(now.map((row) => row.title)).toEqual(['#ais', 'a', '#art', '#ais']);
+		expect(newNames(now)).toEqual({ ai: 'ais' });
+		expect(newTitles(now)).toEqual([]);
+		expect(plainNames(now)).toEqual(rows);
+		expect(seriesChange(rows, plainNames(now))).toBeNull();
+		expect(withNames(plainNames(now), newNames(now))).toEqual(now);
+		expect(renamedTags(rows, { ai: 'ais' }).map((row) => [row.ref, row.title])).toEqual([['/tags/ais/', '#ais'], ['', 'a'], ['/tags/art/', '#art'], ['/tags/ais/', '#ais']]);
+	});
+	test('a name with nothing left, or only its #, is the one there was', () => {
+		const [ai] = withNames(rows, {});
+		expect(newNames([{ ...ai, title: '#' }, { ...ai, title: ' ai ' }])).toEqual({});
+		expect(newNames([ai], { ai: 'x', art: 'design' })).toEqual({ art: 'design' });
 	});
 });

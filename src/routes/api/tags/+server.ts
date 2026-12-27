@@ -1,6 +1,6 @@
 import type { RequestHandler } from './$types';
-import { cleanTagChange, cleanTagSteps, cleanTagTree, editTag, tagChildren, tagSpeller, tagEntry, takeSteps, tagKey, tagName, tagParent, withEveryTag } from '$lib/tag-tree';
-import { cleanNewTitles, cleanWrittenOutline, setOutline, withNewTitles, type OutlineCandidate } from '$lib/tag-outline';
+import { cleanTagChange, cleanTagSteps, cleanTagTree, editTag, tagChildren, tagSpeller, tagEntry, takeSteps, takenNames, tagKey, tagName, tagParent, withEveryTag } from '$lib/tag-tree';
+import { cleanNewTitles, cleanWrittenOutline, setOutline, withNewTitles, withRenamedTags, type OutlineCandidate } from '$lib/tag-outline';
 import { placesInOrder } from '$lib/series-places';
 import { draftSeries } from '$lib/server/series-save';
 import { retitle } from '$lib/server/series-titles';
@@ -89,15 +89,18 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 				return tag ? [{ tag, entries: cleanWrittenOutline((one as Record<string, unknown>).entries) }] : [];
 			});
 			const read = await readTagTree(config);
-			const spell = tagSpeller(read);
 			const taken = cleanTagSteps(steps);
+			const names = takenNames(read, getAllTags(await getAllPosts()).keys(), taken);
+			if (names.length) return Response.json({ error: `#${names[0]} is already a tag.` }, { status: 409, headers: PRIVATE });
 			const before = takeSteps(read, taken);
+			const renames = taken.some((step) => 'tag' in step && step.name);
+			const spell = tagSpeller(before);
 			const drafted = await draftSeries(env, given.map((one) => ({ ...one, tag: spell(one.tag) })));
 			made = drafted.made;
 			await renamed.drafts();
-			const file = await tagOutlinesChange(config, (outlines) => withNewTitles(drafted.series.reduce((next, one) => setOutline(next, one.tag, one.entries, spell), outlines), titles));
+			const file = await tagOutlinesChange(config, (outlines) => withRenamedTags(withNewTitles(drafted.series.reduce((next, one) => setOutline(next, one.tag, one.entries, spell), outlines), titles), spell));
 			const keys = Array.isArray(order) ? [...new Set(order.map((one) => tagKey(spell(tagName(one)))).filter(Boolean))] : null;
-			const commit = await commitTagTree(config, keys ? { ...before, series: placesInOrder(before.series, keys) } : before, [], undefined, [...renamed.files, ...(file ? [file] : [])]);
+			const commit = await commitTagTree(config, keys ? { ...before, series: placesInOrder(before.series, keys) } : before, renames ? await taggedFiles() : [], undefined, [...renamed.files, ...(file ? [file] : [])]);
 			// The tags changed, as saved, for their pages to show before the rebuild.
 			const tags = [...new Set(taken.flatMap((step) => ('tag' in step ? [tagKey(spell(step.tag))] : [])))].flatMap((key) => {
 				const entry = tagEntry(before, key);
@@ -116,7 +119,7 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 			const now = spell(change.name ?? change.tag);
 			const drafted = await draftSeries(env, [{ tag: now, entries: outline }]);
 			made = drafted.made;
-			const file = await tagOutlinesChange(config, (outlines) => withNewTitles(setOutline(outlines, now, drafted.series[0].entries, spell), titles));
+			const file = await tagOutlinesChange(config, (outlines) => withRenamedTags(withNewTitles(setOutline(outlines, now, drafted.series[0].entries, spell), titles), spell));
 			if (file) also.push(file);
 		}
 		const commit = await commitTagTree(config, tree, await taggedFiles(), undefined, also);

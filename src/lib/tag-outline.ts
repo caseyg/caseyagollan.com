@@ -69,13 +69,14 @@ export const isDraftRef = (ref: string) => ref.startsWith(DRAFT);
 /** A ref made safe: a same-site path or a draft id, nothing that could leave the site. */
 export function outlineRef(value: unknown): string {
 	if (typeof value !== 'string') return '';
-	const ref = value.trim();
+	// A tag's address has its spaces written out, as a link in the outlines file has none.
+	const ref = value.trim().replace(/^\/tags\/.*$/, (path) => path.replace(/ /g, '%20'));
 	if (ref.startsWith(DRAFT)) return /^draft:[\w.-]{1,120}$/.test(ref) ? ref : '';
 	return /^\/(?!\/)[^\s()<>\\]{0,300}$/.test(ref) ? ref : '';
 }
 
 /** One spelling for a page, so `/a/b` and `/a/b/` are the same line. */
-export const sameRef = (ref: string) => (isDraftRef(ref) ? ref : ref.replace(/\/+$/, '') || '/');
+export const sameRef = (ref: string) => (isDraftRef(ref) ? ref : ref.replace(/%20/g, ' ').replace(/\/+$/, '') || '/');
 
 /** The outline ref for a drafts hill chart key: `c:<id>` is a composer draft, `p:<path>` a post marked draft at its own address. */
 export function refFromHillKey(key: string): string {
@@ -134,6 +135,19 @@ export function withNewTitles(outlines: TagOutline[], titles: readonly NewTitle[
 	if (!titles.length) return outlines;
 	const byRef = new Map(titles.map((one) => [sameRef(one.ref), one.title]));
 	return outlines.map((outline) => ({ ...outline, entries: cleanOutline(outline.entries.map((entry) => ({ ...entry, title: byRef.get(sameRef(entry.ref)) ?? entry.title }))) }));
+}
+
+/** The outlines after tags were renamed: each under its tag as it is spelled now, and lines that link one at its new address. */
+export function withRenamedTags(outlines: TagOutline[], spell: (name: string) => string): TagOutline[] {
+	return outlines.map((outline) => ({
+		tag: spell(outline.tag),
+		entries: outline.entries.map((entry) => {
+			const old = /^\/tags\/([^/]+)\/?$/.exec(entry.ref)?.[1];
+			const name = old?.replace(/%20/g, ' ') ?? '';
+			const now = spell(name);
+			return !name || tagKey(now) === tagKey(name) ? entry : { ...entry, ref: `/tags/${tagKey(now)}/`, title: `#${now}` };
+		})
+	}));
 }
 
 /** A line of the series editor that is words alone. */
