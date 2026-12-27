@@ -13,6 +13,21 @@
 	</Disclosure>
 </Story>
 
+<!-- An outlined button, the size and gray of a page's trail, for a section that folds away, such as the drafts hill on /posts. -->
+<Story asChild name="Button">
+	<Disclosure variant="button">
+		{#snippet summary()}Drafts{/snippet}
+		<p style="margin: 0">What opens under the button.</p>
+	</Disclosure>
+</Story>
+
+<Story asChild name="Button, open">
+	<Disclosure variant="button" open>
+		{#snippet summary()}Drafts{/snippet}
+		<p style="margin: 0">What opens under the button.</p>
+	</Disclosure>
+</Story>
+
 <Story asChild name="Line, open">
 	<Disclosure open>
 		{#snippet summary()}Searched the site, read 2 pages{/snippet}

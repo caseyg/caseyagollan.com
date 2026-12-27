@@ -157,15 +157,15 @@
 
 <section class="draft-hill" class:compact aria-label="Drafts in progress">
 	{#if collapsible}
-		<Disclosure bind:open class="draft-hill-fold">
+		<Disclosure bind:open variant="button" class="draft-hill-fold">
 			{#snippet summary(isOpen)}
 				<span class="heading">Drafts</span>
 				{#if !isOpen}<HillSpark xs={chartDots.map((dot) => dot.x)} />{/if}
 				<span class="visually-hidden">, {chartDots.length} on the hill chart</span>
 			{/snippet}
-			<div class="body">{@render body()}</div>
+			<div class="body card">{@render body()}</div>
 		</Disclosure>
-		{#if reserve}<div class="body hill-room" aria-hidden="true"><HillChart dots={[]} label="" {compact} />{@render listRoom()}</div>{/if}
+		{#if reserve}<div class="body card hill-room" aria-hidden="true"><HillChart dots={[]} label="" {compact} />{@render listRoom()}</div>{/if}
 	{:else}
 		{@render body()}
 	{/if}
@@ -181,7 +181,16 @@
 	:global(:root:not([data-hill-open])) .hill-room { display: none; }
 	.draft-hill { margin-bottom: var(--space-6); }
 	.draft-hill :global(.switch) { align-self: flex-start; color: var(--text-secondary); font-size: var(--fs-sm); }
-	.heading { color: var(--text-secondary); font-weight: var(--fw-medium); }
+	.heading { font-weight: var(--fw-medium); }
+	/* Unfolded from its button, the chart is a card, outlined like a post's. */
+	.card {
+		box-sizing: border-box;
+		padding: var(--space-4);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-lg);
+	}
+	/* The room held before the chart is drawn sits where the open panel will. */
+	.card.hill-room { margin-top: calc(var(--space-3) - var(--space-2)); }
 	:global(.draft-hill-fold .disclosure-label) { display: inline-flex; align-items: center; gap: var(--space-2); }
 	.compact { margin-bottom: 0; }
 

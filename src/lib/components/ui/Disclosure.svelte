@@ -10,8 +10,8 @@
 		summary: Snippet<[boolean]>;
 		/** What opens under it. Without it the summary is plain text, with nothing to press. */
 		children?: Snippet;
-		/** `line`: a quiet line of text in running copy. `row`: a full-width row, for a list of them. */
-		variant?: 'line' | 'row';
+		/** `line`: a quiet line of text in running copy. `row`: a full-width row, for a list of them. `button`: an outlined button, the size and gray of a page's trail, for a section that folds away. */
+		variant?: 'line' | 'row' | 'button';
 		class?: string;
 	}
 
@@ -95,6 +95,40 @@
 		width: 100%;
 		box-sizing: border-box;
 		padding: var(--space-2) var(--space-3);
+	}
+
+	/* The size and outline of the trail and the controls beside it (SegmentedPill, md and quiet). */
+	:global(.disclosure--button > .disclosure-summary) {
+		box-sizing: border-box;
+		height: var(--nav-height);
+		gap: var(--space-2);
+		padding: 0 var(--space-3);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-sm);
+		background: var(--bg-primary);
+		color: var(--text-primary);
+		letter-spacing: 0.01em;
+		white-space: nowrap;
+		transition:
+			background-color var(--duration) var(--ease-out),
+			scale var(--duration) var(--ease-out);
+	}
+
+	:global(.disclosure--button > button.disclosure-summary:hover) {
+		background: color-mix(in srgb, white 15%, var(--bg-primary));
+		color: var(--text-primary);
+	}
+
+	:global(.disclosure--button > button.disclosure-summary[data-open]) {
+		background: color-mix(in srgb, white 22%, var(--bg-primary));
+	}
+
+	:global(.disclosure--button > button.disclosure-summary:active) {
+		scale: 0.97;
+	}
+
+	:global(.disclosure--button > .disclosure-panel) {
+		margin-top: var(--space-3);
 	}
 
 	:global(.disclosure--line > .disclosure-panel) {

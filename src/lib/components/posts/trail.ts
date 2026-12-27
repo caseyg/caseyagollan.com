@@ -6,8 +6,8 @@ import { postsMenuFor } from './posts-menu.svelte';
 /** The first segment of every trail in the posts section; its emoji matches the corner navigation. */
 export const POSTS_CRUMB: Segment = { label: 'Posts', href: '/posts/', icon: '📡' };
 
-/** Leads from a tag's page to the page of all tags. */
-export const TAGS_CRUMB: Segment = { label: 'Tags', href: '/tags/', icon: '🏷️' };
+/** Leads from a tag's page to the page of all tags, which opens with the series (Casey, 2026-12-27: one page, named for both). */
+export const TAGS_CRUMB: Segment = { label: 'Series and tags', href: '/tags/', icon: '🏷️' };
 
 /** The posts as numbers. */
 export const STATS_CRUMB: Segment = { label: 'Stats', href: '/posts/stats/', icon: '📊' };

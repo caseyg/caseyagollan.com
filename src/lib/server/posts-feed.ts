@@ -1,6 +1,8 @@
 import { getAllPosts, rollupIndexPosts, type Post } from '$lib/posts';
 import { TAG_TREE } from '$lib/data/tag-tree';
 import { seriesTagKeys } from '$lib/server/tag-outline';
+import type { PostsBrowse } from '$lib/posts-browse';
+import { getPostsBrowse } from './posts-browse';
 import { entryFacets, FEED_CHUNK_SIZE, postTags, type FacetEntry, type PostType } from '$lib/posts-filter';
 
 /** The prerendered summary the filtered feed reads instead of parsing every post at request time. */
@@ -9,6 +11,10 @@ export interface FeedIndex {
 	entries: PostType[][];
 	tags: string[][];
 	years: string[];
+	/** 1 where the entry is Casey's own (`entryOwn`), for the feed's "By Casey". */
+	own?: number[];
+	/** What the tiles at the top of /posts draw, for the feed rendered on request. */
+	browse?: PostsBrowse;
 	/** Each tag as it is written, by its lower-case form. */
 	tagNames: Record<string, string>;
 	/** Lower-case tags kept out of the Posts menu (the tag tree's `hidden`). */
@@ -43,6 +49,7 @@ export function buildFeedIndex(entries: Post[]): FeedIndex {
 			entries: facets.map((entry) => entry.types),
 			tags: facets.map((entry) => entry.tags),
 			years: facets.map((entry) => entry.year),
+			own: facets.map((entry) => (entry.own ? 1 : 0)),
 			tagNames,
 			hiddenTags: TAG_TREE.hidden,
 			seriesTags: seriesTagKeys(),
@@ -54,7 +61,12 @@ export function buildFeedIndex(entries: Post[]): FeedIndex {
 }
 
 export function indexFacetEntries(index: FeedIndex): FacetEntry[] {
-	return index.entries.map((types, i) => ({ types, tags: index.tags[i], year: index.years[i] }));
+	return index.entries.map((types, i) => ({ types, tags: index.tags[i], year: index.years[i], own: !!index.own?.[i] }));
+}
+
+/** The whole file the filtered feed and the Posts menu read: the index and the tiles' numbers. */
+export async function feedIndex(): Promise<FeedIndex> {
+	return { ...buildFeedIndex(await getFeedEntries()), browse: await getPostsBrowse() };
 }
 
 export function feedChunkCount(entries: { length: number }): number {

@@ -6,7 +6,7 @@ import { linkAddresses } from '../people-profile-links';
 import type { SocialSnapshot } from '../social-snapshots';
 import { aiLevel } from '../authorship';
 import { yearWords } from './year-words';
-import { countWords, plainExcerpt, type StatEntry, type StatNetwork, type StatsData } from '../post-stats';
+import { authored, countWords, plainExcerpt, type StatEntry, type StatNetwork, type StatsData } from '../post-stats';
 
 const NETWORK_HOSTS: Record<string, StatNetwork> = { 'bsky.app': 'bluesky' };
 
@@ -56,7 +56,7 @@ export function statsData(posts: Post[]): StatsData {
 	const entries = posts.map((post): StatEntry => {
 		// A like, or a repost with nothing added, is someone else's post brought back. A repost with words is a quote, and Casey's own.
 		const words = countWords(post.content);
-		const written = post.type !== 'like' && !(post.type === 'repost' && !words);
+		const written = authored(post);
 		const entry: StatEntry = { d: post.date.slice(0, 10), t: post.type, w: written ? words : 0 };
 		if (!written) entry.s = 1;
 		else if (post.type === 'repost' || post.properties?.['quotation-of']?.length) entry.q = 1;

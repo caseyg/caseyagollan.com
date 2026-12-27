@@ -2,7 +2,7 @@ import { dev } from '$app/environment';
 import { error, redirect } from '@sveltejs/kit';
 import type { Post } from '$lib/posts';
 import { facetLabels, facetMenu, facetsHref, matchesFacets, parseFacets } from '$lib/posts-filter';
-import { buildFeedIndex, feedChunk, getFeedEntries, indexFacetEntries, type FeedIndex } from '$lib/server/posts-feed';
+import { feedChunk, feedIndex, getFeedEntries, indexFacetEntries, type FeedIndex } from '$lib/server/posts-feed';
 import { PAGE_SIZE, pageNumber, postsByDayArray } from '$lib/server/posts-page';
 import type { PageServerLoad } from './$types';
 
@@ -37,7 +37,7 @@ function assetSource(assets: Fetcher, origin: string): FeedSource {
 
 /** Development has no fresh build output, so read the Markdown directly. */
 const localSource: FeedSource = {
-	index: async () => buildFeedIndex(await getFeedEntries()),
+	index: () => feedIndex(),
 	chunk: async (chunk) => feedChunk(await getFeedEntries(), chunk)
 };
 
@@ -99,6 +99,8 @@ export const load: PageServerLoad = async ({ url, platform }) => {
 		postsMenu: facetMenu(entries, index.tagNames, facets, index.hiddenTags, index.seriesTags),
 		postsMenuSelection: facets,
 		facets,
+		// The tiles stay over the feed while only "By Casey" narrows it.
+		browse: index.browse,
 		filterLabels: facetLabels(facets, index.tagNames)
 	};
 };
