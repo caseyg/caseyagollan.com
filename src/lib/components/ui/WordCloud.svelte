@@ -11,9 +11,17 @@
 		label: string;
 		/** Most used first. */
 		words: Word[];
+		/** Takes a plain press on a word that has an `href`, in place of following it. */
+		onpick?: (text: string) => void;
 	}
 
-	let { label, words }: Props = $props();
+	let { label, words, onpick }: Props = $props();
+
+	function press(event: MouseEvent, text: string) {
+		if (!onpick || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+		event.preventDefault();
+		onpick(text);
+	}
 
 	const most = $derived(Math.max(1, ...words.map((word) => word.count)));
 	const least = $derived(Math.min(most, ...words.map((word) => word.count)));
@@ -31,7 +39,7 @@
 <ul class="word-cloud" aria-label={label}>
 	{#each placed as word (word.text)}
 		<li style:--size={size(word.count)} title="{word.text}: {word.count.toLocaleString('en-US')}" class:strong={size(word.count) > 2}>
-			{#if word.href}<a href={word.href}>{word.text}</a>{:else}{word.text}{/if}<span class="visually-hidden">, {word.count.toLocaleString('en-US')}</span>
+			{#if word.href}<a href={word.href} onclick={(event) => press(event, word.text)}>{word.text}</a>{:else}{word.text}{/if}<span class="visually-hidden">, {word.count.toLocaleString('en-US')}</span>
 		</li>
 	{/each}
 </ul>
