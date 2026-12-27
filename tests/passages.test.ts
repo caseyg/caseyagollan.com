@@ -73,7 +73,17 @@ test('a block saved on Are.na is not Casey’s own words', () => {
 });
 
 test('a passage’s address names its words, by its ends when it is long', () => {
-	expect(textFragment('"small-ish, thing"')).toBe('#:~:text=%22small%2Dish%2C%20thing%22');
-	expect(textFragment('one two three four five six seven\neight nine')).toBe('#:~:text=one%20two%20three%20four%20five%20six,eight%20nine');
-	expect(textFragment('one two three four five six seven…')).toBe('#:~:text=one%20two%20three%20four%20five%20six');
+	expect(textFragment({ text: '"small-ish, thing"' })).toBe('#:~:text=%22small%2Dish%2C%20thing%22');
+	expect(textFragment({ text: 'one two three four five six seven\neight nine' })).toBe('#:~:text=one%20two%20three%20four%20five%20six,eight%20nine');
+	expect(textFragment({ text: 'one two three four five six seven…' })).toBe('#:~:text=one%20two%20three%20four%20five%20six');
+});
+
+test('a passage whose words are elsewhere on its page, in any case, takes the words beside it along', () => {
+	const only = (kind: PassageKind, content: string) => gatherPassages([post(content)])[kind][0].passages;
+	expect(only('allcaps', 'You can trust me. Really, trust me.\n\nI said TRUST ME now.')).toEqual([{ text: 'TRUST ME', before: 'said' }]);
+	expect(only('allcaps', 'You can trust me. So trust me.\n\nTRUST ME now.')).toEqual([{ text: 'TRUST ME', after: 'now.' }]);
+	expect(only('allcaps', 'You can trust him.\n\nI said TRUST ME.')).toEqual([{ text: 'TRUST ME' }]);
+	expect(only('parentheticals', 'See `code` (so there) and (so there).')).toEqual([{ text: '(so there)', after: 'and' }, { text: '(so there)', before: 'and' }]);
+	expect(textFragment({ text: 'TRUST ME', before: 'I said' })).toBe('#:~:text=I%20said-,TRUST%20ME');
+	expect(textFragment({ text: 'TRUST ME', after: 'well-now' })).toBe('#:~:text=TRUST%20ME,-well%2Dnow');
 });

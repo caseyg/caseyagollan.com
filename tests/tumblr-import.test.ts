@@ -62,6 +62,12 @@ describe('converting posts', () => {
 		expect(post.html).toBe('<blockquote><p>Words <em>here</em></p></blockquote><p>— <a href="https://a.org">Someone</a></p>');
 	});
 
+	test('marks escaped twice become the marks, with or without escaped tags beside them', () => {
+		expect(decodeEscaped('it &amp;ldquo;works&#x26;rdquo; &amp;amp; Q&amp;A')).toBe('it &ldquo;works&rdquo; &amp; Q&amp;A');
+		expect(decodeEscaped('1 &amp;lt; 2')).toBe('1 &lt; 2');
+		expect(decodeEscaped('&lt;a href="https://a.org/?b=1&amp;amp;c=2"&gt;It&amp;rsquo;s&lt;/a&gt;')).toBe('<a href="https://a.org/?b=1&c=2">It&rsquo;s</a>');
+	});
+
 	test('a link takes its commentary from the 2017 copy', () => {
 		const jekyll = parseJekyll(`---\ndate: '2010-05-06T22:06:00-04:00'\ntumblr_url: http://caseyagollan.tumblr.com/post/577577550/a-project-to-digitally-catalog-the-13000-book\n---\n<a href="https://lib.org">A library</a><br/><p>Wow.</p>`)!;
 		const post = convertPost('577577550', { page: parseExportPage(page('<a href=" https://lib.org ">A library</a>')), wordpress: wp('link'), jekyll, media: [] });

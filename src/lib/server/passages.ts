@@ -7,7 +7,7 @@ import { sanitizePublishingHtml } from '../utils/sanitizeHtml';
 import { renderContent } from '../utils/renderContent';
 import { ATPROTO_HANDLE } from '../atproto';
 import { fediverseHandle } from '../identity';
-import { PASSAGE_KINDS, type Passage, type PassageGroup, type PassageKind } from '../passages';
+import { PASSAGE_KINDS, passageEnds, type Passage, type PassageGroup, type PassageKind } from '../passages';
 
 /** Longer passages end in an ellipsis; the whole of one is in its post. */
 const LONGEST = 600;
@@ -18,6 +18,10 @@ interface Block {
 	ai: (string | undefined)[];
 	/** Which blockquote the paragraph is in, counting from 1; 0 outside one. */
 	quote: number;
+	/** Where something was left out (code, a bare address), so words either side of it don't stand together on the page. */
+	gaps?: number[];
+	/** Every paragraph on the post's page, this one included. */
+	page?: Block[];
 }
 
 const SKIPPED = new Set(['code', 'pre', 'kbd', 'samp', 'script', 'style', 'iframe', 'svg', 'video', 'audio', 'button', 'template']);
@@ -40,15 +44,16 @@ export function textBlocks(html: string): Block[] {
 		open.text += text;
 		for (let i = 0; i < text.length; i++) open.ai.push(ai);
 	};
+	const gap = () => { if (open) (open.gaps ??= []).push(open.text.length); };
 	const walk = (node: Root | Element, quote: number, ai: string | undefined) => {
 		for (const child of node.children) {
 			if (child.type === 'text') {
 				if (open || child.value.trim()) write(child.value.replace(/\s+/g, ' '), quote, ai);
 			} else if (child.type === 'element') {
 				const name = child.tagName;
-				if (SKIPPED.has(name)) { if (open) write(' ', quote, ai); continue; }
+				if (SKIPPED.has(name)) { if (open) { write(' ', quote, ai); gap(); } continue; }
 				if (name === 'br') { if (open) write('\n', quote, ai); continue; }
-				if (name === 'a' && ADDRESS.test(plainText(child).trim())) continue;
+				if (name === 'a' && ADDRESS.test(plainText(child).trim())) { gap(); continue; }
 				if (name === 'ai') { walk(child, quote, String(child.properties.by ?? '')); continue; }
 				if (INLINE.has(name)) { walk(child, quote, ai); continue; }
 				close();
@@ -80,9 +85,47 @@ function shorten(text: string): string {
 	return `${cut.slice(0, Math.max(cut.search(/\s\S*$/), LONGEST / 2)).trimEnd()}…`;
 }
 
+const plain = (text: string) => text.replace(/\s+/g, ' ').toLowerCase();
+/** Words of context to try before giving up on telling a passage from its like. */
+const CONTEXT = 6;
+
+/** The fewest words before a passage, or else after it, that its page has beside it and nowhere beside the same words. */
+function context(block: Block, start: number, end: number, text: string): Pick<Passage, 'before' | 'after'> {
+	const ends = passageEnds(text);
+	const words = plain(ends.start);
+	const others = [...(block.page ?? []).filter((other) => other !== block).map((other) => other.text), block.text.slice(0, start), block.text.slice(start + 1)].map(plain);
+	const elsewhere = (sought: string) => others.some((other) => other.includes(sought));
+	if (!words || !elsewhere(words)) return {};
+	const from = Math.max(0, ...(block.gaps ?? []).filter((at) => at <= start));
+	const to = Math.min(block.text.length, ...(block.gaps ?? []).filter((at) => at >= end));
+	const lead = block.text.slice(from, start);
+	const trail = block.text.slice(end, to);
+	for (let n = 1; n <= CONTEXT; n++) {
+		const before = new RegExp(`(?:\\S+\\s*){${n}}$`).exec(lead)?.[0];
+		if (!before) break;
+		if (!elsewhere(plain(before) + words)) return { before: tidy(before).replace(/\n/g, ' ') };
+	}
+	// A long passage is followed by its last words, not its first.
+	if (ends.end || text.endsWith('…')) return {};
+	for (let n = 1; n <= CONTEXT; n++) {
+		const after = new RegExp(`^(?:\\s*\\S+){${n}}`).exec(trail)?.[0];
+		if (!after) break;
+		if (!elsewhere(words + plain(after))) return { after: tidy(after).replace(/\n/g, ' ') };
+	}
+	return {};
+}
+
 function lift(block: Block, start: number, end: number): Passage {
 	const ai = writer(block, start, end);
-	return { text: shorten(tidy(block.text.slice(start, end))), ...(ai === undefined ? {} : { ai }) };
+	const text = shorten(tidy(block.text.slice(start, end)));
+	return { text, ...(ai === undefined ? {} : { ai }), ...context(block, start, end, text) };
+}
+
+/** Paragraphs lifted one after another as one passage. */
+function joined(parts: Passage[]): Passage {
+	if (parts.length === 1) return parts[0];
+	const { ai, before } = parts[0];
+	return { text: shorten(parts.map((part) => part.text).join('\n\n')), ...(parts.some((part) => part.ai === undefined) ? {} : { ai }), ...(before ? { before } : {}) };
 }
 
 const LETTER = /\p{L}/u;
@@ -106,9 +149,7 @@ function quotes(blocks: Block[]): Passage[] {
 			// Quotation marks inside a blockquote come with the blockquote.
 			if (done.has(block.quote)) continue;
 			done.add(block.quote);
-			const parts = quoted.get(block.quote)!.map((part) => lift(part, 0, part.text.length));
-			const ai = parts.every((part) => part.ai !== undefined) ? parts[0].ai : undefined;
-			found.push({ text: shorten(parts.map((part) => part.text).join('\n\n')), block: true, ...(ai === undefined ? {} : { ai }) });
+			found.push({ ...joined(quoted.get(block.quote)!.map((part) => lift(part, 0, part.text.length))), block: true });
 			continue;
 		}
 		for (const match of block.text.matchAll(QUOTED)) {
@@ -227,13 +268,9 @@ function parentheticals(blocks: Block[]): Passage[] {
 		if (!close) { i = layer + 1; continue; }
 		const last = blocks[close.block];
 		while (last.text[close.end] === ')') close.end++;
-		const parts = blocks.slice(b, close.block + 1).map((block, n) => lift(block, n ? 0 : start, b + n === close.block ? close.end : block.text.length));
-		const words = parts.map((part) => part.text).join('\n\n');
+		const passage = joined(blocks.slice(b, close.block + 1).map((block, n) => lift(block, n ? 0 : start, b + n === close.block ? close.end : block.text.length)));
 		// "book(s)" is one word, "(a)" a list's letter.
-		if (!/[\p{L}\p{N}]/u.test(text[start - 1] ?? '') && /\p{L}.*\p{L}/su.test(words)) {
-			const ai = parts.every((part) => part.ai !== undefined) ? parts[0].ai : undefined;
-			found.push({ text: shorten(words), ...(ai === undefined ? {} : { ai }) });
-		}
+		if (!/[\p{L}\p{N}]/u.test(text[start - 1] ?? '') && /\p{L}.*\p{L}/su.test(passage.text)) found.push(passage);
 		b = close.block;
 		i = close.end;
 	}
@@ -310,8 +347,11 @@ function sources(posts: Post[]): Source[] {
 	const seen = new Set<string>();
 	for (const post of posts) {
 		const about = { href: getPostPermalink(post), date: post.date.slice(0, 10), type: post.type };
+		const page: Block[] = [];
+		const onPage = (blocks: Block[]) => { for (const block of blocks) block.page = page; page.push(...blocks); return blocks; };
 		const blocks = textBlocks(renderContent(post.content, post.contentFormat));
 		if (post.title && !TITLED_BY_OTHERS.has(post.type)) blocks.unshift({ text: post.title, ai: [], quote: 0 });
+		onPage(blocks);
 		// A block saved on Are.na is mostly someone else's words, as the feed's "by Casey" has it.
 		const saved = post.type === 'bookmark' && !authored(post);
 		found.push({ ...about, ...(saved ? { from: 'Are.na' } : {}), blocks });
@@ -319,7 +359,7 @@ function sources(posts: Post[]): Source[] {
 			// What its author put behind a warning is only read on the post itself.
 			if (snapshot.warning || OWN_HANDLES.has(snapshot.author.handle) || seen.has(snapshot.author.handle + snapshot.html)) continue;
 			seen.add(snapshot.author.handle + snapshot.html);
-			found.push({ ...about, from: snapshot.author.name.trim() || snapshot.author.handle, blocks: textBlocks(sanitizePublishingHtml(snapshot.html)) });
+			found.push({ ...about, from: snapshot.author.name.trim() || snapshot.author.handle, blocks: onPage(textBlocks(sanitizePublishingHtml(snapshot.html))) });
 		}
 	}
 	return found;
