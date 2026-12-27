@@ -41,14 +41,25 @@ export function mediaHref(kind: MediaKind, own = false, page = 1): string {
 /** What tells one tile from another. */
 export const galleryKey = (item: GalleryItem): string => `${item.href} ${typeof item.video === 'string' ? item.video : item.src}`;
 
-/** A gallery with more added at its end. The site may have been published to since it opened, which moves pages along, so a tile it already has is not added twice. */
-export function addItems(items: GalleryItem[], more: GalleryItem[]): GalleryItem[] {
-	const had = new Set(items.map(galleryKey));
-	return [...items, ...more.filter((item) => !had.has(galleryKey(item)))];
+/** How many tiles are fetched at a time. */
+export const GALLERY_PAGE = 60;
+
+/** What the page needs of a whole gallery to lay its wall out and jump about in it, without what is in the tiles. */
+export interface GalleryPlan {
+	/** Each tile's height over its width; 1 where it isn't known. */
+	shapes: number[];
+	/** Every month with something in it, as `YYYY-MM`, newest first, and its first tile. */
+	months: [month: string, first: number][];
 }
 
-/** Where the page asks for more of a gallery as it is scrolled: pages `from` to `to`. */
-export function morePath(kind: MediaKind, own: boolean, from: number, to = from): string {
-	const params = new URLSearchParams({ ...(own ? { by: 'casey' } : {}), page: String(from), ...(to > from ? { to: String(to) } : {}) });
-	return `/posts/${kind}/page.json?${params}`;
+export function galleryPlan(items: GalleryItem[]): GalleryPlan {
+	const months: GalleryPlan['months'] = [];
+	items.forEach((item, i) => {
+		const month = item.date.slice(0, 7);
+		if (months.at(-1)?.[0] !== month) months.push([month, i]);
+	});
+	return { shapes: items.map(({ width, height }) => (width && height ? Math.round((height / width) * 1000) / 1000 : 1)), months };
 }
+
+/** Where a page of a gallery's tiles is fetched as the wall is scrolled to it. */
+export const tilesPath = (kind: MediaKind, own: boolean, page: number): string => `/posts/${kind}/page.json?${new URLSearchParams({ ...(own ? { by: 'casey' } : {}), page: String(page) })}`;

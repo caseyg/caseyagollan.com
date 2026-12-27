@@ -12,19 +12,23 @@
 		/** What the value is in words, read out in place of the number: “28 Nov, 14:32”. */
 		valueText?: string;
 		disabled?: boolean;
+		/** A vertical one grows upward and takes the height it is given. */
+		orientation?: 'horizontal' | 'vertical';
+		/** How many steps Page Up and Page Down move. */
+		largeStep?: number;
 		onchange?: (value: number) => void;
 		class?: string;
 	}
 
-	let { value = $bindable(0), min = 0, max = 100, step = 1, label, valueText, disabled = false, onchange, class: className = '' }: Props = $props();
+	let { value = $bindable(0), min = 0, max = 100, step = 1, label, valueText, disabled = false, orientation = 'horizontal', largeStep, onchange, class: className = '' }: Props = $props();
 </script>
 
 <!-- One number picked along a line, by dragging the thumb, pressing the line, or the arrow keys. It takes the width it is given. -->
-<Slider class="slider {className}" bind:value {min} {max} {step} {disabled} onValueChange={(next) => onchange?.(Number(next))}>
+<Slider class="slider slider--{orientation} {className}" bind:value {min} {max} {step} {largeStep} {orientation} {disabled} format={valueText === undefined ? undefined : () => valueText} onValueChange={(next) => onchange?.(Number(next))}>
 	<SliderControl class="slider-control">
 		<SliderTrack class="slider-track">
 			<SliderIndicator class="slider-indicator" />
-			<SliderThumb class="slider-thumb" aria-label={label} aria-valuetext={valueText} />
+			<SliderThumb class="slider-thumb" aria-label={label} />
 		</SliderTrack>
 	</SliderControl>
 </Slider>
@@ -52,6 +56,30 @@
 		height: 4px;
 		border-radius: var(--radius-full);
 		background: var(--border-strong);
+	}
+
+	:global(.slider--vertical) {
+		min-width: 0;
+		height: 100%;
+	}
+
+	:global(.slider--vertical .slider-control) {
+		justify-content: center;
+		align-items: stretch;
+		width: 1.5rem;
+		height: 100%;
+		box-sizing: border-box;
+		padding: 0.4375rem 0;
+	}
+
+	:global(.slider--vertical .slider-track) {
+		width: 4px;
+		height: 100%;
+	}
+
+	:global(.slider--vertical .slider-indicator) {
+		width: 100%;
+		height: auto;
 	}
 
 	:global(.slider-indicator) {
