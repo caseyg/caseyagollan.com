@@ -503,6 +503,17 @@ test('a run reads only the receipts there are, and one file of known addresses',
  expect(read).toContain('private/pesos/aliases.json');
 });
 
+test('a liked post whose address has no ID at its end is named after the like',async()=>{
+ const like=(n:number,target:string):Activity=>({id:`mastodon:like:${n}`,service:'mastodon',kind:'like',url:target,target,published:'2023-01-10T21:20:55Z',properties:{}});
+ const one=like(41,'https://blog.example/?p=12'),two=like(42,'https://blog.example/?p=13');
+ expect((await activityDocument(one,'America/New_York')).path).toBe('likes/2023-01-10-41.md');
+ expect((await activityDocument(like(43,'https://blog.example/2023/caf%C3%A9'),'America/New_York')).path).toBe('likes/2023-01-10-43.md');
+ // Two posts told apart only by their query are two likes.
+ const keys=indexIdentities([{properties:{'like-of':[one.target!]}}]);
+ expect(alreadyRepresented(like(44,one.target!),keys)).toBe(true);
+ expect(alreadyRepresented(two,keys)).toBe(false);
+});
+
 test('content and receipt reads use bounded concurrency while preserving imports',async()=>{
  const h=harness({existing:'---\ndate: 2020-01-01\n---\nExisting note'});
  let active=0,maximum=0;

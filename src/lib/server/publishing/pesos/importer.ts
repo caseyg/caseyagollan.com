@@ -35,7 +35,8 @@ export function identity(kind: Activity['kind'], value: string, actors: Record<s
   if (blue) return `${kind}:bsky:${actors[blue[1].toLowerCase()] ?? blue[1].toLowerCase()}:${blue[2]}`;
   const mastodon = url.pathname.match(/^\/(?:@[^/]+\/|users\/[^/]+\/statuses\/|web\/statuses\/)(\d+)\/?$/);
   if (mastodon) return `${kind}:mastodon:${url.hostname}:${mastodon[1]}`;
-  url.hash = ''; url.search = ''; url.pathname = url.pathname.replace(/\/$/,'');
+  // A post at the root of its site (`/?p=12`) is told apart only by its query.
+  url.hash = ''; if (url.pathname !== '/') url.search = ''; url.pathname = url.pathname.replace(/\/$/,'');
   return `${kind}:${url.href}`;
  } catch { return `${kind}:${value}`; }
 }
@@ -71,7 +72,9 @@ export async function activityDocument(activity: Activity, timeZone: string, occ
  if (activity.target) properties[activity.kind === 'like' ? 'like-of' : 'repost-of'] = [activity.target];
  // Deliberately omit mp-syndicate-to: imports must never be syndicated back out.
  const target = new URL(activity.target ?? activity.url);
- const id = target.pathname.replace(/\/$/,'').split('/').pop() ?? '';
+ // Not every server ends an address in an ID (WordPress has `/?p=12`): then the activity's own ID names the file.
+ const last = target.pathname.replace(/\/$/,'').split('/').pop() ?? '';
+ const id = /^[a-zA-Z0-9_-]+$/.test(last) ? last : activity.id.split(/[:/]/).pop() ?? '';
  if (!/^[a-zA-Z0-9_-]+$/.test(id)) throw new Error('Invalid social post ID');
  // Permalinks omit folders, so detect collisions across every post type.
  const used = new Set([...occupied].map(path=>path.split('/').pop()));
@@ -135,7 +138,7 @@ export async function processPesos(env: PesosEnvironment, dependencies: Dependen
  const diagnostic = (event: string, error?: unknown, extra: Record<string,unknown> = {}) => {
   // Never log arbitrary exception text, URLs, headers, or upstream response bodies.
   const code = error instanceof UpstreamError ? 'upstream_status' : error instanceof DeliveryError ? 'public_fetch' : error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : error ? 'internal' : undefined;
-  const reasons = ['Public DNS lookup failed','Public DNS has no addresses','DNS destination is not public','Public fetch timed out','Public fetch failed','Response exceeds body limit','Syndication outcome pending reconciliation','PESOS checkpoint raced','PESOS commit conflicted or outcome unknown','PESOS commit unavailable','Incomplete content tree','Content index exceeds safety limit','Invalid content blob','Unable to resolve Bluesky identity'];
+  const reasons = ['Public DNS lookup failed','Public DNS has no addresses','DNS destination is not public','Public fetch timed out','Public fetch failed','Response exceeds body limit','Syndication outcome pending reconciliation','PESOS checkpoint raced','PESOS commit conflicted or outcome unknown','PESOS commit unavailable','Incomplete content tree','Content index exceeds safety limit','Invalid content blob','Invalid social post ID','Unable to resolve Bluesky identity'];
   const reason = error instanceof Error && reasons.includes(error.message) ? error.message : undefined;
   const log = error ? console.error : console.log;
   log(JSON.stringify({event,stage,elapsedMs:now()-started,requests,indexed,...(code ? {code} : {}),...(reason ? {reason} : {}),...(error instanceof UpstreamError ? {status:error.status} : {}),...extra}));
