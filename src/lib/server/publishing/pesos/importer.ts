@@ -1,5 +1,6 @@
 import { readDocument, createDocument, updateDocument, type Properties } from '../document';
 import { duplicateOriginal } from './duplicates';
+import { withSourceTags } from '../../../source-tag';
 import { getPostPermalink, POST_TYPE_PLURALS } from '../../../posts-types';
 import { parsePost } from '../../parse-post';
 import { DeliveryError, publicUrl, safePublicFetch, type PublicFetcher } from '../public-fetch';
@@ -66,6 +67,8 @@ export async function activityDocument(activity: Activity, timeZone: string, occ
  const folder = activity.kind === 'like' ? 'likes' : activity.kind === 'repost' ? 'reposts' : activity.properties['in-reply-to'] ? 'replies' : activity.properties.photo ? 'photos' : activity.properties.video ? 'videos' : 'notes';
  const properties: Properties = {...activity.properties,published:[date],'pesos-source':[activity.id]};
  if (activity.kind === 'post' || (activity.kind === 'repost' && activity.url !== activity.target)) properties.syndication = [activity.url];
+ properties.category = withSourceTags(strings(properties.category),[activity.id]);
+ if (!properties.category.length) delete properties.category;
  if (activity.dateSource) properties['pesos-date-source'] = [activity.dateSource];
  if (activity.target) properties[activity.kind === 'like' ? 'like-of' : 'repost-of'] = [activity.target];
  // Deliberately omit mp-syndicate-to: imports must never be syndicated back out.
