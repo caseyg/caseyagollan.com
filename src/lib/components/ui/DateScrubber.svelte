@@ -97,6 +97,13 @@
 		padding-inline-end: var(--space-2);
 	}
 
+	/* Safari's own bar lies over the bottom of the window, and takes a finger that gets there. */
+	@media (pointer: coarse) {
+		.date-scrubber {
+			inset-block-end: calc(env(safe-area-inset-bottom) + 5.5rem);
+		}
+	}
+
 	.date-scrubber :global(.slider-track),
 	.date-scrubber :global(.slider-indicator) {
 		background: none;

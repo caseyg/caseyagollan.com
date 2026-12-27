@@ -111,6 +111,9 @@ export function facetsHref(selection: Partial<Facets>, page = 1): string {
 	return `${FILTER_PATH}?${params.toString().replaceAll('%2C', ',')}`;
 }
 
+/** Where a page of a wall of photos' tiles is fetched. */
+export const photoTilesPath = (selection: Partial<Facets>, page: number): string => facetsHref(selection, page).replace(FILTER_PATH, `${FILTER_PATH}/photos.json`);
+
 /** Whether an entry is shown. `skip` leaves one facet out, to count what its other choices would add. */
 export function matchesFacets(entry: FacetEntry, facets: Facets, skip?: keyof Facets): boolean {
 	return (

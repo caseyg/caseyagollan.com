@@ -7,14 +7,13 @@
 </script>
 
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { untrack } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import HCard from '$lib/components/HCard.svelte';
-	import { DateScrubber, Divider, VirtualList, type ListPlace } from '$lib/components/ui';
+	import { Divider, ScrubbedList, type ListPlace } from '$lib/components/ui';
 	import { SITE_IDENTITY } from '$lib/identity';
 	import { entriesPath, STREAM_BATCH, streamPlan } from '$lib/post-stream';
 	import { entryTypes, matchesFacets, type Facets } from '$lib/posts-filter';
-	import { Scrubbing } from '$lib/scrubbing.svelte';
 	import DateHeader from './DateHeader.svelte';
 	import StreamPost from './StreamPost.svelte';
 	import { feedIndexNow, renewFeedIndex } from './posts-menu.svelte';
@@ -60,13 +59,7 @@
 		return places ? (arrived.get(places[i]) ?? fetched.get(places[i])) : undefined;
 	}
 
-	let list = $state<VirtualList>();
-	let near: [number, number] = [0, 0];
-	/** The rows that were drawn in full when a rush began, which stay so. */
-	let kept = $state.raw<[number, number]>([0, 0]);
-	const scrubbing = new Scrubbing({ at: () => list?.at() ?? 0, go: (y) => list?.go(y), onrush: () => (kept = near), onsettle: fill });
-	/** Long enough to be worth jumping about in. */
-	let long = $state(false);
+	let list = $state<ScrubbedList>();
 
 	async function fetchBatch(batch: number) {
 		const now = feed?.index?.version;
@@ -90,29 +83,16 @@
 			});
 		} catch {
 			// Asked for again if they are still wanted by then.
-			setTimeout(fill, 3000);
+			setTimeout(() => list?.see(), 3000);
 		} finally {
 			asked.delete(batch);
 		}
 	}
 
-	function fill() {
-		if (scrubbing.rushing || near[1] <= near[0]) return;
-		const first = plan.rows[near[0]]?.post ?? 0;
-		const last = plan.rows[Math.min(near[1], plan.rows.length) - 1]?.post ?? first;
+	function onsee(from: number, end: number) {
+		const first = plan.rows[from]?.post ?? 0;
+		const last = plan.rows[Math.min(end, plan.rows.length) - 1]?.post ?? first;
 		for (let batch = Math.floor(first / STREAM_BATCH); batch <= Math.floor(last / STREAM_BATCH); batch++) void fetchBatch(batch);
-	}
-
-	function ondraw(first: number, end: number) {
-		near = [first, end];
-		fill();
-	}
-
-	function onlayout(tops: Float64Array, above: number) {
-		// A month begins with its first date under the navigation; the newest, at the top of the page.
-		const end = above + tops[tops.length - 1];
-		scrubbing.layout(plan.months.map(([, row], i) => (i ? above + tops[row] : 0)), end);
-		long = plan.months.length > 1 && end > innerHeight * 3;
 	}
 
 	/** A place to go to once the whole list is known: where the reader was, or the page of it that was asked for. */
@@ -129,19 +109,17 @@
 		if (!places) return;
 		untrack(() => {
 			if (from && !waiting && list) {
-				const { row, off } = list.place();
-				waiting = { row: plan.at[from] + Math.max(0, row - 1), off };
+				const now = list.place();
+				if (now) waiting = { row: plan.at[from] + Math.max(0, now.row - 1), off: now.off };
 			}
 			// After the list has taken in its new rows.
 			requestAnimationFrame(() => {
 				if (waiting) list?.goTo(waiting);
 				waiting = undefined;
-				fill();
+				list?.see();
 			});
 		});
 	});
-
-	onMount(() => scrubbing.follow());
 </script>
 
 <!--
@@ -152,13 +130,13 @@
 <div class="post-feed h-feed">
 	<data class="p-name" value={name}></data>
 	<HCard variant="author" />
-	<VirtualList bind:this={list} sizes={plan.sizes} heads={plan.heads} start={places ? 0 : plan.rows.length} {onlayout} {ondraw}>
+	<ScrubbedList bind:this={list} sizes={plan.sizes} heads={plan.heads} months={plan.months} start={places ? 0 : plan.rows.length} {onsee}>
 		{#snippet row(i, height)}
 			{@const { day, post: place, next } = plan.rows[i]}
 			{#if day}
 				<DateHeader dateKey={day} />
 			{:else}
-				{@const post = !scrubbing.rushing || (i >= kept[0] && i < kept[1]) ? find(place) : undefined}
+				{@const post = find(place)}
 				{#if post}
 					{#if next}<Divider />{/if}
 					{#key post}<StreamPost {post} {showType} {activeTag} />{/key}
@@ -167,14 +145,11 @@
 				{/if}
 			{/if}
 		{/snippet}
-	</VirtualList>
+	</ScrubbedList>
 </div>
-{#if long}
-	<DateScrubber months={plan.months.map(([month]) => month)} place={scrubbing.place} onscrub={scrubbing.scrub} bind:held={scrubbing.held} />
-{/if}
 
 <style>
-	/* A post that isn't here yet, or is going by too fast to read. */
+	/* A post that isn't here yet. */
 	.coming {
 		box-sizing: border-box;
 		padding-block-end: var(--space-3);

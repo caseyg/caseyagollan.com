@@ -40,18 +40,6 @@ export function ownPassages(groups: readonly PassageGroup[]): PassageGroup[] {
 		.filter((group) => group.passages.length);
 }
 
-/** The groups under one heading per year, in the order given. */
-export function passagesByYear(groups: readonly PassageGroup[]): { year: string; groups: PassageGroup[] }[] {
-	const years: { year: string; groups: PassageGroup[] }[] = [];
-	for (const group of groups) {
-		const year = group.date.slice(0, 4);
-		const last = years.at(-1);
-		if (last?.year === year) last.groups.push(group);
-		else years.push({ year, groups: [group] });
-	}
-	return years;
-}
-
 /** Enough words to find a passage by, at each of its ends. */
 const ENDS = 6;
 const encode = (text: string) => encodeURIComponent(text).replace(/-/g, '%2D');

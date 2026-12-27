@@ -8,7 +8,6 @@
 
 <script lang="ts">
 	import { onMount, untrack, type Snippet } from 'svelte';
-	import type { Attachment } from 'svelte/attachments';
 	import { firstAtLeast } from '$lib/masonry';
 	import { stackRows } from '$lib/post-stream';
 
@@ -33,6 +32,7 @@
 	const PAST = 1;
 
 	let list: HTMLDivElement;
+	let box: HTMLDivElement;
 	// Read when a row is drawn; what changes later is put right through `tops`.
 	// svelte-ignore non_reactive_update
 	let heights = new Float64Array(0);
@@ -60,7 +60,29 @@
 	/** Where the page is scrolled to, were every row where its height puts it. */
 	export const at = (): number => scrollY - drift;
 
+	/**
+	 * Being scrubbed: the page stays where it is, and the rows go by in its window. Taking the page itself
+	 * from one far place to another every frame fills iPhone Safari's memory within seconds, and it gives up.
+	 */
+	let gliding = $state(false);
+
+	/** Shows the rows that are at `y` where the page is now. `go` then takes the page there. */
+	export function glide(y: number) {
+		if (!tops) return;
+		if (!gliding) {
+			gliding = true;
+			// Somewhere in the list with nothing else in the window.
+			const { top, bottom } = list.getBoundingClientRect();
+			if (top > 0) scrollTo({ top: scrollY + top + innerHeight, behavior: 'instant' });
+			else if (bottom < innerHeight) scrollTo({ top: scrollY + bottom - innerHeight * 2, behavior: 'instant' });
+		}
+		drift = scrollY - y;
+		look();
+	}
+
 	export function go(y: number) {
+		gliding = false;
+		if (drift && tops) list.style.height = `${tops[tops.length - 1]}px`;
 		drift = 0;
 		scrollTo({ top: y, behavior: 'instant' });
 		look();
@@ -80,11 +102,14 @@
 		return { row: held, off: (tops?.[held] ?? 0) - (scrolled() - drift) };
 	}
 
-	export function goTo({ row, off }: ListPlace) {
-		if (!tops || row >= tops.length - 1) return;
+	/** Says whether it got there: a list that is still to be added to may be too short. */
+	export function goTo({ row, off }: ListPlace): boolean {
+		if (!tops || row >= tops.length - 1) return false;
 		drift = 0;
-		scrollTo({ top: scrolled() * -1 + scrollY + tops[row] - off, behavior: 'instant' });
+		const y = scrolled() * -1 + scrollY + tops[row] - off;
+		scrollTo({ top: y, behavior: 'instant' });
 		look();
+		return Math.abs(scrollY - y) < 2;
 	}
 
 	function told() {
@@ -94,11 +119,11 @@
 
 	/** Puts the rows where their heights say, and the page with them, so nothing is seen to move. */
 	function makeUp() {
-		if (!drift) return;
+		if (!drift || gliding) return;
 		const by = drift;
 		drift = 0;
 		list.style.height = `${tops![tops!.length - 1]}px`;
-		if (list.firstElementChild instanceof HTMLElement) list.firstElementChild.style.height = `${tops![pinned >= 0 ? pinned : range[0]]}px`;
+		box.style.top = `${tops![pinned >= 0 ? pinned : range[0]]}px`;
 		scrollBy({ top: -by, behavior: 'instant' });
 	}
 
@@ -115,26 +140,28 @@
 		if (Math.abs(scrollY + list.getBoundingClientRect().top - above) > 1) told();
 	}
 
-	const watched = new WeakMap<Element, number>();
-	let sizing: ResizeObserver | undefined;
+	/** The rows on the page, in the order of `box`'s children. */
+	let there: number[] = [];
 
-	function resized(entries: ResizeObserverEntry[]) {
+	function measure() {
 		if (!tops) return;
 		const held = holding();
 		const was = tops[held];
 		let changed = false;
-		for (const { target, borderBoxSize } of entries) {
-			const i = watched.get(target);
-			if (i === undefined || !target.isConnected || i >= heights.length) continue;
-			let height = borderBoxSize[0].blockSize;
-			if (heads?.[i] === i) {
+		there.forEach((i, at) => {
+			// A heading is drawn bare, in a box that is not there for layout.
+			const bare = i >= 0 && heads?.[i] === i;
+			const target = bare ? box.children[at]?.firstElementChild : box.children[at];
+			if (i < 0 || !target || i >= heights.length) return;
+			let height = target.getBoundingClientRect().height;
+			if (bare) {
 				const style = getComputedStyle(target);
 				height += parseFloat(style.marginTop) + parseFloat(style.marginBottom);
 			}
-			if (Math.abs(height - heights[i]) < 0.5) continue;
+			if (Math.abs(height - heights[i]) < 0.5) return;
 			heights[i] = height;
 			changed = true;
-		}
+		});
 		if (!changed) return;
 		tops = stackRows(heights);
 		drift -= tops[held] - was;
@@ -142,17 +169,10 @@
 		look();
 	}
 
-	const measured =
-		(i: number): Attachment<HTMLElement> =>
-		(node) => {
-			// A heading is drawn bare, in a box that is not there for layout.
-			const box = heads?.[i] === i ? node.firstElementChild : node;
-			if (!box) return;
-			sizing ??= new ResizeObserver(resized);
-			watched.set(box, i);
-			sizing.observe(box);
-			return () => sizing?.unobserve(box);
-		};
+	$effect(() => {
+		there = rows;
+		untrack(measure);
+	});
 
 	// The rows that were there keep what they measured; the rest are guessed.
 	$effect.pre(() => {
@@ -171,6 +191,9 @@
 		tops = stackRows(heights);
 		told();
 		look();
+		// One watch over all the rows, for what grows once it is drawn.
+		const sizing = new ResizeObserver(measure);
+		sizing.observe(box);
 		let touching = false;
 		let still: ReturnType<typeof setTimeout> | undefined;
 		const rest = () => {
@@ -195,7 +218,7 @@
 		addEventListener('touchcancel', up, { passive: true });
 		return () => {
 			clearTimeout(still);
-			sizing?.disconnect();
+			sizing.disconnect();
 			removeEventListener('scroll', onscroll);
 			removeEventListener('resize', look);
 			removeEventListener('touchstart', down);
@@ -210,21 +233,35 @@
 	its rows are guessed to be until they are drawn, and what is in view stays where it is as the guesses
 	are put right, so any part of it can be jumped to.
 -->
-<div bind:this={list} class="list" style:height={tops ? `${tops[tops.length - 1] + drift}px` : undefined}>
-	<div style:height="{tops ? tops[pinned >= 0 ? pinned : range[0]] + drift : 0}px"></div>
-	{#each rows as i (i)}
-		{#if i < 0}
-			<div style:height="{tops ? tops[range[0]] - tops[pinned + 1] : 0}px"></div>
-		{:else}
-			<div class={heads?.[i] === i ? 'bare' : 'row'} {@attach measured(i)}>{@render row(i, heights[i] ?? sizes[i])}</div>
-		{/if}
-	{/each}
+<div bind:this={list} class="list" class:laid={tops} style:height={tops ? `${tops[tops.length - 1] + (gliding ? 0 : drift)}px` : undefined}>
+	<div bind:this={box} class="box" style:top={tops ? `${tops[pinned >= 0 ? pinned : range[0]] + drift}px` : undefined}>
+		{#each rows as i (i)}
+			{#if i < 0}
+				<div style:height="{tops ? tops[range[0]] - tops[pinned + 1] : 0}px"></div>
+			{:else}
+				<div class={heads?.[i] === i ? 'bare' : 'row'}>{@render row(i, heights[i] ?? sizes[i])}</div>
+			{/if}
+		{/each}
+	</div>
 </div>
 
 <style>
+	/* A first heading's margin is part of the list, as it is measured, not of what is above it. */
 	.list {
+		display: flow-root;
 		overflow-anchor: none;
 		scroll-margin-top: var(--sticky-top, 0px);
+	}
+
+	.laid {
+		position: relative;
+		contain: layout style;
+	}
+
+	.laid > .box {
+		position: absolute;
+		left: 0;
+		width: 100%;
 	}
 
 	/* Keeps the margins of what is in a row inside it, where they are measured. */

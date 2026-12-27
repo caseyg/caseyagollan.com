@@ -9,6 +9,7 @@
 	import { AI_DATES, datesBetween } from '$lib/ai-dates';
 	import { filterIndex } from '$lib/post-index';
 	import AiLevelIcon from './AiLevelIcon.svelte';
+	import type { ListPlace } from '$lib/components/ui';
 	import PostIndex from './PostIndex.svelte';
 
 	interface Props {
@@ -21,6 +22,10 @@
 	let { items, preTotal }: Props = $props();
 
 	let choice = $state.raw<SlopChoice>({ levels: [], providers: [], models: [], about: [] });
+	let list = $state<PostIndex>();
+	export const capture = (): ListPlace | undefined => list?.capture();
+	export const restore = (place: ListPlace | undefined) => list?.restore(place);
+
 	const shown = $derived(filterSlop(items, choice));
 	const byKey = $derived(new Map(items.map((item) => [item.key, item])));
 	const ROWS = [{ row: 'providers', label: 'Providers', unnamed: 'Provider not named' }, { row: 'models', label: 'Made with', unnamed: 'Model not named' }, { row: 'about', label: 'About', unnamed: '' }] as const;
@@ -71,7 +76,7 @@
 			{/each}
 		</div>
 	{/each}
-	<PostIndex items={shown} label="Posts" years divide={dates} bind:query>
+	<PostIndex bind:this={list} items={shown} label="Posts" years divide={dates} bind:query>
 		{#snippet divider(day)}
 			{@const known = AI_DATES.find((one) => one.date === day)}
 			<time datetime={day}>{LONG.format(new Date(day))}</time>:

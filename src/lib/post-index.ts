@@ -39,16 +39,6 @@ export function kindLabel(kind: string, count = 2): string {
 
 const fold = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 
-/** Days, newest first, by the key of the first line dated earlier than each, in a list that is newest first too. */
-export function partings(items: readonly IndexItem[], days: readonly string[]): Map<string, string[]> {
-	const found = new Map<string, string[]>();
-	let next = 0;
-	for (const { key, date } of items) {
-		while (date && date < days[next]) found.set(key, [...(found.get(key) ?? []), days[next++]]);
-	}
-	return found;
-}
-
 /**
  * The items a search, a choice of types and a choice of tags keep, in the order given. Every word
  * of the search has to be in the title, the note or a tag; `#word` matches tags alone; an item
@@ -148,18 +138,6 @@ export function kindCounts(items: readonly IndexItem[]): [string, number][] {
 	const counts = new Map<string, number>();
 	for (const item of items) counts.set(item.kind, (counts.get(item.kind) ?? 0) + 1);
 	return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-}
-
-/** The items under one heading each per year, newest first as given; items with no date go first, unheaded. */
-export function byYear(items: readonly IndexItem[]): { year: string; items: IndexItem[] }[] {
-	const groups: { year: string; items: IndexItem[] }[] = [];
-	for (const item of items) {
-		const year = item.date.slice(0, 4);
-		const last = groups.at(-1);
-		if (last && last.year === year) last.items.push(item);
-		else groups.push({ year, items: [item] });
-	}
-	return groups;
 }
 
 /** A draft saved by the composer (or Quill, Otso) in the private drafts repository or on the drafts hub. */

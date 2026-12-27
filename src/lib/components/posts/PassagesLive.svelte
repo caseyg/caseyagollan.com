@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
-	import { Chip, SegmentedPill } from '$lib/components/ui';
+	import { Chip, SegmentedPill, type ListPlace } from '$lib/components/ui';
 	import { findLens } from '$lib/lenses';
 	import { OWN_LABEL } from '$lib/posts-filter';
 	import { ownPassages, passageDataPath, type PassageGroup, type PassageKind } from '$lib/passages';
@@ -22,6 +22,10 @@
 	let scope = $state('all');
 	// Quotes and scarequotes lead to one another.
 	const other = $derived(kind === 'quotes' ? { lens: findLens('scarequotes')!, words: '““scarequotes””' } : kind === 'scarequotes' ? { lens: findLens('quotes')!, words: '“quotes”' } : undefined);
+	let list = $state<PassageList>();
+	export const capture = (): ListPlace | undefined => list?.capture();
+	export const restore = (place: ListPlace | undefined) => list?.restore(place);
+
 	const groups = $derived(scope === 'casey' ? ownPassages(all ?? first) : (all ?? first));
 
 	onMount(() => {
@@ -49,7 +53,8 @@
 			<SegmentedPill label="Whose words" size="md" tone="quiet" bind:value={scope} onValueChange={keep} segments={[{ label: 'Everyone', value: 'all' }, { label: OWN_LABEL, value: 'casey' }]} />
 		</div>
 	</div>
-	<PassageList {groups} />
+	<!-- Each scope is a list of its own, which keeps its rows until it is gone. -->
+	{#each [{ scope, groups }] as one (one.scope)}<PassageList bind:this={list} groups={one.groups} />{/each}
 </div>
 
 <style>

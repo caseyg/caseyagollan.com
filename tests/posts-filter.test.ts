@@ -80,9 +80,9 @@ test('series get a group of their own ahead of the other tags', () => {
 	expect(tagGroups.some(([value]) => value === 'tag:gone')).toBe(false);
 });
 
-test('the page behind /posts/filter draws the photo grid it is given for photos alone', () => {
+test('the page behind /posts/filter draws the wall of photos it is given for photos alone', () => {
 	const page = readFileSync('src/routes/posts/+page.svelte', 'utf8');
-	expect(page).toContain('<PhotoGrid posts={data.photos}');
+	expect(page).toContain('<MediaWall {...data.photos}');
 	expect(page).toContain("width={data.photos ? 'full' : 'reading'}");
 });
 
