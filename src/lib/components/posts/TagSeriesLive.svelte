@@ -58,32 +58,65 @@
 
 	const demoRequested = () => location.hostname !== 'caseyagollan.com' && new URLSearchParams(location.search).get('owner') === 'demo';
 
-	onMount(async () => {
-		if (demo || demoRequested()) {
-			owned = built;
-			candidates = demoCandidates;
-			sent = toSave;
-			return;
+	/** The outline as saved here lately, before the rebuild carries it to the page. */
+	const savedKey = $derived(`outline-saved:${tag.toLowerCase()}`);
+	const SAVED_FOR = 15 * 60_000;
+	function lately(): OutlineLine[] | null {
+		try {
+			const value = JSON.parse(localStorage.getItem(savedKey) ?? 'null') as { lines?: OutlineLine[]; at?: number } | null;
+			return value && Array.isArray(value.lines) && Date.now() - (value.at ?? 0) < SAVED_FOR ? value.lines : null;
+		} catch {
+			return null;
 		}
-		if (!(await ownerSignedIn())) return;
+	}
+
+	let loaded = false;
+	let loading = $state(false);
+
+	/** The owner's view, read fresh: drafts' current titles, what could go on, and the token to save with. */
+	async function load(): Promise<boolean> {
+		if (loaded) return true;
+		loading = true;
 		try {
 			const response = await fetch(`/api/tags/outline?tag=${encodeURIComponent(tag)}`, { credentials: 'same-origin', cache: 'no-store' });
-			if (!response.ok) return;
+			if (!response.ok) return false;
 			const answer = (await response.json()) as { csrf: string; canSave: boolean; lines: OutlineLine[]; candidates: OutlineCandidate[] };
 			csrf = answer.csrf;
 			canSave = answer.canSave;
 			candidates = answer.candidates;
 			owned = answer.lines;
 			sent = toSave;
-			// An arrangement that wasn't saved here before comes back to be saved.
-			const unsaved = kept();
-			if (unsaved) {
-				owned = unsaved;
-				editing = toSave !== sent;
-				if (!editing) keep(null);
-			}
+			loaded = true;
+			return true;
 		} catch {
-			/* Visitors' view, then. */
+			return false;
+		} finally {
+			loading = false;
+		}
+	}
+
+	async function arrange() {
+		if (await load()) editing = true;
+	}
+
+	// The page shows the outline it was built with at once; the owner's fresh copy is read only to arrange it.
+	onMount(async () => {
+		if (demo || demoRequested()) {
+			owned = built;
+			candidates = demoCandidates;
+			sent = toSave;
+			loaded = true;
+			return;
+		}
+		if (!(await ownerSignedIn())) return;
+		owned = lately() ?? built;
+		sent = toSave;
+		// An arrangement that wasn't saved here before comes back to be saved.
+		const unsaved = kept();
+		if (unsaved && (await load())) {
+			owned = unsaved;
+			editing = toSave !== sent;
+			if (!editing) keep(null);
 		}
 	});
 
@@ -107,6 +140,11 @@
 			if (!response.ok) throw new Error(answer.error ?? 'The outline wasn’t saved. Try again in a moment.');
 			sent = body;
 			keep(null);
+			try {
+				localStorage.setItem(savedKey, JSON.stringify({ lines, at: Date.now() }));
+			} catch {
+				/* Private browsing: the page waits for the rebuild. */
+			}
 			editing = false;
 		} catch (cause) {
 			failure = cause instanceof Error ? cause.message : 'The outline wasn’t saved. Try again in a moment.';
@@ -153,7 +191,7 @@
 	<section class="tag-series-live" aria-label="Outline">
 		<TagSeries {lines} label="Outline of #{tag}" />
 		{#if lines.some((line) => line.draft)}<DraftHillLive {tag} collapsible {demo} />{/if}
-		{#if owner}<div class="bar"><Button variant="quiet" size="sm" icon="list-ordered" onclick={() => (editing = true)}>{lines.length ? 'Arrange' : 'Outline'}</Button></div>{/if}
+		{#if owner}<div class="bar"><Button variant="quiet" size="sm" icon="list-ordered" disabled={loading} onclick={arrange}>{lines.length ? 'Arrange' : 'Outline'}</Button></div>{/if}
 	</section>
 {/if}
 
