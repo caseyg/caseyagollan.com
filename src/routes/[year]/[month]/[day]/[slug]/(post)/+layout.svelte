@@ -1,5 +1,7 @@
 <script lang="ts">
-	import type { PageData } from './$types';
+	import type { Snippet } from 'svelte';
+	import type { LayoutData } from './$types';
+	import { page } from '$app/state';
 	import Nav from '$lib/components/Nav.svelte';
 	import Webmentions from '$lib/components/Webmentions.svelte';
 	import HCard from '$lib/components/HCard.svelte';
@@ -16,7 +18,11 @@
 	import { documentUri, isStandardDocument } from '$lib/atproto';
 	import { COMPOSER_KINDS, isComposerKind } from '$lib/composer-kinds';
 
-	let { data }: { data: PageData } = $props();
+	let { data, children }: { data: LayoutData; children: Snippet } = $props();
+
+	// The series the post is being read in (`…/slug/in/e-ink/`), none at its own address. The post is this
+	// layout's, so going from one to another changes only what is around it.
+	const context = $derived(page.data.context as string | undefined);
 
 	// A post in a series: one line above it and a zone after it; on wide screens, the whole outline beside it too.
 	// The outline is in the page from the start and hidden by CSS where there is no room, so the text never moves over for it.
@@ -62,56 +68,61 @@
 
 <Nav currentPage="posts" />
 
-{#snippet seriesAside()}<SeriesSidebar series={data.series} current={permalink} />{/snippet}
+{#snippet seriesAside()}<SeriesSidebar series={data.series} current={permalink} {context} />{/snippet}
 
 <PostsLayout aside={ends ? seriesAside : undefined} asideLabel="Series" asideNarrow="hidden">
 	<DateArchiveHeader year={data.year} month={data.month} day={data.day} parent />
 
-	<article class="{data.post.microformatType ?? 'h-entry'} post" {...disclosure && { 'ai-disclosure': disclosure.value }} {...named}>
-		<HCard variant="author" />
+	<!-- Drawn anew for each post, so what one asked for as it opened (its responses) isn't left on the next. -->
+	{#key permalink}
+		<article class="{data.post.microformatType ?? 'h-entry'} post" {...disclosure && { 'ai-disclosure': disclosure.value }} {...named}>
+			<HCard variant="author" />
 
-		{#if ends}<SeriesNav series={data.series} size="mini" />{/if}
+			{#if ends}<SeriesNav series={data.series} {context} {permalink} size="mini" />{/if}
 
-		<PostMedia photos={lead.above} lead />
-		{#each lead.within as picture (picture.url)}<data class="u-featured" value={picture.url}></data>{/each}
+			<PostMedia photos={lead.above} lead />
+			{#each lead.within as picture (picture.url)}<data class="u-featured" value={picture.url}></data>{/each}
 
-		<!-- An article's versions can be scrubbed through (`PostHistory`); the slider swaps the title and words. -->
-		<PostHistory post={data.post}>
-			{#snippet children(shown, history)}
-				<PostMeta
-					type={data.post.type}
-					date={data.post.date}
-					{permalink}
-					syndication={data.post.syndication}
-					category={data.post.category}
-					action={getPostAction(data.post)}
-					{ai}
-					counts={data.post.mentionCounts}
-					{history}
-				/>
+			<!-- An article's versions can be scrubbed through (`PostHistory`); the slider swaps the title and words. -->
+			<PostHistory post={data.post}>
+				{#snippet children(shown, history)}
+					<PostMeta
+						type={data.post.type}
+						date={data.post.date}
+						{permalink}
+						syndication={data.post.syndication}
+						category={data.post.category}
+						action={getPostAction(data.post)}
+						{ai}
+						counts={data.post.mentionCounts}
+						{history}
+					/>
 
-				<PostTitle post={shown} context="page" />
+					<PostTitle post={shown} context="page" />
 
-				{#if data.post.type === 'note' || data.post.type === 'reply'}
-					<PostDetails post={data.post} />
-					<NoteCard post={shown} />
-				{:else}
-					<PostMedia photos={lead.above.length || lead.within.length ? undefined : data.post.photo} videos={data.post.video} audio={data.post.audio} />
-					<PostDetails post={data.post} />
-					{#if shown.summary}<p class="p-summary">{shown.summary}</p>{/if}
+					{#if data.post.type === 'note' || data.post.type === 'reply'}
+						<PostDetails post={data.post} />
+						<NoteCard post={shown} />
+					{:else}
+						<PostMedia photos={lead.above.length || lead.within.length ? undefined : data.post.photo} videos={data.post.video} audio={data.post.audio} />
+						<PostDetails post={data.post} />
+						{#if shown.summary}<p class="p-summary">{shown.summary}</p>{/if}
 
-					<PostContent content={shown.content} format={shown.contentFormat} stated={data.post.properties?.['ai-attribution']} sizes={data.post.imageSizes} />
-				{/if}
-			{/snippet}
-		</PostHistory>
+						<PostContent content={shown.content} format={shown.contentFormat} stated={data.post.properties?.['ai-attribution']} sizes={data.post.imageSizes} />
+					{/if}
+				{/snippet}
+			</PostHistory>
 
-		{#if ends}<SeriesNav series={data.series} />{/if}
+			{#if ends}<SeriesNav series={data.series} {context} {permalink} />{/if}
 
-		<RespondBar url="https://caseyagollan.com{permalink}" title={data.post.title} syndication={data.post.syndication} />
+			<RespondBar url="https://caseyagollan.com{permalink}" title={data.post.title} syndication={data.post.syndication} />
 
-		<Webmentions url={permalink} previous={data.post.previousUrls} syndication={data.post.syndication} />
-	</article>
+			<Webmentions url={permalink} previous={[...(data.post.previousUrls ?? []), ...data.series.map((one) => one.here)]} syndication={data.post.syndication} />
+		</article>
+	{/key}
 </PostsLayout>
+
+{@render children()}
 
 <style>
 	.post {
