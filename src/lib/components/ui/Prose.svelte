@@ -310,6 +310,16 @@
 		background: var(--surface-sunken);
 	}
 
+	/* A player pasted in at a fixed size, as older posts have, keeps to the text's width on a phone. */
+	.prose :global(iframe) {
+		max-width: 100%;
+	}
+
+	.prose :global(iframe:is([src*='youtube'], [src*='vimeo'])) {
+		height: auto;
+		aspect-ratio: 16 / 9;
+	}
+
 	.prose :global(.embed-video iframe) {
 		position: absolute;
 		inset: 0;

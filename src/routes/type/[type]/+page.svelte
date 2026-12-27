@@ -1,9 +1,14 @@
 <script lang="ts">
-	import type { PageData } from './$types';
+	import type { PageData, Snapshot } from './$types';
+	import type { ListPlace } from '$lib/components/ui';
 	import Nav from '$lib/components/Nav.svelte';
-	import { PostFeed, PhotoGrid, MediaBar, ArchiveHeader, PostsLayout, FeedMenu, ListPagination } from '$lib/components/posts';
+	import { PostStream, PhotoGrid, MediaBar, ArchiveHeader, PostsLayout, FeedMenu, ListPagination } from '$lib/components/posts';
 
 	let { data }: { data: PageData } = $props();
+
+	// Coming back from a post, or reloading, finds the same post in the same place.
+	let stream = $state<PostStream>();
+	export const snapshot: Snapshot<ListPlace | undefined> = { capture: () => stream?.capture(), restore: (place) => stream?.restore(place) };
 
 	function capitalizeFirst(str: string): string {
 		return str.charAt(0).toUpperCase() + str.slice(1);
@@ -28,7 +33,7 @@
 	{#if data.photos}
 		<PhotoGrid posts={data.photos} />
 	{:else}
-		<PostFeed postsByDay={data.postsByDay} showType={false} />
+		{#key data.type}<PostStream bind:this={stream} posts={data.postsByDay.flatMap(([, posts]) => posts)} facets={data.pages?.facets} showType={false} />{/key}
 	{/if}
-	<ListPagination pages={data.pages} />
+	{#if data.photos}<ListPagination pages={data.pages} />{:else}<noscript><ListPagination pages={data.pages} /></noscript>{/if}
 </PostsLayout>

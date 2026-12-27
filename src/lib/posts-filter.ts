@@ -8,6 +8,8 @@ export type PostType = Post['type'];
 
 /** Feed entries per prerendered data chunk read by the filtered feed. */
 export const FEED_CHUNK_SIZE = 10;
+/** Posts on a page of a list, for browsers without script and for links to a page. */
+export const PAGE_SIZE = 20;
 export const FILTER_PATH = '/posts/filter';
 
 /** Shared with the type archive pages so each type keeps one emoji everywhere. */

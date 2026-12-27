@@ -8,6 +8,7 @@ export { default as DateArchiveHeader } from './DateArchiveHeader.svelte';
 export { default as DropdownArchiveHeader } from './DropdownArchiveHeader.svelte';
 export { default as PostsLayout } from './PostsLayout.svelte';
 export { default as PostFeed } from './PostFeed.svelte';
+export { default as PostStream } from './PostStream.svelte';
 export { default as PostsBrowse } from './PostsBrowse.svelte';
 export { default as FeedScope } from './FeedScope.svelte';
 export { default as ListPagination } from './ListPagination.svelte';

@@ -1,7 +1,8 @@
 <script lang="ts">
-	import type { PageData } from './$types';
+	import type { PageData, Snapshot } from './$types';
+	import type { ListPlace } from '$lib/components/ui';
 	import Nav from '$lib/components/Nav.svelte';
-	import { PostFeed, DropdownArchiveHeader, PostsLayout, FeedMenu, SeriesShelf, TagIntroLive, TagSeriesLive, ListPagination } from '$lib/components/posts';
+	import { PostStream, DropdownArchiveHeader, PostsLayout, FeedMenu, SeriesShelf, TagIntroLive, TagSeriesLive, ListPagination } from '$lib/components/posts';
 
 	import { ownerTagUses } from '$lib/owner-tag-uses';
 	import type { TagUse } from '$lib/tag-tree';
@@ -9,6 +10,10 @@
 	import { TagPageEdit } from '$lib/tag-page-edit.svelte';
 
 	let { data }: { data: PageData } = $props();
+
+	// Coming back from a post, or reloading, finds the same post in the same place.
+	let stream = $state<PostStream>();
+	export const snapshot: Snapshot<ListPlace | undefined> = { capture: () => stream?.capture(), restore: (place) => stream?.restore(place) };
 	// Drafts kept anywhere, for the owner: the build counts only the content repository's.
 	let uses = $state<Record<string, TagUse> | null>(null);
 	$effect(() => {
@@ -42,6 +47,6 @@
 	</DropdownArchiveHeader>
 	{#key data.name}<TagSeriesLive tag={data.name} lines={data.outline} {edit} />{/key}
 	<SeriesShelf series={data.seriesUnder} />
-	<PostFeed postsByDay={data.postsByDay} activeTag={data.tag} />
-	<ListPagination pages={data.pages} />
+	{#key data.name}<PostStream bind:this={stream} posts={data.postsByDay.flatMap(([, posts]) => posts)} facets={data.pages?.facets} activeTag={data.tag} />{/key}
+	<noscript><ListPagination pages={data.pages} /></noscript>
 </PostsLayout>
