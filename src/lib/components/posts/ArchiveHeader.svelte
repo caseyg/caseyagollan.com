@@ -6,6 +6,8 @@
 	interface Props {
 		title: string;
 		count: number;
+		/** What is counted, when it isn't posts. */
+		countOf?: string;
 		icon?: string;
 		/** Value of this archive's entry in the Posts menu. */
 		menuActive?: string;
@@ -14,7 +16,7 @@
 		pinned?: Snippet;
 	}
 
-	let { title, count, icon, menuActive, actions, pinned }: Props = $props();
+	let { title, count, countOf, icon, menuActive, actions, pinned }: Props = $props();
 </script>
 
-<PageHeader trail={[postsCrumb(menuActive), { label: title, href: '', icon, current: true, count }]} {title} {actions} {pinned} />
+<PageHeader trail={[postsCrumb(menuActive), { label: title, href: '', icon, current: true, count, countOf }]} {title} {actions} {pinned} />

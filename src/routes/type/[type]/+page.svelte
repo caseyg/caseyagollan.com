@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import Nav from '$lib/components/Nav.svelte';
-	import { PostFeed, PhotoGrid, ArchiveHeader, PostsLayout, FeedMenu, ListPagination } from '$lib/components/posts';
+	import { PostFeed, PhotoGrid, MediaBar, ArchiveHeader, PostsLayout, FeedMenu, ListPagination } from '$lib/components/posts';
 
 	let { data }: { data: PageData } = $props();
 
@@ -24,6 +24,7 @@
 		{#snippet pinned()}<FeedMenu feeds={data.feeds.feeds} scope={data.typePlural} />{/snippet}
 	</ArchiveHeader>
 
+	{#if data.type === 'photo' || data.type === 'video'}<MediaBar current={data.type} />{/if}
 	{#if data.photos}
 		<PhotoGrid posts={data.photos} />
 	{:else}

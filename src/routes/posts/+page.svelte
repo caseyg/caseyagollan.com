@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import Nav from '$lib/components/Nav.svelte';
-	import { DraftHillLive, FeedMenu, FeedScope, PhotoGrid, PostFeed, PostsBrowse, PostsLayout } from '$lib/components/posts';
+	import { DraftHillLive, FeedMenu, FeedScope, MediaBar, PhotoGrid, PostFeed, PostsBrowse, PostsLayout } from '$lib/components/posts';
 	import { PageHeader, Pagination } from '$lib/components/ui';
 	import { postsCrumb } from '$lib/components/posts/trail';
 	import { facetsHref } from '$lib/posts-filter';
@@ -45,6 +45,7 @@
 	{#if data.totalPosts === 0}
 		<p class="empty">No posts match these filters.</p>
 	{/if}
+	{#if data.photos}<MediaBar current="photo" />{/if}
 	{#if data.photos?.length}
 		<PhotoGrid posts={data.photos} label={shownLabel} />
 	{:else}

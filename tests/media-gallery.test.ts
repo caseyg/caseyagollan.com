@@ -1,0 +1,52 @@
+import { expect, test } from 'bun:test';
+import { mediaHref } from '../src/lib/media-gallery';
+import type { Post } from '../src/lib/posts-types';
+import { mediaGalleries } from '../src/lib/server/media-gallery';
+import type { SocialSnapshot } from '../src/lib/social-snapshots';
+
+const post = (more: Partial<Post>) => ({ slug: 'one', type: 'note', date: '2026-01-02T23:30:00-05:00', content: '', filePath: '', ...more }) as Post;
+const snapshot = (more: Partial<SocialSnapshot>) => ({ version: 1, url: 'https://example.com/1', platform: 'mastodon', author: { name: 'Ada', handle: '@ada@example.com', url: 'https://example.com/ada' }, published: '2026-01-01', fetchedAt: '2026-01-01', html: '', images: [], ...more }) as SocialSnapshot;
+const srcs = (posts: Post[]) => mediaGalleries(posts).images.map((item) => item.src);
+
+test('every picture of a post is listed, whatever the post’s type, once each', () => {
+	const posts = [
+		post({ type: 'photo', photo: [{ url: 'https://f.test/a.jpg', alt: 'A', width: 4, height: 3 }, { url: 'https://f.test/b.jpg' }] }),
+		post({ type: 'article', slug: 'two', content: 'Hi ![Cat](https://f.test/c.png)', properties: { featured: ['https://f.test/c.png'] }, imageSizes: { 'https://f.test/c.png': { width: 9, height: 5 } } }),
+		post({ slug: 'three', photo: [{ url: 'https://f.test/a.jpg' }] })
+	];
+	expect(srcs(posts)).toEqual(['https://f.test/a.jpg', 'https://f.test/b.jpg', 'https://f.test/c.png']);
+	expect(mediaGalleries(posts).images[2]).toEqual({ src: 'https://f.test/c.png', alt: 'Cat', width: 9, height: 5, href: '/2026/01/02/two/', date: '2026-01-02', own: true });
+});
+
+test('pictures of liked and quoted posts say whose they are and are not Casey’s own', () => {
+	const quote = snapshot({ author: { name: 'Bo', handle: '@bo', url: 'https://example.com/bo' }, images: [{ src: 'https://f.test/q.jpg', alt: '' }] });
+	const posts = [post({ type: 'like', socialSnapshots: [snapshot({ images: [{ src: 'https://f.test/l.jpg', alt: 'L' }], quote })] })];
+	expect(mediaGalleries(posts).images.map(({ src, by, own }) => [src, by, own])).toEqual([['https://f.test/l.jpg', 'Ada', undefined], ['https://f.test/q.jpg', 'Bo', undefined]]);
+});
+
+test('nothing behind a content warning, and none of Casey’s own posts a second time', () => {
+	const images = [{ src: 'https://f.test/x.jpg', alt: '' }];
+	const casey = { name: 'Casey', handle: '@caseyagollan.com', url: 'https://bsky.app/profile/caseyagollan.com' };
+	expect(srcs([post({ type: 'repost', socialSnapshots: [snapshot({ images, warning: 'Eyes' }), snapshot({ images, author: casey })] })])).toEqual([]);
+});
+
+test('videos are those attached, in the words, saved with a liked post, and YouTube players', () => {
+	const posts = [
+		post({ type: 'video', video: [{ url: 'https://f.test/v.mp4' }] }),
+		post({ type: 'article', content: '![Film](https://f.test/w.mov)\n\nhttps://youtu.be/LSHZ_b05W7o\n\n[a link](https://youtu.be/Dnto-zSKGko)' }),
+		post({ type: 'like', socialSnapshots: [snapshot({ video: { poster: 'https://f.test/p.jpg', alt: 'P' } })] })
+	];
+	const { images, videos } = mediaGalleries(posts);
+	expect(images).toEqual([]);
+	expect(videos.map(({ src, video }) => [src, video])).toEqual([
+		[undefined, 'https://f.test/v.mp4'],
+		[undefined, 'https://f.test/w.mov'],
+		['https://i.ytimg.com/vi/LSHZ_b05W7o/hqdefault.jpg', true],
+		['https://f.test/p.jpg', true]
+	]);
+});
+
+test('each page of a gallery has one address', () => {
+	expect(mediaHref('images')).toBe('/posts/images');
+	expect(mediaHref('videos', true, 3)).toBe('/posts/videos?by=casey&page=3');
+});
