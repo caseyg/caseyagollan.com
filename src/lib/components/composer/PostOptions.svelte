@@ -32,8 +32,8 @@
 		 * `version-history` (`true` or `false`). Leave out to hide the row.
 		 */
 		history?: boolean;
-		/** Whether the post's words carry marks an unwritten statement would be worked out from. */
-		marked?: boolean;
+		/** The post's words, whose `<ai>` marks an unwritten statement is worked out from. */
+		text?: string;
 		/**
 		 * Set to float the options over the page, shown while true, beside the button that carries
 		 * `trigger`. Their fields are sent with the form either way. Leave out to lay them out in place.
@@ -41,7 +41,7 @@
 		open?: boolean;
 	}
 
-	let { format = $bindable(), source = $bindable(), headline = $bindable(), slug = $bindable(), suggestedSlug = '', published = $bindable(), timeZone, attribution = $bindable(), history = $bindable(), marked = false, open = $bindable() }: Props = $props();
+	let { format = $bindable(), source = $bindable(), headline = $bindable(), slug = $bindable(), suggestedSlug = '', published = $bindable(), timeZone, attribution = $bindable(), history = $bindable(), text = '', open = $bindable() }: Props = $props();
 
 	const ID = $props.id();
 
@@ -83,6 +83,19 @@
 		if (!next.review) next.model = model = '';
 		attribution = attributionStatement(next);
 	}
+	/** What the marks state, shown while nothing is written over it. */
+	const marked = $derived(/<ai[\s>]/.test(text));
+	let marks = $state('');
+	$effect(() => {
+		if (!marked) { marks = ''; return; }
+		if (open === false || attribution) return;
+		const content = text;
+		let stale = false;
+		void import('$lib/post-ai').then(({ postAiStatement }) => {
+			if (!stale) marks = postAiStatement({ content, contentFormat: format === 'html' ? 'html' : 'markdown' }) ?? '';
+		});
+		return () => { stale = true; };
+	});
 	const proportions = $derived([{ value: AUTO, label: marked ? 'From the marks' : 'None' }, ...ATTRIBUTION_CHOICES.proportion.map(([value, label]) => ({ value, label }))]);
 
 	/** This minute in the site's zone, as a `datetime-local` value. */
@@ -105,7 +118,7 @@
 </script>
 
 <!-- The post's AI label, as the post will show it. -->
-{#snippet aiLabel()}<span class="ai-label"><AiLabel statement={attribution ?? ''} look="beside" /></span>{/snippet}
+{#snippet aiLabel()}<span class="ai-label"><AiLabel statement={attribution || marks} look="beside" /></span>{/snippet}
 
 <!-- What sits behind the composer's sliders button: one row for each thing, its control at the end. -->
 {#snippet options()}
@@ -151,7 +164,7 @@
 				</Row>
 			{/if}
 			{#if attribution !== undefined}
-				<Row title="AI attribution" below={parts.proportion && attribution ? aiLabel : undefined}>
+				<Row title="AI attribution" below={(parts.proportion && attribution) || (!attribution && marks) ? aiLabel : undefined}>
 					{#snippet action()}
 						<ChoiceMenu label="How much of this an AI made" text choices={proportions} value={parts.proportion ?? AUTO} onchange={(value) => stated({ proportion: value === AUTO ? undefined : value })} />
 						<input type="hidden" name="ai-attribution" value={attribution} />

@@ -1,22 +1,25 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { COMMAND_PRIORITY_HIGH, CONTROLLED_TEXT_INSERTION_COMMAND, PASTE_COMMAND, mergeRegister } from 'lexical';
+	import { COMMAND_PRIORITY_HIGH, CONTROLLED_TEXT_INSERTION_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, PASTE_COMMAND, mergeRegister } from 'lexical';
 	import { getEditor } from 'svelte-lexical';
 	import { $stepOutOfAi as stepOutOfAi, $typeIntoAi as typeIntoAi } from './ai-node';
 
 	/**
-	 * Keeps typing out of words marked as an AI's: before anything is typed, composed or pasted in
-	 * the middle of a run, the run parts at the caret, so what arrives is the writer's own.
+	 * Keeps typing out of words marked as an AI's: before anything is typed, composed, corrected or
+	 * pasted in a run, or a new line is started in it, the run parts at the caret, so what arrives
+	 * is the writer's own.
 	 */
 	const editor = getEditor();
 	const before = (event: Event) => {
 		const input = event as InputEvent;
 		if (event.type === 'compositionstart') return editor.update(() => { stepOutOfAi(); }, { discrete: true });
+		// A new line parts the run where the editor makes it, below.
 		if (input.isComposing || !input.inputType?.startsWith('insert') || input.inputType === 'insertParagraph' || input.inputType === 'insertLineBreak') return;
-		// A plain keystroke is set down here: the editor would place it by where the caret was before the run parted.
-		const typed = input.inputType === 'insertText' && input.data ? input.data : null;
+		// Words are set down here: the editor would place them by where the caret was before the run parted.
+		const replaces = input.inputType === 'insertReplacementText';
+		const typed = input.inputType === 'insertText' || replaces ? input.data ?? input.dataTransfer?.getData('text/plain') : null;
 		let done = false;
-		editor.update(() => { done = typed === null ? (stepOutOfAi(), false) : typeIntoAi(typed); }, { discrete: true });
+		editor.update(() => { done = typed ? typeIntoAi(typed, input.getTargetRanges()[0]) : (stepOutOfAi(), false); }, { discrete: true });
 		if (done) {
 			event.preventDefault();
 			event.stopImmediatePropagation();
@@ -44,7 +47,7 @@
 				root?.addEventListener(name, before, true);
 			}
 		}),
-		editor.registerCommand(CONTROLLED_TEXT_INSERTION_COMMAND, () => { stepOutOfAi(); return false; }, COMMAND_PRIORITY_HIGH),
-		editor.registerCommand(PASTE_COMMAND, () => { stepOutOfAi(); return false; }, COMMAND_PRIORITY_HIGH)
+		...[CONTROLLED_TEXT_INSERTION_COMMAND, INSERT_PARAGRAPH_COMMAND, INSERT_LINE_BREAK_COMMAND, PASTE_COMMAND].map(command =>
+			editor.registerCommand<unknown>(command, () => { stepOutOfAi(); return false; }, COMMAND_PRIORITY_HIGH))
 	));
 </script>

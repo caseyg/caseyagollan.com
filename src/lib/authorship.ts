@@ -210,6 +210,29 @@ export function attributionCodes(parts: AttributionParts): string[] {
 /** What a component's abbreviation stands for ("Ph": "Primarily human"). */
 export const attributionName = (code: string) => NAMES[code] ?? code;
 
+/**
+ * A statement written by hand once more of the post is marked as an AI's: how much and which
+ * models follow the marks, everything else said stays. The share never goes down, since a
+ * statement can count what marks don't show, such as editing. Empty stays empty: such a post's
+ * statement comes from its marks anyway.
+ */
+export function attributionWithMarks(stated: string, html: string): string {
+	const parts = attributionParts(stated);
+	const found = authorship(html);
+	const marked = attributionParts(attribution(found)?.short);
+	if (!parts || !marked) return stated;
+	// The proportions are listed from the most to the least.
+	const rank = (code?: string) => PROPORTIONS.findIndex(([known]) => known === code);
+	const named = parts.model?.split(/,\s*/) ?? [];
+	return attributionStatement({
+		proportion: !parts.proportion || rank(marked.proportion) < rank(parts.proportion) ? marked.proportion : parts.proportion,
+		contributions: [...new Set([...parts.contributions, 'Nc'])],
+		initiatives: parts.initiatives.length ? parts.initiatives : ['Hin'],
+		review: parts.review ?? 'R',
+		model: [...named, ...found.by.filter(by => !named.includes(by))].join(', ')
+	});
+}
+
 /** A statement written by hand (the `ai-attribution` property), with its words where it can be read. */
 export function statedAttribution(value: unknown): Attribution | undefined {
 	const parts = attributionParts(value);

@@ -24,7 +24,7 @@ A model wrote this paragraph.
 
 - Everything outside an `ai` element is the author's. An unmarked post makes no claim either way.
 - `by` optionally names the model or application. The only other attribute kept is `ai-disclosure` (see below).
-- Within a line the element wraps phrasing content, and Markdown inside it is read as usual. On lines of its own, with blank lines inside, it wraps blocks, by CommonMark's ordinary HTML block rules. No Markdown parser change is needed, and software that doesn't know the element shows the words unmarked.
+- Within a line the element wraps phrasing content, and Markdown inside it is read as usual. It may also sit within a link's text, where a writer changed some of a model's words: `[<ai>two </ai>and <ai>three</ai>](https://example.com/)`. On lines of its own, with blank lines inside, it wraps blocks, by CommonMark's ordinary HTML block rules. No Markdown parser change is needed, and software that doesn't know the element shows the words unmarked.
 - Micropub: the element travels in `content` (a Markdown or plain string, or `content: [{ "html": … }]`). A server that sanitizes HTML needs to allow `ai` and `by`.
 - Display is the publisher's choice. This site sets the words in iA Writer Duo in a quieter ink, and gives the models it knows their maker's colour and a model-specific face, matched on words in `by` (Claude, ChatGPT, Gemini, GLM, DeepSeek). Claude and ChatGPT use web fonts from R2 with bundled fallbacks.
 - `by` may name a model as exactly as the writer likes ("Claude", "Claude Fable 5.2", "gpt-5"); it is shown to readers and sent on as written.
@@ -43,6 +43,8 @@ A post may carry an [AI Attribution](https://aiattribution.github.io) statement 
 The value is the abbreviated statement: `AIA`, then the proportion (`EAI`, `PAI`, `HAb`, `Ph`, `Eh`), the contribution (`Se`, `Ce`, `Nc`), who initiated it (`Hin`, `Ain`), review (`R`, `Nr`), an optional model name, and the version.
 
 When the property is absent and the content has `ai` elements, this site works the statement out: the share of words inside them gives the proportion (under 40% `Ph`, 40 to 60% `HAb`, above that `PAI`, all of them `EAI`), and the rest is `Nc Hin R` with the names from `by`. The property overrides this, for a post where the model edited rather than wrote, or was not reviewed. The statement is shown on the post's page, linked to the standard's reader.
+
+When more words are marked after the property was written, this site's editor offers to bring it up to date: the proportion follows the marks but never goes down, the models marked are added, and the contributions, initiative and review stay as written.
 
 This site's composers write the property from a form with the toolkit's five parts (proportion, contributions, initiative, review, model); a Micropub client may send the same string as `ai-attribution`.
 

@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { fromHtml } from 'hast-util-from-html';
-import { AI_MODELS, aiLevel, aiDisclosure, aiDisclosureValue, aiLabel, aiModel, aiWarning, attributionParts, attributionStatement, attribution, authorship, postAttribution, statedAttribution } from '../src/lib/authorship';
+import { AI_MODELS, aiLevel, aiDisclosure, aiDisclosureValue, aiLabel, aiModel, aiWarning, attributionParts, attributionStatement, attribution, attributionWithMarks, authorship, postAttribution, statedAttribution } from '../src/lib/authorship';
+import { AI_PROVIDERS, aiAuthor, aiProvider } from '../src/lib/ai-providers';
+import { asksAuthor } from '../src/lib/paste-author';
 import { renderContent } from '../src/lib/utils/renderContent';
 import { htmlToMarkdown } from '../src/lib/utils/htmlToMarkdown';
 import { readableText } from '../src/lib/server/publishing/readable-text';
@@ -250,4 +252,45 @@ describe('AI label on cards and in feeds', () => {
 		expect(aiLabelText('AIA Hin R v1.0')).toBe('');
 		expect(aiLabelText(undefined)).toBe('');
 	});
+});
+
+describe('a passage marked after its attribution was written by hand', () => {
+	const with_ = (stated: string, content: string) => attributionWithMarks(stated, renderContent(content));
+	const half = 'one two three four five <ai by="Claude Fable 5.2">six seven eight nine ten</ai>';
+
+	test('the share and models follow the marks, and the rest stays as written', () => {
+		expect(with_('AIA Ph Se Hin Nr gpt-5 v1.0', half)).toBe('AIA HAb SeNc Hin Nr gpt-5, Claude Fable 5.2 v1.0');
+		expect(with_('AIA Eh v1.0', half)).toBe('AIA HAb Nc Hin R Claude Fable 5.2 v1.0');
+	});
+
+	test('the share never goes down, and a model is named once', () => {
+		expect(with_('AIA PAI Nc Hin R Claude Fable 5.2 v1.0', half)).toBe('AIA PAI Nc Hin R Claude Fable 5.2 v1.0');
+	});
+
+	test('nothing is written where nothing was, or where nothing is marked', () => {
+		expect(with_('', half)).toBe('');
+		expect(with_('AIA Eh v1.0', 'All mine.')).toBe('AIA Eh v1.0');
+	});
+});
+
+test('a provider and a model make one name for the mark', () => {
+	expect(aiAuthor('Anthropic', ' Claude Fable 5.2 ')).toBe('Claude Fable 5.2');
+	expect(aiAuthor('Anthropic', '')).toBe('Claude');
+	expect(aiAuthor('Inference Cooperative', '')).toBe('Inference Cooperative');
+	expect(aiAuthor('', '')).toBe('');
+	expect(aiProvider('claude fable 5.2')).toBe('Anthropic');
+	expect(aiProvider('gpt-9')).toBe('OpenAI');
+	expect(aiProvider('Llama')).toBeUndefined();
+	for (const model of AI_MODELS) expect(AI_PROVIDERS).toContain(model.maker);
+});
+
+test('a paste is asked about when it could be somebody else\'s words', () => {
+	const paste = (data: Record<string, string>) => asksAuthor({ getData: (type: string) => data[type] ?? '' } as DataTransfer);
+	expect(paste({ 'text/plain': 'A passage from somewhere else.' })).toBe(true);
+	expect(paste({ 'text/plain': 'two words' })).toBe(false);
+	expect(paste({ 'text/plain': 'https://example.com/a-page' })).toBe(false);
+	expect(paste({})).toBe(false);
+	// Copied out of the editor or a post: its marks come along.
+	expect(paste({ 'text/plain': 'A passage from this editor.', 'application/x-lexical-editor': '{}' })).toBe(false);
+	expect(paste({ 'text/plain': 'A passage already marked here.', 'text/html': '<p><ai by="Claude">A passage already marked here.</ai></p>' })).toBe(false);
 });

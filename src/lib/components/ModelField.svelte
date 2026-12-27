@@ -19,9 +19,11 @@
 		placeholder?: string;
 		bare?: boolean;
 		hideLabel?: boolean;
+		/** Offers this provider's models alone. */
+		provider?: string;
 	}
 
-	let { value = $bindable(''), label = 'Model', name, placeholder, bare = false, hideLabel = false }: Props = $props();
+	let { value = $bindable(''), label = 'Model', name, placeholder, bare = false, hideLabel = false, provider }: Props = $props();
 	// Each maker's mark in its colour (static/logos/ai, as the words' own marks); a sparkle for one with none.
 	const MARKS: Record<string, [icon: string, color?: string]> = {
 		Anthropic: [claude, 'var(--brand-ai-claude)'],
@@ -34,4 +36,4 @@
 	});
 </script>
 
-<SuggestField {label} bind:value {groups} {name} {placeholder} {bare} {hideLabel} />
+<SuggestField {label} bind:value groups={provider ? groups.filter((group) => group.name === provider) : groups} {name} {placeholder} {bare} {hideLabel} />
