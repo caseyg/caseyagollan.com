@@ -25,7 +25,7 @@
 	let near: [number, number] = [0, 0];
 	/** Long enough to be worth jumping about in. */
 	let long = $state(false);
-	const scrubbing = new Scrubbing({ at: () => list?.at() ?? 0, go: (y) => list?.go(y) });
+	const scrubbing = new Scrubbing({ at: () => list?.at() ?? 0, go: (y) => list?.go(y), glide: (y) => list?.glide(y) });
 
 	/** Tells again which rows are in sight, such as after what was fetched for them failed to come. */
 	export function see() {
@@ -51,7 +51,7 @@
 </script>
 
 <!-- A `VirtualList` in order of date, with a `DateScrubber` down the right edge when it is more than a few windows long. -->
-<VirtualList bind:this={list} {sizes} {heads} {start} rushing={scrubbing.rushing} {row} {onlayout} {ondraw} />
+<VirtualList bind:this={list} {sizes} {heads} {start} rushing={scrubbing.rushing && !scrubbing.gliding} {row} {onlayout} {ondraw} />
 {#if long}
 	<DateScrubber months={months.map(([month]) => month)} place={scrubbing.place} onscrub={scrubbing.scrub} bind:held={scrubbing.held} />
 {/if}

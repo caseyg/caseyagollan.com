@@ -66,7 +66,25 @@
 	/** Where the page is scrolled to, were every row where its height puts it. */
 	export const at = (): number => scrollY - drift;
 
+	/** Being scrubbed: the page stays where it is, and the rows go by in its window. */
+	let gliding = $state(false);
+
+	/** Shows the rows that are at `y` where the page is now. `go` then takes the page there. */
+	export function glide(y: number) {
+		if (!tops) return;
+		if (!gliding) {
+			gliding = true;
+			// Somewhere in the list with nothing else in the window.
+			const { top, bottom } = list.getBoundingClientRect();
+			if (top > 0) scrollTo({ top: scrollY + top + innerHeight, behavior: 'instant' });
+			else if (bottom < innerHeight) scrollTo({ top: scrollY + bottom - innerHeight * 2, behavior: 'instant' });
+		}
+		drift = scrollY - y;
+		look();
+	}
+
 	export function go(y: number) {
+		gliding = false;
 		if (drift && tops) list.style.height = `${tops[tops.length - 1]}px`;
 		drift = 0;
 		scrollTo({ top: y, behavior: 'instant' });
@@ -104,7 +122,7 @@
 
 	/** Puts the rows where their heights say, and the page with them, so nothing is seen to move. */
 	function makeUp() {
-		if (!drift) return;
+		if (!drift || gliding) return;
 		const by = drift;
 		drift = 0;
 		list.style.height = `${tops![tops!.length - 1]}px`;
@@ -224,9 +242,9 @@
 	are put right, so any part of it can be jumped to. While it goes by too fast to see, nothing is drawn: iPhone Safari
 	gives up on a page that keeps making and dropping rows.
 -->
-<div bind:this={list} class="list" class:rushing class:unstuck={trying === '1' || trying === '3'} style:height={tops ? `${tops[tops.length - 1] + drift}px` : undefined}>
+<div bind:this={list} class="list" class:rushing class:unstuck={trying === '1' || trying === '3' || trying === '4'} class:placed={trying === '4' || trying === '5' || trying === '6'} class:lowered={trying === '6'} class:blank={trying === '4'} style:height={tops ? `${tops[tops.length - 1] + (gliding ? 0 : drift)}px` : undefined}>
 	<div style:height="{tops ? tops[pinned >= 0 ? pinned : range[0]] + drift : 0}px"></div>
-	<div bind:this={box}>
+	<div bind:this={box} class="box" style:--down="{tops ? tops[pinned >= 0 ? pinned : range[0]] + drift : 0}px">
 		{#each rows as i (i)}
 			{#if i < 0}
 				<div style:height="{tops ? tops[range[0]] - tops[pinned + 1] : 0}px"></div>
@@ -273,6 +291,32 @@
 		display: grid;
 		gap: var(--space-5);
 		height: calc(100dvh - var(--sticky-top, 0px));
+	}
+
+	.placed {
+		display: block;
+		contain: layout style;
+	}
+
+	.placed > :first-child {
+		display: none;
+	}
+
+	.placed > .box {
+		position: absolute;
+		top: 0;
+		left: 0;
+		width: 100%;
+		transform: translate(0, var(--down));
+	}
+
+	.lowered > .box {
+		top: var(--down);
+		transform: none;
+	}
+
+	.blank > .shapes {
+		display: none !important;
 	}
 
 	.unstuck :global(:is(h2, h3)) {

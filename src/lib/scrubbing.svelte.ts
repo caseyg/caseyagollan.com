@@ -4,6 +4,8 @@ interface Page {
 	/** Where the page is scrolled to, in the same measure as the starts it is given. */
 	at: () => number;
 	go: (y: number) => void;
+	/** Shows what is at a place without taking the page there. */
+	glide?: (y: number) => void;
 	/** The page has begun to go by too fast to see. */
 	onrush?: () => void;
 	/** The page has slowed down enough to see what is on it. */
@@ -19,6 +21,7 @@ export class Scrubbing {
 	held = $state(false);
 	/** Going by too fast to see, when nothing new is worth fetching or drawing in full. */
 	rushing = $state(false);
+	gliding = $state(false);
 	/** Where the scrubber last put the page. The place it was given stands until the page is scrolled some other way: the last months can't reach the top of the window. */
 	#put: number | undefined;
 	#going = 0;
@@ -47,14 +50,18 @@ export class Scrubbing {
 			this.#going = 0;
 			const y = heightAt(this.starts, this.end, this.place);
 			// TEST ONLY, to be taken out before merging: the page itself moves once, where the scrub rests.
-			if (/[?&]try=[23]\b/.test(location.search)) {
+			if (/[?&]try=[236]\b/.test(location.search)) {
 				this.rushing = true;
+				if (this.#page.glide && location.search.includes('try=6')) {
+					this.gliding = true;
+					this.#page.glide(y);
+				}
 				clearTimeout(this.#settled);
 				this.#settled = setTimeout(() => {
 					this.#y = y;
 					this.#page.go(y);
 					this.#put = this.#page.at();
-					this.rushing = false;
+					this.rushing = this.gliding = false;
 					this.#page.onsettle?.();
 				}, 120);
 				return;
