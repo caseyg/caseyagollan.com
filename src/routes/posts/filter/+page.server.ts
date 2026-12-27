@@ -96,7 +96,7 @@ export const load: PageServerLoad = async ({ url, platform }) => {
 		page,
 		totalPages,
 		// Rendered on request, so its menu is built here rather than in the browser.
-		postsMenu: facetMenu(entries, index.tagNames, facets),
+		postsMenu: facetMenu(entries, index.tagNames, facets, index.hiddenTags, index.seriesTags),
 		postsMenuSelection: facets,
 		facets,
 		filterLabels: facetLabels(facets, index.tagNames)

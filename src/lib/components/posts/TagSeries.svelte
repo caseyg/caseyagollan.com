@@ -1,14 +1,18 @@
 <script lang="ts">
-	import type { OutlineLine } from '$lib/tag-outline';
+	import { sameRef, type OutlineLine } from '$lib/tag-outline';
+	import Icon from '../ui/Icon.svelte';
 
 	interface Props {
 		/** The tag's outline in reading order, each line's children after it one level deeper. */
 		lines: OutlineLine[];
 		/** Names the list for assistive technology. */
 		label?: string;
+		/** The page being read, marked where it sits in the outline. */
+		current?: string;
 	}
 
-	let { lines, label = 'Outline' }: Props = $props();
+	let { lines, label = 'Outline', current }: Props = $props();
+	const here = (line: OutlineLine) => !!current && !!line.href && sameRef(line.href) === sameRef(current);
 
 	type Branch = OutlineLine & { children: Branch[] };
 	const branches = $derived.by(() => {
@@ -31,8 +35,9 @@
 {#snippet list(items: Branch[], top: boolean)}
 	<ol class={top ? 'tag-series' : 'tag-series-branch'} aria-label={top ? label : undefined}>
 		{#each items as line (line.ref)}
-			<li class:draft={line.draft}>
-				{#if line.href && !line.draft}<a href={line.href}>{line.title}</a>{:else}<span>{line.title}<span class="visually-hidden"> (draft)</span></span>{/if}
+			<li class:draft={line.draft} class:related={line.related}>
+				{#if line.related}<span class="related-mark" title="Related"><Icon name="link" size={13} /><span class="visually-hidden">Related: </span></span>{/if}
+				{#if here(line)}<span class="current" aria-current="page">{line.title}</span>{:else if line.href && !line.draft}<a href={line.href}>{line.title}</a>{:else}<span>{line.title}<span class="visually-hidden"> (draft)</span></span>{/if}
 				{#if line.children.length}{@render list(line.children, false)}{/if}
 			</li>
 		{/each}
@@ -61,8 +66,11 @@
 		border-inline-start: 1px solid var(--border);
 	}
 
-	.tag-series > li {
+	.tag-series > li:not(.related) {
 		counter-increment: series;
+	}
+
+	.tag-series > li {
 		display: grid;
 		grid-template-columns: 2ch 1fr;
 		column-gap: var(--space-2);
@@ -70,6 +78,14 @@
 
 	.tag-series > li::before {
 		content: counter(series);
+	}
+
+	/* A related line isn't part of the series: a link mark where its number would be. */
+	.tag-series > li.related::before {
+		content: none;
+	}
+
+	.tag-series > li::before {
 		color: var(--text-muted);
 		font-variant-numeric: tabular-nums;
 		text-align: end;
@@ -95,5 +111,24 @@
 
 	.draft > span {
 		color: var(--text-muted);
+	}
+
+	.related-mark {
+		display: inline-flex;
+		align-items: center;
+		color: var(--text-muted);
+	}
+
+	.tag-series > li.related > .related-mark {
+		justify-content: end;
+	}
+
+	.tag-series-branch .related-mark {
+		margin-inline-end: var(--space-1);
+		vertical-align: -0.1em;
+	}
+
+	.current {
+		font-weight: var(--fw-semibold);
 	}
 </style>

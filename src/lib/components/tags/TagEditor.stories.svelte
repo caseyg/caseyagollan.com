@@ -36,7 +36,7 @@
 
 <!-- Organized tags first, then every other tag the posts and drafts use. A drafts count shows beside tags drafts carry; otso is used only by drafts. -->
 <Story asChild name="Organized">
-	<TagEditor bind:value={tree} {uses} {names} pages={['indieweb', 'micropub', 'webmention', 'changelog', 'teaching', 'g9x']} />
+	<TagEditor bind:value={tree} {uses} {names} />
 </Story>
 
 <Story asChild name="Nothing organized yet">
@@ -45,7 +45,7 @@
 
 <!-- A tag chosen: its name, description, whether it shows in menus. -->
 <Story asChild name="A tag chosen">
-	<TagEditor bind:value={picked} {uses} {names} initial="webmention" pages={['webmention']} />
+	<TagEditor bind:value={picked} {uses} {names} initial="webmention" />
 </Story>
 
 <!-- Option-click picks tags to merge: the most used is the one they become, unless another is chosen. Merging rewrites the posts too when it is saved. -->

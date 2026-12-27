@@ -6,12 +6,15 @@
 		children: Snippet;
 		/** `full` spans the window, for a gallery such as the photos archive. */
 		width?: 'reading' | 'full';
+		/** A column beside the text on wide screens (see `Page`). */
+		aside?: Snippet;
+		asideLabel?: string;
 	}
 
-	let { children, width = 'reading' }: Props = $props();
+	let { children, width = 'reading', aside, asideLabel }: Props = $props();
 </script>
 
 <!-- The page used by every posts route: reading width, or the full window for galleries. -->
-<Page {width}>
+<Page {width} {aside} {asideLabel}>
 	{@render children()}
 </Page>

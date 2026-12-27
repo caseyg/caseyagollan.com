@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import Nav from '$lib/components/Nav.svelte';
-	import { PostsLayout, TagList, TagOutline } from '$lib/components/posts';
+	import { PostsLayout, SeriesShelf, TagList, TagOutline } from '$lib/components/posts';
 	import { Button, Heading, PageHeader } from '$lib/components/ui';
 	import { ownerSignedIn } from '$lib/owner';
 	import { outlineDrafts, ownerTagUses } from '$lib/owner-tag-uses';
@@ -46,6 +46,8 @@
 			{#if owner}{@render edit()}{/if}
 		</div>
 	</PageHeader>
+	<SeriesShelf series={data.series} />
+	{#if data.series.length}<Heading level={2} size="section">All tags</Heading>{/if}
 	<TagOutline tags={outline} />
 	<TagList tags={data.tags} />
 </PostsLayout>

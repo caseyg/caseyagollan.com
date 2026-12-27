@@ -63,7 +63,9 @@
 		"PUBLISHING_TIMEZONE": "America/New_York",
 		"PUBLISHING_MASTODON_INSTANCE": "https://social.coop",
 		"PUBLISHING_BLUESKY_SERVICE": "https://bsky.social",
-		"PUBLISHING_BLUESKY_IDENTIFIER": "caseyagollan.com"
+		"PUBLISHING_BLUESKY_IDENTIFIER": "caseyagollan.com",
+		/** Writes the site's AT Protocol records (Standard.site, bookmarks, calendar) to the Bluesky account on the cron. Casey turned it on 2026-12-27. */
+		"PUBLISHING_ATPROTO": "true"
 	},
 	"assets": {
 		"binding": "ASSETS",

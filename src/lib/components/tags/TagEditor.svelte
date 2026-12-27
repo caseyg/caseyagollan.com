@@ -24,15 +24,13 @@
 		uses: Record<string, TagUse>;
 		/** How each counted tag is written. */
 		names: Record<string, string>;
-		/** Tags with a page of their own, by lower-case tag. */
-		pages?: string[];
 		/** The tag selected to begin with. */
 		initial?: string | null;
 		/** Tags picked to merge to begin with. */
 		initialPicked?: string[];
 	}
 
-	let { value = $bindable(), uses, names, pages = [], initial = null, initialPicked = [] }: Props = $props();
+	let { value = $bindable(), uses, names, initial = null, initialPicked = [] }: Props = $props();
 
 	// svelte-ignore state_referenced_locally
 	let selected = $state<string | null>(initial);
@@ -46,7 +44,6 @@
 	const rows = $derived(value.tags.map((tag) => ({ key: tagKey(tag.name), depth: tag.depth })));
 	const hidden = $derived(new Set(value.hidden));
 	const chosen = $derived(selected ? tagEntry(value, selected) : undefined);
-	const withPages = $derived(new Set(pages));
 
 	function add(event?: Event) {
 		event?.preventDefault();
@@ -131,7 +128,7 @@
 					description={chosen.description}
 					hidden={hidden.has(key)}
 					{use}
-					href={withPages.has(key) ? `/tags/${key}/` : undefined}
+					href="/tags/{key}/"
 					onrename={(name) => {
 						value = renameTag(value, chosen.name, name);
 						selected = tagKey(name);

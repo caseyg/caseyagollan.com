@@ -148,6 +148,16 @@ export async function uploadMastodonMedia(base: string, token: string, photos: P
  return ids;
 }
 
+/** Upload one picture as a Bluesky blob. `send` authorizes the request: the OAuth agent (DPoP) or an app-password session. */
+export async function uploadBlueskyBlob(base: string, send: (url: string, init: RequestInit & { method: string }) => Promise<Response>, photo: PreparedPhoto): Promise<unknown> {
+ const response = await send(base + '/xrpc/com.atproto.repo.uploadBlob', { method: 'POST', headers: { 'content-type': photo.type }, body: photo.bytes });
+ checkDeliveryResponse(response);
+ let result: { blob?: unknown };
+ try { result = await response.json() as typeof result; } catch { throw new DeliveryError('Invalid Bluesky blob response', true); }
+ if (!result.blob || typeof result.blob !== 'object') throw new DeliveryError('Bluesky did not return a blob', true);
+ return result.blob;
+}
+
 /** Upload photos as Bluesky blobs and describe them as an images embed. */
 export async function blueskyImagesEmbed(base: string, send: (url: string, init: RequestInit & { method: string }) => Promise<Response>, photos: PreparedPhoto[]): Promise<Record<string, unknown>> {
  const images = [];

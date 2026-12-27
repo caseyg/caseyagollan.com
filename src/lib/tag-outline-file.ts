@@ -11,7 +11,10 @@ import { cleanOutlines, type TagOutline } from './tag-outline';
  * - [Why I left Squarespace](/2026/12/01/why-i-left/)
  *   - [What I miss](draft:2f6c1a9e-…)
  * - [#indieweb](/tags/indieweb/)
+ * - [Owning the words](/2026/11/02/owning-the-words/ "related")
  * ```
+ *
+ * A line titled `"related"` is linked from the series without being part of it.
  */
 export const TAG_OUTLINES_PATH = 'pages/tags/outlines.md';
 
@@ -21,24 +24,24 @@ const unescape = (text: string) => text.replace(/\\([\\[\]])/g, '$1');
 export function tagOutlinesFile(outlines: TagOutline[]): string {
 	return (
 		cleanOutlines(outlines)
-			.map(({ tag, entries }) => `# ${tag}\n\n${entries.map((entry) => `${'  '.repeat(entry.depth)}- [${escape(entry.title)}](${entry.ref})`).join('\n')}\n`)
+			.map(({ tag, entries }) => `# ${tag}\n\n${entries.map((entry) => `${'  '.repeat(entry.depth)}- [${escape(entry.title)}](${entry.ref}${entry.related ? ' "related"' : ''})`).join('\n')}\n`)
 			.join('\n')
 			.trimEnd() + '\n'
 	);
 }
 
 export function parseTagOutlinesFile(text: string): TagOutline[] {
-	const outlines: { tag: string; entries: { ref: string; title: string; depth: number }[] }[] = [];
+	const outlines: { tag: string; entries: { ref: string; title: string; depth: number; related?: boolean }[] }[] = [];
 	for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
 		const heading = /^#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$/.exec(line);
 		if (heading) {
 			outlines.push({ tag: heading[1], entries: [] });
 			continue;
 		}
-		const item = /^([ \t]*)[-*+][ \t]+\[((?:\\.|[^\]\\])*)\]\(([^)\s]+)\)[ \t]*$/.exec(line);
+		const item = /^([ \t]*)[-*+][ \t]+\[((?:\\.|[^\]\\])*)\]\(([^)\s]+)(?:[ \t]+"([^"]*)")?\)[ \t]*$/.exec(line);
 		if (!item || !outlines.length) continue;
 		const indent = item[1].replace(/\t/g, '  ').length;
-		outlines[outlines.length - 1].entries.push({ ref: item[3], title: unescape(item[2]), depth: Math.floor(indent / 2) });
+		outlines[outlines.length - 1].entries.push({ ref: item[3], title: unescape(item[2]), depth: Math.floor(indent / 2), ...(item[4]?.trim().toLowerCase() === 'related' ? { related: true } : {}) });
 	}
 	return cleanOutlines(outlines);
 }

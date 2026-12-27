@@ -24,7 +24,7 @@
  */
 import { DeliveryError, safePublicFetch, safePublicImageFetch, type PublicFetcher } from './public-fetch';
 import { checkDeliveryResponse } from './webmention';
-import { preparePhotos, type PhotoSources } from './syndication-photos';
+import { preparePhotos, type PhotoSources, type PreparedPhoto } from './syndication-photos';
 import { blueskyAgent, fallbackAgent, OAuthUnavailable, resolveDid, resolveHandle, type BlueskyAccount, type BlueskyAgent } from './bluesky-oauth';
 import type { BookmarkRecord, EventRecord, Publication, RsvpRecord, StandardDocument } from './publication';
 import { SITE_IDENTITY } from '../../identity';
@@ -39,7 +39,13 @@ export const WRITES_PER_RUN = 10;
 /** A record's address and content hash, as AT Protocol strong references carry them. */
 export interface StrongRef { uri: string; cid: string }
 /** A Bluesky link card. Bluesky draws a Standard.site card when `associatedRefs` name a verified document. */
-export interface LinkCard { uri: string; title: string; description: string; associatedRefs?: StrongRef[]; /** The document's cover image blob, shown as the card's picture. */ thumb?: unknown }
+export interface LinkCard {
+	uri: string; title: string; description: string; associatedRefs?: StrongRef[];
+	/** The document's cover image blob, shown as the card's picture. */
+	thumb?: unknown;
+	/** A picture read and fitted for the card, uploaded as its `thumb` when it has none. */
+	image?: PreparedPhoto;
+}
 
 interface Written { hash: string; cid: string; url: string }
 export interface AtprotoState {

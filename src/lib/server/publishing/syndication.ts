@@ -2,7 +2,7 @@ import { DeliveryError, publicUrl, safePublicFetch, type PublicFetcher } from '.
 import { characterCount } from '../../social-text';
 import { DEFAULT_TEMPLATE, renderTemplate } from '../../syndication-template';
 import { checkDeliveryResponse } from './webmention';
-import { blueskyImagesEmbed, uploadMastodonMedia, type PreparedPhoto } from './syndication-photos';
+import { blueskyImagesEmbed, uploadBlueskyBlob, uploadMastodonMedia, type PreparedPhoto } from './syndication-photos';
 import { blueskyAgent, fallbackAgent, notePosted, OAuthUnavailable, type BlueskyAccount, type BlueskyAgent } from './bluesky-oauth';
 import type { LinkCard } from './atproto-records';
 import { mastodonCredentials, mastodonFallback, MastodonOAuthRefused, notePosted as noteMastodonPosted, noteRefused, refusable, type MastodonAccount } from './mastodon-oauth';
@@ -137,12 +137,18 @@ async function sendBlueskyPost(agent:BlueskyAgent,post:SyndicationPost,texts:str
  const createdAt=index?new Date(time+index).toISOString():post.published;
  const media=mediaFor(post,index,texts.length);
  // Photos chosen for the first post win over the link card, since only one embed fits.
- const embed=media.length ? await blueskyImagesEmbed(base,agent.fetch,media) : !index && post.card ? externalEmbed(post.card) : undefined;
+ const embed=media.length ? await blueskyImagesEmbed(base,agent.fetch,media) : !index && post.card ? externalEmbed(await withThumb(post.card,base,agent)) : undefined;
  const response=await agent.fetch(base+'/xrpc/com.atproto.repo.putRecord',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({repo:agent.did,collection:'app.bsky.feed.post',rkey,validate:true,record:{$type:'app.bsky.feed.post',text,createdAt,facets,...(reply?{reply}:{}),...(embed?{embed}:{})}})});
  checkDeliveryResponse(response);
  let result:Record<string,unknown>;try{result=await response.json() as Record<string,unknown>;}catch{throw new DeliveryError('Invalid provider response',true);}
  if(index<texts.length-1 && typeof result.cid!=='string') throw new DeliveryError('Bluesky did not return a record CID',true);
  return {url:`https://bsky.app/profile/${agent.handle}/post/${rkey}`,id:`at://${agent.did}/app.bsky.feed.post/${rkey}`,...(typeof result.cid==='string'?{cid:result.cid}:{})};
+}
+/** The card with its picture uploaded, when it brings one and has no blob yet. A picture that won't upload leaves a card without one. */
+async function withThumb(card:LinkCard,base:string,agent:BlueskyAgent):Promise<LinkCard> {
+ if(card.thumb || !card.image) return card;
+ const thumb=await uploadBlueskyBlob(base,agent.fetch,card.image).catch(()=>undefined);
+ return thumb?{...card,thumb}:card;
 }
 /** A link card. Bluesky draws a Standard.site card when `associatedRefs` name a verified document. */
 export function externalEmbed(card:LinkCard) {
