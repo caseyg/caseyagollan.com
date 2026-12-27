@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import Nav from '$lib/components/Nav.svelte';
-	import { PostsLayout, SeriesShelf, TagList, TagOutline } from '$lib/components/posts';
+	import { PostsLayout, SeriesCards, TagList, TagOutline } from '$lib/components/posts';
 	import { Button, Heading, PageHeader } from '$lib/components/ui';
 	import { ownerSignedIn } from '$lib/owner';
 	import { outlineDrafts, ownerTagUses } from '$lib/owner-tag-uses';
@@ -39,17 +39,17 @@
 
 <Nav currentPage="posts" />
 
-<PostsLayout>
+<PostsLayout width="columns">
 	<PageHeader trail={[postsCrumb('tags'), { ...TAGS_CRUMB, current: true }]} clear>
 		<div class="title">
 			<Heading level={1} size="display">Tags</Heading>
 			{#if owner}{@render edit()}{/if}
 		</div>
 	</PageHeader>
-	<SeriesShelf series={data.series} />
-	{#if data.series.length}<Heading level={2} size="section">All tags</Heading>{/if}
+	<SeriesCards series={data.series} />
+	{#if data.series.length}<h2 class="visually-hidden">All tags</h2>{/if}
 	<TagOutline tags={outline} />
-	<TagList tags={data.tags} />
+	{#if data.tags.length}<TagList tags={data.tags} />{/if}
 </PostsLayout>
 
 <style>

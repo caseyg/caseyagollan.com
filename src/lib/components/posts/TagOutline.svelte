@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { progressWords, type SeriesProgress } from '$lib/tag-outline';
+	import type { SeriesProgress as Progress } from '$lib/tag-outline';
+	import { tagRuns } from '$lib/tag-runs';
+	import SeriesProgress from './SeriesProgress.svelte';
 
 	export interface OutlineTag {
 		name: string;
@@ -14,8 +16,8 @@
 		depth: number;
 		/** The start of its description, as plain text. */
 		summary?: string;
-		/** Its series' progress, counted in its place, when its page has one. */
-		series?: SeriesProgress;
+		/** Its series' progress, drawn as dots after its count, when its page has one. */
+		series?: Progress;
 	}
 
 	interface Props {
@@ -39,25 +41,40 @@
 	});
 </script>
 
+{#snippet entry(tag: Branch, top: boolean)}
+	{#if tag.href}<a href={tag.href} class="name" class:top>{tag.name}</a>{:else}<span class="name" class:top>{tag.name}</span>{/if}
+{/snippet}
+
 {#snippet list(items: Branch[], top: boolean)}
 	<ul class={top ? 'tag-outline' : 'tag-branch'} aria-label={top ? 'Tags' : undefined}>
-		{#each items as tag (tag.key ?? tag.href ?? tag.name)}
-			<li>
-				{#if tag.href}<a href={tag.href} class="name" class:top>{tag.name}</a>{:else}<span class="name" class:top>{tag.name}</span>{/if}
-				{#if tag.series}
-					<span class="count">{progressWords(tag.series)}</span>
-				{:else if tag.count}
-					<span class="count">{tag.count}<span class="visually-hidden"> {tag.count === 1 ? 'post' : 'posts'}</span></span>
-				{:else if tag.drafts}
-					<span class="count">{tag.drafts} {tag.drafts === 1 ? 'draft' : 'drafts'}</span>
-				{/if}
-				{#if tag.summary}<p class="summary">{tag.summary}</p>{/if}
-				{#if tag.children.length}{@render list(tag.children, false)}{/if}
-			</li>
+		{#each tagRuns(items) as run (run[0].key ?? run[0].href ?? run[0].name)}
+			{#if run.length > 1 && !top}
+				{#each run as tag, index (tag.key ?? tag.href ?? tag.name)}
+					<li class="small" class:unused={!tag.count} class:joined={index < run.length - 1}>{@render entry(tag, false)}{#if tag.count}<span class="visually-hidden"> {tag.count} post</span>{/if}</li>
+				{/each}
+			{:else}
+				{#each run as tag (tag.key ?? tag.href ?? tag.name)}
+					<li class="own" class:unused={!tag.count && !tag.drafts && !tag.series && !tag.children.length}>
+						{@render entry(tag, top)}
+						{#if tag.count}
+							<span class="count">{tag.count}<span class="visually-hidden"> {tag.count === 1 ? 'post' : 'posts'}</span></span>
+						{:else if tag.drafts && !tag.series}
+							<span class="count">{tag.drafts} {tag.drafts === 1 ? 'draft' : 'drafts'}</span>
+						{/if}
+						{#if tag.series}<span class="dots"><SeriesProgress progress={tag.series} compact /></span>{/if}
+						{#if tag.summary}<p class="summary" title={tag.summary}>{tag.summary}</p>{/if}
+						{#if tag.children.length}{@render list(tag.children, false)}{/if}
+					</li>
+				{/each}
+			{/if}
 		{/each}
 	</ul>
 {/snippet}
 
+<!--
+	The organized tags as a map: each top tag with everything under it stays whole in a column, as
+	many columns as fit. Small tags side by side share a line, so the page stays short.
+-->
 {#if branches.length}{@render list(branches, true)}{/if}
 
 <style>
@@ -68,17 +85,37 @@
 	}
 
 	.tag-outline {
-		display: grid;
-		gap: var(--space-5);
+		columns: 15rem 3;
+		column-gap: var(--space-6);
 		margin-block-end: var(--space-7);
 	}
 
+	.tag-outline > li {
+		break-inside: avoid;
+		padding-block-end: var(--space-6);
+	}
+
 	.tag-branch {
-		display: grid;
-		gap: var(--space-2);
 		margin-block-start: var(--space-2);
-		padding-inline-start: var(--space-4);
+		padding-inline-start: var(--space-3);
 		border-inline-start: 1px solid var(--border);
+	}
+
+	.tag-branch > .own + li,
+	.tag-branch > .small + .own {
+		margin-block-start: var(--space-2);
+	}
+
+	/* A run reads on as one line of text. */
+	.small {
+		display: inline;
+		font-size: var(--fs-sm);
+	}
+
+	.small.joined::after {
+		content: ' · ';
+		content: ' · ' / '';
+		color: var(--text-muted);
 	}
 
 	a {
@@ -86,7 +123,11 @@
 		text-decoration: none;
 	}
 
-	a.top {
+	.unused > .name {
+		color: var(--text-muted);
+	}
+
+	.name.top {
 		font-size: var(--fs-xl);
 		font-weight: var(--fw-medium);
 	}
@@ -103,11 +144,19 @@
 		font-variant-numeric: tabular-nums;
 	}
 
+	.dots {
+		margin-inline-start: var(--space-2);
+	}
+
 	.summary {
-		margin: var(--space-1) 0 0;
-		max-width: var(--measure);
+		display: -webkit-box;
+		margin: 0;
+		overflow: hidden;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
 		color: var(--text-secondary);
-		font-size: var(--fs-sm);
+		font-size: var(--fs-xs);
 		line-height: var(--lh-snug);
 	}
 

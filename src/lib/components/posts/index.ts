@@ -23,6 +23,8 @@ export { default as TagIntroLive } from './TagIntroLive.svelte';
 export { default as TagOutline } from './TagOutline.svelte';
 export { default as SeriesNav } from './SeriesNav.svelte';
 export { default as SeriesProgress } from './SeriesProgress.svelte';
+export { default as SeriesCard } from './SeriesCard.svelte';
+export { default as SeriesCards } from './SeriesCards.svelte';
 export { default as SeriesShelf } from './SeriesShelf.svelte';
 export { default as SeriesSidebar } from './SeriesSidebar.svelte';
 export { default as SeriesDots } from './SeriesDots.svelte';

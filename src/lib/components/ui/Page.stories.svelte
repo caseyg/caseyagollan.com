@@ -82,6 +82,16 @@
 	</Page>
 </Story>
 
+<!-- Room for an index set in columns, as /tags has. -->
+<Story asChild name="ColumnsPage">
+	<Page width="columns">
+		<PageHeader trail={[{ label: 'Tags', href: '/tags/', icon: '🏷️', current: true }]} clear>
+			<Heading level={1} size="display">Tags</Heading>
+		</PageHeader>
+		<p>As wide as three columns of text.</p>
+	</Page>
+</Story>
+
 <!-- The full window, for a gallery such as the photos archive. It always starts below the pinned trail and navigation. -->
 <Story asChild name="FullPage">
 	<Page width="full">
