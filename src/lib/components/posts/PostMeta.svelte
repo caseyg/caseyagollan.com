@@ -25,11 +25,13 @@
 		ai?: string;
 		/** The links out and counts follow the date, where the right edge would set them beside something else. */
 		packed?: boolean;
+		/** Its likes, reposts and replies when the site was built (`mentionCounts`), shown until today's are loaded. */
+		counts?: import('$lib/webmentions').MentionCounts;
 		/** A control for the post's versions (`PostHistory`'s button), set before the owner's edit link. */
 		history?: Snippet;
 	}
 
-	let { type, date = '', year, showInteractions = true, permalink, syndication = [], showType = true, category, activeTag, indexActivities, action, ai, packed = false, history }: Props = $props();
+	let { type, date = '', year, showInteractions = true, permalink, syndication = [], showType = true, category, activeTag, indexActivities, action, ai, packed = false, counts, history }: Props = $props();
 
 	function getCategories(cat: string | string[] | undefined): string[] {
 		if (!cat) return [];
@@ -41,7 +43,8 @@
 	// Pages are static, so the owner's edit link appears only after hydration, once the session is confirmed.
 	let owner = $state(false);
 	onMount(() => { ownerSignedIn().then((signedIn) => (owner = signedIn)); });
-	const editHref = $derived(owner && /^\/\d{4}\/\d{2}\/\d{2}\/[^/]+\/$/.test(permalink) ? `${permalink}edit/` : undefined);
+	const editable = $derived(/^\/\d{4}\/\d{2}\/\d{2}\/[^/]+\/$/.test(permalink));
+	const editHref = $derived(owner && editable ? `${permalink}edit/` : undefined);
 	const activityTypes = $derived(indexActivities?.filter((activity, i, all) => all.findIndex(other => other.type === activity.type) === i));
 
 	function getTypePlural(t: string): string {
@@ -92,14 +95,15 @@
 		{/each}
 		{#if ai}<span class="ai"><AiLabel statement={ai} look="beside" /></span>{/if}
 	</div>
-	{#if showInteractions || editHref || history}
+	{#if showInteractions || editable || history}
 		<div class="meta-group meta-secondary">
 			{#if showInteractions}
-				<PostInteractions url={permalink} syndication={metaSyndication} />
+				<PostInteractions url={permalink} syndication={metaSyndication} start={counts} />
 			{/if}
 			{@render history?.()}
 			<!-- The owner's edit link closes the row at its right edge, as an emoji like the links beside it. -->
-			{#if editHref}<Chip href={editHref} size="sm" class="edit-post" rel="nofollow" title="Edit this post" aria-label="Edit this post">✏️</Chip>{/if}
+			{#if editHref}<Chip href={editHref} size="sm" class="edit-post" rel="nofollow" title="Edit this post" aria-label="Edit this post">✏️</Chip>
+			{:else if editable}<Chip size="sm" class="owner-room" aria-hidden="true">✏️</Chip>{/if}
 		</div>
 	{/if}
 </div>
@@ -142,7 +146,8 @@
 		margin: 0;
 	}
 
-	.meta-secondary:empty {
+	.meta-secondary:empty,
+	:global(:root:not([data-owner])) .meta-secondary:not(:has(> :global(:not(.owner-room)))) {
 		display: none;
 	}
 

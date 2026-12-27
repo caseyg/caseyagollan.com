@@ -39,7 +39,7 @@
 
 <!-- A tag page's visible header: its name, what it is about, and the tags under it. -->
 <div class="tag-intro">
-	{#if series}<p class="series-line">Series {#if lines.length}<SeriesDots {lines} tag={name} /> <span class="series-count">{progressWords(series)}</span>{:else}<SeriesProgress progress={series} />{/if}</p>{/if}
+	{#if series}<div class="series-line">Series {#if lines.length}<SeriesDots {lines} tag={name} /> <span class="series-count">{progressWords(series)}</span>{:else}<SeriesProgress progress={series} />{/if}</div>{/if}
 	<Heading level={1} size="display">#{name}</Heading>
 	{#if description}
 		<Prose class="tag-description">{@html description}</Prose>

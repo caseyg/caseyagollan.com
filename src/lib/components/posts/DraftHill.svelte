@@ -28,10 +28,14 @@
 		listOpen?: boolean;
 		/** A line under the chart, such as why a change was not saved. */
 		notice?: string;
+		/** Folded, with the open chart's room kept under it where the root says this browser left it open. */
+		reserve?: boolean;
+		/** The drafts are on their way: the signed-in owner's list line keeps its room. */
+		pending?: boolean;
 		onaction?: (action: HillAction) => void;
 	}
 
-	let { items = [], dots = [], owner = false, currentKey, compact = false, collapsible = false, open = $bindable(false), listOpen = $bindable(false), notice = '', onaction }: Props = $props();
+	let { items = [], dots = [], owner = false, currentKey, compact = false, collapsible = false, open = $bindable(false), listOpen = $bindable(false), notice = '', reserve = false, pending = false, onaction }: Props = $props();
 
 	const visible = $derived(items.filter((item) => !item.hidden));
 	const hiddenCount = $derived(items.length - visible.length);
@@ -115,6 +119,8 @@
 	how far along a draft is, presses it to open the draft, and right-clicks it to hide or reorder;
 	the list underneath does the same without a mouse.
 -->
+{#snippet listRoom()}<div class="owner-room" aria-hidden="true"><Disclosure>{#snippet summary()}0 drafts{/snippet}{#snippet children()}{/snippet}</Disclosure></div>{/snippet}
+
 {#snippet body()}
 	<HillChart
 		dots={chartDots}
@@ -144,6 +150,8 @@
 			</Disclosure>
 		{/if}
 		<ContextMenu bind:this={menu} title={menuItem?.title} items={menuItems} onAction={choose} />
+	{:else if pending}
+		{@render listRoom()}
 	{/if}
 {/snippet}
 
@@ -157,6 +165,7 @@
 			{/snippet}
 			<div class="body">{@render body()}</div>
 		</Disclosure>
+		{#if reserve}<div class="body hill-room" aria-hidden="true"><HillChart dots={[]} label="" {compact} />{@render listRoom()}</div>{/if}
 	{:else}
 		{@render body()}
 	{/if}
@@ -169,6 +178,7 @@
 		gap: var(--space-2);
 		min-width: 0;
 	}
+	:global(:root:not([data-hill-open])) .hill-room { display: none; }
 	.draft-hill { margin-bottom: var(--space-6); }
 	.draft-hill :global(.switch) { align-self: flex-start; color: var(--text-secondary); font-size: var(--fs-sm); }
 	.heading { color: var(--text-secondary); font-weight: var(--fw-medium); }

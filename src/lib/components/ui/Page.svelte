@@ -15,16 +15,18 @@
 		aside?: Snippet;
 		/** Names the aside for assistive technology. */
 		asideLabel?: string;
+		/** Where there is no room beside the text: the aside goes `after` it, or is `hidden` when the page says the same elsewhere. */
+		asideNarrow?: 'after' | 'hidden';
 		[key: string]: unknown;
 	}
 
-	let { width = 'reading', as = 'div', class: className = '', children, aside, asideLabel = 'About this page', ...rest }: Props = $props();
+	let { width = 'reading', as = 'div', class: className = '', children, aside, asideLabel = 'About this page', asideNarrow = 'after', ...rest }: Props = $props();
 </script>
 
 <svelte:element this={as} class="page page--{width} {className}" class:page--aside={!!aside} {...rest}>
 	{#if aside}
 		<div class="page-main">{@render children()}</div>
-		<aside class="page-aside" aria-label={asideLabel}>{@render aside()}</aside>
+		<aside class="page-aside" class:wide-only={asideNarrow === 'hidden'} aria-label={asideLabel}>{@render aside()}</aside>
 	{:else}
 		{@render children()}
 	{/if}
@@ -67,6 +69,12 @@
 		margin-top: var(--space-7);
 		padding-top: var(--space-5);
 		border-top: 1px solid var(--border);
+	}
+
+	@media (max-width: 1099.98px) {
+		.page-aside.wide-only {
+			display: none;
+		}
 	}
 
 	/* Wide enough for both: the text keeps its measure and the aside follows the reader down the page. */

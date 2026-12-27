@@ -319,7 +319,8 @@
 		{#if status}<Notice tone={status.tone}>{status.text}</Notice>{/if}
 	</section>
 {:else if loading}
-	<section class="webmentions webmentions--loading" aria-busy="true">
+	<!-- Named like the list to come, since links to a post's responses lead here before they have loaded. -->
+	<section class="webmentions webmentions--loading" id="webmentions" aria-busy="true">
 		<p>Loading webmentions…</p>
 	</section>
 {/if}

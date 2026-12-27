@@ -32,7 +32,7 @@
 	<div class="media" class:lead class:thumb class:banner>
 		{#each photos as img (img.url)}
 			<figure>
-				<img src={img.url} alt={img.alt ?? 'Photo'} class={lead ? 'u-featured' : 'u-photo'} loading={lead ? 'eager' : 'lazy'} width={img.width} height={img.height} use:measured={img} />
+				<img src={img.url} alt={img.alt ?? 'Photo'} class={lead ? 'u-featured' : 'u-photo'} loading={lead ? 'eager' : 'lazy'} width={img.width} height={img.height} class:sized={!!(img.width && img.height)} style:--natural={img.width ? `${img.width}px` : undefined} style:--ratio={img.width && img.height ? img.width / img.height : undefined} use:measured={img} />
 				{#if img.alt && !lead && !thumb}
 					<figcaption>{img.alt}</figcaption>
 				{/if}
@@ -46,7 +46,7 @@
 		{#each videos as vid (vid.url)}
 			<figure>
 				<!-- svelte-ignore a11y_media_has_caption -->
-				<video controls class="u-video" preload="metadata">
+				<video controls class="u-video" preload="metadata" width={vid.width} height={vid.height}>
 					<source src={vid.url} type={vid.type} />
 				</video>
 				{#if vid.alt}
@@ -112,6 +112,11 @@
 		max-height: min(20rem, 40vh);
 		object-fit: contain;
 		object-position: left;
+	}
+
+	/* A picture of a known size takes that room before it arrives; without a file yet, `auto` would be nothing. */
+	.banner img.sized {
+		width: min(100%, var(--natural), min(20rem, 40vh) * var(--ratio));
 	}
 
 	.u-photo,

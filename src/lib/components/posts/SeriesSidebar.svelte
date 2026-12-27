@@ -17,7 +17,7 @@
 {#each series as one (one.href)}
 	<nav class="series-sidebar" aria-label="Series #{one.tag}">
 		<p class="kind">Series</p>
-		<p class="where"><a href={one.href}>#{one.tag}</a> <SeriesDots lines={one.lines} tag={one.tag} {current} /> <span class="place">{one.place} of {one.count}</span></p>
+		<div class="where"><a href={one.href}>#{one.tag}</a> <SeriesDots lines={one.lines} tag={one.tag} {current} /> <span class="place">{one.place} of {one.count}</span></div>
 		<TagSeries lines={one.lines} label="Outline of #{one.tag}" {current} tag={one.tag} />
 	</nav>
 {/each}

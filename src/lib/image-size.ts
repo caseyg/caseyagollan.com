@@ -50,3 +50,25 @@ export function parseImageSize(bytes: Uint8Array): ImageSize | undefined {
 	}
 	return undefined;
 }
+
+/**
+ * The size a video's picture is shown at, read from an MP4 or QuickTime `moov` box: the first track
+ * with a width and height, turned a quarter when its matrix says it is shown on its side.
+ */
+export function parseVideoSize(moov: Uint8Array): ImageSize | undefined {
+	const view = new DataView(moov.buffer, moov.byteOffset, moov.byteLength);
+	for (let at = moov.indexOf(0x74); at >= 4 && at + 4 <= moov.length; at = moov.indexOf(0x74, at + 1)) {
+		if (ascii(moov, at, 4) !== 'tkhd') continue;
+		const box = at - 4;
+		const version = moov[at + 4];
+		const matrix = box + (version === 1 ? 60 : 48);
+		const size = box + (version === 1 ? 96 : 84);
+		if (size + 8 > moov.length) return undefined;
+		const width = Math.round(view.getUint32(size) / 65536);
+		const height = Math.round(view.getUint32(size + 4) / 65536);
+		if (!width || !height) continue;
+		const sideways = view.getInt32(matrix) === 0 && view.getInt32(matrix + 4) !== 0;
+		return sideways ? { width: height, height: width } : { width, height };
+	}
+	return undefined;
+}

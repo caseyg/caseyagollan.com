@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type { PageData } from './$types';
-	import { onMount } from 'svelte';
 	import Nav from '$lib/components/Nav.svelte';
 	import Webmentions from '$lib/components/Webmentions.svelte';
 	import HCard from '$lib/components/HCard.svelte';
@@ -20,15 +19,7 @@
 	let { data }: { data: PageData } = $props();
 
 	// A post in a series: one line above it and a zone after it; on wide screens, the whole outline beside it too.
-	let wide = $state(false);
-	onMount(() => {
-		const query = matchMedia('(min-width: 1100px)');
-		wide = query.matches;
-		const change = () => (wide = query.matches);
-		query.addEventListener('change', change);
-		return () => query.removeEventListener('change', change);
-	});
-	const sidebar = $derived(data.series.length > 0 && wide);
+	// The outline is in the page from the start and hidden by CSS where there is no room, so the text never moves over for it.
 	const ends = $derived(data.series.length > 0);
 	const creator = fediverseHandle();
 	// An article's Standard.site document on the site's AT Protocol repository, named before it is written.
@@ -73,7 +64,7 @@
 
 {#snippet seriesAside()}<SeriesSidebar series={data.series} current={permalink} />{/snippet}
 
-<PostsLayout aside={sidebar ? seriesAside : undefined} asideLabel="Series">
+<PostsLayout aside={ends ? seriesAside : undefined} asideLabel="Series" asideNarrow="hidden">
 	<DateArchiveHeader year={data.year} month={data.month} day={data.day} parent />
 
 	<article class="{data.post.microformatType ?? 'h-entry'} post" {...disclosure && { 'ai-disclosure': disclosure.value }} {...named}>
@@ -95,6 +86,7 @@
 					category={data.post.category}
 					action={getPostAction(data.post)}
 					{ai}
+					counts={data.post.mentionCounts}
 					{history}
 				/>
 
@@ -108,7 +100,7 @@
 					<PostDetails post={data.post} />
 					{#if shown.summary}<p class="p-summary">{shown.summary}</p>{/if}
 
-					<PostContent content={shown.content} format={shown.contentFormat} stated={data.post.properties?.['ai-attribution']} />
+					<PostContent content={shown.content} format={shown.contentFormat} stated={data.post.properties?.['ai-attribution']} sizes={data.post.imageSizes} />
 				{/if}
 			{/snippet}
 		</PostHistory>

@@ -59,6 +59,7 @@
 		action={getPostAction(post)}
 		ai={postAiStatement(post)}
 		packed={beside}
+		counts={post.mentionCounts}
 	/>
 	{#if lead.length && above}{@render picture()}{/if}
 
@@ -85,7 +86,7 @@
 		<NoteCard {post} thumbs={compact} counts={beside} />
 	{:else}
 		<PostMedia photos={post.photo} videos={post.video} audio={post.audio} thumb={compact} />
-		<PostContent content={post.content} format={post.contentFormat} stated={post.properties?.['ai-attribution']} />
+		<PostContent content={post.content} format={post.contentFormat} stated={post.properties?.['ai-attribution']} sizes={post.imageSizes} />
 	{/if}
 </article>
 
