@@ -30,3 +30,11 @@ test('retains existing revision hashes for posts without new structured data', a
  // Recorded from the original revision schema for p(); avoids resending unchanged history.
  expect(await publicationRevision(p())).toBe('f3a2bc6da48f350ec2d6903f6f8c60d7f287404f6ae5c5e464ff933dad3c197e');
 });
+
+test('archive imports never enter the publication manifest, so nothing is sent for them', async () => {
+ const tumblr = p({ slug: 'old', date: '2009-04-26T13:28:00-04:00', content: '<a href="https://example.com/x">x</a>', contentFormat: 'html', properties: { 'pesos-source': ['tumblr:post:12345'] } });
+ const twitter = p({ slug: 'g9x', properties: { 'pesos-source': ['twitter:post:1'] } });
+ const { publications } = await createPublicationManifest([p(), tumblr, twitter]);
+ expect(publications.map(item => item.sourcePath)).toHaveLength(2);
+ expect(publications.some(item => item.url.includes('/2009/'))).toBe(false);
+});

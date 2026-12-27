@@ -272,7 +272,15 @@ export async function publicationForPost(post: Post, origin = CANONICAL): Promis
  };
 }
 
+/** Sources imported as a finished archive. Their posts are history, not news: they are left out of
+ * the publication manifest, so nothing is ever sent for them (no Webmentions, no social copies,
+ * no AT Protocol records), and the importer never needs a way to hold delivery back. */
+export const ARCHIVE_SOURCES = ['tumblr'] as const;
+export function isArchiveImport(post: Pick<Post, 'properties'>): boolean {
+ return (post.properties?.['pesos-source'] ?? []).some(source => typeof source === 'string' && ARCHIVE_SOURCES.some(service => source.startsWith(`${service}:`)));
+}
+
 export async function createPublicationManifest(posts: Post[], origin = CANONICAL): Promise<{ version: 1; publications: Publication[] }> {
- const visible = posts.filter(post => !post.draft && isPublicPost(post) && Number.isFinite(Date.parse(post.date)));
+ const visible = posts.filter(post => !post.draft && isPublicPost(post) && !isArchiveImport(post) && Number.isFinite(Date.parse(post.date)));
  return { version: 1, publications: await Promise.all(visible.map(post => publicationForPost(post, origin))) };
 }
