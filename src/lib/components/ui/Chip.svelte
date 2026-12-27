@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import Icon from './Icon.svelte';
 
 	interface Props {
 		/** Renders a link when set, a button when `onclick` is set, otherwise a span. */
@@ -8,13 +9,16 @@
 		variant?: 'ghost' | 'soft';
 		size?: 'xs' | 'sm';
 		active?: boolean;
+		/** What a proposed change does to it, as in a diff: a colour and a sign, and struck through when removed. */
+		change?: 'added' | 'changed' | 'removed';
 		class?: string;
 		children: Snippet;
 		[key: string]: unknown;
 	}
 
-	let { href, variant = 'ghost', size = 'xs', active = false, class: className = '', children, ...rest }: Props = $props();
+	let { href, variant = 'ghost', size = 'xs', active = false, change, class: className = '', children, ...rest }: Props = $props();
 
+	const SIGN = { added: 'plus', changed: 'pencil', removed: 'line-plain' } as const;
 	const tag = $derived(href ? 'a' : rest.onclick ? 'button' : 'span');
 </script>
 
@@ -22,12 +26,13 @@
 	this={tag}
 	{href}
 	type={tag === 'button' ? 'button' : undefined}
-	class="chip chip--{variant} chip--{size} {className}"
+	class="chip chip--{variant} chip--{size} {change ? `chip--${change}` : ''} {className}"
 	class:active
 	class:interactive={tag !== 'span'}
 	aria-current={active && tag === 'a' ? 'true' : undefined}
 	{...rest}
 >
+	{#if change}<Icon name={SIGN[change]} size={12} /><span class="visually-hidden">{change}</span>{/if}
 	{@render children()}
 </svelte:element>
 
@@ -79,5 +84,34 @@
 	.chip--soft.active,
 	.chip--soft.active:hover {
 		background: var(--accent);
+	}
+
+	.chip--added,
+	.chip--changed,
+	.chip--removed {
+		color: var(--text-primary);
+	}
+
+	.chip--added,
+	.chip--added.interactive:hover {
+		background: var(--diff-added);
+	}
+
+	.chip--changed,
+	.chip--changed.interactive:hover {
+		background: var(--diff-changed);
+		color: var(--diff-changed-ink);
+	}
+
+	.chip--removed,
+	.chip--removed.interactive:hover {
+		background: var(--diff-removed);
+		text-decoration: line-through;
+	}
+
+	.chip--added.interactive:hover,
+	.chip--changed.interactive:hover,
+	.chip--removed.interactive:hover {
+		box-shadow: inset 0 0 0 1px var(--border-strong);
 	}
 </style>

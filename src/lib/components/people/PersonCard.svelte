@@ -1,10 +1,16 @@
 <script module lang="ts">
+	import type { Change } from '$lib/people';
+
 	/** An account or site on a card: what it is called and how many posts answer it. */
 	export interface CardMember {
 		id: string;
 		label: string;
 		count?: number;
 		href?: string;
+		/** What accepting the card does to it; nothing for one that stays as it is. */
+		change?: Change;
+		/** Can't be taken off, even where others can. */
+		fixed?: boolean;
 	}
 </script>
 
@@ -20,7 +26,11 @@
 		/** The person's name. Supports bind:name. */
 		name: string;
 		members: CardMember[];
-		/** Takes an account or site off the card. */
+		/** The name the person has now, when the card would change it. */
+		was?: string;
+		/** What accepting the card does to the name. */
+		nameChange?: 'added' | 'changed';
+		/** Takes an account or site off the card, or puts back one marked removed. */
 		onremove?: (id: string) => void;
 		/** Adds one typed in: a handle, a domain or an address. Leave out for a card nothing is typed into. */
 		onadd?: (member: string) => boolean | void;
@@ -32,30 +42,33 @@
 		actions?: Snippet;
 	}
 
-	let { name = $bindable(), members, onremove, onadd, options = [], note = '', actions }: Props = $props();
+	let { name = $bindable(), was, nameChange, members, onremove, onadd, options = [], note = '', actions }: Props = $props();
 </script>
 
 <!--
 	One person: a name to type, and the accounts and sites that are theirs as chips, each taken off
-	by pressing it. Used for a person already grouped and for a merge that is only suggested.
+	by pressing it. Used for a person already grouped and for a suggestion, where it reads as a diff:
+	what accepting adds is green, what it changes yellow, what it removes red, and what stays is plain.
 -->
 <article class="person-card">
 	<div class="head">
-		<div class="name"><TextField label="Name" hideLabel bind:value={name} placeholder="Name" autocomplete="off" selectOnFocus /></div>
+		<div class="name"><TextField label="Name" hideLabel bind:value={name} placeholder="Name" autocomplete="off" selectOnFocus change={nameChange} /></div>
+		{#if was}<del class="was">{was}</del>{/if}
 		{#if note}<span class="note">{note}</span>{/if}
 		{#if actions}<div class="actions">{@render actions()}</div>{/if}
 	</div>
 	<ul class="members" aria-label="Accounts and sites">
 		{#each members as member (member.id)}
 			<li>
-				{#if onremove}
-					<Chip variant="soft" size="sm" class="member" title="Remove {member.label}" aria-label="Remove {member.label}" onclick={() => onremove(member.id)}>
+				{#if onremove && !member.fixed}
+					{@const does = member.change === 'removed' ? `Keep ${member.label}` : member.change === 'added' ? `Don’t add ${member.label}` : `Remove ${member.label}`}
+					<Chip variant="soft" size="sm" class="member" change={member.change} title={does} aria-label={does} onclick={() => onremove(member.id)}>
 						<span class="label">{member.label}</span>
 						{#if member.count}<span class="count">{member.count.toLocaleString('en-US')}</span>{/if}
-						<Icon name="close" size={12} />
+						<Icon name={member.change === 'removed' ? 'undo' : 'close'} size={12} />
 					</Chip>
 				{:else}
-					<Chip variant="soft" size="sm" class="member" href={member.href}>
+					<Chip variant="soft" size="sm" class="member" change={member.change} href={member.href}>
 						<span class="label">{member.label}</span>
 						{#if member.count}<span class="count">{member.count.toLocaleString('en-US')}</span>{/if}
 					</Chip>
@@ -89,6 +102,13 @@
 	.name {
 		flex: 1 1 12rem;
 		min-width: 0;
+	}
+
+	.was {
+		overflow-wrap: anywhere;
+		padding: var(--space-1) var(--space-2);
+		border-radius: var(--radius-sm);
+		background: var(--diff-removed);
 	}
 
 	.note {
@@ -126,6 +146,11 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+
+	/* On a diff's colours the muted ink is too faint. */
+	.members :global(:is(.chip--added, .chip--removed) .count) {
+		color: var(--text-secondary);
 	}
 
 	.count {

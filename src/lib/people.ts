@@ -308,6 +308,51 @@ export function mergeMembers(map: PeopleMap, members: string[], name: string, in
 	return { ...map, people: [...people, { id: personId(label, people.map(({ id }) => id)), name: label, members: clean }] };
 }
 
+/** What accepting a suggestion does to one part of a person. */
+export type Change = 'added' | 'changed' | 'removed';
+
+/** What the owner changed on a suggestion before accepting it. */
+export interface SuggestionEdits {
+	/** The name typed over the one it starts from. */
+	name?: string;
+	/** Members taken off it: a new one is left out, one the person already has is removed from them. */
+	out?: string[];
+}
+
+export interface SuggestionDiff {
+	name: string;
+	/** The name the person has now, when accepting changes it. */
+	was?: string;
+	nameChange?: Exclude<Change, 'removed'>;
+	/** The person's own accounts and sites first, as they stand, then those that would be added. */
+	members: { id: string; change?: Change }[];
+}
+
+/** A suggestion set against the map: what accepting it adds, changes and removes, and what stays. */
+export function suggestionDiff(map: PeopleMap, suggestion: Suggestion, { name, out = [] }: SuggestionEdits = {}): SuggestionDiff {
+	const person = suggestion.person ? map.people.find(({ id }) => id === suggestion.person) : undefined;
+	const own = person?.members ?? [];
+	const added = suggestion.members.filter((member) => !own.includes(member) && !out.includes(member)).map((id) => ({ id, change: 'added' as const }));
+	if (!person) return { name: name ?? suggestion.name, nameChange: 'added', members: added };
+	const renamed = !!name?.trim() && name.trim() !== person.name;
+	return {
+		name: name ?? person.name,
+		...(renamed ? { was: person.name, nameChange: 'changed' as const } : {}),
+		members: [...own.map((id) => (out.includes(id) ? { id, change: 'removed' as const } : { id })), ...added]
+	};
+}
+
+/** Does what `suggestionDiff` shows. With a member taken off, the same accounts aren't suggested again. */
+export function acceptSuggestion(map: PeopleMap, suggestion: Suggestion, edits: SuggestionEdits = {}): PeopleMap {
+	const diff = suggestionDiff(map, suggestion, edits);
+	const changed = (change: Change) => diff.members.filter((member) => member.change === change).map(({ id }) => id);
+	const existing = map.people.some(({ id }) => id === suggestion.person) ? suggestion.person : undefined;
+	let next = mergeMembers(map, changed('added'), diff.name, existing);
+	for (const member of changed('removed')) next = removeMember(next, member);
+	if (existing && diff.nameChange) next = renamePerson(next, existing, diff.name.trim());
+	return edits.out?.length ? dismissSuggestion(next, suggestion.key) : next;
+}
+
 export const removeMember = (map: PeopleMap, member: string): PeopleMap => ({ ...map, people: without(map, [member]) });
 
 export const renamePerson = (map: PeopleMap, id: string, name: string): PeopleMap => ({ ...map, people: map.people.map((person) => (person.id === id ? { ...person, name } : person)) });

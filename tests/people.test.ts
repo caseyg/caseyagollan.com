@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { cleanMember, cleanPeopleMap, dismissSuggestion, joinIdentities, memberStem, offerMembers, mergeMembers, publicPeople, removeMember, removePerson, siteOf, suggestMerges, type Identity, type PeopleMap } from '../src/lib/people';
+import { acceptSuggestion, cleanMember, cleanPeopleMap, dismissSuggestion, joinIdentities, memberStem, offerMembers, mergeMembers, publicPeople, removeMember, removePerson, siteOf, suggestionDiff, suggestMerges, type Identity, type PeopleMap } from '../src/lib/people';
 import { identities, peopleStats } from '../src/lib/people-stats';
 import { withoutPeople, type StatEntry, type StatsData } from '../src/lib/post-stats';
 import { commitPeople, PEOPLE_PATH } from '../src/lib/server/people';
@@ -58,6 +58,39 @@ describe('suggestMerges', () => {
 		expect(whole.people).toEqual([{ id: 'ada', name: 'Ada', members: ['@ada@a.example', '@ada.bsky.social', 'ada.org'] }]);
 		expect(suggestMerges(accounts, whole)).toEqual([]);
 		expect(suggestMerges(accounts, dismissSuggestion(none, suggestMerges(accounts, none)[0].key))).toEqual([]);
+	});
+});
+
+describe('a suggestion as a diff', () => {
+	const accounts = [who('@ada@a.example', 5, 'Ada Okafor'), who('@ada.bsky.social', 3), who('ada.org', 1)];
+
+	test('for someone new, all of it is added', () => {
+		const [suggestion] = suggestMerges(accounts, { people: [] });
+		const diff = suggestionDiff({ people: [] }, suggestion, { out: ['ada.org'] });
+		expect(diff).toEqual({ name: 'Ada Okafor', nameChange: 'added', members: [{ id: '@ada@a.example', change: 'added' }, { id: '@ada.bsky.social', change: 'added' }] });
+	});
+
+	test('for a person already there, it shows all of theirs and what is added, changed and removed, and accepting does just that', () => {
+		// other.example shares nothing with the rest: the suggestion doesn't name it, the diff does.
+		const map: PeopleMap = { people: [{ id: 'ada', name: 'Ada', members: ['other.example', '@ada@a.example'] }] };
+		const [suggestion] = suggestMerges(accounts, map);
+		expect(suggestionDiff(map, suggestion)).toEqual({ name: 'Ada', members: [{ id: 'other.example' }, { id: '@ada@a.example' }, { id: '@ada.bsky.social', change: 'added' }, { id: 'ada.org', change: 'added' }] });
+
+		const edits = { name: 'Ada Okafor', out: ['other.example', 'ada.org'] };
+		const diff = suggestionDiff(map, suggestion, edits);
+		expect(diff).toEqual({ name: 'Ada Okafor', was: 'Ada', nameChange: 'changed', members: [{ id: 'other.example', change: 'removed' }, { id: '@ada@a.example' }, { id: '@ada.bsky.social', change: 'added' }] });
+		const accepted = acceptSuggestion(map, suggestion, edits);
+		expect(accepted.people).toEqual([{ id: 'ada', name: 'Ada Okafor', members: ['@ada@a.example', '@ada.bsky.social'] }]);
+		// What was left out isn't offered straight back.
+		expect(suggestMerges(accounts, accepted)).toEqual([]);
+	});
+
+	test('many accepted in turn leave nothing to suggest, and a cleared name keeps the one there', () => {
+		const more = [...accounts, who('@lin@a.example', 2), who('lin.example', 1)];
+		const map: PeopleMap = { people: [{ id: 'ada', name: 'Ada', members: ['@ada@a.example'] }] };
+		const accepted = suggestMerges(more, map).reduce((all, suggestion) => acceptSuggestion(all, suggestion, suggestion.person ? { name: ' ' } : {}), map);
+		expect(accepted.people.map(({ name, members }) => [name, members.length])).toEqual([['Ada', 3], ['@lin@a.example', 2]]);
+		expect(suggestMerges(more, accepted)).toEqual([]);
 	});
 });
 

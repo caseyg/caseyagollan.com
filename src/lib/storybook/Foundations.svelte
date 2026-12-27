@@ -18,6 +18,10 @@
 		['--surface-2', 'Hover fill on quiet controls.'],
 		['--surface-3', 'Selected quiet controls, count badges.'],
 		['--surface-sunken', 'Inputs, code blocks, error callouts.'],
+		['--diff-added', 'What accepting a proposed change adds.'],
+		['--diff-changed', 'What it changes.'],
+		['--diff-changed-ink', 'Words on what it changes.'],
+		['--diff-removed', 'What it removes, struck through.'],
 		['--border-subtle', 'Hairlines between items in a list.'],
 		['--border', 'Card outlines and section rules.'],
 		['--border-strong', 'Inputs, secondary buttons, quote bars.']

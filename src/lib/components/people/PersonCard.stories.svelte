@@ -18,19 +18,28 @@
 		{#snippet actions()}<Button variant="icon" size="sm" icon="ungroup" label="Ungroup Ada Okafor" />{/snippet}
 	</PersonCard>
 </Story>
-<!-- A merge that is only suggested: what the accounts share, and the two answers. -->
+<!-- A suggestion for someone new: all of it would be added. -->
 <Story name="Suggestion" asChild>
-	<PersonCard name="Ada Okafor" members={members.slice(0, 2)} note="Same handle, Same name">
+	<PersonCard name="Ada Okafor" nameChange="added" members={members.slice(0, 2).map((member) => ({ ...member, change: 'added' as const }))} note="Same handle, Same name">
 		{#snippet actions()}
 			<Button variant="icon" size="sm" icon="close" label="Not the same person" />
-			<Button size="sm">Merge</Button>
+			<Button size="sm">Accept</Button>
+		{/snippet}
+	</PersonCard>
+</Story>
+<!-- A suggestion for a person already there: plain stays, green is added, yellow changed, red removed. Pressing a red one puts it back. -->
+<Story name="Suggestion for a person" asChild>
+	<PersonCard name="Ada N. Okafor" was="Ada Okafor" nameChange="changed" members={[members[0], { ...members[1], change: 'removed' }, { ...members[2], change: 'added' }]} onremove={() => {}} note="Same handle">
+		{#snippet actions()}
+			<Button variant="icon" size="sm" icon="close" label="Not the same person" />
+			<Button size="sm">Accept</Button>
 		{/snippet}
 	</PersonCard>
 </Story>
 <Story name="Phone width" asChild>
 	<div style="width:20rem">
 		<PersonCard name="A person with a rather long name indeed" {members} onremove={() => {}} onadd={() => {}} note="Same handle">
-			{#snippet actions()}<Button size="sm">Merge</Button>{/snippet}
+			{#snippet actions()}<Button size="sm">Accept</Button>{/snippet}
 		</PersonCard>
 	</div>
 </Story>
