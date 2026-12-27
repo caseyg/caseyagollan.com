@@ -39,7 +39,7 @@ export interface Facets {
 }
 
 /** How the feed says and spells "only what Casey wrote": `?by=casey`. */
-export const OWN_LABEL = 'By Casey';
+export const OWN_LABEL = 'by Casey';
 const OWN_PARAM = 'by';
 const OWN_VALUE = 'casey';
 

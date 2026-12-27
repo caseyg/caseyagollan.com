@@ -99,7 +99,7 @@ export const load: PageServerLoad = async ({ url, platform }) => {
 		postsMenu: facetMenu(entries, index.tagNames, facets, index.hiddenTags, index.seriesTags),
 		postsMenuSelection: facets,
 		facets,
-		// The tiles stay over the feed while only "By Casey" narrows it.
+		// The tiles stay over the feed while only "by Casey" narrows it.
 		browse: index.browse,
 		filterLabels: facetLabels(facets, index.tagNames)
 	};
