@@ -30,9 +30,11 @@
 		lines?: OutlineLine[];
 		/** The owner's controls, after the tags under it. */
 		actions?: Snippet;
+		/** Holds the controls' room, unseen, until the owner's session is confirmed (`owner-room` in app.css). */
+		actionsPending?: boolean;
 	}
 
-	let { name, description = '', children = [], series, lines = [], actions }: Props = $props();
+	let { name, description = '', children = [], series, lines = [], actions, actionsPending = false }: Props = $props();
 	const serial = $derived(children.filter((child) => child.series));
 	const plain = $derived(children.filter((child) => !child.series));
 </script>
@@ -64,7 +66,7 @@
 	{/snippet}
 	{#if serial.length}{@render chips(serial, `Series under #${name}`)}{/if}
 	{#if plain.length}{@render chips(plain, `Tags under #${name}`)}{/if}
-	{#if actions}<div class="tag-actions">{@render actions()}</div>{/if}
+	{#if actions}<div class="tag-actions" class:owner-room={actionsPending}>{@render actions()}</div>{/if}
 </div>
 
 <style>

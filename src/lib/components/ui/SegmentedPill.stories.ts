@@ -145,3 +145,11 @@ export const CompactAlways: Story = {
 export const LargeWithCurrent: Story = {
 	args: { size: 'lg', segments: [segments[0], { ...segments[1], current: true, count: 42 }] }
 };
+/** `room`: the last segment's place is held, unseen, for a browser the owner signed in on, until the session is confirmed. */
+export const RoomForTheOwner: Story = {
+	args: { segments: [...segments, { label: 'Account', href: '/account/', icon: '👤', room: true }] },
+	beforeEach: () => {
+		document.documentElement.setAttribute('data-owner', '');
+		return () => document.documentElement.removeAttribute('data-owner');
+	}
+};

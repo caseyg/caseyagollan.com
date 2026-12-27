@@ -218,7 +218,7 @@
 		</div>
 	</form>
 {:else}
-	<TagIntro name={shown?.name ?? builtName} description={shown ? shown.html : builtDescription} {children} {series} {lines} actions={owner ? editButton : undefined} />
+	<TagIntro name={shown?.name ?? builtName} description={shown ? shown.html : builtDescription} {children} {series} {lines} actions={editButton} actionsPending={!owner} />
 	{#if failure}<Notice tone="error">{failure}</Notice>{/if}
 {/if}
 
