@@ -233,7 +233,8 @@ export function convertPost(id: string, { page, wordpress, jekyll, media }: Sour
 		case 'video': {
 			const file = media.find(name => /\.(mp4|mov|m4v)$/i.test(name));
 			if (file) { folder = 'videos'; video = file; }
-			else embed = videoUrl(toHtml(rest));
+			// The 2017 copy kept some embeds the export lost, as an iframe at the start of the body.
+			else embed = videoUrl(toHtml(rest)) ?? (jekyll ? videoUrl(jekyll.body.match(/^\s*<iframe[^>]*>/i)?.[0] ?? '') : undefined);
 			if (!file && !embed) notes.push('video embed lost');
 			html = captionHtml;
 			break;

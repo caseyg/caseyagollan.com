@@ -40,6 +40,11 @@ describe('converting posts', () => {
 		expect(post).toMatchObject({ folder: 'notes', embed: 'https://vimeo.com/3080808', html: '<p>Sand</p>' });
 	});
 
+	test('a video the export lost comes from the 2017 copy', () => {
+		const jekyll = parseJekyll(`---\ndate: '2009-01-01T10:00:00-05:00'\ntumblr_url: http://caseyagollan.tumblr.com/post/6/x\n---\n<iframe src="https://www.youtube.com/embed/obpE_w5alGU"></iframe><p>Hi</p>`)!;
+		expect(convertPost('6', { page: parseExportPage(page('<div class="caption"><p>Hi</p></div>')), wordpress: wp('video'), jekyll, media: [] }).embed).toBe('https://www.youtube.com/watch?v=obpE_w5alGU');
+	});
+
 	test('a text post of pictures only keeps them', () => {
 		const jekyll = parseJekyll(`---\ndate: '2010-05-06T22:06:00-04:00'\ntumblr_url: http://caseyagollan.tumblr.com/post/7/x\n---\n<p>Old text</p>`)!;
 		const post = convertPost('7', { page: parseExportPage(page('<h1></h1><p><img src="../../media/7_0.jpg"/></p>')), wordpress: wp('standard'), jekyll, media: ['7_0.jpg'] });
