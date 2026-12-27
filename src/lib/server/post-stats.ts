@@ -4,6 +4,8 @@ import { fediverseHandle, SITE_IDENTITY } from '../identity';
 import { siteOf, type Identity } from '../people';
 import { linkAddresses } from '../people-profile-links';
 import type { SocialSnapshot } from '../social-snapshots';
+import { aiLevel } from '../authorship';
+import { yearWords } from './year-words';
 import { countWords, plainExcerpt, type StatEntry, type StatNetwork, type StatsData } from '../post-stats';
 
 const NETWORK_HOSTS: Record<string, StatNetwork> = { 'bsky.app': 'bluesky' };
@@ -31,6 +33,16 @@ function answeredAddress(post: Post): string | undefined {
 	return address || undefined;
 }
 
+/** Where an imported post was first posted, by how its `pesos-source` begins. */
+const FROM: Record<string, StatEntry['f']> = { twitter: 't', mastodon: 'm', at: 'b', bluesky: 'b' };
+
+/** How many of a post's words an AI wrote: all of them where the post says so, else the runs marked `<ai>`. */
+function aiWords(post: Post, words: number): number {
+	if (aiLevel(post.properties?.['ai-attribution']?.[0]) === 'slop') return words;
+	if (!/<ai\b/i.test(post.content)) return 0;
+	return Math.min(words, (post.content.match(/<ai\b[^>]*>[\s\S]*?<\/ai>/gi) ?? []).reduce((sum, run) => sum + countWords(run), 0));
+}
+
 const answered = (post: Post) => {
 	const address = answeredAddress(post);
 	return address ? siteOf(address) : undefined;
@@ -49,6 +61,20 @@ export function statsData(posts: Post[]): StatsData {
 		if (!written) entry.s = 1;
 		else if (post.type === 'repost' || post.properties?.['quotation-of']?.length) entry.q = 1;
 		if (post.photo?.length || post.video?.length) entry.p = 1;
+		// When in the day Casey posted: only Casey's own posts are read by the hour.
+		const clock = /T(\d\d):(\d\d)/.exec(post.date);
+		if (written && clock) entry.u = +clock[1] * 60 + +clock[2];
+		if (written) {
+			const from = FROM[String(post.properties?.['pesos-source']?.[0] ?? '').split(':')[0]];
+			if (from) entry.f = from;
+			const ai = aiWords(post, words);
+			if (ai) entry.r = ai;
+		}
+		if (written && post.photo?.length) {
+			entry.i = post.photo.length;
+			const described = post.photo.filter((photo) => photo.alt?.trim()).length;
+			if (described) entry.x = described;
+		}
 		const snapshot = post.socialSnapshots?.[0];
 		const networks = new Set<StatNetwork>();
 		for (const copy of post.syndication ?? []) {
@@ -84,7 +110,7 @@ export function statsData(posts: Post[]): StatsData {
 		}
 		return entry;
 	});
-	return { entries, tagNames, people, names };
+	return { entries, tagNames, people, names, words: yearWords(posts.filter((post, index) => !entries[index].s)) };
 }
 
 const LINK = /https?:\/\/[^\s<>"')\]]+/g;

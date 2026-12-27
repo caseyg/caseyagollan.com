@@ -46,11 +46,20 @@ export function sampleStats(): StatsData {
 				...(random() < 0.2 ? { g: [tags[Math.floor(random() * tags.length)]] } : {}),
 				...(type === 'note' && random() < 0.08 ? { q: 1 as const } : {}),
 				...(type === 'reply' ? { a: handles[Math.floor(random() * handles.length)] } : {}),
-				...(type === 'bookmark' ? { o: sites[Math.floor(random() * sites.length)] } : {})
+				...(type === 'bookmark' ? { o: sites[Math.floor(random() * sites.length)] } : {}),
+				// Some first posted elsewhere, and some articles partly an AI's words.
+				...(entries.length % 5 === 1 ? { f: 'm' as const } : entries.length % 5 === 3 ? { f: 'b' as const } : {}),
+				...(type === 'article' && entries.length % 2 ? { r: Math.floor(words * 0.4) } : {}),
+				// Mostly afternoons and late evenings.
+				u: ((random() < 0.6 ? 13 + Math.floor(random() * 5) : 21 + Math.floor(random() * 4)) % 24) * 60 + Math.floor(random() * 4) * 15,
+				...(type === 'photo' ? (({ i, x }) => ({ i, x }))({ i: 1 + Math.floor(random() * 3), x: random() < 0.85 ? 3 : Math.floor(random() * 2) }) : {}),
+				...(random() < 0.25 ? { k: [sites[Math.floor(random() * sites.length)], 'example.edu'].slice(0, 1 + Math.floor(random() * 2)) } : {})
 			});
 		}
 	}
-	return { entries, people, names, tagNames: { indieweb: 'IndieWeb', readinggroup: 'readinggroup', cooperative: 'cooperative', research: 'research' } };
+	// Described pictures can't outnumber pictures.
+	for (const entry of entries) if (entry.i) entry.x = Math.min(entry.i, entry.x ?? 0);
+	return { entries, people, names, words: sampleWords(), tagNames: { indieweb: 'IndieWeb', readinggroup: 'readinggroup', cooperative: 'cooperative', research: 'research' } };
 }
 
 /** The sample's people as an owner might have grouped them: Ada's two accounts and her GitHub as one person. */
@@ -65,3 +74,35 @@ export const sampleMore = (): Identity[] => [
 	{ id: '@mika.example.dev', label: '@mika.example.dev', name: 'Mika Tanaka', href: 'https://bsky.app/profile/mika.example.dev', count: 0 },
 	{ id: '@mika@example.social', label: '@mika@example.social', name: 'Mika Tanaka', href: 'https://example.social/@mika', count: 0 }
 ];
+
+/** What the sample's years say: made-up words, the same on every run. */
+function sampleWords(): StatsData['words'] {
+	const pool = ['cooperative', 'reading', 'indieweb', 'garden', 'archive', 'library', 'notes', 'zine', 'bicycle', 'protocol', 'teaching', 'printing', 'weather', 'walking', 'kitchen', 'meeting', 'website', 'feeds', 'drafts', 'bookshelf', 'studio', 'tomatoes', 'syllabus', 'neighbors'];
+	const words: NonNullable<StatsData['words']> = {};
+	for (const [index, year] of ['2023', '2024', '2025', '2026'].entries()) {
+		const top = pool.map((word, at) => [word, Math.max(2, 30 - ((at * 7 + index * 5) % 29))] as [string, number]).sort((a, b) => b[1] - a[1]);
+		words[year] = {
+			top,
+			months: Array.from({ length: 12 }, (_, month) => ((month + index) % 3 ? pool[(month * 5 + index) % pool.length] : null)),
+			distinct: 900 + index * 140,
+			once: 520 + index * 60,
+			onceSome: ['infrastructure', 'collaboratively', 'unremarkable', 'hyperlinked', 'considering', 'bookbinding'],
+			emoji: [['🫶', 7 + index], ['🌱', 3], ['📚', 2], ['🎈', 1]],
+			fresh: index ? pool.slice(index * 4, index * 4 + 6) : [],
+			asked: 9 + index * 6,
+			questions: [
+				['Is anybody keeping a zine library in their building?', '/2026/11/02/zine-library/'],
+				['What would a syllabus look like if the neighbors wrote it??', '/2026/10/19/syllabus/'],
+				['Do tomatoes count as an archive?', '/2026/09/07/tomatoes/'],
+				['Why does every protocol end up needing a meeting?', '/2026/06/21/protocol/'],
+				['Who is this bookshelf for, a year from now, when nobody remembers why these were together?', '/2026/03/14/bookshelf/']
+			],
+			asides: 12 + index * 9,
+			doubled: 3 + index * 2,
+			stretched: [2 + index, ['alllllmost', 'soooo', 'hiiii'].slice(0, 1 + index)],
+			shouted: [1 + index, ['LOVE', 'ALL', 'FEELING'].slice(0, 1 + index)],
+			seen: index % 2 ? [] : [['window', 14], ['table', 11], ['street', 9], ['paper', 8], ['hands', 7], ['shelf', 6], ['bicycle', 5], ['garden', 5], ['sign', 4], ['night', 3]]
+		};
+	}
+	return words;
+}
