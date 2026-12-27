@@ -2,30 +2,30 @@
 	import { SITE_FEEDS, SITE_URL, type SiteFeed } from '$lib/feeds';
 	import Icon from './Icon.svelte';
 	import SubscribeForm, { type SubscribeOutcome } from './SubscribeForm.svelte';
-	import type { SubscribeStatus } from './subscribeStatus';
+	import type { SubscribeAnswer } from './subscribeStatus';
 
 	interface Props {
 		/** Feeds to offer; the site's own by default. */
 		feeds?: SiteFeed[];
 		/** What the feeds hold when they are not every post, such as "photos" or "#indieweb". */
 		scope?: string;
-		/** Offer the newsletter above the feeds. */
+		/** Offer the newsletter and Standard.site above the feeds. */
 		email?: boolean;
 		label?: string;
 		buttonLabel?: string;
-		/** The answer to a signup sent without JavaScript. */
-		initial?: SubscribeStatus;
+		/** The answer to a follow, or to a signup sent without JavaScript. */
+		initial?: SubscribeAnswer;
 		/** Stand-in for the signup request, for stories and tests. */
-		submit?: (email: string) => Promise<SubscribeOutcome>;
+		submit?: (address: string) => Promise<SubscribeOutcome>;
 	}
 
-	let { feeds = SITE_FEEDS, scope, email = true, label = 'Get new posts by email', buttonLabel = 'Sign up', initial, submit }: Props = $props();
+	let { feeds = SITE_FEEDS, scope, email = true, label, buttonLabel, initial, submit }: Props = $props();
 
 	const host = new URL(SITE_URL).host;
 </script>
 
 <!--
-	Every way to follow the site: email first, then the feeds. The Subscribe menu on /posts, the
+	Every way to follow the site: email or Standard.site in one field, then the feeds. The Subscribe menu on /posts, the
 	/subscribe page and a subscribe line in a post all show this. Feed addresses are files, so each
 	loads in full rather than through the client router.
 -->

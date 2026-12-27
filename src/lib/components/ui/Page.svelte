@@ -2,8 +2,8 @@
 	import type { Snippet } from 'svelte';
 
 	interface Props {
-		/** `reading` is the post measure; `wide` suits forms and account pages; `full` spans the window, for galleries. */
-		width?: 'reading' | 'wide' | 'full';
+		/** `reading` is the post measure; `wide` suits forms and account pages; `columns` holds an index set in columns; `full` spans the window, for galleries. */
+		width?: 'reading' | 'wide' | 'columns' | 'full';
 		/** Element to render, e.g. `main` for standalone pages. */
 		as?: 'div' | 'main';
 		class?: string;
@@ -50,6 +50,10 @@
 	.page--wide {
 		max-width: var(--measure-wide);
 		font-size: var(--fs-base);
+	}
+
+	.page--columns {
+		max-width: 64rem;
 	}
 
 	.page--full {

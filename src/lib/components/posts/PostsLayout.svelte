@@ -4,8 +4,8 @@
 
 	interface Props {
 		children: Snippet;
-		/** `full` spans the window, for a gallery such as the photos archive. */
-		width?: 'reading' | 'full';
+		/** `columns` holds an index set in columns, as /tags; `full` spans the window, for a gallery such as the photos archive. */
+		width?: 'reading' | 'columns' | 'full';
 		/** A column beside the text on wide screens (see `Page`). */
 		aside?: Snippet;
 		asideLabel?: string;

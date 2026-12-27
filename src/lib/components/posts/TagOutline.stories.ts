@@ -31,13 +31,31 @@ export const DraftOnlyTags: Story = {
 	}
 };
 
-/** A tag whose page holds a series counts its published pieces of all of them. */
+/** A tag whose page holds a series has its dots after its count. */
 export const WithSeries: Story = {
 	args: {
 		tags: [
 			{ name: 'IndieWeb', href: '/tags/indieweb/', count: 42, depth: 0 },
 			{ name: 'Leaving Squarespace', href: '/tags/leaving-squarespace/', count: 3, depth: 1, series: { published: 3, total: 5 } },
 			{ name: 'Micropub', href: '/tags/micropub/', count: 9, depth: 1 }
+		]
+	}
+};
+
+/** Small tags side by side share a line; one nothing carries yet is quieter. */
+export const SmallTags: Story = {
+	args: {
+		tags: [
+			{ name: 'organizing', href: '/tags/organizing/', count: 8, depth: 0 },
+			{ name: 'governance', href: '/tags/governance/', count: 8, depth: 1 },
+			...['facilitation', 'decisionmaking', 'conflict', 'mission', 'vision', 'strategy', 'values'].map((name) => ({ name, href: `/tags/${name}/`, count: 1, depth: 1 })),
+			{ name: 'meta', href: '/tags/meta/', count: 10, depth: 0 },
+			{ name: 'introduction', href: '/tags/introduction/', count: 1, depth: 1 },
+			{ name: 'adhd', href: '/tags/adhd/', count: 1, depth: 1 },
+			{ name: 'changelog', href: '/tags/changelog/', count: 7, depth: 1 },
+			{ name: 'otso', href: '/tags/otso/', count: 0, depth: 1 },
+			{ name: 'sandtable', href: '/tags/sandtable/', count: 0, depth: 1 },
+			{ name: 'reading', href: '/tags/reading/', count: 1, depth: 0 }
 		]
 	}
 };
