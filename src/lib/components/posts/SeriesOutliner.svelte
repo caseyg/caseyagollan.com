@@ -28,11 +28,15 @@
 		about?: (tag: string, bare: boolean) => string;
 		/** That was pressed, or Details on the name's line; the element is the line. */
 		ondetails?: (tag: string, element: HTMLElement) => void;
+		/** For a document with only some of the series: the lines of one there is already, brought in when its name is given. */
+		pull?: (tag: string) => OutlineLine[];
+		/** For a narrow column beside something else. */
+		small?: boolean;
 		label?: string;
 		onlines?: (lines: OutlineLine[]) => void;
 	}
 
-	let { lines, pool = [], tag, nest = false, about, ondetails, label = 'Outline', onlines }: Props = $props();
+	let { lines, pool = [], tag, nest = false, about, ondetails, pull, small = false, label = 'Outline', onlines }: Props = $props();
 	const every = $derived(tag === undefined);
 
 	let holder: HTMLDivElement;
@@ -112,6 +116,22 @@
 		if (made.length) editor?.update(() => ops.$linkMade(made));
 	}
 
+	/** Puts a new series after the last, with these lines under it, its name to be typed. */
+	export function add(lines: OutlineLine[] = []) {
+		editor?.update(() => ops.$newSeries(lines));
+		editor?.focus();
+	}
+
+	/** The series named so far; a name that turns up is that of one to bring in, once it is a link or the cursor has left it. */
+	let named = new Set<string>();
+	export function settle(typing = false) {
+		if (!pull || !editor) return;
+		const now = editor.getEditorState().read(() => ops.$namedSeries(typing));
+		const fresh = now.filter((key) => !named.has(key) && pull(key).length);
+		named = new Set(now);
+		if (fresh.length) editor.update(() => ops.$bringIn(fresh, pull), typing ? {} : { discrete: true });
+	}
+
 	onMount(() => {
 		const made = ops.createOutliner((error) => console.error('Series outliner:', error));
 		editor = made;
@@ -119,6 +139,7 @@
 		made.setRootElement(paper);
 		ops.writeRows(made, lines);
 		let written = JSON.stringify(ops.readRows(made));
+		named = new Set(made.getEditorState().read(() => ops.$namedSeries(false)));
 		const unlisten = made.registerUpdateListener(({ editorState }) => {
 			empty = editorState.read(() => nodes.$lines().every((line) => !line.getTextContentSize()));
 			follow();
@@ -131,6 +152,7 @@
 				rows = next;
 				onlines?.(next);
 			}
+			settle(true);
 			// The menu, which hears of this change next, finds its list already made.
 			flushSync();
 		});
@@ -280,7 +302,7 @@
 	no `tag`, every series in one document, each under its name: Enter on an empty line at a series' end,
 	`# ` or the button starts one, and with `nest` they sit in one another as the tags do.
 -->
-<div class="outliner" class:nest class:dragging={drag?.going} bind:this={holder} onfocusin={() => (focused = true)} onfocusout={(event) => (focused = holder.contains(event.relatedTarget as Node | null))}>
+<div class="outliner" class:small class:nest class:dragging={drag?.going} bind:this={holder} onfocusin={() => (focused = true)} onfocusout={(event) => (focused = holder.contains(event.relatedTarget as Node | null))}>
 	<TriggerMenu editor={adapter} {triggers} bind:open autoHighlight={typed?.suggests !== 'words'} onSelect={(value, details) => { details.preventDefault(); choose(String(value)); }}>
 		<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
 		<div
@@ -333,7 +355,7 @@
 			{/if}
 		</div>
 	{/if}
-	{#if every}<div class="new"><Button variant="quiet" size="sm" icon="plus" onclick={() => { editor?.update(() => ops.$newSeries()); editor?.focus(); }}>New series</Button></div>{/if}
+	{#if every && !small}<div class="new"><Button variant="quiet" size="sm" icon="plus" onclick={() => add()}>New series</Button></div>{/if}
 </div>
 
 <style>
@@ -462,6 +484,37 @@
 
 	.paper :global(.outliner-heading[data-about]:hover::after) {
 		color: var(--text-secondary);
+	}
+
+	/* Beside something else: smaller steps and type, and the tools under the line, off its words. */
+	.small {
+		--mark-room: 1rem;
+		--step: 1rem;
+		font-size: var(--fs-sm);
+	}
+
+	.small .paper {
+		min-height: 0;
+		padding: var(--space-2);
+		padding-inline-start: 0;
+	}
+
+	.small .paper :global(.outliner-heading) {
+		margin-block-start: var(--space-3);
+		font-size: var(--fs-sm);
+	}
+
+	.small .paper :global(.outliner-heading:first-child) {
+		margin-block-start: 0;
+	}
+
+	.small .paper :global(.outliner-heading[data-about]::after) {
+		font-size: var(--fs-xs);
+	}
+
+	.small .tools {
+		inset-block-start: var(--bottom);
+		border: 1px solid var(--border);
 	}
 
 	/* Nested, a tag that only holds series is quieter than they are. */

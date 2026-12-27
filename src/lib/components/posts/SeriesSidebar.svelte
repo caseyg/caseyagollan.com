@@ -30,7 +30,7 @@
 -->
 {#each open as one (one.href)}
 	<nav class="series-sidebar" aria-label="Series #{one.tag}">
-		<p class="kind">Series</p>
+		{#if !writing}<p class="kind">Series</p>{/if}
 		<div class="where">
 			<a href={one.href} {target}>#{one.tag}</a>
 			<SeriesDots lines={one.lines} tag={one.tag} {current} {writing} />

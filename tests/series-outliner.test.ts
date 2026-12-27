@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { $getRoot, $getSelection, type LexicalEditor } from 'lexical';
-import { $choose, $enter, $erase, $indent, $linkMade, $makeHeading, $moveLines, $newSeries, $paste, $step, createOutliner, readRows, writeRows } from '../src/lib/series-outliner/editor';
+import { $bringIn, $choose, $enter, $erase, $indent, $linkMade, $makeHeading, $moveLines, $namedSeries, $newSeries, $paste, $step, createOutliner, readRows, writeRows } from '../src/lib/series-outliner/editor';
 import { $lines, $linkOf, $settleLine, LineNode } from '../src/lib/series-outliner/nodes';
 import { carried, editOver, find, fromNested, HEADING, headingAt, indented, nested, nestedRows, rowsFromText, rowsToText, seriesChange, seriesParts, seriesRows, spotFor, stepSpot, withDrafts } from '../src/lib/series-outliner/rows';
 import type { OutlineCandidate, OutlineLine } from '../src/lib/tag-outline';
@@ -241,5 +241,15 @@ describe('series nested in one another', () => {
 	test('lines under a series with no name yet stay its own', () => {
 		const editor = outliner([words('Gardens', HEADING), words('Soil'), words('', HEADING), words('Seeds'), words('', HEADING)]);
 		expect(readRows(editor).map((row) => `${row.depth} ${row.title}`)).toEqual(['-1 Gardens', '0 Soil', '-1 ', '0 Seeds']);
+	});
+	test('a series there is already comes in with its lines once it is named', () => {
+		const post = { ...words('Poem town'), ref: 'draft:d1', draft: true };
+		const editor = outliner([words('Gardens', HEADING), words('Soil')]);
+		act(editor, () => $newSeries([post]));
+		act(editor, () => $lines()[2].select().insertText('e-ink'));
+		expect(editor.getEditorState().read(() => $namedSeries(true))).toEqual(['gardens']);
+		expect(editor.getEditorState().read(() => $namedSeries(false))).toEqual(['gardens', 'e-ink']);
+		act(editor, () => $bringIn(['e-ink'], () => [words('One'), words('Two', 1), post]));
+		expect(shape(editor)).toEqual(['-1 Gardens', '0 Soil', '-1 e-ink', '0 One', '1 Two', '0 Poem town']);
 	});
 });

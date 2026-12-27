@@ -398,7 +398,7 @@
 	<noscript><style>.composer [hidden].panel { display: flex !important; }</style></noscript>
 </svelte:head>
 
-{#snippet beside()}<ComposerSidebar bind:this={sidebar} current={draft ? draftRef(draft.id) : undefined} {tags} />{/snippet}
+{#snippet beside()}<ComposerSidebar bind:this={sidebar} current={draft ? draftRef(draft.id) : undefined} {tags} onneed={saveDraft} />{/snippet}
 
 <Page as="main" class="compose-page" aside={data.signedIn ? beside : undefined} asideLabel="Pinned posts and series">
 	{#if !data.signedIn}

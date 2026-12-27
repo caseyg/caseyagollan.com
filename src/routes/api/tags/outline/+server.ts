@@ -4,8 +4,9 @@ import { cleanOutline, hideDraft, outlinesHold, refFromHillKey, sameRef, setOutl
 import { tagName, tagSpeller } from '$lib/tag-tree';
 import { TAG_TREE } from '$lib/data/tag-tree';
 import { changeTagOutlines, readTagOutlines, seriesToEdit } from '$lib/server/tag-outline';
+import { readTagTree } from '$lib/server/tag-tree';
 import { allDrafts } from '$lib/server/all-drafts';
-import { linkedTags } from '$lib/server/series-save';
+import { linkedTags, seriesDocument } from '$lib/server/series-save';
 import { ProtocolError } from '$lib/server/publishing/auth';
 import { publishingConfig } from '$lib/server/publishing/config';
 import { editorSession, validateEditorSubmission } from '$lib/server/publishing/syndication-editor';
@@ -16,7 +17,8 @@ const PRIVATE = { 'cache-control': 'no-store', vary: 'Cookie' };
 
 /**
  * The owner's view of outlines, read fresh from the content repository. `?tag=` gives that tag's
- * outline with drafts' current titles and all a line can link; `?key=` (a hill chart key, as the
+ * outline with drafts' current titles and all a line can link; `?every` every series as the series
+ * editor opens them, with the tags; `?key=` (a hill chart key, as the
  * draft editors know their draft) says whether that draft is on any tag's page. Visitors get 401:
  * the outlines they see are on the pages themselves.
  */
@@ -30,6 +32,10 @@ export const GET: RequestHandler = async ({ request, url, platform }) => {
 	if (key !== null) {
 		const ref = refFromHillKey(key);
 		return Response.json({ csrf: session.csrf, canSave: !!config, shown: !!ref && outlinesHold(outlines, ref) }, { headers: PRIVATE });
+	}
+	if (url.searchParams.has('every')) {
+		const [posts, tree, drafts] = await Promise.all([getAllPosts(), readTagTree(config), allDrafts(env)]);
+		return Response.json({ csrf: session.csrf, canSave: !!config, ...seriesDocument(posts, outlines, tree, drafts) }, { headers: PRIVATE });
 	}
 	const tag = tagName(url.searchParams.get('tag'));
 	if (!tag) return Response.json({ error: 'Name a tag.' }, { status: 400, headers: PRIVATE });
