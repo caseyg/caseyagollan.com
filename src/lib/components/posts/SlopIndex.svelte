@@ -6,6 +6,8 @@
 	import ModelMark from '$lib/components/ModelMark.svelte';
 	import { Icon, ToggleChip } from '$lib/components/ui';
 	import { AI_CUTOFF, filterSlop, levelCounts, nameCounts, readChoice, SLOP_LEVELS, subjectName, UNNAMED, writeChoice, type SlopChoice, type SlopItem } from '$lib/slop';
+	import { AI_DATES, datesBetween } from '$lib/ai-dates';
+	import { filterIndex } from '$lib/post-index';
 	import AiLevelIcon from './AiLevelIcon.svelte';
 	import PostIndex from './PostIndex.svelte';
 
@@ -21,7 +23,11 @@
 	let choice = $state.raw<SlopChoice>({ levels: [], providers: [], models: [], about: [] });
 	const shown = $derived(filterSlop(items, choice));
 	const byKey = $derived(new Map(items.map((item) => [item.key, item])));
-	const ROWS = [{ row: 'providers', label: 'Providers', unnamed: 'Provider not named' }, { row: 'models', label: 'Models', unnamed: 'Model not named' }, { row: 'about', label: 'About', unnamed: '' }] as const;
+	const ROWS = [{ row: 'providers', label: 'Providers', unnamed: 'Provider not named' }, { row: 'models', label: 'Made with', unnamed: 'Model not named' }, { row: 'about', label: 'About', unnamed: '' }] as const;
+	const uid = $props.id();
+	let query = $state('');
+	const dates = $derived(datesBetween(filterIndex(shown, query, [], []), choice, !!query.trim() || Object.values(choice).some((row) => row.length)));
+	const LONG = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' });
 	const narrowed = $derived(!!(choice.providers.length || choice.models.length || choice.about.length));
 	const chosen = (list: readonly string[], one: string) => list.some((other) => other.toLowerCase() === one.toLowerCase());
 
@@ -42,8 +48,8 @@
 
 <!--
 	Posts by how much of them is an AI's: a chip per level, from none to slop, and for those from before
-	AI, then per provider and per model named and per subject, over a concise list (`PostIndex`) with its subjects, the models' marks and the level's sign at the end of each line,
-	parted at the day ChatGPT came out.
+	AI, then per provider, per model, tool or method it was made with, and per subject, over a concise list (`PostIndex`) with its subjects, the models' marks and the level's sign at the end of each line,
+	parted at the days AIs came out (`AI_DATES`), ChatGPT's first among them.
 -->
 <div class="slop-index">
 	<div class="chips" role="group" aria-label="Levels">
@@ -55,17 +61,22 @@
 		{/each}
 	</div>
 	{#each ROWS as { row, label, unnamed } (row)}
-		<div class="chips" role="group" aria-label={label}>
+		<div class="chips" role="group" aria-labelledby="{uid}-{row}">
+			<span class="row" id="{uid}-{row}">{label}</span>
 			{#each nameCounts(items, row, choice) as [name, count] (name)}
 				<ToggleChip
 					disabled={!count && !chosen(choice[row], name)}
 					bind:pressed={() => chosen(choice[row], name), (on) => choose({ ...choice, [row]: switched(choice[row], name, on) })}
-				>{#if name === UNNAMED}{unnamed}{:else}{#if row === 'providers'}<ModelMark by={name} />{/if}{row === 'about' ? subjectName(name) : name}{/if}<span class="count">{count}</span></ToggleChip>
+				>{#if name === UNNAMED}{unnamed}{:else}{#if row === 'providers'}<ModelMark by={name} />{/if}{row === 'providers' ? name : subjectName(name)}{/if}<span class="count">{count}</span></ToggleChip>
 			{/each}
 		</div>
 	{/each}
-	<PostIndex items={shown} label="Posts" years divide={AI_CUTOFF}>
-		{#snippet divider()}<time datetime={AI_CUTOFF}>November 30, 2022</time>: ChatGPT is released. Posts before it are pre-AI, as in Tega Brain’s <a href="https://tegabrain.com/Slop-Evader">Slop Evader</a>.{/snippet}
+	<PostIndex items={shown} label="Posts" years divide={dates} bind:query>
+		{#snippet divider(day)}
+			{@const known = AI_DATES.find((one) => one.date === day)}
+			<time datetime={day}>{LONG.format(new Date(day))}</time>:
+			{#if known}<a href={known.href}>{known.text}</a>{:else}ChatGPT is released. Posts before it are pre-AI, as in Tega Brain’s <a href="https://tegabrain.com/Slop-Evader">Slop Evader</a>.{/if}
+		{/snippet}
 		{#snippet action(item)}
 			{@const { level, models } = byKey.get(item.key)!}
 			{#if level && level !== 'pre'}<span class="label">
@@ -81,6 +92,7 @@
 	.chips { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 	.chips :global(.toggle-chip) { align-items: center; gap: var(--space-1); }
 	.mark { display: inline-flex; font-size: var(--fs-sm); }
+	.row { align-self: center; margin-right: var(--space-1); color: var(--text-muted); font-size: var(--fs-xs); }
 	.count { color: var(--text-muted); font-variant-numeric: tabular-nums; }
 	.label { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); font-size: var(--fs-xs); }
 </style>

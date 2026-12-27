@@ -59,11 +59,15 @@ describe('slop levels', () => {
 
 	test('posts from before ChatGPT are pre-AI by date, unless they say otherwise', () => {
 		const line = (key: string, date: string) => ({ key, href: key, kind: 'note', title: key, date });
-		const markov = { ...line('markov', '2012-07-08'), level: 'slop' as const, models: ['Markov'], about: [] };
+		const markov = { ...line('markov', '2012-07-08'), level: 'slop' as const, models: [], uses: ['Markov'], about: [] };
 		const list = withPreAi([markov], [line('after', '2022-11-30'), line('before', '2022-11-29'), line('markov', '2012-07-08'), line('oldest', '2009-01-01')]);
 		expect(list.map((item) => [item.key, item.level])).toEqual([['before', 'pre'], ['markov', 'slop'], ['oldest', 'pre']]);
 		expect(slugs(filterSlop(list, choice({ levels: ['pre'] })))).toEqual(['before', 'oldest']);
+		// A method, with no provider and no model left unnamed.
 		expect(nameCounts(list, 'models', choice())).toEqual([['Markov', 1]]);
+		expect(nameCounts(list, 'providers', choice())).toEqual([]);
+		expect(slugs(filterSlop(list, choice({ models: ['markov'] })))).toEqual(['markov']);
+		expect(filterSlop(list, choice({ providers: [UNNAMED] }))).toEqual([]);
 	});
 
 	test('posts about AI are listed by subject, with no level unless they state one or predate ChatGPT', () => {
@@ -75,6 +79,17 @@ describe('slop levels', () => {
 		expect(nameCounts(list, 'about', choice({ levels: ['pre'] }))).toEqual([['AI', 0], ['Algorithmic art', 1], ['Machine learning', 0]]);
 		expect(nameCounts(list, 'models', choice())).toEqual([]);
 		expect([subjectName('Machine learning'), subjectName('Bots'), subjectShort('Bots')]).toEqual(['Machine learning (ML)', 'Bots', 'Bots']);
+	});
+
+	test('what a post was made with is told apart from what it is about', () => {
+		const made = { ...post('sketch', 'Words.'), date: '2009-11-27T12:00:00-05:00', properties: { 'ai-uses': ['Processing'], 'ai-about': ['Generative'] } } as unknown as Post;
+		const told = { ...post('handbook', 'Words.'), date: '2009-11-19T12:00:00-05:00', properties: { 'ai-about': ['Processing'] } } as unknown as Post;
+		const list = slopIndex([made, told]);
+		expect(list.map((item) => [item.title, item.note])).toEqual([['sketch', 'Processing, Generative'], ['handbook', 'Processing']]);
+		expect(slugs(filterSlop(list, choice({ models: ['Processing'] })))).toEqual(['sketch']);
+		expect(slugs(filterSlop(list, choice({ about: ['Processing'] })))).toEqual(['handbook']);
+		const named = nameCounts([...items, ...list], 'models', choice()).map(([name]) => name);
+		expect(named.slice(-2)).toEqual(['Processing', UNNAMED]);
 	});
 
 	test('the choice goes into the address and back', () => {

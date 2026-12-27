@@ -14,7 +14,7 @@
 	import { renderContentSync } from '$lib/utils/renderContent';
 	import { pageLead } from '$lib/post-lead';
 	import { aiDisclosure } from '$lib/authorship';
-	import { postAbout, postAiStatement } from '$lib/post-ai';
+	import { postAbout, postAiStatement, postUses } from '$lib/post-ai';
 	import { postHeadline } from '$lib/post-facts';
 	import { documentUri, isStandardDocument } from '$lib/atproto';
 	import { COMPOSER_KINDS, isComposerKind } from '$lib/composer-kinds';
@@ -96,6 +96,7 @@
 						action={getPostAction(data.post)}
 						{ai}
 						about={postAbout(data.post)}
+						uses={postUses(data.post)}
 						counts={data.post.mentionCounts}
 						{history}
 					/>

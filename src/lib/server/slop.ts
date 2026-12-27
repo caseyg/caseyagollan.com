@@ -1,5 +1,5 @@
 import { aiLevel, attributionParts, authorship } from '../authorship';
-import { postAbout, postAiStatement } from '../post-ai';
+import { postAbout, postAiStatement, postUses } from '../post-ai';
 import type { Post } from '../posts-types';
 import { AI_CUTOFF, subjectShort, type SlopItem } from '../slop';
 import { renderContentSync } from '../utils/renderContent';
@@ -14,21 +14,24 @@ function postModels(post: Post, statement: string): string[] {
 	return [...models.values()];
 }
 
-/** Every post that says how much of it is an AI's, or that it is about AI, in the posts' order. One that says neither is left out, never guessed at. */
+/** Every post that says how much of it is an AI's, that it is about AI or that it was made with something like it, in the posts' order. One that says none of it is left out, never guessed at. */
 export function slopIndex(posts: Post[]): SlopItem[] {
 	return posts.flatMap((post) => {
 		const statement = postAiStatement(post);
 		const level = aiLevel(statement);
 		const about = postAbout(post);
-		if (!level && !about.length) return [];
+		const uses = postUses(post);
+		if (!level && !about.length && !uses.length) return [];
 		const line = postIndex([post])[0];
 		// On its line, plain "AI" gives way to anything more exact.
-		const exact = about.filter((subject) => subject !== 'AI');
+		const names = [...new Set([...uses, ...about])];
+		const exact = names.filter((name) => name !== 'AI');
 		return [{
 			...line,
-			...(about.length ? { note: (exact.length ? exact : about).map(subjectShort).join(', ') } : {}),
+			...(names.length ? { note: (exact.length ? exact : names).map(subjectShort).join(', ') } : {}),
 			level: level ?? (line.date < AI_CUTOFF ? 'pre' : undefined),
 			models: statement && level ? postModels(post, statement) : [],
+			uses,
 			about
 		}];
 	});
