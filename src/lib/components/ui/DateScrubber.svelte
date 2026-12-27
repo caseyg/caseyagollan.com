@@ -1,32 +1,27 @@
 <script lang="ts">
 	import Slider from './Slider.svelte';
-	import Spinner from './Spinner.svelte';
 
 	interface Props {
 		/** The months to move between, as `YYYY-MM`, newest first: the top of the line is the newest. */
 		months: string[];
-		/** The month shown. */
-		month: string;
-		onpick: (month: string) => void;
-		/** Taken hold of, before anything is picked. */
-		onhold?: () => void;
-		/** What was picked is on its way. */
-		busy?: boolean;
+		/** Where the page is among them: 2.5 is halfway through the third. */
+		place: number;
+		onscrub: (place: number) => void;
 		/** Being dragged. Supports bind:held. */
 		held?: boolean;
 	}
 
-	let { months, month, onpick, onhold, busy = false, held = $bindable(false) }: Props = $props();
+	let { months, place, onscrub, held = $bindable(false) }: Props = $props();
 
 	/** Least room between one year's label and the next, in pixels. */
 	const LABEL_ROOM = 16;
+	const NAMES = new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 	let height = $state(0);
 
-	const last = $derived(Math.max(0, months.length - 1));
-	const index = $derived(Math.max(0, months.indexOf(month)));
-	const place = (at: number) => (last ? (at / last) * 100 : 0);
-	const name = (key: string) => new Date(`${key}-01T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+	const index = $derived(Math.max(0, Math.min(months.length - 1, Math.floor(place))));
+	const down = (at: number) => (at / months.length) * 100;
+	const name = $derived(NAMES.format(new Date(`${months[index]}-01T00:00:00Z`)));
 
 	/** Each year at its newest month, leaving out those with no room for their label. */
 	const years = $derived.by(() => {
@@ -34,34 +29,53 @@
 		months.forEach((key, i) => {
 			const year = key.slice(0, 4);
 			if (i && months[i - 1].startsWith(year)) return;
-			const at = place(i);
+			const at = down(i);
 			const before = labels.at(-1);
 			if (!before || ((at - before.at) / 100) * (height || 600) >= LABEL_ROOM) labels.push({ year, at });
 		});
 		return labels;
 	});
 
-	function hold(event: PointerEvent) {
-		if (event.button) return;
-		held = true;
-		onhold?.();
+	/** The first month of the year before the one shown, or of the year after it. */
+	function year(step: 1 | -1): number {
+		const starts = months.flatMap((key, i) => (i && months[i - 1].slice(0, 4) === key.slice(0, 4) ? [] : [i]));
+		return step > 0 ? (starts.find((i) => i > index) ?? months.length - 1) : (starts.findLast((i) => i < index) ?? 0);
+	}
+
+	/** Keys move by whole months and years, as the slider alone would not. */
+	function onkeydown(event: KeyboardEvent) {
+		const to = {
+			ArrowDown: () => index + 1,
+			ArrowRight: () => index + 1,
+			ArrowUp: () => index - 1,
+			ArrowLeft: () => index - 1,
+			PageDown: () => year(1),
+			PageUp: () => year(-1),
+			Home: () => 0,
+			End: () => months.length - 1
+		}[event.key];
+		if (!to || event.metaKey || event.ctrlKey || event.altKey) return;
+		event.preventDefault();
+		event.stopPropagation();
+		onscrub(Math.max(0, Math.min(months.length - 1, to())));
 	}
 </script>
 
 <svelte:window onpointerup={() => (held = false)} onpointercancel={() => (held = false)} />
 
 <!--
-	A line down the right edge of the window for jumping to any month of a long list: drag the handle,
-	press along the line, or use the arrow keys (Page Up and Page Down move a year). Every month takes the
-	same room, so a quiet one is as easy to reach as a busy one. On a touch screen only the handle can be
-	taken hold of, and the years show while it is, so the list under the line still scrolls and opens.
+	A line down the right edge of the window for moving through a long list by date: drag the handle,
+	press along the line, or use the keys (arrows for a month, Page Up and Page Down for a year). Every
+	month takes the same room, so a quiet one is as easy to reach as a busy one. On a touch screen only the
+	handle can be taken hold of, and the years show while it is, so the list under the line still scrolls
+	and opens.
 -->
-<div class="date-scrubber" class:held role="group" aria-label="Jump to a month" onpointerdown={hold}>
+<div class="date-scrubber" class:held role="group" aria-label="Jump to a month" onpointerdown={(event) => (held = !event.button)} onkeydowncapture={onkeydown}>
 	<div class="years" bind:clientHeight={height} aria-hidden="true">
 		{#each years as { year, at } (year)}<span class="year" style:top="{at}%">{year}</span>{/each}
-		<span class="which" style:top="{place(index)}%">{name(month)}{#if busy}<Spinner label="Loading" size={14} />{/if}</span>
+		<span class="which" style:top="{down(place)}%">{name}</span>
 	</div>
-	<Slider orientation="vertical" label="Month" min={0} max={last} largeStep={12} value={last - index} valueText={name(month)} onchange={(value) => onpick(months[last - value])} />
+	<Slider orientation="vertical" label="Month" min={0} max={months.length} step={0.01} value={months.length - place} valueText={name} onchange={(value) => onscrub(months.length - value)} />
 </div>
 
 <style>
@@ -128,9 +142,6 @@
 	}
 
 	.which {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
 		padding: var(--space-2) var(--space-3);
 		background: var(--text-primary);
 		color: var(--bg-primary);

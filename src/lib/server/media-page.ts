@@ -1,8 +1,7 @@
 import { dev } from '$app/environment';
 import { error } from '@sveltejs/kit';
 import { getAllPosts } from '$lib/posts';
-import type { GalleryItem, MediaKind } from '$lib/media-gallery';
-import { PHOTO_PAGE_SIZE } from './list-pages';
+import { GALLERY_PAGE, galleryPlan, type GalleryItem, type GalleryPlan, type MediaKind } from '$lib/media-gallery';
 import { mediaGalleries } from './media-gallery';
 import { pageNumber } from './posts-page';
 
@@ -25,26 +24,37 @@ function readDeployed(assets: Fetcher, origin: string, kind: MediaKind): Promise
 export interface MediaPage {
 	items: GalleryItem[];
 	total: number;
-	/** The last page `items` reaches. */
 	page: number;
 	totalPages: number;
-	/** Every month the whole gallery has something in, as `YYYY-MM`, newest first. */
-	months: string[];
 }
 
-/** The pages of a gallery from one to another, cut from the prerendered list. A page past the end is not found. */
-export async function mediaPages({ url, platform }: { url: URL; platform: Readonly<App.Platform> | undefined }, kind: MediaKind, own: boolean, from: string, to = from): Promise<MediaPage> {
+async function readGallery({ url, platform }: Asked, kind: MediaKind, own: boolean): Promise<GalleryItem[]> {
 	const assets = (platform?.env as { ASSETS?: Fetcher } | undefined)?.ASSETS;
-	let all: GalleryItem[];
 	try {
-		all = !dev && assets ? await readDeployed(assets, url.origin, kind) : mediaGalleries(await getAllPosts())[kind];
+		const all = !dev && assets ? await readDeployed(assets, url.origin, kind) : mediaGalleries(await getAllPosts())[kind];
+		return own ? all.filter((item) => item.own) : all;
 	} catch (cause) {
 		console.error('Could not read media data', cause);
 		error(503, 'Images and videos temporarily unavailable. Please try again shortly.');
 	}
-	const items = own ? all.filter((item) => item.own) : all;
-	const totalPages = Math.max(1, Math.ceil(items.length / PHOTO_PAGE_SIZE));
-	const first = pageNumber(from, totalPages);
-	const page = pageNumber(to, totalPages);
-	return { items: items.slice((first - 1) * PHOTO_PAGE_SIZE, page * PHOTO_PAGE_SIZE), total: items.length, page, totalPages, months: [...new Set(items.map((item) => item.date.slice(0, 7)))] };
+}
+
+function pageOf(items: GalleryItem[], param: string): MediaPage {
+	const totalPages = Math.max(1, Math.ceil(items.length / GALLERY_PAGE));
+	const page = pageNumber(param, totalPages);
+	return { items: items.slice((page - 1) * GALLERY_PAGE, page * GALLERY_PAGE), total: items.length, page, totalPages };
+}
+
+interface Asked {
+	url: URL;
+	platform: Readonly<App.Platform> | undefined;
+}
+
+/** A page of a gallery, cut from the prerendered list. A page past the end is not found. */
+export const mediaPage = async (event: Asked, kind: MediaKind, own: boolean, page: string): Promise<MediaPage> => pageOf(await readGallery(event, kind, own), page);
+
+/** The same, with the plan of the whole gallery. */
+export async function mediaPagePlanned(event: Asked, kind: MediaKind, own: boolean, page: string): Promise<MediaPage & GalleryPlan> {
+	const items = await readGallery(event, kind, own);
+	return { ...pageOf(items, page), ...galleryPlan(items) };
 }

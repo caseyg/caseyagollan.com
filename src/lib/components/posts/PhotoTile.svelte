@@ -15,11 +15,13 @@
 		count?: number;
 		/** Whose it is, when it isn't Casey's; shown beside the date. */
 		by?: string;
+		/** Fills the box it is in, whose shape is the picture's own. */
+		fill?: boolean;
 		/** Told when the picture's file can't be had. */
 		ongone?: () => void;
 	}
 
-	let { photo, video, href, dateKey, count = 1, by, ongone }: Props = $props();
+	let { photo, video, href, dateKey, count = 1, by, fill = false, ongone }: Props = $props();
 
 	/** Lazy video is new to browsers and not yet in Svelte's types; one without it reads each film's first bytes. */
 	const LAZY: Record<string, string> = { loading: 'lazy' };
@@ -27,7 +29,7 @@
 </script>
 
 <!-- One photo or video in a gallery, linking to its post. The date shows on hover and focus. -->
-<a class="photo-tile" {href} data-date={dateKey}>
+<a class="photo-tile" class:fill {href}>
 	{#if photo?.url}
 		<img
 			src={photo.url}
@@ -77,6 +79,16 @@
 		height: auto;
 		/* A known size holds the tile's shape while it loads; an unknown one still gets a visible tile. */
 		min-height: 4rem;
+	}
+
+	.fill,
+	.fill :is(img, video) {
+		height: 100%;
+	}
+
+	.fill :is(img, video) {
+		min-height: 0;
+		object-fit: cover;
 	}
 
 	/* A press anywhere on the tile is the link's. */

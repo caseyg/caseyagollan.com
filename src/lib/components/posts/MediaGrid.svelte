@@ -1,13 +1,7 @@
-<script module lang="ts">
-	import { SvelteSet } from 'svelte/reactivity';
-
-	/** Pictures whose file is gone, such as one an old post took from another site, get no tile. Kept for the tab, so coming back to a gallery finds everything where it was. */
-	const gone = new SvelteSet<string>();
-</script>
-
 <script lang="ts">
 	import { MasonryGrid } from '$lib/components/ui';
 	import { galleryKey, type GalleryItem } from '$lib/media-gallery';
+	import { SvelteSet } from 'svelte/reactivity';
 	import PhotoTile from './PhotoTile.svelte';
 
 	interface Props {
@@ -19,6 +13,8 @@
 
 	let { items, label }: Props = $props();
 
+	/** Pictures whose file is gone, such as one an old post took from another site, get no tile. */
+	const gone = new SvelteSet<string>();
 	const shown = $derived(items.filter((one) => !gone.has(galleryKey(one))));
 </script>
 
