@@ -133,6 +133,11 @@
 		margin-left: calc(-1 * var(--space-2));
 	}
 
+	/* The label has no padding of a chip's, so it is set in as far as their words are. */
+	.ai {
+		margin-left: var(--space-2);
+	}
+
 	.meta-secondary {
 		margin-right: calc(-1 * var(--space-2));
 		margin-left: auto;
