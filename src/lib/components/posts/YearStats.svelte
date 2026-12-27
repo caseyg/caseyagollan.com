@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { BarChart, BarList, CellGrid, CompareBars, Heading, LineList, StatTable, WordCloud } from '$lib/components/ui';
+	import { replaceState } from '$app/navigation';
+	import { page } from '$app/state';
 	import type { StatsData } from '$lib/post-stats';
+	import { yearAddress, yearInAddress } from '$lib/year-stats';
 	import { statYears, yearsOverview, yearStats } from '$lib/year-stats';
 
 	interface Props {
@@ -10,15 +13,36 @@
 		now?: Date;
 		/** The year shown first; the newest with posts when left out. */
 		year?: number;
+		/** Keeps the year picked in the page's address (`?year=2018`), and starts from the one named there. */
+		address?: boolean;
 	}
 
-	let { data, now = new Date(), year: start }: Props = $props();
+	let { data, now = new Date(), year: start, address = false }: Props = $props();
 
 	const years = $derived(statYears(data));
 	const overview = $derived(yearsOverview(data, now));
 	let picked = $state<number | undefined>();
 	const year = $derived(picked ?? start ?? years[0] ?? now.getFullYear());
 	const stats = $derived(yearStats(data, year, now));
+	let section: HTMLElement | undefined = $state();
+
+	// The page is built ahead of time, so the address is read in the browser: a year named there is
+	// picked, and the section brought into view, since that is what the link was to.
+	$effect(() => {
+		if (!address) return;
+		const named = yearInAddress(location.href, years);
+		if (named === undefined) return;
+		picked = named;
+		section?.scrollIntoView({ block: 'start' });
+	});
+
+	function pick(next: number) {
+		picked = next;
+		if (!address) return;
+		// No history is added: Back leaves the page.
+		const to = yearAddress(location.href, next);
+		if (to !== location.href) try { replaceState(to, page.state); } catch { /* The router isn't up yet: the next pick writes it. */ }
+	}
 	const EMOJI = 8;
 	const QUESTIONS = 12;
 	const figure = (n: number) => n.toLocaleString('en-US');
@@ -35,10 +59,10 @@
 	words only. Likes and reposts count only in the comparison, on rows of their own.
 -->
 {#if years.length}
-<section class="year-stats" aria-labelledby="year-stats-heading">
+<section class="year-stats" aria-labelledby="year-stats-heading" bind:this={section}>
 	<Heading id="year-stats-heading">Years</Heading>
 	<div class="overview">
-		<CellGrid label="Posts each week of every year" rows={overview.rows} unit="posts" picked={overview.rows.findIndex((row) => row.year === year)} onpick={(row) => (picked = overview.rows[row].year)} />
+		<CellGrid label="Posts each week of every year" rows={overview.rows} unit="posts" picked={overview.rows.findIndex((row) => row.year === year)} onpick={(row) => pick(overview.rows[row].year)} />
 		<StatTable label="All the years" rows={overview.figures} />
 	</div>
 	<Heading id="year-in-hand" level={3}>{year}</Heading>
@@ -131,6 +155,8 @@
 
 <style>
 	.year-stats {
+		/* Clear of the pinned navigation when a link to a year scrolls here. */
+		scroll-margin-top: calc(var(--nav-lane) + var(--space-4));
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-6);
