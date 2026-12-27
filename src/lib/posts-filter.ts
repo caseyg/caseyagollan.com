@@ -1,5 +1,6 @@
 // Client-safe helpers for the facets of the Posts menu: post type, tag and year.
 import type { MenuOption } from './components/ui/SelectMenu.svelte';
+import { authored } from './post-stats';
 import { POST_TYPE_EMOJI, POST_TYPES, POST_TYPE_PLURALS, type Post } from './posts-types';
 
 export type PostType = Post['type'];
@@ -24,6 +25,8 @@ export interface FacetEntry {
 	types: PostType[];
 	tags: string[];
 	year: string;
+	/** Casey wrote it, or part of it (`entryOwn`). */
+	own?: boolean;
 }
 
 /** The choices in effect. Within a facet any choice may match; across facets all must. */
@@ -31,6 +34,21 @@ export interface Facets {
 	types: PostType[];
 	tags: string[];
 	years: string[];
+	/** Only what Casey wrote: no likes or plain reposts. Left out when everything is shown. */
+	own?: true;
+}
+
+/** How the feed says and spells "only what Casey wrote": `?by=casey`. */
+export const OWN_LABEL = 'By Casey';
+const OWN_PARAM = 'by';
+const OWN_VALUE = 'casey';
+
+/**
+ * Whether a feed entry is Casey's own: a post Casey wrote, or a rolled-up conversation with one of
+ * Casey's replies in it. Likes and plain reposts, alone or rolled together, are other people's posts.
+ */
+export function entryOwn(post: Post): boolean {
+	return authored(post) || (post.indexThreadPosts ?? []).some(entryOwn);
 }
 
 /** Tags shown in the menu before it hands over to the page of all tags. */
@@ -41,7 +59,7 @@ export function postTags(post: Post): string[] {
 }
 
 export function entryFacets(post: Post): FacetEntry {
-	return { types: entryTypes(post), tags: [...new Set(postTags(post).map((tag) => tag.toLowerCase()))], year: post.date.slice(0, 4) };
+	return { types: entryTypes(post), tags: [...new Set(postTags(post).map((tag) => tag.toLowerCase()))], year: post.date.slice(0, 4), ...(entryOwn(post) ? { own: true } : {}) };
 }
 
 /** In a fixed order with no repeats, so every selection has one URL. */
@@ -50,7 +68,8 @@ export function normalizeFacets(facets: Partial<Facets>): Facets {
 	return {
 		types: POST_TYPES.filter((type) => types.has(type)),
 		tags: [...new Set((facets.tags ?? []).map((tag) => tag.toLowerCase()))].sort(),
-		years: [...new Set(facets.years)].sort().reverse()
+		years: [...new Set(facets.years)].sort().reverse(),
+		...(facets.own ? { own: true as const } : {})
 	};
 }
 
@@ -61,21 +80,21 @@ export function parseFacets(params: URLSearchParams): Facets {
 	const types = names(params.get('types')?.replaceAll('+', ',').replaceAll(' ', ',') ?? null)
 		.map((name) => POST_TYPES.find((type) => type === name.toLowerCase() || POST_TYPE_PLURALS[type] === name.toLowerCase()))
 		.filter((type): type is PostType => Boolean(type));
-	return normalizeFacets({ types, tags: names(params.get('tags')), years: names(params.get('years')).filter((year) => /^\d{4}$/.test(year)) });
+	return normalizeFacets({ types, tags: names(params.get('tags')), years: names(params.get('years')).filter((year) => /^\d{4}$/.test(year)), own: params.get(OWN_PARAM)?.toLowerCase() === OWN_VALUE || undefined });
 }
 
 export function hasFacets(facets: Facets): boolean {
-	return facets.types.length + facets.tags.length + facets.years.length > 0;
+	return facets.types.length + facets.tags.length + facets.years.length > 0 || !!facets.own;
 }
 
 /**
  * The one URL for a selection. Nothing chosen is the static feed, and a single year or tag on its own
- * is that year's or tag's page; everything else is the filtered feed.
+ * is that year's or tag's page; everything else is the filtered feed, as is anything narrowed to Casey's own.
  */
 export function facetsHref(selection: Partial<Facets>, page = 1): string {
 	const facets = normalizeFacets(selection);
 	if (!hasFacets(facets)) return page > 1 ? `/posts/page/${page}` : '/posts';
-	if (page === 1 && !facets.types.length) {
+	if (page === 1 && !facets.types.length && !facets.own) {
 		if (facets.years.length === 1 && !facets.tags.length) return `/${facets.years[0]}/`;
 		if (facets.tags.length === 1 && !facets.years.length) return `/tags/${encodeURIComponent(facets.tags[0])}/`;
 	}
@@ -83,6 +102,7 @@ export function facetsHref(selection: Partial<Facets>, page = 1): string {
 	if (facets.types.length) params.set('types', facets.types.map((type) => POST_TYPE_PLURALS[type]).join(','));
 	if (facets.tags.length) params.set('tags', facets.tags.join(','));
 	if (facets.years.length) params.set('years', facets.years.join(','));
+	if (facets.own) params.set(OWN_PARAM, OWN_VALUE);
 	if (page > 1) params.set('page', String(page));
 	// Commas read better in a shared link than %2C.
 	return `${FILTER_PATH}?${params.toString().replaceAll('%2C', ',')}`;
@@ -91,6 +111,7 @@ export function facetsHref(selection: Partial<Facets>, page = 1): string {
 /** Whether an entry is shown. `skip` leaves one facet out, to count what its other choices would add. */
 export function matchesFacets(entry: FacetEntry, facets: Facets, skip?: keyof Facets): boolean {
 	return (
+		(!facets.own || !!entry.own) &&
 		(skip === 'types' || !facets.types.length || entry.types.some((type) => facets.types.includes(type))) &&
 		(skip === 'tags' || !facets.tags.length || entry.tags.some((tag) => facets.tags.includes(tag))) &&
 		(skip === 'years' || !facets.years.length || facets.years.includes(entry.year))
@@ -103,7 +124,7 @@ const typeLabel = (type: PostType) => POST_TYPE_PLURALS[type].charAt(0).toUpperC
 /** What is chosen, in words: "Notes", "#indieweb", "2026". */
 export function facetLabels(selection: Partial<Facets>, tagNames: Record<string, string> = {}): string[] {
 	const facets = normalizeFacets(selection);
-	return [...facets.types.map(typeLabel), ...facets.tags.map((tag) => `#${tagNames[tag] ?? tag}`), ...facets.years];
+	return [...facets.types.map(typeLabel), ...facets.tags.map((tag) => `#${tagNames[tag] ?? tag}`), ...facets.years, ...(facets.own ? [OWN_LABEL] : [])];
 }
 
 /**

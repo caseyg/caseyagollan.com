@@ -47,7 +47,7 @@
 		</div>
 	</PageHeader>
 	<SeriesCards series={data.series} />
-	{#if data.series.length}<h2 class="visually-hidden">All tags</h2>{/if}
+	{#if data.series.length}<h2 id="all-tags" class="visually-hidden">All tags</h2>{/if}
 	<TagOutline tags={outline} />
 	{#if data.tags.length}<TagList tags={data.tags} />{/if}
 </PostsLayout>

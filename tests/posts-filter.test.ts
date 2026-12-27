@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { test, expect } from 'bun:test';
 import { rollupIndexPosts, type Post } from '../src/lib/posts-types';
-import { entryFacets, entryTypes, facetLabels, facetMenu, facetsHref, matchesFacets, parseFacets, type FacetEntry } from '../src/lib/posts-filter';
+import { entryFacets, entryOwn, entryTypes, facetLabels, facetMenu, facetsHref, matchesFacets, parseFacets, type FacetEntry } from '../src/lib/posts-filter';
 
 const target = 'https://bsky.app/profile/did:plc:author/post/123';
 const like: Post = { type: 'like', date: '2025-07-11T00:49:35-04:00', slug: '123', content: '', filePath: 'likes/123.md', properties: { 'like-of': [target] } };
@@ -11,7 +11,7 @@ const note: Post = { type: 'note', date: '2025-07-10T10:00:00-04:00', slug: 'n',
 test('rolled-up entries stand for every member type', () => {
 	const entries = rollupIndexPosts([repost, like, note]);
 	expect(entries.map(entryTypes)).toEqual([['like', 'repost'], ['note']]);
-	expect(entryFacets(note)).toEqual({ types: ['note'], tags: ['indieweb'], year: '2025' });
+	expect(entryFacets(note)).toEqual({ types: ['note'], tags: ['indieweb'], year: '2025', own: true });
 });
 
 test('facets are read leniently and ordered canonically', () => {
@@ -83,4 +83,34 @@ test('the page behind /posts/filter draws the photo grid it is given for photos 
 	const page = readFileSync('src/routes/posts/+page.svelte', 'utf8');
 	expect(page).toContain('<PhotoGrid posts={data.photos}');
 	expect(page).toContain("width={data.photos ? 'full' : 'reading'}");
+});
+
+test('"By Casey" keeps what Casey wrote and drops likes and plain reposts', () => {
+	const quote: Post = { ...repost, slug: 'q', content: 'Worth reading.' };
+	expect([like, repost, quote, note].map(entryOwn)).toEqual([false, false, true, true]);
+	// Likes and reposts of one post rolled together are still someone else's post.
+	const [rolled] = rollupIndexPosts([repost, like]);
+	expect(entryOwn(rolled)).toBe(false);
+	expect(entryFacets(rolled).own).toBeUndefined();
+	// A conversation with one of Casey's replies in it is Casey's.
+	expect(entryOwn({ ...like, indexThreadPosts: [like, { ...note, type: 'reply' }] })).toBe(true);
+});
+
+test('"By Casey" has its own address and narrows every other facet', () => {
+	expect(parseFacets(new URLSearchParams('by=casey'))).toEqual({ types: [], tags: [], years: [], own: true });
+	expect(parseFacets(new URLSearchParams('by=someone')).own).toBeUndefined();
+	expect(facetsHref({ own: true })).toBe('/posts/filter?by=casey');
+	expect(facetsHref({ own: true }, 2)).toBe('/posts/filter?by=casey&page=2');
+	// A lone year or tag keeps its own page only while everything is shown.
+	expect(facetsHref({ years: ['2026'], own: true })).toBe('/posts/filter?years=2026&by=casey');
+	expect(facetsHref({ types: ['note'], own: undefined })).toBe('/posts/filter?types=notes');
+	expect(facetLabels({ types: ['note'], own: true })).toEqual(['Notes', 'By Casey']);
+
+	const mixed: FacetEntry[] = [{ types: ['note'], tags: [], year: '2026', own: true }, { types: ['like'], tags: [], year: '2026' }, { types: ['reply', 'like'], tags: [], year: '2025', own: true }];
+	expect(mixed.filter((entry) => matchesFacets(entry, { types: [], tags: [], years: [], own: true })).length).toBe(2);
+	const menu = facetMenu(mixed, {}, { own: true });
+	// The menu's choices stay within Casey's own, and a type with nothing of Casey's is left out.
+	expect(menu.find((item) => item.value === 'note')).toMatchObject({ count: 1, href: '/posts/filter?types=notes&by=casey' });
+	expect(menu.find((item) => item.value === 'like')).toMatchObject({ count: 1 });
+	expect(menu.find((item) => item.value === 'repost')).toBeUndefined();
 });

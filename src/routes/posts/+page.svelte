@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import Nav from '$lib/components/Nav.svelte';
-	import { DraftHillLive, FeedMenu, PhotoGrid, PostFeed, PostsLayout } from '$lib/components/posts';
+	import { DraftHillLive, FeedMenu, FeedScope, PhotoGrid, PostFeed, PostsBrowse, PostsLayout } from '$lib/components/posts';
 	import { PageHeader, Pagination } from '$lib/components/ui';
 	import { postsCrumb } from '$lib/components/posts/trail';
 	import { facetsHref } from '$lib/posts-filter';
@@ -15,6 +15,8 @@
 	// What is in effect, beside the menu that set it.
 	const badge = $derived(data.filterLabels.length > 2 ? `${data.filterLabels.length} filters` : shownLabel || undefined);
 	const pageHref = (page: number) => facetsHref(data.facets, page);
+	// The top of the feed: its first page with nothing chosen but, at most, "By Casey".
+	const top = $derived(data.page === 1 && !data.facets.types.length && !data.facets.tags.length && !data.facets.years.length);
 </script>
 
 <svelte:head>
@@ -34,7 +36,12 @@
 	>
 		{#snippet pinned()}<FeedMenu />{/snippet}
 	</PageHeader>
-	{#if !filtered && data.page === 1}<DraftHillLive collapsible />{/if}
+	{#if top && data.browse}<PostsBrowse browse={data.browse} />{/if}
+	<!-- The feed's own bar: the drafts on their hill, and beside their heading whose posts the feed shows. -->
+	<div class="feed-head">
+		{#if top}<div class="hill"><DraftHillLive collapsible /></div>{/if}
+		{#if !data.photos}<div class="scope"><FeedScope facets={data.facets} /></div>{/if}
+	</div>
 	{#if data.totalPosts === 0}
 		<p class="empty">No posts match these filters.</p>
 	{/if}
@@ -52,6 +59,31 @@
 </PostsLayout>
 
 <style>
+	/* One row: the hill's heading at the start, the switch at the end; the open chart runs on under both. */
+	.feed-head {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+	}
+
+	.hill {
+		grid-area: 1 / 1 / 2 / -1;
+		min-width: 0;
+		/* The heading sits on the switch's centre line. */
+		padding-block-start: calc((var(--nav-height) - 1lh) / 2);
+	}
+
+	.scope {
+		grid-area: 1 / 2;
+		align-self: start;
+		z-index: 1;
+		/* As much room under it as under the folded hill, so the feed stays put when a visitor's hill turns out empty. */
+		margin-block-end: var(--space-3);
+	}
+
+	.hill :global(.draft-hill) {
+		margin-block-end: var(--space-3);
+	}
+
 	.empty {
 		color: var(--text-muted);
 	}

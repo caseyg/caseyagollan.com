@@ -211,6 +211,14 @@ export function countWords(content: string): number {
 	return text.match(WORD)?.length ?? 0;
 }
 
+/**
+ * Whether Casey wrote the post: anything but a like, or a repost with no words added, which are
+ * someone else's post brought back to the site. The stats page and the feed's "By Casey" share it.
+ */
+export function authored(post: { type: string; content: string }): boolean {
+	return post.type !== 'like' && !(post.type === 'repost' && !countWords(post.content));
+}
+
 const ENTITIES: Record<string, string> = { amp: '&', quot: '"', apos: "'", lt: '<', gt: '>', nbsp: ' ' };
 
 function entity(name: string): string | undefined {

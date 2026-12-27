@@ -1,6 +1,7 @@
 import { getPostsByDay, type Post } from '$lib/posts';
 import type { Facets } from '$lib/posts-filter';
 import { getFeedEntries } from './posts-feed';
+import { getPostsBrowse } from './posts-browse';
 import { error } from '@sveltejs/kit';
 
 export const PAGE_SIZE = 20;
@@ -30,6 +31,8 @@ export async function loadPostsPage(pageParam = '1') {
 		totalPages,
 		postsMenuSelection: {} as Partial<Facets>,
 		facets: { types: [], tags: [], years: [] } as Facets,
+		// Only the first page opens with the tiles.
+		browse: page === 1 ? await getPostsBrowse() : undefined,
 		filterLabels: [] as string[]
 	};
 }
