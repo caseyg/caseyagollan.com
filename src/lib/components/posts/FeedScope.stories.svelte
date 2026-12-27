@@ -7,9 +7,11 @@
 </script>
 
 <!-- Over the feed on /posts: everything, or only what Casey wrote (no likes or plain reposts). -->
-<Story name="Everything" />
+<Story name="Everyone" />
 <Story name="by Casey" args={{ facets: { own: true } }} />
 <!-- Over another page: the links are that page's own. -->
 <Story name="All images" args={{ href: (own: boolean) => mediaHref('images', own) }} />
 <!-- It keeps the other filters: here the links stay within notes from 2026. -->
 <Story name="With other filters" args={{ facets: { types: ['note'], years: ['2026'], own: true } }} />
+<!-- Over a tag's posts: a row of its own, at the end. "by Casey" is the tag's own second page. -->
+<Story name="On a tag page" args={{ row: true, facets: { tags: ['pesos', 'twitter', 'mastodon'] }, href: (own: boolean) => (own ? '/tags/pesos/casey/' : '/tags/pesos/') }} parameters={{ layout: 'padded' }} />

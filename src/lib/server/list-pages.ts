@@ -20,6 +20,28 @@ function facetsOf(entries: Post[]): FacetEntry[] {
 	return facets;
 }
 
+/** The feed's entries a selection shows, newest first as the feed has them. */
+export function listMatches(entries: Post[], selection: Partial<Facets>): Post[] {
+	const facets = normalizeFacets(selection);
+	return entries.filter((_, i) => matchesFacets(facetsOf(entries)[i], facets));
+}
+
+/**
+ * A list's own switch between everything and what Casey wrote: the selection it narrows, given only
+ * when the list holds both, so neither choice leads to an empty page or to the same one.
+ */
+export function listScope(entries: Post[], selection: Partial<Facets>): Facets | undefined {
+	const facets = normalizeFacets(selection);
+	let all = 0;
+	let own = 0;
+	facetsOf(entries).forEach((entry) => {
+		if (!matchesFacets(entry, facets)) return;
+		all++;
+		if (entry.own) own++;
+	});
+	return own > 0 && own < all ? facets : undefined;
+}
+
 /** The pages of a long list, whose older ones are the filtered feed's. */
 export interface ListPages {
 	facets: Facets;

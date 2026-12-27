@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { addTag, arrangeTags, cleanTagChange, editTag, cleanTagTree, removeTag, renameTag, setTagHidden, tagAncestors, tagChildren, tagDescendants, tagSpeller, tagSummary, treeToSave, usesFor, withEveryTag, type TagTree } from '../src/lib/tag-tree';
+import { addTag, arrangeTags, cleanTagChange, editTag, cleanTagTree, removeTag, renameTag, setTagHidden, subtreeTag, tagAncestors, tagChildren, tagDescendants, tagSpeller, tagSummary, treeToSave, usesFor, withEveryTag, type TagTree } from '../src/lib/tag-tree';
 import { parseTagTreeFile, tagTreeFile } from '../src/lib/tag-tree-file';
 import { renamedTagPath } from '../src/lib/server/tag-redirect';
 import { tagUses } from '../src/lib/server/tag-tree';
@@ -28,6 +28,12 @@ describe('tag tree', () => {
 		expect(tagAncestors(tree, 'bridgy').map((tag) => tag.name)).toEqual(['IndieWeb', 'Micropub']);
 		expect(tagChildren(tree, 'indieweb').map((tag) => tag.name)).toEqual(['Micropub', 'Webmention']);
 		expect(tagDescendants(tree, 'indieweb').map((tag) => tag.name)).toEqual(['Micropub', 'Bridgy', 'Webmention']);
+	});
+
+	test('knows a tag chosen with every tag under it', () => {
+		expect(subtreeTag(tree, ['bridgy', 'indieweb', 'micropub', 'webmention'])).toBe('indieweb');
+		expect(subtreeTag(tree, ['bridgy', 'micropub'])).toBe('micropub');
+		expect(subtreeTag(tree, ['indieweb', 'micropub'])).toBeUndefined();
 	});
 
 	test('spells tags as the tree does, following renames', () => {

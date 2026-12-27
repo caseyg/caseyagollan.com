@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { Post } from '../src/lib/posts-types';
-import { firstPage, PAGE_SIZE, PHOTO_PAGE_SIZE } from '../src/lib/server/list-pages';
+import { firstPage, listScope, PAGE_SIZE, PHOTO_PAGE_SIZE } from '../src/lib/server/list-pages';
 
 const post = (n: number, more: Partial<Post> = {}) => ({ slug: `p${n}`, type: 'note', date: `2026-01-01T00:${String(n % 60).padStart(2, '0')}:00Z`, content: 'Words', category: ['Mastodon'], ...more }) as Post;
 
@@ -22,4 +22,14 @@ test('photos alone get the gallery’s bigger page', () => {
 	const { posts, pages } = firstPage(photos, photos, { types: ['photo'] });
 	expect(posts).toHaveLength(PHOTO_PAGE_SIZE);
 	expect(pages?.totalPages).toBe(3);
+});
+
+test('a list offers "by Casey" only where it holds Casey’s posts and other people’s', () => {
+	const mine = post(1);
+	const liked = post(2, { type: 'like', content: '' });
+	expect(listScope([mine, liked], { tags: ['Mastodon'] })).toEqual({ types: [], tags: ['mastodon'], years: [] });
+	expect(listScope([mine, post(3)], { tags: ['mastodon'] })).toBeUndefined();
+	expect(listScope([liked], { tags: ['mastodon'] })).toBeUndefined();
+	// Tags under a parent count as its own.
+	expect(listScope([post(4, { category: ['pesos'] }), liked], { tags: ['pesos', 'mastodon'] })?.tags).toEqual(['mastodon', 'pesos']);
 });
