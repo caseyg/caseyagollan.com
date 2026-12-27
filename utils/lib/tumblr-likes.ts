@@ -20,7 +20,7 @@ export interface TumblrLike {
 export function likeFile(like: TumblrLike): { path: string; text: string } | undefined {
 	if (!like.url || !/^https?:\/\//.test(like.url) || !/^\d+$/.test(like.id) || !like.likedAt) return;
 	const url = like.url.replace(/^http:/, 'https:');
-	const label = oneLine(like.name) || oneLine(like.text)?.slice(0, 140);
+	const label = oneLine(like.name) || cut(oneLine(like.text), 140);
 	const front = {
 		date: like.likedAt,
 		'like-of': [url],
@@ -34,5 +34,11 @@ export function likeFile(like: TumblrLike): { path: string; text: string } | und
 	return { path: `likes/${like.likedAt.slice(0, 10)}-tumblr-${like.id}.md`, text: `---\n${stringify(front, { lineWidth: 0 })}---\n${body ? `${body}\n` : ''}` };
 }
 
+/** At most `max` characters, ending at a word, with an ellipsis when cut. */
+function cut(text: string, max: number): string {
+	if (text.length <= max) return text;
+	const head = text.slice(0, max - 1);
+	return `${head.slice(0, Math.max(head.lastIndexOf(' '), 1)).replace(/[\s,.;:–—-]+$/, '')}…`;
+}
 function oneLine(value: unknown): string { return typeof value === 'string' ? value.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : ''; }
 function escape(text: string): string { return text.replace(/([\\[\]*_`<>])/g, '\\$1'); }

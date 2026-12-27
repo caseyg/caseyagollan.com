@@ -84,7 +84,8 @@ describe('converting posts', () => {
 	});
 
 	test('links to the old blog tag and search pages go to the site pages', () => {
-		const tags = new Set(['slow web', 'armory show']);
+		const tags = new Set(['slow web', 'armory show', 'lecture on fiction non-fiction']);
+		expect(ownPageLink('http://notes.caseyagollan.com/tagged/Lecture_on_Fiction_Non-Fiction', tags)).toBe('/tags/lecture%20on%20fiction%20non-fiction/');
 		expect(ownPageLink('http://notes.caseyagollan.com/tagged/slow%20web', tags)).toBe('/tags/slow%20web/');
 		expect(ownPageLink('http://notes.caseyagollan.com/tagged/armory-show', tags)).toBe('/tags/armory%20show/');
 		expect(ownPageLink('http://notes.caseyagollan.com/search/robert+irwin', tags)).toBe('/?q=robert%20irwin');
@@ -108,4 +109,6 @@ test('a like names the post and whose it was, and is an archive import', () => {
 	expect(file.text).toContain('like-of:\n  - https://someone.tumblr.com/post/99/x');
 	expect(file.text).toContain('_pesosArchive: true');
 	expect(file.text).toContain('[A \\[thing\\]](https://someone.tumblr.com/post/99/x) — someone');
+	const long = likeFile({ id: '98', likedAt: '2012-03-04T05:06:07-05:00', url: 'https://b.tumblr.com/post/98', text: 'word '.repeat(40) + 'end' })!;
+	expect(long.text).toMatch(/\[(word ){26}word…\]/);
 });
