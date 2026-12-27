@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { withoutPeople, type StatEntry, type StatsData } from '../src/lib/post-stats';
 import { statsData } from '../src/lib/server/post-stats';
 import { yearWords } from '../src/lib/server/year-words';
-import { statYears, yearAddress, yearInAddress, yearsOverview, yearStats } from '../src/lib/year-stats';
+import { spanInAddress, spanStats, statYears, wordsOfYears, yearAddress, yearInAddress, yearsOverview, yearStats } from '../src/lib/year-stats';
 import type { Post } from '../src/lib/posts-types';
 
 const NOW = new Date(2026, 11, 5);
@@ -51,7 +51,7 @@ describe('year stats', () => {
 
 	test('where the posts were first posted, and whose words they are', () => {
 		const stats = yearStats(data([entry('2026-01-01', 'note', { w: 60 }), entry('2026-01-02', 'note', { w: 20, f: 'b' }), entry('2026-01-03', 'article', { w: 120, r: 50 }), entry('2026-01-04', 'like', { s: 1, f: 'm' })]), 2026, NOW);
-		expect(stats.from).toEqual([{ label: 'This site', value: 2 }, { label: 'Bluesky', value: 1 }]);
+		expect(stats.first).toEqual([{ label: 'This site', value: 2 }, { label: 'Bluesky', value: 1 }]);
 		expect(stats.whose?.slice(0, 2)).toEqual([{ label: 'Casey', values: ['150', '75%'] }, { label: 'AI', values: ['50', '25%'] }]);
 		expect(yearStats(data([entry('2026-01-01', 'note', { w: 60 })]), 2026, NOW).whose).toBeUndefined();
 	});
@@ -90,7 +90,7 @@ describe('year stats', () => {
 			2026,
 			NOW
 		);
-		expect(stats.compare?.then).toBe(2025);
+		expect(stats.compare?.then).toBe('2025');
 		expect(stats.compare?.through).toBe('Dec 5');
 		const row = (label: string) => stats.compare?.rows.find((one) => one.label === label);
 		// December 20 of last year is past the stretch this year has had.
@@ -185,5 +185,49 @@ describe('year words', () => {
 	test('notes the hour and the pictures described', () => {
 		const [one] = statsData([post({ date: '2026-12-01T23:15:00-05:00', type: 'photo', photo: [{ url: 'a.jpg', alt: 'A dog' }, { url: 'b.jpg' }] })]).entries;
 		expect(one).toMatchObject({ u: 23 * 60 + 15, i: 2, x: 1 });
+	});
+
+	test('a span of years reads as one: every March 3 on one square, set against the span before', () => {
+		const stats = spanStats(
+			data([entry('2012-03-03', 'note', { w: 10 }), entry('2013-03-03', 'note', { w: 30 }), entry('2014-02-29', 'note'), entry('2010-06-01', 'note'), entry('2011-06-01', 'note'), entry('2009-01-01', 'note'), entry('2015-01-01', 'note')]),
+			2012,
+			2014,
+			NOW
+		);
+		expect(stats.label).toBe('2012–2014');
+		expect(stats.from).toBe(2012);
+		// March 3 of both years is one square, with no day's page to open.
+		expect(stats.days.rows[2].cells[2]).toMatchObject({ value: 2, label: 'March 3, 2012–2014' });
+		expect(stats.days.rows[2].cells[2]?.href).toBeUndefined();
+		// The calendar is a leap year's.
+		expect(stats.days.rows[1].cells.filter(Boolean)).toHaveLength(29);
+		expect(stats.days.figures[0].values[0]).toBe('3 of 1,096');
+		// Three years against the three before them.
+		expect(stats.compare?.then).toBe('2009–2011');
+		expect(stats.compare?.rows.find((row) => row.label === 'Posts')).toEqual({ label: 'Posts', now: 3, then: 3 });
+	});
+
+	test('one year as a span is the year', () => {
+		const all = data([entry('2025-01-01', 'note'), entry('2026-01-02', 'note', { w: 3 })]);
+		expect(spanStats(all, 2026, 2026, NOW)).toEqual(yearStats(all, 2026, NOW));
+	});
+
+	test('the words of several years add up, and say nothing they cannot', () => {
+		const words = (more: object) => ({ top: [], fresh: [], months: ['a'], distinct: 9, once: 4, onceSome: ['x'], emoji: [], asked: 0, questions: [], asides: 0, doubled: 0, stretched: [0, []], shouted: [0, []], seen: [], ...more }) as never;
+		const both = wordsOfYears([words({ top: [['paper', 3], ['ink', 1]], fresh: ['paper'], asked: 2, questions: [['Old?', '/a/']] }), words({ top: [['ink', 4]], fresh: ['ink', 'paper'], asked: 1, questions: [['New?', '/b/']] })])!;
+		expect(both.top).toEqual([['ink', 5], ['paper', 3]]);
+		expect(both.fresh).toEqual(['ink', 'paper']);
+		expect(both.asked).toBe(3);
+		expect(both.questions.map(([text]) => text)).toEqual(['New?', 'Old?']);
+		expect([both.distinct, both.once, both.months]).toEqual([0, 0, []]);
+	});
+
+	test('an address names one year or a span of them', () => {
+		expect(spanInAddress('https://x.test/posts/data/?year=2018', [2026, 2018, 2012])).toEqual([2018, 2018]);
+		expect(spanInAddress('https://x.test/posts/data/?year=2012-2018', [2026, 2018, 2012])).toEqual([2012, 2018]);
+		expect(spanInAddress('https://x.test/posts/data/?year=2018-2012', [2026, 2018, 2012])).toBeUndefined();
+		expect(spanInAddress('https://x.test/posts/data/?year=2012-2019', [2026, 2018, 2012])).toBeUndefined();
+		expect(yearAddress('https://x.test/posts/data/?year=2018', 2018, 2012)).toBe('https://x.test/posts/data/?year=2012-2018');
+		expect(yearAddress('https://x.test/posts/data/?year=2012-2018', 2026, 2026)).toBe('https://x.test/posts/data/?year=2026');
 	});
 });

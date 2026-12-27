@@ -44,6 +44,7 @@ export { default as CellGrid } from './CellGrid.svelte';
 export { default as LineList } from './LineList.svelte';
 export { default as Credit } from './Credit.svelte';
 export { default as Blank } from './Blank.svelte';
+export { default as RangeSlider } from './RangeSlider.svelte';
 export { default as CompareBars } from './CompareBars.svelte';
 export { default as WordCloud } from './WordCloud.svelte';
 export { default as StatTable } from './StatTable.svelte';

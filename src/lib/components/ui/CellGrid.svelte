@@ -35,13 +35,14 @@
 		ticks?: { at: number; label: string }[];
 		/** What a value counts, said in the tooltip after it: "posts". Leave out to say no figure. */
 		unit?: string;
-		/** The row picked, counted from 0: its label stands out and the other rows step back. */
-		picked?: number;
+		/** The row picked, counted from 0, or several: their labels stand out and the other rows step back. */
+		picked?: number | number[];
 		/** Makes rows something to pick: each label is a button, and pressing a square with nowhere to go picks its row. */
 		onpick?: (row: number) => void;
 	}
 
 	let { title, label, rows, ticks = [], unit, picked, onpick }: Props = $props();
+	const isPicked = (row: number) => (Array.isArray(picked) ? picked.includes(row) : picked === row);
 
 	const columns = $derived(Math.max(1, ...rows.map((row) => row.cells.length)));
 	const labelled = $derived(rows.some((row) => row.label));
@@ -140,7 +141,7 @@
 		>
 			{#each rows as row, r (r)}
 				{#if labelled && onpick}
-					<button type="button" class="row-label" class:picked={picked === r} aria-pressed={picked === r} onclick={() => onpick(r)}>{row.label ?? ''}</button>
+					<button type="button" class="row-label" class:picked={isPicked(r)} aria-pressed={isPicked(r)} onclick={() => onpick(r)}>{row.label ?? ''}</button>
 				{:else if labelled}
 					<span class="row-label" aria-hidden="true">{row.label ?? ''}</span>
 				{/if}
@@ -148,9 +149,9 @@
 					{#if !cell}
 						<span class="none"></span>
 					{:else if cell.href}
-						<a class="cell level-{level(cell.value)}" class:hollow={cell.hollow} class:ringed={cell.ringed} class:back={picked !== undefined && picked !== r} class:active={active?.row === r && active?.column === c} href={cell.href} tabindex="-1" aria-hidden="true" data-at="{r}:{c}" onclick={go}></a>
+						<a class="cell level-{level(cell.value)}" class:hollow={cell.hollow} class:ringed={cell.ringed} class:back={picked !== undefined && !isPicked(r)} class:active={active?.row === r && active?.column === c} href={cell.href} tabindex="-1" aria-hidden="true" data-at="{r}:{c}" onclick={go}></a>
 					{:else}
-						<span class="cell level-{level(cell.value)}" class:hollow={cell.hollow} class:ringed={cell.ringed} class:back={picked !== undefined && picked !== r} class:pickable={!!onpick} class:active={active?.row === r && active?.column === c} data-at="{r}:{c}"></span>
+						<span class="cell level-{level(cell.value)}" class:hollow={cell.hollow} class:ringed={cell.ringed} class:back={picked !== undefined && !isPicked(r)} class:pickable={!!onpick} class:active={active?.row === r && active?.column === c} data-at="{r}:{c}"></span>
 					{/if}
 				{/each}
 				{#if noted}<span class="row-note">{row.note ?? ''}</span>{/if}
