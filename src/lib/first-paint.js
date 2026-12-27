@@ -10,11 +10,12 @@
  *   beside the page's trail and what is left between them. `Corner` measures the same once it runs and
  *   keeps them current; the two must agree.
  *
- * `hooks.server.ts` writes this function's source into the head of `app.html`, after the stylesheets, so
- * it can use nothing outside itself. The corners are measured as soon as the browser has read them, since
- * a long page is drawn before the end of it arrives.
+ * `hooks.server.ts` writes this file's text into the head of `app.html`, after the stylesheets, so it can
+ * use nothing outside itself. It is plain JavaScript read with `?raw`, never a function turned into a
+ * string: the Worker's bundler rewrites functions to call a helper that pages don't have. The corners are
+ * measured as soon as the browser has read them, since a long page is drawn before the end of it arrives.
  */
-export function firstPaint(): void {
+(() => {
 	const root = document.documentElement;
 	try {
 		if (localStorage.getItem('owner-signed-in') === '1' || /(?:^|;\s*)owner-hint=1(?:;|$)/.test(document.cookie)) root.setAttribute('data-owner', '');
@@ -23,16 +24,19 @@ export function firstPaint(): void {
 		// Without storage nothing is known about this browser.
 	}
 	const measure = () => {
-		const end = document.querySelector<HTMLElement>('.corner--end');
-		const start = document.querySelector<HTMLElement>('.corner--start');
-		const pinned = (node: HTMLElement | null): node is HTMLElement => !!node && getComputedStyle(node).position === 'fixed';
+		/** @type {HTMLElement | null} */
+		const end = document.querySelector('.corner--end');
+		/** @type {HTMLElement | null} */
+		const start = document.querySelector('.corner--start');
+		/** @type {(node: HTMLElement | null) => node is HTMLElement} */
+		const pinned = (node) => !!node && getComputedStyle(node).position === 'fixed';
 		if (!pinned(end)) return;
 		const inset = parseFloat(getComputedStyle(end).top) || 0;
 		let need = 0;
 		if (pinned(start)) {
 			start.style.maxWidth = 'none';
 			let titles = 0;
-			start.querySelectorAll<HTMLElement>('.segment > .text').forEach((title) => (titles += title.offsetWidth));
+			start.querySelectorAll('.segment > .text').forEach((title) => (titles += /** @type {HTMLElement} */ (title).offsetWidth));
 			need = start.offsetWidth - titles + Math.min(titles, 96);
 			start.style.maxWidth = '';
 		}
@@ -45,7 +49,8 @@ export function firstPaint(): void {
 		root.style.setProperty('--corner-start', `${taken}px`);
 		if (root.clientWidth - taken - end.offsetWidth - 2 * inset >= 128) root.setAttribute('data-bar-room', '');
 	};
-	const whole = (node: Element | null) => !!node && (document.readyState !== 'loading' || !!node.nextElementSibling || !!node.parentElement?.nextElementSibling);
+	/** @param {Element | null} node */
+	const whole = (node) => !!node && (document.readyState !== 'loading' || !!node.nextElementSibling || !!node.parentElement?.nextElementSibling);
 	const reading = new MutationObserver(() => {
 		if (!whole(document.querySelector('.corner--end')) || !whole(document.querySelector('.corner--start'))) return;
 		reading.disconnect();
@@ -57,4 +62,4 @@ export function firstPaint(): void {
 		if (reading.takeRecords().length || !root.style.getPropertyValue('--corner-end')) measure();
 		reading.disconnect();
 	});
-}
+})();
