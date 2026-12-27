@@ -10,9 +10,11 @@
 		demo?: boolean;
 		/** Where the stand-in switch starts. */
 		demoShown?: boolean;
+		/** The draft was put on its tags' outlines or taken off them. */
+		onchange?: () => void;
 	}
 
-	let { currentKey, demo = false, demoShown = false }: Props = $props();
+	let { currentKey, demo = false, demoShown = false, onchange }: Props = $props();
 
 	let shown = $state(false);
 	let ready = $state(false);
@@ -51,6 +53,7 @@
 			const response = await fetch('/api/tags/outline', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: JSON.stringify({ action: next ? 'show' : 'hide', key: currentKey }) });
 			const answer = (await response.json().catch(() => ({}))) as { error?: string };
 			if (!response.ok) throw new Error(answer.error ?? 'That didn’t save. Try again in a moment.');
+			onchange?.();
 		} catch (cause) {
 			shown = before;
 			failure = cause instanceof Error ? cause.message : 'That didn’t save. Try again in a moment.';

@@ -13,9 +13,11 @@
 		current?: string;
 		/** The drafts' places, given instead of read, as in stories. */
 		places?: HillPlaces;
+		/** Beside something being written: dots open in a new tab. */
+		writing?: boolean;
 	}
 
-	let { lines, tag, current, places: given }: Props = $props();
+	let { lines, tag, current, places: given, writing = false }: Props = $props();
 	let read = $state<HillPlaces>();
 	let edits = $state<Map<string, string>>();
 	const places = $derived(given ?? read);
@@ -37,10 +39,10 @@
 				// A draft's dot opens it only for the signed-in owner, whose hill carries the editor's address.
 				href: line.draft ? (line.href ?? edits?.get(sameRef(line.ref))) : seriesHref(line, tag),
 				done: !line.draft && !!line.href,
-				current: !!current && !!line.href && sameRef(line.href) === sameRef(current)
+				current: !!current && (sameRef(line.ref) === sameRef(current) || (!!line.href && sameRef(line.href) === sameRef(current)))
 			}))
 	);
 </script>
 
 <!-- A series as dots, one a piece in reading order: published filled, drafts hollow, the page being read ringed. -->
-{#if items.length}<DotNav {items} label="#{tag}, piece by piece" />{/if}
+{#if items.length}<DotNav {items} label="#{tag}, piece by piece" newTab={writing} />{/if}

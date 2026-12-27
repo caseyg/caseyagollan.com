@@ -1,8 +1,8 @@
 import { TAG_OUTLINES } from '../data/tag-outlines';
 import { TAG_TREE } from '../data/tag-tree';
 import { getPostPermalink, type Post } from '../posts-types';
-import { getPostsByTag, oncePerPosts } from '../posts';
-import { draftRef, hideDraft, outlineLines, replaceRef, seriesPlace, type SeriesPlace, seriesProgress, type SeriesProgress, sameRef, sharedRefs, type OutlineCandidate, type OutlineEntry, type OutlineLine, type TagOutline } from '../tag-outline';
+import { getPostsByTag, oncePerPosts, tagsWithPages } from '../posts';
+import { draftRef, hideDraft, outlineLines, replaceRef, seriesPlace, type SeriesPlace, seriesProgress, type SeriesOutline, type SeriesProgress, sameRef, sharedRefs, type OutlineCandidate, type OutlineEntry, type OutlineLine, type TagOutline } from '../tag-outline';
 import { readTagOutlinesFile, TAG_OUTLINES_PATH, tagOutlinesFile } from '../tag-outline-file';
 import { arrangeSeries, type SeriesPlaces, type SeriesPlacing } from '../series-places';
 import { tagChildren, tagKey, tagSpeller } from '../tag-tree';
@@ -145,6 +145,32 @@ export function outlinedTags(outlines = TAG_OUTLINES): string[] {
 	return outlines.map((outline) => tagKey(spell(outline.tag)));
 }
 
+/** Every draft by `sameRef`, with where the owner edits it. */
+function draftsByRef(composer: DraftSummary[], content: ContentDraft[]): Map<string, OutlineCandidate> {
+	const drafts = new Map<string, OutlineCandidate>();
+	for (const draft of composer) drafts.set(draftRef(draft.id), { ref: draftRef(draft.id), title: draft.title, href: `/new/${draft.kind}/?draft=${encodeURIComponent(draft.id)}`, draft: true });
+	for (const draft of content) drafts.set(sameRef(draft.path), { ref: draft.path, title: draft.title, href: `${draft.path}edit/${draft.pull ? `?pr=${draft.pull.number}` : ''}`, draft: true });
+	return drafts;
+}
+
+/** Lines whose drafts have their current titles and their editors' addresses. */
+const editableLines = (lines: OutlineLine[], drafts: Map<string, OutlineCandidate>): OutlineLine[] =>
+	lines.map((line) => {
+		const draft = drafts.get(sameRef(line.ref));
+		return line.draft && draft ? { ...line, title: draft.title || line.title, href: draft.href } : line;
+	});
+
+/** Every series as the owner's composers show it, drafts with their current titles and editors' addresses. An outline of tags alone isn't one. */
+export function ownerSeries(outlines: TagOutline[], posts: Post[], composer: DraftSummary[], content: ContentDraft[]): SeriesOutline[] {
+	const spell = tagSpeller(TAG_TREE);
+	const page = outlinePageFinder(posts, [...tagsWithPages(posts), ...outlinedTags(outlines)], outlines);
+	const drafts = draftsByRef(composer, content);
+	return outlines.flatMap((outline) => {
+		const lines = editableLines(outlineLines(outline.entries, page), drafts);
+		return seriesProgress(lines) ? [{ tag: spell(outline.tag), lines }] : [];
+	});
+}
+
 /**
  * For the owner's view of a tag's outline: the lines with drafts' current titles and their editors'
  * addresses, and everything carrying the tag that isn't on it yet, drafts first.
@@ -153,14 +179,9 @@ export function ownerOutline(tag: string, entries: OutlineEntry[], posts: Post[]
 	const spell = tagSpeller(TAG_TREE);
 	const key = tagKey(spell(tag));
 	const carries = (list: string[] | undefined) => (list ?? []).some((one) => tagKey(spell(one)) === key);
-	const drafts = new Map<string, OutlineCandidate>();
-	for (const draft of composer) drafts.set(draftRef(draft.id), { ref: draftRef(draft.id), title: draft.title, href: `/new/${draft.kind}/?draft=${encodeURIComponent(draft.id)}`, draft: true });
-	for (const draft of content) drafts.set(sameRef(draft.path), { ref: draft.path, title: draft.title, href: `${draft.path}edit/${draft.pull ? `?pr=${draft.pull.number}` : ''}`, draft: true });
+	const drafts = draftsByRef(composer, content);
 	const pages = outlinePages(posts, tags, outlines);
-	const lines = outlineLines(entries, (ref) => pages.get(sameRef(ref))).map((line) => {
-		const draft = drafts.get(sameRef(line.ref));
-		return line.draft && draft ? { ...line, title: draft.title || line.title, href: draft.href } : line;
-	});
+	const lines = editableLines(outlineLines(entries, (ref) => pages.get(sameRef(ref))), drafts);
 	const on = new Set(entries.map((entry) => sameRef(entry.ref)));
 	const tagged = getPostsByTag(posts, key);
 	const candidates: OutlineCandidate[] = [

@@ -5,6 +5,8 @@
 		value: string;
 		label: string;
 		icon?: IconName;
+		/** The item's web address: found when one is pasted. */
+		address?: string;
 		/** The heading it is listed under. */
 		group?: string;
 	}
@@ -33,9 +35,11 @@
 		onpick?: (value: string) => void;
 		/** What was typed was chosen as something new. */
 		oncreate?: (text: string) => void;
+		/** An id for the text field, to put the cursor in it. */
+		id?: string;
 	}
 
-	let { label, items, placeholder, limit = 30, icon = 'search', idle = [], create, createIcon = 'plus', onpick, oncreate }: Props = $props();
+	let { label, items, placeholder, limit = 30, icon = 'search', idle = [], create, createIcon = 'plus', onpick, oncreate, id }: Props = $props();
 	/** The value of the line that offers what was typed as new; no item's own. */
 	const NEW = '\u0000new';
 	let query = $state('');
@@ -46,7 +50,7 @@
 	const shown = $derived.by(() => {
 		const words = query.toLowerCase().split(/\s+/).filter(Boolean);
 		if (!words.length) return idle.slice(0, limit);
-		const found = items.filter((item) => words.every((word) => item.label.toLowerCase().includes(word)));
+		const found = items.filter((item) => words.every((word) => item.label.toLowerCase().includes(word) || (word.includes('/') && !!item.address?.toLowerCase().includes(word))));
 		// A tag is found by its name, whatever mark it is written with.
 		const starts = (item: SearchPickItem) => item.label.toLowerCase().replace(/^#/, '').startsWith(words.join(' ').replace(/^#/, ''));
 		return [...found.filter(starts), ...found.filter((item) => !starts(item))].slice(0, limit);
@@ -74,7 +78,7 @@
 	<div class="search-pick">
 		<ComboboxLabel class="visually-hidden">{label}</ComboboxLabel>
 		<span class="search-pick-icon" aria-hidden="true"><Icon name={icon} size={16} /></span>
-		<ComboboxInput class="search-pick-input" placeholder={placeholder ?? label} autocomplete="off" autocapitalize="off" spellcheck={false} />
+		<ComboboxInput {...id ? { id } : {}} class="search-pick-input" placeholder={placeholder ?? label} autocomplete="off" autocapitalize="off" spellcheck={false} />
 	</div>
 	<ComboboxContent class="choice-menu search-pick-menu" align="start" sideOffset={4} collisionPadding={8}>
 		<ComboboxList>
@@ -131,6 +135,11 @@
 		color: var(--text-primary);
 		font: inherit;
 		outline: none;
+	}
+
+	:global(.search-pick-input)::placeholder {
+		color: var(--text-muted);
+		opacity: 1;
 	}
 
 	:global(.search-pick-menu) {
