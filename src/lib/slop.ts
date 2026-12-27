@@ -10,9 +10,12 @@ export const AI_CUTOFF = '2022-11-30';
 export type SlopLevel = AiLevel | 'pre';
 export const SLOP_LEVELS: Record<SlopLevel, string> = { none: AI_LEVELS.none.name, some: AI_LEVELS.some.name, mostly: AI_LEVELS.mostly.name, slop: AI_LEVELS.slop.name, pre: 'Pre-AI' };
 
-/** A post on the AI slop and friends page: its line in the list, how much of it is an AI's and which models it names. */
+/** A post on the AI slop and friends page: its line in the list, how much of it is an AI's, which models it names and what it is about. */
 export interface SlopItem extends IndexItem {
-	level: SlopLevel;
+	/** None for a post that is only about AI and doesn't say how it was made. */
+	level?: SlopLevel;
+	/** Its subjects (`postAbout`): "AI", "Computer vision", "Algorithmic art". */
+	about: string[];
 	models: string[];
 }
 
@@ -25,7 +28,11 @@ export interface SlopChoice {
 	providers: string[];
 	/** Models by name, in any case, and `UNNAMED`. */
 	models: string[];
+	/** Subjects, in any case. */
+	about: string[];
 }
+/** The rows of names to choose from. */
+export type ChoiceRow = 'providers' | 'models' | 'about';
 type Author = { provider: string; model: string };
 
 const fold = (name: string) => name.toLowerCase();
@@ -42,37 +49,45 @@ export function slopAuthor(by: string): Author {
 /** The AIs a post answers to; none for a post with no AI in it. */
 function authorsOf(item: SlopItem): Author[] {
 	if (item.models.length) return item.models.map(slopAuthor);
-	return item.level === 'none' || item.level === 'pre' ? [] : [{ provider: UNNAMED, model: UNNAMED }];
+	return !item.level || item.level === 'none' || item.level === 'pre' ? [] : [{ provider: UNNAMED, model: UNNAMED }];
 }
 
-const hasLevel = (item: SlopItem, levels: readonly SlopLevel[]) => !levels.length || levels.includes(item.level);
+const hasLevel = (item: SlopItem, levels: readonly SlopLevel[]) => !levels.length || (!!item.level && levels.includes(item.level));
 /** Whether one AI of a post's is of a provider and a model chosen: Claude beside GPT-5.5 isn't Anthropic's GPT-5.5. */
 const hasAuthor = (item: SlopItem, providers: readonly string[], models: readonly string[]) =>
 	(!providers.length && !models.length) || authorsOf(item).some(({ provider, model }) => has(providers, provider) && has(models, model));
 
-/** The posts that state a level with the pre-AI ones among all the site's put in, newest first. */
+const isAbout = (item: SlopItem, about: readonly string[]) => !about.length || item.about.some((subject) => has(about, subject));
+
+/** The posts that have a label of their own with the pre-AI ones among all the site's put in, newest first. */
 export function withPreAi(stated: readonly SlopItem[], all: readonly IndexItem[]): SlopItem[] {
 	const own = new Set(stated.map((item) => item.key));
-	const pre = all.filter((item) => item.date && item.date < AI_CUTOFF && !own.has(item.key)).map((item): SlopItem => ({ ...item, level: 'pre', models: [] }));
+	const pre = all.filter((item) => item.date && item.date < AI_CUTOFF && !own.has(item.key)).map((item): SlopItem => ({ ...item, level: 'pre', models: [], about: [] }));
 	return [...stated, ...pre].sort((a, b) => b.date.localeCompare(a.date));
 }
 
-/** The posts of any level chosen by any provider and model chosen. */
-export const filterSlop = (items: readonly SlopItem[], { levels, providers, models }: SlopChoice): SlopItem[] =>
-	items.filter((item) => hasLevel(item, levels) && hasAuthor(item, providers, models));
+/** The posts of any level chosen, by any provider and model chosen, about any subject chosen. */
+export const filterSlop = (items: readonly SlopItem[], { levels, providers, models, about }: SlopChoice): SlopItem[] =>
+	items.filter((item) => hasLevel(item, levels) && hasAuthor(item, providers, models) && isAbout(item, about));
 
-/** Every level, from none to slop and then pre-AI, with its posts among the providers and models chosen. */
+/** Every level, from none to slop and then pre-AI, with its posts among the choices in the other rows. */
 export const levelCounts = (items: readonly SlopItem[], choice: SlopChoice): [SlopLevel, number][] =>
 	(Object.keys(SLOP_LEVELS) as SlopLevel[]).map((level) => [level, filterSlop(items, { ...choice, levels: [level] }).length]);
 
+const NAMES: Record<ChoiceRow, (item: SlopItem) => string[]> = {
+	providers: (item) => authorsOf(item).map(({ provider }) => provider),
+	models: (item) => authorsOf(item).map(({ model }) => model),
+	about: (item) => item.about
+};
+
 /**
- * Every provider, or model, the posts name, most named first and `UNNAMED` last, with its posts
+ * Every provider, model or subject the posts name, most named first and `UNNAMED` last, with its posts
  * among the choices in the other rows. The order doesn't follow the choice, so chips keep their places.
  */
-export function authorCounts(items: readonly SlopItem[], row: 'providers' | 'models', choice: SlopChoice): [string, number][] {
+export function nameCounts(items: readonly SlopItem[], row: ChoiceRow, choice: SlopChoice): [string, number][] {
 	const found = new Map<string, { name: string; all: number }>();
 	for (const item of items) {
-		const names = new Map(authorsOf(item).map((author) => author[row === 'providers' ? 'provider' : 'model']).map((name) => [fold(name), name]));
+		const names = new Map(NAMES[row](item).map((name) => [fold(name), name]));
 		for (const [key, name] of names) found.set(key, { name: found.get(key)?.name ?? name, all: (found.get(key)?.all ?? 0) + 1 });
 	}
 	return [...found.values()]
@@ -84,18 +99,23 @@ export function authorCounts(items: readonly SlopItem[], row: 'providers' | 'mod
 export const readChoice = (params: URLSearchParams): SlopChoice => ({
 	levels: params.getAll('level').filter((level): level is SlopLevel => Object.hasOwn(SLOP_LEVELS, level)),
 	providers: params.getAll('provider'),
-	models: params.getAll('model')
+	models: params.getAll('model'),
+	about: params.getAll('about')
 });
 
 /** The AI slop and friends page showing one level, where that level's labels lead. */
 export const levelHref = (level: AiLevel) => `/posts/slop/?level=${level}`;
+/** The same page showing one subject, where its labels lead. */
+export const aboutHref = (subject: string) => `/posts/slop/?${new URLSearchParams({ about: subject })}`;
 
 /** Writes the choice into an address's query, leaving the rest of it. */
-export function writeChoice(params: URLSearchParams, { levels, providers, models }: SlopChoice) {
+export function writeChoice(params: URLSearchParams, { levels, providers, models, about }: SlopChoice) {
 	params.delete('level');
 	params.delete('provider');
 	params.delete('model');
+	params.delete('about');
 	for (const level of levels) params.append('level', level);
 	for (const provider of providers) params.append('provider', provider);
 	for (const model of models) params.append('model', model);
+	for (const subject of about) params.append('about', subject);
 }

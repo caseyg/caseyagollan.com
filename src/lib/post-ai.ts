@@ -13,3 +13,7 @@ export function postAiStatement(post: Pick<Post, 'content' | 'contentFormat' | '
 	if (!stated && !/<ai[\s>]/i.test(post.content ?? '')) return undefined;
 	return postAttribution(renderContentSync(post.content ?? '', post.contentFormat), stated)?.short;
 }
+
+/** What a post is about, as its `ai-about` says: "AI", "Computer vision", "Algorithmic art". Not how it was made, which is its statement. */
+export const postAbout = (post: Pick<Post, 'properties'>): string[] =>
+	(post.properties?.['ai-about'] ?? []).filter((subject): subject is string => typeof subject === 'string' && !!subject.trim());

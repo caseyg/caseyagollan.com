@@ -5,12 +5,12 @@
 	import { aiLabel } from '$lib/authorship';
 	import ModelMark from '$lib/components/ModelMark.svelte';
 	import { Icon, ToggleChip } from '$lib/components/ui';
-	import { AI_CUTOFF, authorCounts, filterSlop, levelCounts, readChoice, SLOP_LEVELS, UNNAMED, writeChoice, type SlopChoice, type SlopItem } from '$lib/slop';
+	import { AI_CUTOFF, filterSlop, levelCounts, nameCounts, readChoice, SLOP_LEVELS, UNNAMED, writeChoice, type SlopChoice, type SlopItem } from '$lib/slop';
 	import AiLevelIcon from './AiLevelIcon.svelte';
 	import PostIndex from './PostIndex.svelte';
 
 	interface Props {
-		/** Posts that say how much of them is an AI's, and pre-AI ones, newest first. */
+		/** Posts that say how much of them is an AI's or that they are about AI, and pre-AI ones, newest first. */
 		items: readonly SlopItem[];
 		/** How many posts are pre-AI, while `items` has only the first of them. */
 		preTotal?: number;
@@ -18,10 +18,11 @@
 
 	let { items, preTotal }: Props = $props();
 
-	let choice = $state.raw<SlopChoice>({ levels: [], providers: [], models: [] });
+	let choice = $state.raw<SlopChoice>({ levels: [], providers: [], models: [], about: [] });
 	const shown = $derived(filterSlop(items, choice));
 	const byKey = $derived(new Map(items.map((item) => [item.key, item])));
-	const ROWS = [{ row: 'providers', label: 'Providers', unnamed: 'Provider not named' }, { row: 'models', label: 'Models', unnamed: 'Model not named' }] as const;
+	const ROWS = [{ row: 'providers', label: 'Providers', unnamed: 'Provider not named' }, { row: 'models', label: 'Models', unnamed: 'Model not named' }, { row: 'about', label: 'About', unnamed: '' }] as const;
+	const narrowed = $derived(!!(choice.providers.length || choice.models.length || choice.about.length));
 	const chosen = (list: readonly string[], one: string) => list.some((other) => other.toLowerCase() === one.toLowerCase());
 
 	onMount(() => { choice = readChoice(new URLSearchParams(location.search)); });
@@ -41,8 +42,7 @@
 
 <!--
 	Posts by how much of them is an AI's: a chip per level, from none to slop, and for those from before
-	AI, then per
-	provider and per model named, over a concise list (`PostIndex`) with the models' marks and the level's sign at the end of each line,
+	AI, then per provider and per model named and per subject, over a concise list (`PostIndex`) with its subjects, the models' marks and the level's sign at the end of each line,
 	parted at the day ChatGPT came out.
 -->
 <div class="slop-index">
@@ -51,12 +51,12 @@
 			<ToggleChip
 				disabled={!count && !choice.levels.includes(level)}
 				bind:pressed={() => choice.levels.includes(level), (on) => choose({ ...choice, levels: switched(choice.levels, level, on) })}
-			><span class="mark" aria-hidden="true">{#if level === 'pre'}<Icon name="history" size={14} />{:else}<AiLevelIcon {level} />{/if}</span>{SLOP_LEVELS[level]}<span class="count">{level === 'pre' && count ? (preTotal ?? count) : count}</span></ToggleChip>
+			><span class="mark" aria-hidden="true">{#if level === 'pre'}<Icon name="history" size={14} />{:else}<AiLevelIcon {level} />{/if}</span>{SLOP_LEVELS[level]}<span class="count">{level === 'pre' && !narrowed ? (preTotal ?? count) : count}</span></ToggleChip>
 		{/each}
 	</div>
 	{#each ROWS as { row, label, unnamed } (row)}
 		<div class="chips" role="group" aria-label={label}>
-			{#each authorCounts(items, row, choice) as [name, count] (name)}
+			{#each nameCounts(items, row, choice) as [name, count] (name)}
 				<ToggleChip
 					disabled={!count && !chosen(choice[row], name)}
 					bind:pressed={() => chosen(choice[row], name), (on) => choose({ ...choice, [row]: switched(choice[row], name, on) })}
@@ -68,7 +68,7 @@
 		{#snippet divider()}<time datetime={AI_CUTOFF}>November 30, 2022</time>: ChatGPT is released. Posts before it are pre-AI, as in Tega Brain’s <a href="https://tegabrain.com/Slop-Evader">Slop Evader</a>.{/snippet}
 		{#snippet action(item)}
 			{@const { level, models } = byKey.get(item.key)!}
-			{#if level !== 'pre'}<span class="label">
+			{#if level && level !== 'pre'}<span class="label">
 				{#each models as model (model)}<span class="mark" role="img" aria-label={aiLabel(model)} title={aiLabel(model)}><ModelMark by={model} /></span>{/each}
 				<AiLevelIcon {level} label="header" />
 			</span>{/if}
