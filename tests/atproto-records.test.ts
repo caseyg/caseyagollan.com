@@ -3,7 +3,7 @@ import { ATPROTO_DID, atprotoEventUri, isEventRecord, isRsvpRecord, PUBLICATION_
 import { standardSiteCard, syncAtprotoRecords, type PlannedWrite } from '../src/lib/server/publishing/atproto-records';
 import { publicationForPost } from '../src/lib/server/publishing/publication';
 import { syndicate, type SyndicationConfig } from '../src/lib/server/publishing/syndication';
-import { processAtproto, syndicationOnce } from '../src/lib/server/publishing/delivery';
+import { processAtproto, processPublishing, syndicationOnce } from '../src/lib/server/publishing/delivery';
 import type { PublishingConfig } from '../src/lib/server/publishing/micropub';
 import type { DeliveryEvent } from '../src/lib/server/publishing/outbox';
 import { parsePost } from '../src/lib/server/parse-post';
@@ -278,5 +278,21 @@ test('the records sync reads a manifest past the 1 MB default for public pages',
 		const { bucket } = memoryBucket();
 		const result = await processAtproto({ me: 'https://caseyagollan.com/', state: bucket, syndication: config } as unknown as PublishingConfig);
 		expect(result).toMatchObject({ publication: true, documents: 1 });
+	} finally { globalThis.fetch = real; }
+});
+
+test('the delivery scan reads a manifest past the 1 MB default too', async () => {
+	const publication = await publicationForPost(article);
+	const real = globalThis.fetch;
+	globalThis.fetch = (async (input: RequestInfo | URL) => {
+		const url = String(input);
+		if (url.startsWith('https://cloudflare-dns.com/')) return Response.json({ Status: 0, Answer: [{ type: 1, data: '104.16.0.1' }] });
+		return Response.json({ version: 1, publications: [{ ...publication, text: 'x'.repeat(1_500_000) }] });
+	}) as typeof fetch;
+	try {
+		const { bucket, files } = memoryBucket();
+		await bucket.put('private/settings/delivery.json', JSON.stringify({ on: true }));
+		await processPublishing({ me: 'https://caseyagollan.com/', state: Object.assign(bucket, { list: async () => ({ objects: [], truncated: false }) }), syndication: {} } as unknown as PublishingConfig).catch(() => undefined);
+		expect(JSON.parse(files.get('private/publication-manifest.json')!.data).publications).toHaveLength(1);
 	} finally { globalThis.fetch = real; }
 });
