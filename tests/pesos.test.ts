@@ -108,6 +108,11 @@ function harness(options: {existing?: string; conflict?: boolean; pendingSend?: 
  const files = new Map<string,{value:string;etag:string}>(); let revision = 0;
  const bucket = {
   async get(key:string) {const file=files.get(key);return file ? {etag:file.etag,json:async()=>JSON.parse(file.value)} : null;},
+  // Two a page, so every listing is read past its first page.
+  async list({prefix='',cursor}:{prefix?:string;cursor?:string}) {
+   const keys=[...files.keys()].filter(key=>key.startsWith(prefix)).sort(),start=Number(cursor ?? 0);
+   return {objects:keys.slice(start,start+2).map(key=>({key})),...(start+2<keys.length ? {truncated:true,cursor:String(start+2)} : {truncated:false})};
+  },
   async put(key:string,value:string,opts?:{onlyIf?:{etagMatches?:string;etagDoesNotMatch?:string}}) {
    if(options.failState && key === 'private/pesos/state.json') throw new Error('state unavailable');
    const old = files.get(key); const c=opts?.onlyIf;
@@ -475,6 +480,25 @@ test('a feed’s first read and its older pages are kept as history, and what co
  const archived=(id:string)=>files.find((file:string)=>file.includes(`mastodon:post:${id}`))!.includes('_pesosArchive: true');
  expect(files).toHaveLength(3);
  expect(archived('300')).toBe(true);expect(archived('200')).toBe(true);expect(archived('400')).toBe(false);
+});
+
+test('a run reads only the receipts there are, and one file of known addresses',async()=>{
+ const h=harness({existing:'---\ndate: 2020-01-01\nlike-of: [https://tilde.zone/@someone/456]\n---\n'});
+ for(const n of [1,2,3]) h.files.set(`private/syndication/${n}.json`,{etag:'r',value:'{}'});
+ let asked=0;const read:string[]=[];
+ const get=h.bucket.get.bind(h.bucket);
+ h.bucket.get=(async(key:string)=>{read.push(key);return get(key);}) as typeof h.bucket.get;
+ const fetcher=(async(input:string|URL|Request,init?:RequestInit)=>{
+  if(String(input).includes('tilde.zone/api/v1/statuses/')) {asked++;return Response.json({...mastodon,url:'https://tilde.zone/@someone/456'});}
+  return h.fetcher(input,init);
+ }) as typeof fetch;
+ await processPesos(h.env,{fetcher});
+ read.length=0;
+ await processPesos(h.env,{fetcher});
+ expect(asked).toBe(1);
+ expect(read.filter(key=>key.startsWith('private/syndication/'))).toEqual([]);
+ expect(read.filter(key=>key.startsWith('private/pesos/aliases/'))).toEqual([]);
+ expect(read).toContain('private/pesos/aliases.json');
 });
 
 test('content and receipt reads use bounded concurrency while preserving imports',async()=>{

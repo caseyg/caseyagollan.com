@@ -172,6 +172,8 @@ sends no Webmentions or social copies, and up to ten a feed are added in a run i
 of two.
 What each post says is kept in sixteen files (`private/pesos/index-shards/`, by the first letter of
 its blob hash), so a run doesn't read one per post; a new or changed post is read from GitHub once.
+Known Mastodon addresses are kept the same way in `private/pesos/aliases.json`, and delivery
+receipts are listed first so only existing ones are read.
 
 Content index and delivery receipt reads use at most four concurrent operations;
 in-flight reads finish before a failed scan releases its lease. Credentials and upstream response bodies are
