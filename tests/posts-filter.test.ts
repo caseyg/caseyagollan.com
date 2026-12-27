@@ -66,6 +66,7 @@ test('nothing chosen lists everything, and labels say what is chosen', () => {
 	const menu = facetMenu(entries, tagNames);
 	expect(menu.filter((item) => item.group === 'Year').map((item) => [item.value, item.count])).toEqual([['2026', 2], ['2025', 1], ['2024', 1]]);
 	expect(menu.find((item) => item.value === '2026')?.href).toBe('/2026/');
+	expect(menu.filter((item) => item.group === 'Lenses').map((item) => item.href)).toContain('/posts/quotes/');
 	expect(facetLabels({ types: ['note'], tags: ['indieweb'], years: ['2026'] }, tagNames)).toEqual(['Notes', '#IndieWeb', '2026']);
 });
 

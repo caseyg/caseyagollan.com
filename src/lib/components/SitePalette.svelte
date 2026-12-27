@@ -88,6 +88,7 @@
 	// The posts menu has named its groups both ways.
 	const inGroup = (...names: string[]) => postsMenu.filter((option) => option.group && names.includes(option.group)).map(toCommand);
 	const postTypes = $derived(inGroup('Type', 'By type'));
+	const lenses = $derived(inGroup('Lenses'));
 	const years = $derived(inGroup('Year', 'By year'));
 
 	// Typing also searches posts, books, the wiki and Are.na, for the few best matches.
@@ -194,6 +195,7 @@
 		{ label: 'Go to', items: places },
 		{ label: 'Post types', items: postTypes },
 		{ label: 'Write', items: owner ? [write] : [] },
+		{ label: 'Lenses', items: lenses },
 		{ label: 'Years', items: years },
 		...(term ? [{ label: 'Posts, books, wiki, and Are.na', items: results }, { label: 'Private on Are.na', items: privateResults }, { items: [search] }] : [])
 	]);

@@ -183,7 +183,7 @@
 				}}
 			>
 				{#if option.checked !== undefined}<span class="check" class:on={option.checked} aria-hidden="true">{option.checked ? '✓' : ''}</span>{/if}
-				{#if icon}{@render icon(option)}{:else if option.iconName}<Icon name={option.iconName} size={18} />{:else if option.icon}<span class="icon" aria-hidden="true">{option.icon}</span>{/if}
+				{#if icon}{@render icon(option)}{:else if option.iconName}<Icon name={option.iconName} size={18} />{:else if option.icon}<span class="icon option-icon" aria-hidden="true">{option.icon}</span>{/if}
 				<span class="label">{option.label}{#if option.checked}<span class="visually-hidden">, selected</span>{/if}{#if option.detail}<span class="detail">{option.detail}</span>{/if}</span>
 				{#if option.count !== undefined}<Count value={option.count} />{/if}
 			</a>
@@ -219,6 +219,13 @@
 </Menu>
 
 <style>
+	/* Emoji and marks such as "?" take the same room, so the labels line up. */
+	.option-icon {
+		flex: none;
+		min-width: 1.4em;
+		text-align: center;
+	}
+
 	:global(:root[data-menu-instant] .select-menu) {
 		transition: none !important;
 	}
