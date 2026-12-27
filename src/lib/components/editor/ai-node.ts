@@ -1,6 +1,6 @@
 import {
-	$applyNodeReplacement, $createRangeSelection, $getRoot, $getSelection, $isElementNode, $isRangeSelection, $isTextNode, $setSelection, ElementNode,
-	type BaseSelection, type DOMConversionMap, type LexicalNode, type NodeKey, type PointType, type RangeSelection, type SerializedElementNode, type Spread
+	$applyNodeReplacement, $createRangeSelection, $getRoot, $getSelection, $isElementNode, $isParagraphNode, $isRangeSelection, $isTextNode, $setSelection, ElementNode,
+	type BaseSelection, type DOMConversionMap, type LexicalNode, type NodeKey, type PointType, type RangeSelection, type SerializedElementNode, type Spread, type TextNode
 } from 'lexical';
 import type { TextMatchTransformer } from '@lexical/markdown';
 
@@ -79,6 +79,9 @@ export function joinAiRuns(markdown: string): string {
 	return markdown.replace(/(<ai(?:\s+by="[^"<>]*")?>)((?:(?!<\/?ai[\s>]).)*)<\/ai>\1/g, '$1$2');
 }
 
+/** Code is left alone: nobody is taken to have written it by hand. */
+const isWords = (node: TextNode) => node.getParent()?.getType() !== 'code' && !node.hasFormat('code');
+
 const runOf = (node: LexicalNode): AiNode | null => {
 	for (let parent = node.getParent(); parent; parent = parent.getParent()) if ($isAiNode(parent)) return parent;
 	return null;
@@ -112,21 +115,11 @@ function $join(ai: AiNode): void {
 function $selectedWords() {
 	const selection = $getSelection();
 	if (!$isRangeSelection(selection) || selection.isCollapsed()) return [];
-	return selection.extract().filter($isTextNode).filter(node => node.getParent()?.getType() !== 'code' && !node.hasFormat('code'));
+	return selection.extract().filter($isTextNode).filter(isWords);
 }
 
-/**
- * Says who wrote the selected words: an AI (`by` names which, or is empty for one not named), or
- * with `null` the writer, which takes the mark off.
- */
-export function $setAi(by: string | null): boolean {
-	const words = $selectedWords();
-	if (!words.length) return false;
-	for (const node of words) {
-		const run = runOf(node);
-		if (run && run.getBy() !== by && node.isAttached()) $liftOut(node);
-	}
-	if (by === null) return true;
+/** Puts words in runs of an AI's, those already in one aside. */
+function $markWords(words: TextNode[], by: string): void {
 	// A link selected whole goes into the run as a link, rather than getting a run inside it.
 	const chosen = new Set(words.map(node => node.getKey()));
 	const pieces: LexicalNode[] = [];
@@ -149,6 +142,21 @@ export function $setAi(by: string | null): boolean {
 		}
 	}
 	for (const ai of made) if (ai.isAttached()) $join(ai);
+}
+
+/**
+ * Says who wrote the selected words: an AI (`by` names which, or is empty for one not named), or
+ * with `null` the writer, which takes the mark off.
+ */
+export function $setAi(by: string | null): boolean {
+	const words = $selectedWords();
+	if (!words.length) return false;
+	for (const node of words) {
+		const run = runOf(node);
+		if (run && run.getBy() !== by && node.isAttached()) $liftOut(node);
+	}
+	if (by === null) return true;
+	$markWords(words, by);
 	return true;
 }
 
@@ -310,4 +318,38 @@ export function $caretAt(place: number): void {
 		if (place <= count + size) { node.select(place - count, place - count); return; }
 		count += size;
 	}
+}
+
+/**
+ * Reads a mark round whole blocks (`<ai by="Claude">` and `</ai>` on lines of their own), which
+ * the importer leaves as two paragraphs of text: the words between go in runs, and the two lines go.
+ */
+export function $readAiBlocks(): void {
+	let open: { line: LexicalNode; by: string; blocks: LexicalNode[] } | null = null;
+	for (const block of $getRoot().getChildren()) {
+		const text = $isParagraphNode(block) ? block.getTextContent().trim() : '';
+		const start = /^<ai(?:\s+by="([^"<>]*)")?>$/.exec(text);
+		if (start) open = { line: block, by: start[1] ?? '', blocks: [] };
+		else if (text === '</ai>' && open) {
+			for (const node of open.blocks) if ($isElementNode(node)) $markWords(node.getAllTextNodes().filter(isWords), open.by);
+			if (open.blocks.length) { open.line.remove(); block.remove(); }
+			open = null;
+		} else open?.blocks.push(block);
+	}
+}
+
+/**
+ * The runs that carry on the one before them, with none of the writer's words between: the later
+ * paragraphs and list items of one passage, which its first run's maker's mark stands for.
+ */
+export function $carriedOnRuns(): Set<NodeKey> {
+	const carried = new Set<NodeKey>();
+	let last: AiNode | null = null;
+	for (const text of $getRoot().getAllTextNodes()) {
+		if (!text.getTextContent().trim() || !isWords(text)) continue;
+		const run = runOf(text);
+		if (run && last && !run.is(last) && run.getBy() === last.getBy()) carried.add(run.getKey());
+		last = run;
+	}
+	return carried;
 }

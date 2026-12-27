@@ -10,7 +10,7 @@ import {
 	convertFromMarkdownString, convertToMarkdownString
 } from 'svelte-lexical';
 import { FIGURE, IMAGE, FigureNode } from '$lib/components/editor/figure-node';
-import { AI, AiNode, joinAiRuns } from '$lib/components/editor/ai-node';
+import { $readAiBlocks, AI, AiNode, joinAiRuns } from '$lib/components/editor/ai-node';
 import { QuoteBlockNode, quoteBlock } from '$lib/components/editor/quote-node';
 import { renderContent } from '$lib/utils/renderContent';
 
@@ -39,6 +39,7 @@ export const nodes = [HeadingNode, QuoteNode, QuoteBlockNode, ListNode, ListItem
 
 export function importMarkdown(markdown: string, list = transformersFor(markdown)): void {
 	convertFromMarkdownString(markdown.replace(/\r\n?/g, '\n'), list);
+	if (/<\/ai>/.test(markdown)) $readAiBlocks();
 }
 
 /** Where the caret is, as a top-level block and a place in its words, which outlives reading the Markdown again. */
@@ -122,7 +123,7 @@ export function joinEmphasisAroundLinks(markdown: string): string {
 export function exportMarkdown(state: EditorState, list = transformers): string {
 	const markdown = state.read(() => convertToMarkdownString(list));
 	// Lexical escapes underscores everywhere, which breaks bare URLs when the post is rendered.
-	return joinAiRuns(joinEmphasisAroundLinks(markdown)).replace(/https?:\/\/\S+/g, href => href.replace(/\\([_*~])/g, '$1'));
+	return joinAiBlocks(joinAiRuns(joinEmphasisAroundLinks(markdown)).replace(/https?:\/\/\S+/g, href => href.replace(/\\([_*~])/g, '$1')));
 }
 
 /** Markdown's blocks, parted by blank lines. A code fence is one block, blank lines and all. */
@@ -143,6 +144,49 @@ function blocksOf(markdown: string): string[] {
 	}
 	if (lines.length) blocks.push(lines.join('\n'));
 	return blocks;
+}
+
+const AI_RUN = /(<ai(?:\s+by="[^"<>]*")?>)([\s\S]*?)<\/ai>/g;
+/** What Markdown writes before a line's words: a list's mark, a heading's, a quote's. */
+const LINE_MARKS = /^\s*(?:(?:[-*+]|\d+[.)]|#{1,6}|>)\s*)*$/;
+
+/**
+ * Writes a passage of one AI's, over several paragraphs or list items, under one mark round all of
+ * them rather than one in each: `<ai by="Claude">`, the blocks, `</ai>`, blank lines between. Code
+ * and rules within it, which are nobody's words, don't break it. A single line keeps its mark in it.
+ */
+export function joinAiBlocks(markdown: string): string {
+	if ((markdown.match(/<ai[\s>]/g)?.length ?? 0) < 2) return markdown;
+	const out: string[] = [];
+	let passage: { mark: string; runs: number; blocks: { marked: string; bare: string; wordless: boolean }[] } | null = null;
+	const close = () => {
+		if (!passage) return;
+		const { mark, blocks } = passage;
+		const after: typeof blocks = [];
+		while (blocks[blocks.length - 1].wordless) after.unshift(blocks.pop()!);
+		if (passage.runs > 1) out.push(mark, ...blocks.map(block => block.bare), '</ai>');
+		else out.push(...blocks.map(block => block.marked));
+		out.push(...after.map(block => block.marked));
+		passage = null;
+	};
+	for (const block of blocksOf(markdown)) {
+		const wordless = /^ {0,3}(?:`{3,}|~{3,})/.test(block) || /^ {0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(block);
+		if (wordless) {
+			if (passage) passage.blocks.push({ marked: block, bare: block, wordless });
+			else out.push(block);
+			continue;
+		}
+		const marks: string[] = [];
+		const rest = block.replace(AI_RUN, (_, mark: string) => { marks.push(mark); return ''; });
+		const whole = marks.length > 0 && marks.every(mark => mark === marks[0]) && rest.split('\n').every(line => LINE_MARKS.test(line));
+		if (!whole || (passage && passage.mark !== marks[0])) close();
+		if (!whole) { out.push(block); continue; }
+		passage ??= { mark: marks[0], runs: 0, blocks: [] };
+		passage.runs += marks.length;
+		passage.blocks.push({ marked: block, bare: block.replace(AI_RUN, '$2'), wordless });
+	}
+	close();
+	return out.join('\n\n');
 }
 
 function exported(markdown: string, list: Transformer[]): string {
@@ -193,7 +237,8 @@ export function roundTrips(markdown: string): boolean {
 	const tidy = (value: string) => value.replace(/\r\n?/g, '\n').replace(/[ \t]+$/gm, '').trim();
 	try {
 		const list = transformersFor(markdown);
-		return tidy(keepSpelling(markdown, list)(exported(markdown, list))) === tidy(markdown);
+		// Marks on each paragraph of a passage are written back as one round it, which says the same.
+		return tidy(joinAiBlocks(keepSpelling(markdown, list)(exported(markdown, list)))) === tidy(joinAiBlocks(markdown));
 	} catch { return false; }
 }
 

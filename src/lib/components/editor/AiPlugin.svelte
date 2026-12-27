@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { COMMAND_PRIORITY_HIGH, CONTROLLED_TEXT_INSERTION_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, PASTE_COMMAND, mergeRegister } from 'lexical';
 	import { getEditor } from 'svelte-lexical';
-	import { $stepOutOfAi as stepOutOfAi, $typeIntoAi as typeIntoAi } from './ai-node';
+	import { $carriedOnRuns as carriedOnRuns, $stepOutOfAi as stepOutOfAi, $typeIntoAi as typeIntoAi } from './ai-node';
 
 	/**
 	 * Keeps typing out of words marked as an AI's: before anything is typed, composed, corrected or
@@ -39,7 +39,15 @@
 		document.addEventListener('selectionchange', caret);
 		return () => document.removeEventListener('selectionchange', caret);
 	});
+	// One maker's mark for a passage, however many paragraphs it runs over (app.css).
+	const passages = () => {
+		const carried = editor.getEditorState().read(carriedOnRuns);
+		const shown = new Set<Element | null>([...carried].map(key => editor.getElementByKey(key)));
+		for (const run of editor.getRootElement()?.querySelectorAll('ai') ?? []) run.toggleAttribute('data-carries-on', shown.has(run));
+	};
+	onMount(passages);
 	onMount(() => mergeRegister(
+		editor.registerUpdateListener(passages),
 		// Ahead of the editor's own handling, which may leave a plain keystroke to the browser.
 		editor.registerRootListener((root, previous) => {
 			for (const name of ['beforeinput', 'compositionstart']) {

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { fromHtml } from 'hast-util-from-html';
 import { AI_MODELS, aiLevel, aiDisclosure, aiDisclosureValue, aiLabel, aiModel, aiWarning, attributionParts, attributionStatement, attribution, attributionWithMarks, authorship, postAttribution, statedAttribution } from '../src/lib/authorship';
+import { providerModels } from '../src/lib/ai-models';
 import { AI_PROVIDERS, aiAuthor, aiProvider } from '../src/lib/ai-providers';
 import { asksAuthor } from '../src/lib/paste-author';
 import { renderContent } from '../src/lib/utils/renderContent';
@@ -293,4 +294,12 @@ test('a paste is asked about when it could be somebody else\'s words', () => {
 	// Copied out of the editor or a post: its marks come along.
 	expect(paste({ 'text/plain': 'A passage from this editor.', 'application/x-lexical-editor': '{}' })).toBe(false);
 	expect(paste({ 'text/plain': 'A passage already marked here.', 'text/html': '<p><ai by="Claude">A passage already marked here.</ai></p>' })).toBe(false);
+});
+
+test('the model list is each provider\'s, newest first, and a catalogue without one is refused', () => {
+	const of = (...models: [string, string][]) => ({ models: Object.fromEntries(models.map(([name, release_date], index) => [String(index), { name, release_date }])) });
+	const all = { anthropic: of(['Old', '2025-01-01'], ['New ', '2026-12-21'], ['New', '2026-12-20']), openai: of(['A', '2026']), google: of(['B', '2026']), 'inference-coop': of(['C', '2026']) };
+	expect(providerModels(all)[0]).toEqual({ name: 'Anthropic', models: ['New', 'Old'] });
+	expect(() => providerModels({ ...all, openai: of() })).toThrow();
+	expect(() => providerModels(null)).toThrow();
 });
