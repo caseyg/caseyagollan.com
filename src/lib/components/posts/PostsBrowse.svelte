@@ -62,8 +62,8 @@
 			</li>
 		{/if}
 		<li>
-			<!-- No figure here: "Stats" names no one thing to count, and the page it opens has them all. -->
-			<LinkTile href={STATS_CRUMB.href ?? '/posts/stats/'} label={STATS_CRUMB.label} icon={STATS_CRUMB.icon}>
+			<!-- No figure here: "Data" names no one thing to count, and the page it opens has them all. -->
+			<LinkTile href={STATS_CRUMB.href ?? '/posts/data/'} label={STATS_CRUMB.label} icon={STATS_CRUMB.icon}>
 				<SparkBars values={browse.months} />
 			</LinkTile>
 		</li>

@@ -1,4 +1,4 @@
-// What Casey's own posts say, year by year: the words behind the year layers of /posts/stats/.
+// What Casey's own posts say, year by year: the words behind the year layers of /posts/data/.
 // Worked out when the site is built, so the page carries a few dozen words a year, not the posts.
 //
 // "Casey's own" is meant strictly here. Words an AI wrote (a post stated as entirely an AI's, a run

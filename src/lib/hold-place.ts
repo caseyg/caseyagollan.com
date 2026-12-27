@@ -1,5 +1,5 @@
 // Holding a reader's place while what is on the page changes under them. Scrubbing between years on
-// /posts/stats/ redraws every section at a new height; left alone, the page jumps about. Instead the
+// /posts/data/ redraws every section at a new height; left alone, the page jumps about. Instead the
 // heading nearest the top is brought to rest at one line and kept there, whatever its section and
 // those above it now measure. Browsers differ on whether they hold a scroll position themselves
 // (Safari doesn't), so nothing here leaves it to them: the container sets `overflow-anchor: none`.

@@ -11,7 +11,7 @@
 </script>
 
 <!--
-	The bar that floats at the foot of the window over the Year section of /posts/stats/: drag, press
+	The bar that floats at the foot of the window over the Year section of /posts/data/: drag, press
 	along the line, or step with the arrows. Only years with posts are stops.
 -->
 <Story asChild name="A few years">

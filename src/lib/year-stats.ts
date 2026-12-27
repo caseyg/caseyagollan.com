@@ -1,4 +1,4 @@
-// The year layers of /posts/stats/: one year of Casey's own posts read several ways (its days, its
+// The year layers of /posts/data/: one year of Casey's own posts read several ways (its days, its
 // hours, how long the posts ran, against the year before, its words, its biggest day, its pictures).
 // Pure and client-safe, worked out from the same small entries as the rest of the page.
 

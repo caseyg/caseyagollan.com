@@ -187,5 +187,5 @@ export function facetMenu(entries: FacetEntry[], tagNames: Record<string, string
 		group: 'Year'
 	}));
 
-	return [{ value: 'all', label: 'All posts', href: '/posts/', icon: '📡' }, { value: 'list', label: 'List', href: '/posts/list/', icon: '📋' }, { value: 'stats', label: 'Stats', href: '/posts/stats/', icon: '📊' }, ...typeOptions, ...tagOptions, ...lensOptions('Lenses'), ...yearOptions];
+	return [{ value: 'all', label: 'All posts', href: '/posts/', icon: '📡' }, { value: 'list', label: 'List', href: '/posts/list/', icon: '📋' }, { value: 'stats', label: 'Data', href: '/posts/data/', icon: '📊' }, ...typeOptions, ...tagOptions, ...lensOptions('Lenses'), ...yearOptions];
 }
