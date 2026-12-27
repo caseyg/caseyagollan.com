@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { Chip, Heading, Prose } from '$lib/components/ui';
 	import type { SeriesProgress as Progress } from '$lib/tag-outline';
 	import SeriesProgress from './SeriesProgress.svelte';
@@ -24,9 +25,11 @@
 		children?: TagChild[];
 		/** The progress of the series this tag's page holds. */
 		series?: Progress;
+		/** The owner's controls, after the tags under it. */
+		actions?: Snippet;
 	}
 
-	let { name, description = '', children = [], series }: Props = $props();
+	let { name, description = '', children = [], series, actions }: Props = $props();
 	const serial = $derived(children.filter((child) => child.series));
 	const plain = $derived(children.filter((child) => !child.series));
 </script>
@@ -58,6 +61,7 @@
 	{/snippet}
 	{#if serial.length}{@render chips(serial, `Series under #${name}`)}{/if}
 	{#if plain.length}{@render chips(plain, `Tags under #${name}`)}{/if}
+	{#if actions}<div class="tag-actions">{@render actions()}</div>{/if}
 </div>
 
 <style>
@@ -92,6 +96,11 @@
 		margin-inline-start: var(--space-1);
 		color: var(--text-muted);
 		font-variant-numeric: tabular-nums;
+	}
+
+	.tag-actions {
+		display: flex;
+		gap: var(--space-2);
 	}
 
 	.tag-children {

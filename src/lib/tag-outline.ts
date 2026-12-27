@@ -196,6 +196,8 @@ export interface SeriesPlace {
 	count: number;
 	previous?: { title: string; href: string };
 	next?: { title: string; href: string };
+	/** The whole outline, for showing the series beside the post. */
+	lines: OutlineLine[];
 }
 
 /**
@@ -214,7 +216,8 @@ export function seriesPlace(tag: string, lines: OutlineLine[], path: string): Se
 		place: pieces.indexOf(posts[at]) + 1,
 		count: pieces.length,
 		...(posts[at - 1] ? { previous: link(posts[at - 1]) } : {}),
-		...(posts[at + 1] ? { next: link(posts[at + 1]) } : {})
+		...(posts[at + 1] ? { next: link(posts[at + 1]) } : {}),
+		lines
 	};
 }
 

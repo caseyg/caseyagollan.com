@@ -114,7 +114,7 @@ describe('series places', () => {
 	];
 
 	test('previous and next skip drafts and tag pages; the place counts drafts', () => {
-		expect(seriesPlace('Essays', lines, '/c')).toEqual({ tag: 'Essays', href: '/tags/essays/', place: 3, count: 4, previous: { title: 'A', href: '/a/' }, next: { title: 'D', href: '/d/' } });
+		expect(seriesPlace('Essays', lines, '/c')).toEqual({ tag: 'Essays', href: '/tags/essays/', place: 3, count: 4, previous: { title: 'A', href: '/a/' }, next: { title: 'D', href: '/d/' }, lines });
 		expect(seriesPlace('Essays', lines, '/a/')).toMatchObject({ place: 1, next: { href: '/c/' } });
 		expect(seriesPlace('Essays', lines, '/a/')?.previous).toBeUndefined();
 		expect(seriesPlace('Essays', lines, '/elsewhere/')).toBeUndefined();
