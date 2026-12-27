@@ -1,35 +1,21 @@
 import type { RequestHandler } from './$types';
-import { getAllPosts, tagsWithPages } from '$lib/posts';
-import { cleanOutline, draftRef, hideDraft, outlineFor, outlinesHold, refFromHillKey, sameRef, showDraft, withOutline } from '$lib/tag-outline';
-import { tagKey, tagName, tagSpeller } from '$lib/tag-tree';
+import { getAllPosts } from '$lib/posts';
+import { cleanOutline, hideDraft, outlinesHold, refFromHillKey, sameRef, setOutline, showDraft } from '$lib/tag-outline';
+import { tagName, tagSpeller } from '$lib/tag-tree';
 import { TAG_TREE } from '$lib/data/tag-tree';
-import { changeTagOutlines, ownerOutline, readTagOutlines } from '$lib/server/tag-outline';
-import { bundledDraftPaths } from '$lib/server/bundled-drafts';
+import { changeTagOutlines, ownerSeries, readTagOutlines } from '$lib/server/tag-outline';
+import { allDrafts, linkedTags } from '$lib/server/series-save';
 import { ProtocolError } from '$lib/server/publishing/auth';
-import { draftStore } from '$lib/server/publishing/composer-route';
 import { publishingConfig } from '$lib/server/publishing/config';
-import { readPostingSettings } from '$lib/server/publishing/posting-settings';
-import { listContentDrafts } from '$lib/server/publishing/content-drafts';
 import { editorSession, validateEditorSubmission } from '$lib/server/publishing/syndication-editor';
 
 export const prerender = false;
 
 const PRIVATE = { 'cache-control': 'no-store', vary: 'Cookie' };
 
-/** Every draft kept anywhere, for the owner: the drafts hub or repository, and the content repository. */
-async function allDrafts(env: App.Platform['env'] | undefined) {
-	const config = publishingConfig(env);
-	const store = draftStore(env);
-	const [composer, content] = await Promise.all([
-		store ? store.list().catch(() => []) : Promise.resolve([]),
-		config ? listContentDrafts(config, fetch, bundledDraftPaths()).then(({ drafts }) => drafts, () => []) : Promise.resolve([])
-	]);
-	return { composer, content };
-}
-
 /**
  * The owner's view of outlines, read fresh from the content repository. `?tag=` gives that tag's
- * outline with drafts' current titles and what could go on it; `?key=` (a hill chart key, as the
+ * outline with drafts' current titles and all a line can link; `?key=` (a hill chart key, as the
  * draft editors know their draft) says whether that draft is on any tag's page. Visitors get 401:
  * the outlines they see are on the pages themselves.
  */
@@ -46,13 +32,9 @@ export const GET: RequestHandler = async ({ request, url, platform }) => {
 	}
 	const tag = tagName(url.searchParams.get('tag'));
 	if (!tag) return Response.json({ error: 'Name a tag.' }, { status: 400, headers: PRIVATE });
-	const entries = outlineFor(outlines, tag, tagSpeller(TAG_TREE));
 	const posts = await getAllPosts();
-	const { composer, content } = await allDrafts(env);
-	const series = outlines.map((outline) => outline.tag);
-	const tags = new Set([...tagsWithPages(posts), ...TAG_TREE.tags.map((one) => tagKey(one.name)), ...series.map(tagKey)]);
-	const { lines, candidates, others } = ownerOutline(tag, entries, posts, composer, content, tags, outlines);
-	return Response.json({ csrf: session.csrf, canSave: !!config, lines, candidates, others }, { headers: PRIVATE });
+	const { series, pool } = ownerSeries(posts, await allDrafts(env), linkedTags(posts, outlines), outlines, tag);
+	return Response.json({ csrf: session.csrf, canSave: !!config, lines: series[0].lines, pool }, { headers: PRIVATE });
 };
 
 /**
@@ -74,18 +56,6 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 	if (!config) return Response.json({ error: 'Outlines can’t be saved here.' }, { status: 503, headers: PRIVATE });
 	const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
 	try {
-		// A line typed into the outline becomes a new article draft carrying the series' tag; the page puts it on the outline.
-		if (body.action === 'new') {
-			const tag = tagName(body.tag);
-			const title = typeof body.title === 'string' ? body.title.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
-			const store = draftStore(env);
-			if (!tag || !title) return Response.json({ error: 'Name the draft.' }, { status: 400, headers: PRIVATE });
-			if (!store) return Response.json({ error: 'Drafts can’t be saved here.' }, { status: 503, headers: PRIVATE });
-			const { format } = await readPostingSettings(env?.PUBLISHING_STATE);
-			const saved = await store.save('article', { name: title, category: tagSpeller(TAG_TREE)(tag), format });
-			const ref = draftRef(saved.id);
-			return Response.json({ candidate: { ref, title, href: `/new/article/?draft=${encodeURIComponent(saved.id)}`, draft: true } }, { headers: PRIVATE });
-		}
 		if (body.action === 'show' || body.action === 'hide') {
 			const ref = refFromHillKey(typeof body.key === 'string' ? body.key : '');
 			if (!ref) return Response.json({ error: 'That isn’t a draft.' }, { status: 400, headers: PRIVATE });
@@ -106,8 +76,7 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 		const spell = tagSpeller(TAG_TREE);
 		const { commit } = await changeTagOutlines(
 			config,
-			// The outline is kept under the tag as it is spelled now; one under an old spelling is replaced.
-			(outlines) => withOutline(outlines.filter((outline) => tagKey(outline.tag) === tagKey(spell(tag)) || tagKey(spell(outline.tag)) !== tagKey(spell(tag))), spell(tag), entries),
+			(outlines) => setOutline(outlines, tag, entries, spell),
 			`Reorder #${tag}`
 		);
 		return Response.json({ entries, commit }, { headers: PRIVATE });

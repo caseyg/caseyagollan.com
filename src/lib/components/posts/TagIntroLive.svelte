@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import TagIntro, { type TagChild } from './TagIntro.svelte';
-	import TagSeriesEditor from './TagSeriesEditor.svelte';
+	import SeriesOutliner from './SeriesOutliner.svelte';
 	import { Button, Disclosure, Notice, Row, RowList, Switch, TagsField, TextField } from '$lib/components/ui';
 	import { ownerSignedIn } from '$lib/owner';
 	import { tagKey, type TagUse } from '$lib/tag-tree';
 	import { TagPageEdit } from '$lib/tag-page-edit.svelte';
-	import type { OutlineCandidate, OutlineLine, SeriesProgress } from '$lib/tag-outline';
+	import { draftRef, type OutlineCandidate, type OutlineLine, type SeriesProgress } from '$lib/tag-outline';
+	import { savedEntries, withDrafts } from '$lib/series-outliner/rows';
 
 	interface Props {
 		/** The tag as the site was built with it. */
@@ -27,13 +28,11 @@
 		demoTags?: string[];
 		/** The tag it sits under, for the stand-in owner. */
 		demoParent?: string;
-		/** What the stand-in owner can put on the outline. */
-		demoCandidates?: OutlineCandidate[];
-		/** What the stand-in owner can find to link as related. */
-		demoOthers?: OutlineCandidate[];
+		/** What the stand-in owner's outline can link. */
+		demoPool?: OutlineCandidate[];
 	}
 
-	let { name: builtName, description: builtDescription = '', children: builtChildren = [], series, lines: builtLines = [], edit = new TagPageEdit(), demo: demoProp = false, demoTags = [], demoParent, demoCandidates = [], demoOthers = [] }: Props = $props();
+	let { name: builtName, description: builtDescription = '', children: builtChildren = [], series, lines: builtLines = [], edit = new TagPageEdit(), demo: demoProp = false, demoTags = [], demoParent, demoPool = [] }: Props = $props();
 	let demo = $state(false);
 
 	/** The tag as the owner's GET answers it: Markdown, where it sits, what sits under it. */
@@ -69,8 +68,8 @@
 	let csrf = '';
 	let uses = $state<Record<string, TagUse>>({});
 	let suggestions = $state<string[]>([]);
-	let candidates = $state<OutlineCandidate[]>([]);
-	let others = $state<OutlineCandidate[]>([]);
+	let pool = $state.raw<OutlineCandidate[]>([]);
+	let outliner = $state<SeriesOutliner>();
 	let before = $state<Owned | null>(null);
 	let outlineBefore = $state<OutlineLine[]>([]);
 	let shown = $state<Shown | null>(null);
@@ -82,7 +81,9 @@
 	let hidden = $state(false);
 	let under = $state<string[]>([]);
 	let subtags = $state<string[]>([]);
-	let outline = $state<OutlineLine[]>([]);
+	let outline = $state.raw<OutlineLine[]>([]);
+	/** The outline as the form opened with it, which its editor starts from. */
+	let start = $state.raw<OutlineLine[]>([]);
 
 	const key = $derived(tagKey(builtName));
 	const savedKey = $derived(`tag-saved:${key}`);
@@ -153,19 +154,17 @@
 		}
 	}
 
-	/** The owner's copy of its outline: drafts' current titles, and what could go on it. */
+	/** The owner's copy of its outline: drafts' current titles, and all a line can link. */
 	async function loadOutline(): Promise<OutlineLine[] | null> {
 		if (demo) {
-			candidates = demoCandidates;
-			others = demoOthers;
+			pool = demoPool;
 			return edit.outline ?? builtLines;
 		}
 		try {
 			const response = await fetch(`/api/tags/outline?tag=${encodeURIComponent(builtName)}`, { credentials: 'same-origin', cache: 'no-store' });
 			if (!response.ok) return null;
-			const answer = (await response.json()) as { lines: OutlineLine[]; candidates: OutlineCandidate[]; others?: OutlineCandidate[] };
-			candidates = answer.candidates;
-			others = answer.others ?? [];
+			const answer = (await response.json()) as { lines: OutlineLine[]; pool: OutlineCandidate[] };
+			pool = answer.pool;
 			return answer.lines;
 		} catch {
 			return null;
@@ -189,14 +188,13 @@
 		hidden = unsaved?.hidden ?? tag.hidden;
 		under = unsaved?.under ?? (tag.parent ? [tag.parent] : []);
 		subtags = unsaved?.subtags ?? tag.children;
-		outline = unsaved?.outline ?? list;
+		start = outline = unsaved?.outline ?? list;
 		// Where it sits and hiding are set once and seldom again: folded unless they say something.
 		more = hidden || under.length > 0;
 		edit.editing = true;
 	}
 
 	const same = (a: string[], b: string[]) => a.length === b.length && a.every((one, i) => one === b[i]);
-	const entries = (lines: OutlineLine[]) => lines.map((line) => ({ ref: line.ref, title: line.title, depth: line.depth, ...(line.related ? { related: true } : {}) }));
 
 	/** What Done would send: only what differs from the tag and outline as they were read. */
 	const change = $derived.by(() => {
@@ -208,7 +206,7 @@
 		if (hidden !== before.hidden) result.hidden = hidden;
 		if (parent !== before.parent) result.parent = parent;
 		if (!same(subtags, before.children)) result.children = subtags;
-		if (JSON.stringify(entries(outline)) !== JSON.stringify(entries(outlineBefore))) result.outline = entries(outline);
+		if (JSON.stringify(savedEntries(outline)) !== JSON.stringify(savedEntries(outlineBefore))) result.outline = savedEntries(outline);
 		return result;
 	});
 	const changed = $derived(Object.keys(change).length > 0);
@@ -233,17 +231,19 @@
 		if (!before || saving) return;
 		if (!changed) return close();
 		failure = '';
-		const lines = $state.snapshot(outline) as OutlineLine[];
 		if (demo) {
 			before = { name: (change.name as string) ?? before.name, description: description.trim(), hidden, parent: under.at(-1) ?? null, children: [...subtags] };
 			shown = { name: before.name, html: before.description ? `<p>${escape(before.description).replace(/\n\n+/g, '</p><p>').replace(/\n/g, '<br>')}</p>` : '', children: before.children };
-			edit.outline = lines;
+			edit.outline = withDrafts(outline, outline.filter((line) => !line.ref).map((line) => ({ ref: draftRef(`demo-${line.title.replace(/[^\w-]+/g, '-')}`), title: line.title, draft: true })));
 			return close();
 		}
 		saving = true;
 		try {
 			const response = await fetch('/api/tags', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: JSON.stringify({ action: 'tag', tag: before.name, ...change }) });
-			const answer = (await response.json().catch(() => ({}))) as { error?: string; tag?: { name: string; html: string } | null };
+			const answer = (await response.json().catch(() => ({}))) as { error?: string; tag?: { name: string; html: string } | null; made?: OutlineCandidate[] };
+			// Words that are drafts now are linked, whether or not the rest was saved.
+			const lines = withDrafts(outline, answer.made ?? []);
+			if (!response.ok) outliner?.link(answer.made ?? []);
 			if (!response.ok) throw new Error(answer.error ?? 'The tag wasn’t saved. Try again in a moment.');
 			const now = answer.tag ?? { name: name.trim() || before.name, html: shown?.html ?? builtDescription };
 			shown = { name: now.name, html: now.html, children: [...subtags] };
@@ -261,19 +261,6 @@
 		}
 	}
 
-	/** A new draft carrying the tag, from a title typed into the outline. */
-	async function create(title: string): Promise<OutlineCandidate | string> {
-		if (demo) return { ref: `draft:demo-${Date.now()}`, title, draft: true };
-		try {
-			const response = await fetch('/api/tags/outline', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: JSON.stringify({ action: 'new', tag: builtName, title }) });
-			const answer = (await response.json().catch(() => ({}))) as { error?: string; candidate?: OutlineCandidate };
-			if (!response.ok || !answer.candidate) return answer.error ?? 'The draft wasn’t started. Try again in a moment.';
-			return answer.candidate;
-		} catch {
-			return 'The draft wasn’t started. Try again in a moment.';
-		}
-	}
-
 	/** The tags under it as saved here: the built chip where there is one, else a link when it has posts. */
 	const children = $derived.by((): TagChild[] => {
 		if (!shown) return builtChildren;
@@ -286,10 +273,10 @@
 	});
 
 	function onkeydown(event: KeyboardEvent) {
-		if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !saving) {
+		if ((event.key === 'Enter' || event.key.toLowerCase() === 's') && (event.metaKey || event.ctrlKey) && !saving) {
 			event.preventDefault();
 			void done();
-		} else if (event.key === 'Escape' && !saving && !(event.target as HTMLElement | null)?.closest('[role="combobox"], [role="listbox"], [role="tree"]')) close();
+		} else if (event.key === 'Escape' && !saving && !(event.target as HTMLElement | null)?.closest('[role="combobox"], [role="listbox"], [role="textbox"]')) close();
 	}
 </script>
 
@@ -302,7 +289,7 @@
 		<TextField label="Name" hideLabel placeholder="Name" bind:value={name} autocapitalize="off" autocomplete="off" spellcheck={false} />
 		<TextField label="Description" hideLabel placeholder="Description" multiline bind:value={description} />
 		<TagsField label="Subtags" placeholder="Subtags" icon="hash" bind:value={subtags} suggestions={suggestions.filter((tag) => tagKey(tag) !== tagKey(name))} />
-		<TagSeriesEditor lines={outline} {candidates} {others} label="Outline of #{name || builtName}" onlines={(next) => (outline = next)} oncreate={create} />
+		<SeriesOutliner bind:this={outliner} lines={start} {pool} tag={before?.name ?? builtName} label="Outline of #{name || builtName}" onlines={(next) => (outline = next)} />
 		<Disclosure bind:open={more}>
 			{#snippet summary()}More{/snippet}
 			<RowList label="Where #{name || builtName} sits" flush>

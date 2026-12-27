@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { arrangeSeries, cleanSeriesPlaces, renameInPlaces, withPlaces } from '../src/lib/series-places';
+import { arrangeSeries, cleanSeriesPlaces, placesInOrder, renameInPlaces, withPlaces } from '../src/lib/series-places';
 import { commitTagTree } from '../src/lib/server/tag-tree';
 import { cleanTagTree, renameTag, treeToSave } from '../src/lib/tag-tree';
 import { parseTagTreeFile, tagTreeFile } from '../src/lib/tag-tree-file';
@@ -23,6 +23,10 @@ describe('series places', () => {
 		expect(withPlaces(places, { shown: ['b'], more: ['a'], hidden: [] })).toEqual({ shown: ['b', 'c'], more: ['a'], hidden: ['d'] });
 	});
 
+	test('in an order, each stays shown, folded or hidden as it was, and a new one is shown', () => {
+		expect(placesInOrder(places, ['d', 'b', 'a', 'new', 'c'])).toEqual({ shown: ['a', 'new', 'c'], more: ['b'], hidden: ['d'] });
+		expect(placesInOrder(undefined, ['b', 'a'])).toEqual({ shown: ['b', 'a'], more: [], hidden: [] });
+	});
 	test('follow a rename, and a merge takes the place of the one kept', () => {
 		expect(renameInPlaces(places, 'a', 'z')).toEqual({ ...places, shown: ['c', 'z'] });
 		expect(renameInPlaces(places, 'a', 'b')).toEqual({ ...places, shown: ['c'] });

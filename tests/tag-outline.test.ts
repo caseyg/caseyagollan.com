@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { cleanOutline, inSeries, seriesHref, sharedRefs, hideDraft, seriesHillItems, showOutlinedDrafts, progressWords, seriesPlace, seriesProgress, outlineFor, outlineLines, outlineRef, outlinesHold, refFromHillKey, removeEntry, replaceRef, showDraft, withOutline, type TagOutline } from '../src/lib/tag-outline';
+import { cleanOutline, cleanWrittenOutline, inSeries, seriesHref, sharedRefs, hideDraft, seriesHillItems, showOutlinedDrafts, progressWords, seriesPlace, seriesProgress, outlineFor, outlineLines, outlineRef, outlinesHold, refFromHillKey, removeEntry, replaceRef, setOutline, showDraft, withOutline, type TagOutline } from '../src/lib/tag-outline';
 import { parseTagOutlinesFile, readTagOutlinesFile, tagOutlinesFile } from '../src/lib/tag-outline-file';
 import { seriesLineNote } from '../src/lib/series-hill';
 
@@ -59,6 +59,15 @@ describe('outline rules', () => {
 		]);
 	});
 
+	test('an outline being saved can hold words that aren’t a draft yet, each once', () => {
+		const rows = [{ title: ' An  idea ', depth: 0 }, { ref: '', title: 'an idea', depth: 0 }, { ref: 'https://elsewhere.example/', title: 'Away', depth: 0 }, { ref: '/a/', title: 'An idea', depth: 3 }];
+		expect(cleanWrittenOutline(rows)).toEqual([{ ref: '', title: 'An idea', depth: 0 }, { ref: '/a/', title: 'An idea', depth: 1 }]);
+		expect(cleanOutline(rows)).toEqual([{ ref: '/a/', title: 'An idea', depth: 0 }]);
+	});
+	test('an outline set under a renamed tag takes the place of the one under its old name', () => {
+		const entries = [{ ref: '/b/', title: 'B', depth: 0 }];
+		expect(setOutline([{ tag: 'old', entries: [{ ref: '/a/', title: 'A', depth: 0 }] }], 'New', entries, (name) => (name.toLowerCase() === 'old' ? 'New' : name))).toEqual([{ tag: 'New', entries }]);
+	});
 	test('removing a line moves its children up a level', () => {
 		const entries = [
 			{ ref: '/a/', title: 'A', depth: 0 },

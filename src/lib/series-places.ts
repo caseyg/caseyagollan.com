@@ -49,6 +49,13 @@ export function withPlaces(before: SeriesPlaces | undefined, arranged: SeriesPla
 	return { shown: list('shown'), more: list('more'), hidden: list('hidden') };
 }
 
+/** The places with the series in the order given, each still shown, behind "Show more" or hidden as it was. One with no place yet is shown. */
+export function placesInOrder(places: SeriesPlaces | undefined, order: readonly string[]): SeriesPlaces {
+	const placed = new Map(SERIES_PLACINGS.flatMap((placing) => (places?.[placing] ?? []).map((key) => [key, placing] as const)));
+	const list = (placing: SeriesPlacing) => order.filter((key) => (placed.get(key) ?? 'shown') === placing);
+	return withPlaces(places, { shown: list('shown'), more: list('more'), hidden: list('hidden') });
+}
+
 /** The places with a tag renamed; merged into a series that has a place, it takes that one's. */
 export function renameInPlaces(places: SeriesPlaces | undefined, from: string, to: string): SeriesPlaces | undefined {
 	if (!places) return;

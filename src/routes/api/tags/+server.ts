@@ -1,6 +1,8 @@
 import type { RequestHandler } from './$types';
-import { cleanTagChange, cleanTagTree, editTag, tagChildren, tagSpeller, tagEntry, tagKey, tagParent, withEveryTag } from '$lib/tag-tree';
-import { cleanOutline, withOutline } from '$lib/tag-outline';
+import { cleanTagChange, cleanTagTree, editTag, tagChildren, tagSpeller, tagEntry, tagKey, tagName, tagParent, withEveryTag } from '$lib/tag-tree';
+import { cleanWrittenOutline, setOutline, type OutlineCandidate } from '$lib/tag-outline';
+import { placesInOrder } from '$lib/series-places';
+import { draftSeries } from '$lib/server/series-save';
 import { tagOutlinesChange } from '$lib/server/tag-outline';
 import { commitTagTree, ownerDraftTags, readTagTree, tagUses, type TaggedFile } from '$lib/server/tag-tree';
 import { composerContext } from '$lib/server/publishing/composer-route';
@@ -18,11 +20,6 @@ export const prerender = false;
 
 const PRIVATE = { 'cache-control': 'no-store' };
 
-/**
- * Saves how the tags are organized: owner only, with the session's CSRF token. The tree is
- * committed to the content repository as `pages/tags/tags.md`, and the rebuild that follows
- * carries it to every page.
- */
 /**
  * How many posts and drafts carry each tag, drafts kept anywhere counted, for the signed-in owner's
  * view of the prerendered tag pages. Visitors get 401: whose drafts carry what stays the owner's.
@@ -52,6 +49,13 @@ export const GET: RequestHandler = async ({ request, url, platform }) => {
 	);
 };
 
+/**
+ * Saves how the tags are organized: owner only, with the session's CSRF token. The tree is
+ * committed to the content repository as `pages/tags/tags.md`, and the rebuild that follows
+ * carries it to every page. `{ action: 'tag', tag, … }` changes one tag and its outline;
+ * `{ action: 'series', series: [{ tag, entries }], order }` the outlines given and the order series
+ * are listed in. Outline lines with no `ref` become article drafts first. Each is one commit.
+ */
 export const POST: RequestHandler = async ({ request, platform }) => {
 	const env = platform?.env;
 	const session = await editorSession(request, env ?? {}).catch(() => null);
@@ -70,29 +74,48 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 	const change = (body as Record<string, unknown>).action === 'tag' ? cleanTagChange(body) : null;
 	if ((body as Record<string, unknown>).action === 'tag' && !change) return Response.json({ error: 'Name a tag.' }, { status: 400, headers: PRIVATE });
 	// With `outline`, the tag's outline is saved too, in the same commit: one save and one rebuild for all its page changes.
-	const entries = change && 'outline' in body ? cleanOutline((body as Record<string, unknown>).outline) : null;
+	const outline = change && 'outline' in body ? cleanWrittenOutline((body as Record<string, unknown>).outline) : null;
+	// What lines of words became. Sent back even when the save fails after, so the editor links them rather than asking again.
+	let made: OutlineCandidate[] = [];
 	try {
+		if ((body as Record<string, unknown>).action === 'series') {
+			const { series, order } = body as Record<string, unknown>;
+			const given = (Array.isArray(series) ? series.slice(0, 500) : []).flatMap((one) => {
+				const tag = tagName((one as Record<string, unknown> | null)?.tag);
+				return tag ? [{ tag, entries: cleanWrittenOutline((one as Record<string, unknown>).entries) }] : [];
+			});
+			const before = await readTagTree(config);
+			const spell = tagSpeller(before);
+			const drafted = await draftSeries(env, given.map((one) => ({ ...one, tag: spell(one.tag) })));
+			made = drafted.made;
+			const file = await tagOutlinesChange(config, (outlines) => drafted.series.reduce((next, one) => setOutline(next, one.tag, one.entries, spell), outlines));
+			const keys = Array.isArray(order) ? [...new Set(order.map((one) => tagKey(spell(tagName(one)))).filter(Boolean))] : null;
+			const commit = await commitTagTree(config, keys ? { ...before, series: placesInOrder(before.series, keys) } : before, [], undefined, file ? [file] : []);
+			return Response.json({ made, commit: commit?.commit ?? null }, { headers: PRIVATE });
+		}
 		// Only a change to the tag itself writes it into the tree: an outline alone leaves a tag kept out of the file where it is.
 		const before = change ? await readTagTree(config) : null;
 		const tree = change && before ? (Object.keys(change).length > 1 ? editTag(before, change) : before) : cleanTagTree(body);
 		const also: { path: string; content: string }[] = [];
-		if (change && entries) {
-			// Kept under the tag as it is spelled after this save; one under a spelling it had before is replaced.
+		if (change && outline) {
+			// Kept under the tag as it is spelled after this save.
 			const spell = tagSpeller(tree);
 			const now = spell(change.name ?? change.tag);
-			const file = await tagOutlinesChange(config, (outlines) => withOutline(outlines.filter((outline) => tagKey(outline.tag) === tagKey(now) || tagKey(spell(outline.tag)) !== tagKey(now)), now, entries));
+			const drafted = await draftSeries(env, [{ tag: now, entries: outline }]);
+			made = drafted.made;
+			const file = await tagOutlinesChange(config, (outlines) => setOutline(outlines, now, drafted.series[0].entries, spell));
 			if (file) also.push(file);
 		}
 		const commit = await commitTagTree(config, tree, await taggedFiles(), undefined, also);
 		if (change) {
 			// The tag as saved, its description rendered, for its page to show before the rebuild.
 			const entry = tagEntry(tree, tagKey(change.name ?? change.tag));
-			return Response.json({ ...(entries ? { entries } : {}), tag: entry ? { name: entry.name, html: entry.description ? renderContent(entry.description, 'markdown') : '' } : null, commit: commit?.commit ?? null, posts: commit?.posts ?? 0 }, { headers: PRIVATE });
+			return Response.json({ made, tag: entry ? { name: entry.name, html: entry.description ? renderContent(entry.description, 'markdown') : '' } : null, commit: commit?.commit ?? null, posts: commit?.posts ?? 0 }, { headers: PRIVATE });
 		}
 		return Response.json({ tree, commit: commit?.commit ?? null, posts: commit?.posts ?? 0 }, { headers: PRIVATE });
 	} catch (cause) {
 		console.error('Tag file commit error:', cause);
-		return Response.json({ error: 'The tags weren’t saved. Try again in a moment.' }, { status: 502, headers: PRIVATE });
+		return Response.json({ error: 'The tags weren’t saved. Try again in a moment.', made }, { status: 502, headers: PRIVATE });
 	}
 };
 

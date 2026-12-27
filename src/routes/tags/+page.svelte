@@ -47,7 +47,11 @@
 	<meta property="og:type" content="website" />
 </svelte:head>
 
-{#snippet edit()}<Button size="sm" icon="pencil" href="/tags/edit{page.url.searchParams.get('owner') === 'demo' ? '?owner=demo' : ''}">Edit</Button>{/snippet}
+{#snippet edit()}
+	{@const demo = page.url.searchParams.get('owner') === 'demo' ? '?owner=demo' : ''}
+	<Button size="sm" icon="list-ordered" href="/tags/edit/series{demo}">Edit series</Button>
+	<Button size="sm" icon="pencil" href="/tags/edit{demo}">Edit tags</Button>
+{/snippet}
 
 <Nav currentPage="posts" />
 
