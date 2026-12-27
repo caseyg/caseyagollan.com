@@ -81,14 +81,15 @@
 	const instance = () => (filterPane as HTMLElement & { instance?: SearchInstance | null }).instance ?? undefined;
 	/**
 	 * Pagefind wants every ticked value of a filter at once, and a page has one type, one year and one
-	 * author, so two ticked years found nothing. The search itself is asked for any of them; the pane
-	 * still sees the plain lists it ticks its boxes from.
+	 * author, so two ticked years found nothing. For those the search itself is asked for any of them
+	 * (tags still narrow); the pane still sees the plain lists it ticks its boxes from.
 	 */
+	const ONE_EACH = ['Type', 'Year', 'Author'];
 	function anyOfTicked() {
 		const found = instance();
 		if (!found) return;
 		const search = found.__search__.bind(found);
-		found.__search__ = (term, filters) => search(term, Object.fromEntries(Object.entries(filters ?? {}).map(([name, values]) => [name, Array.isArray(values) && values.length > 1 ? { any: values } : values])));
+		found.__search__ = (term, filters) => search(term, Object.fromEntries(Object.entries(filters ?? {}).map(([name, values]) => [name, ONE_EACH.includes(name) && Array.isArray(values) && values.length > 1 ? { any: values } : values])));
 	}
 
 	/**
