@@ -223,6 +223,7 @@ export function convertPost(id: string, { page, wordpress, jekyll, media }: Sour
 			folder = 'bookmarks';
 			const anchor = rest.find(node => node.type === 'element' && node.tagName === 'a') as Element | undefined;
 			bookmarkOf = String(anchor?.properties?.href ?? '').trim() || undefined;
+			try { if (bookmarkOf && !new URL(bookmarkOf).hostname) bookmarkOf = undefined; } catch { bookmarkOf = undefined; }
 			title = anchor ? textOf(anchor).replace(/\s+/g, ' ').trim() || undefined : undefined;
 			// The export drops the commentary under a link; the 2017 copy kept it.
 			const commentary = jekyll ? jekyll.body.replace(/^\s*<a\b[^>]*>[\s\S]*?<\/a>\s*(<br\s*\/?>)?/i, '').trim() : '';
@@ -300,6 +301,20 @@ export function ownPageLink(href: string, tags: Set<string>): string | undefined
 	const search = path.match(/^\/search\/(.+)$/)?.[1];
 	if (search) return `/?q=${encodeURIComponent(read(search))}`;
 	return undefined;
+}
+
+/** A link whose address can't be read (Tumblr left some as just `http://`) stops the site's build:
+ * such a link keeps its words and loses its address, and such a picture is dropped. */
+export function dropBrokenLinks(html: string): string {
+	const broken = (href: string) => {
+		const value = href.replace(/&amp;/g, '&').trim();
+		if (!/^[a-z][a-z0-9+.-]*:/i.test(value)) return false; // relative, #, mailto handled below
+		if (/^(mailto|tel):/i.test(value)) return false;
+		try { return !new URL(value).hostname; } catch { return true; }
+	};
+	return html
+		.replace(/<a\b[^>]*\bhref="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, (whole, href, words) => broken(href) ? words : whole)
+		.replace(/<img\b[^>]*\bsrc="([^"]*)"[^>]*>/gi, (whole, src) => broken(src) || !src.trim() ? '' : whole);
 }
 
 /** The body as Markdown where it renders the same, else as HTML. */
