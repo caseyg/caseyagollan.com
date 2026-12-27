@@ -207,6 +207,80 @@ export function setTagHidden(tree: TagTree, key: string, hidden: boolean): TagTr
 /** Lower-case keys of hidden tags, as a set for quick checks. */
 export const hiddenTags = (tree: TagTree) => new Set(tree.hidden);
 
+/** A tag in a list that nests by how many tags each sits under. */
+export interface NestedTag {
+	name: string;
+	level: number;
+}
+
+/** These tags in the tree's order with every tag over them, as they nest; those the tree doesn't have come last, at the top level. */
+export function tagsOver(tree: TagTree, names: readonly string[]): NestedTag[] {
+	const wanted = new Set(names.map(tagKey));
+	const have = new Set(tree.tags.map((tag) => tagKey(tag.name)));
+	const list = tree.tags.filter((tag, index) => tree.tags.slice(index, subtreeEnd(tree.tags, index)).some((one) => wanted.has(tagKey(one.name)))).map(({ name, depth }) => ({ name, level: depth }));
+	return [...list, ...names.filter((name) => tagKey(name) && !have.has(tagKey(name))).map((name) => ({ name, level: 0 }))];
+}
+
+/**
+ * The tree with the tags listed nested and ordered as they are in the list. Every other tag stays
+ * under the tag it was under, in its place among the rest. A tag the tree doesn't have joins it,
+ * unless it only stands last at the top, where `tagsOver` puts it anyway.
+ */
+export function nestTags(tree: TagTree, list: readonly NestedTag[]): TagTree {
+	const entries = new Map(tree.tags.map((tag) => [tagKey(tag.name), tag]));
+	/** Lower-case tags under each tag, in order; `''` is the top. */
+	const kids = new Map<string, string[]>([['', []]]);
+	const over: string[] = [];
+	for (const { name, depth } of tree.tags) {
+		over.length = depth;
+		kids.get(over.at(-1) ?? '')!.push(tagKey(name));
+		kids.set(tagKey(name), []);
+		over.push(tagKey(name));
+	}
+	const placed = new Map<string, string>();
+	const wanted = new Map<string, string[]>();
+	const line: string[] = [];
+	const placing = list.slice(0, list.findLastIndex((tag) => tag.level > 0 || entries.has(tagKey(tag.name))) + 1);
+	for (const { name, level } of placing) {
+		const key = tagKey(name);
+		if (!key || placed.has(key)) continue;
+		if (!entries.has(key)) entries.set(key, { name: tagName(name), depth: 0, description: '' });
+		if (!kids.has(key)) kids.set(key, []);
+		line.length = Math.max(0, Math.min(level, line.length));
+		const parent = line.at(-1) ?? '';
+		placed.set(key, parent);
+		wanted.set(parent, [...(wanted.get(parent) ?? []), key]);
+		line.push(key);
+	}
+	for (const [parent, was] of kids) {
+		const order = [...(wanted.get(parent) ?? [])];
+		const here = was.filter((key) => !placed.has(key) || placed.get(key) === parent);
+		let last = here.length - 1;
+		const next = here.map((key, index) => (placed.has(key) ? ((last = index), order.shift()!) : key));
+		next.splice(last + 1, 0, ...order);
+		kids.set(parent, next);
+	}
+	const tags: TagEntry[] = [];
+	const add = (parent: string, depth: number) => {
+		for (const key of kids.get(parent)!) {
+			tags.push({ ...entries.get(key)!, depth });
+			add(key, depth + 1);
+		}
+	};
+	add('', 0);
+	return cleanTagTree({ ...tree, tags });
+}
+
+/** A nested list from a request, made safe. */
+export const cleanNesting = (value: unknown): NestedTag[] =>
+	(Array.isArray(value) ? value.slice(0, 2000) : []).flatMap((one) => {
+		const name = tagName((one as Record<string, unknown> | null)?.name);
+		return name ? [{ name, level: Math.min(MAX_TAG_DEPTH, Math.max(0, Math.trunc(Number((one as Record<string, unknown>).level)) || 0)) }] : [];
+	});
+
+/** Whether two trees hold the same tags in the same places, described the same. */
+export const sameTags = (a: TagTree, b: TagTree) => a.tags.length === b.tags.length && a.tags.every((tag, index) => tagKey(tag.name) === tagKey(b.tags[index].name) && tag.depth === b.tags[index].depth && tag.description.trim() === b.tags[index].description.trim());
+
 /** The start of a description as plain text, for lists: its first paragraph, Markdown marks dropped. */
 export function tagSummary(description: string, length = 160): string {
 	const first = description.split(/\n\s*\n/)[0] ?? '';
@@ -396,4 +470,33 @@ export function editTag(tree: TagTree, change: TagChange): TagTree {
 	if (change.children) next = setTagChildren(next, key, change.children);
 	if (change.name && change.name !== tagEntry(next, key)?.name) next = renameTag(next, key, change.name);
 	return next;
+}
+
+/** One change the series editor made to the tags: how those it shows nest, or one tag's description, parent or subtags. */
+export type TagStep = { nesting: NestedTag[] } | TagChange;
+
+/** Steps from a request, made safe. The series editor renames nothing, which would retag posts. */
+export const cleanTagSteps = (value: unknown): TagStep[] =>
+	(Array.isArray(value) ? value.slice(0, 500) : []).flatMap((one): TagStep[] => {
+		const nesting = (one as Record<string, unknown> | null)?.nesting;
+		if (nesting) return [{ nesting: cleanNesting(nesting) }];
+		const change = cleanTagChange(one);
+		if (!change) return [];
+		const { name: _, ...rest } = change;
+		return [rest];
+	});
+
+/** The tree after these steps, one after another, tags spelled as it spells them. */
+export function takeSteps(tree: TagTree, steps: readonly TagStep[]): TagTree {
+	const spell = tagSpeller(tree);
+	return steps.reduce((next, step) => {
+		if ('nesting' in step) return nestTags(next, step.nesting.map(({ name, level }) => ({ name: spell(name), level })));
+		return cleanTagTree(editTag(next, { ...step, tag: spell(step.tag), ...(step.parent ? { parent: spell(step.parent) } : {}), ...(step.children ? { children: step.children.map(spell) } : {}) }));
+	}, tree);
+}
+
+/** The steps with one more; a change to the tag last changed joins that one. */
+export function withStep(steps: readonly TagStep[], change: TagChange): TagStep[] {
+	const last = steps.at(-1);
+	return last && 'tag' in last && last.tag === change.tag ? [...steps.slice(0, -1), { ...last, ...change }] : [...steps, change];
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { addTag, arrangeTags, cleanTagChange, editTag, cleanTagTree, removeTag, renameTag, setTagHidden, subtreeTag, tagAncestors, tagChildren, tagDescendants, tagSpeller, tagSummary, treeToSave, usesFor, withEveryTag, type TagTree } from '../src/lib/tag-tree';
+import { addTag, arrangeTags, cleanTagChange, editTag, cleanTagSteps, cleanTagTree, nestTags, sameTags, takeSteps, withStep, removeTag, renameTag, setTagHidden, subtreeTag, tagAncestors, tagChildren, tagDescendants, tagSpeller, tagSummary, treeToSave, usesFor, withEveryTag, type TagTree } from '../src/lib/tag-tree';
 import { parseTagTreeFile, tagTreeFile } from '../src/lib/tag-tree-file';
 import { renamedTagPath } from '../src/lib/server/tag-redirect';
 import { tagUses } from '../src/lib/server/tag-tree';
@@ -173,5 +173,26 @@ describe('editing a tag from its page', () => {
 	test('cleans a change from a request', () => {
 		expect(cleanTagChange({ tag: '#a', parent: '', children: ['b', 3, '#c'], hidden: 'yes' })).toEqual({ tag: 'a', parent: null, children: ['b', 'c'] });
 		expect(cleanTagChange({})).toBeNull();
+	});
+});
+
+describe('steps from the series editor', () => {
+	const tree = cleanTagTree({ tags: [{ name: 'Tech', depth: 0 }, { name: 'web', depth: 1 }, { name: 'css', depth: 2 }, { name: 'ai', depth: 1 }, { name: 'art', depth: 0 }] });
+	const shape = (next: TagTree) => next.tags.map((tag) => `${tag.depth} ${tag.name}`);
+
+	test('a moved tag takes along what isn’t shown, and the rest keep their places', () => {
+		expect(shape(nestTags(tree, [{ name: 'art', level: 0 }, { name: 'web', level: 1 }]))).toEqual(['0 Tech', '1 ai', '0 art', '1 web', '2 css']);
+		expect(shape(nestTags(tree, [{ name: 'Tech', level: 0 }, { name: 'ai', level: 1 }, { name: 'web', level: 1 }]))).toEqual(['0 Tech', '1 ai', '1 web', '2 css', '0 art']);
+	});
+	test('follow one another, spelled as the tree spells them, and rename nothing', () => {
+		const steps = cleanTagSteps([{ tag: 'tech', description: ' Machines ', children: ['AI'], name: 'x' }, { nesting: [{ name: 'art', level: 0 }, { name: 'WEB', level: 9 }] }, null, {}]);
+		const next = takeSteps(tree, steps);
+		expect(shape(next)).toEqual(['0 Tech', '1 ai', '0 art', '1 web', '2 css']);
+		expect(next.tags[0].description).toBe('Machines');
+		expect(sameTags(next, tree)).toBe(false);
+	});
+	test('changes to one tag in a row are one step', () => {
+		expect(withStep([{ tag: 'a', description: 'x' }], { tag: 'a', parent: null })).toEqual([{ tag: 'a', description: 'x', parent: null }]);
+		expect(withStep([{ tag: 'a' }], { tag: 'b' })).toHaveLength(2);
 	});
 });

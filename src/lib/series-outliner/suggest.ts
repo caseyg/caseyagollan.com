@@ -2,7 +2,7 @@ import type { EditorChange, TextEditorAdapter } from '@ui-sdk/core/trigger-menu'
 import type { LexicalEditor } from 'lexical';
 import { $cursorLine, $cursorOffset } from './editor';
 import { $linkOf, type LineNode } from './nodes';
-import { HEADING } from './rows';
+import { isHeading } from './rows';
 
 /**
  * What opens the suggestions. `[[` lists posts and drafts, `#` at the start of a line lists tags, and
@@ -30,7 +30,7 @@ function $place(): Place | null {
 	const whole = line.getTextContent();
 	const text = whole.slice(0, $cursorOffset(line));
 	// Only at the end of the words, so moving through a line written before asks nothing.
-	const words = text === whole && text.trim().length >= ENOUGH && (line.getDepth() === HEADING || !text.startsWith('#'));
+	const words = text === whole && text.trim().length >= ENOUGH && (isHeading(line.getDepth()) || !text.startsWith('#'));
 	return { line, text: (words ? WORDS : '') + text, mark: words ? 1 : 0 };
 }
 
@@ -118,10 +118,10 @@ export function $typed(): Typed | null {
 	const mark = words.lastIndexOf('[[');
 	const [suggests, query]: [Suggests, string] | [null, ''] = mark >= 0 ? ['link', words.slice(mark + 2)] : words.startsWith('#') ? ['tag', words.slice(1)] : at.mark ? ['words', words] : [null, ''];
 	if (!suggests) return null;
-	return { suggests, query, heading: at.line.getDepth() === HEADING, series: $seriesOver(at.line) };
+	return { suggests, query, heading: isHeading(at.line.getDepth()), series: $seriesOver(at.line) };
 }
 
 function $seriesOver(from: LineNode): string | null {
-	for (let line: LineNode | null = from; line; line = line.getPreviousSibling() as LineNode | null) if (line.getDepth() === HEADING) return line.getTextContent().replace(/^#/, '').trim();
+	for (let line: LineNode | null = from; line; line = line.getPreviousSibling() as LineNode | null) if (isHeading(line.getDepth())) return line.getTextContent().replace(/^#/, '').trim();
 	return null;
 }

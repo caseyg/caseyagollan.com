@@ -6,26 +6,29 @@ import {
 	DELETE_CHARACTER_COMMAND, HISTORY_MERGE_TAG, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_DOWN_COMMAND, PASTE_COMMAND, TextNode, type LexicalEditor
 } from 'lexical';
 import type { OutlineCandidate, OutlineLine } from '../tag-outline';
-import { $createLine, $fillLine, $isLine, $isLink, $lineOf, $lines, $linkOf, $row, $rowLine, $selected, $settleLine, LineNode, OUTLINER_NODES } from './nodes';
-import { carried, exactly, HEADING, indented, linkedLine, lineWords, nested, rowsFromText, rowsToText, stepSpot, withDrafts, type Range, type Spot } from './rows';
+import { $createLine, $drawSeries, $fillLine, $isLine, $isLink, $lineOf, $lines, $linkOf, $row, $rowLine, $selected, $settleLine, LineNode, OUTLINER_NODES } from './nodes';
+import { carried, exactly, HEADING, headingAt, indented, isHeading, levelOf, linkedLine, lineWords, nested, rowsFromText, rowsToText, stepSpot, withDrafts, type Headings, type Range, type Spot } from './rows';
 
 export interface OutlinerOptions {
-	/** The document holds every series, each under its own heading. */
-	headings: boolean;
+	/** The document holds every series, each under its own heading, and whether they nest in one another. */
+	headings: Headings;
 	/** Everything a line can link. */
 	pool: () => readonly OutlineCandidate[];
 	/** The suggestions have this key: Enter and Tab choose one, arrows move among them, Escape closes them. */
 	menuTakes?: (event: KeyboardEvent) => boolean;
+	/** What is written under each series' name, as `$drawSeries` takes it. */
+	about?: () => Parameters<typeof $drawSeries>[1];
 }
 
 export function createOutliner(onError: (error: Error) => void = (error) => { throw error; }): LexicalEditor {
 	return createEditor({ namespace: 'series-outliner', nodes: OUTLINER_NODES, onError });
 }
 
-/** The document as rows, lines with nothing on them left out. */
+/** The document as rows, lines with nothing on them left out; a series with no name yet stays while it has lines, which would otherwise fall to the one before. */
 export function readRows(editor: LexicalEditor): OutlineLine[] {
 	return editor.getEditorState().read(() => {
-		const rows = $lines().map($row).filter((row) => row.title);
+		const all = $lines().map($row);
+		const rows = all.filter((row, index) => row.title || (isHeading(row.depth) && all.slice(index + 1).find((below) => below.title || isHeading(below.depth))?.depth! >= 0));
 		const depths = nested(rows.map((row) => row.depth));
 		return rows.map((row, index) => ({ ...row, depth: depths[index] }));
 	});
@@ -43,10 +46,10 @@ export function writeRows(editor: LexicalEditor, rows: readonly OutlineLine[]) {
 const depthsOf = (lines: LineNode[]) => lines.map((line) => line.getDepth());
 
 /** Tab and Shift+Tab. */
-export function $indent(step: 1 | -1) {
+export function $indent(step: 1 | -1, nest = false) {
 	const touched = $selected();
 	if (!touched) return;
-	const next = indented(depthsOf(touched.lines), touched.first, touched.last, step);
+	const next = indented(depthsOf(touched.lines), touched.first, touched.last, step, nest);
 	touched.lines.forEach((line, index) => line.setDepth(next[index]));
 }
 
@@ -54,12 +57,13 @@ export function $indent(step: 1 | -1) {
 export function $moveLines(range: Range, spot: Spot) {
 	const lines = $lines();
 	const moved = lines.slice(range.from, range.to);
-	const change = spot.depth === HEADING ? 0 : spot.depth - moved[0].getDepth();
+	const change = spot.depth - moved[0].getDepth();
+	const series = isHeading(spot.depth);
 	const target = lines[spot.gap];
 	const selection = $getSelection()?.clone() ?? null;
 	if (!target) $getRoot().append(...moved);
 	else if (!moved.some((line) => line.is(target))) for (const line of moved) target.insertBefore(line, false);
-	if (change) for (const line of moved) line.setDepth(Math.max(0, line.getDepth() + change));
+	if (change) for (const line of moved) if (isHeading(line.getDepth()) === series) line.setDepth(line.getDepth() + change);
 	if (selection) $setSelection(selection);
 }
 
@@ -70,9 +74,9 @@ export function $selectedRange(): Range | null {
 }
 
 /** Option+Up and Option+Down. */
-export function $step(direction: 1 | -1) {
+export function $step(direction: 1 | -1, nest = false) {
 	const range = $selectedRange();
-	const spot = range && stepSpot(depthsOf($lines()), range, direction);
+	const spot = range && stepSpot(depthsOf($lines()), range, direction, nest);
 	if (range && spot) $moveLines(range, spot);
 }
 
@@ -100,7 +104,7 @@ const tags = (one: OutlineCandidate) => one.ref.startsWith('/tags/');
 export function $linkExact(line: LineNode, pool: readonly OutlineCandidate[]) {
 	if ($linkOf(line)) return;
 	const text = line.getTextContent();
-	const heading = line.getDepth() === HEADING;
+	const heading = isHeading(line.getDepth());
 	const among = heading || /^\s*#[^\s#]/.test(text) ? tags : /^\s*\[\[/.test(text) ? () => true : drafts;
 	const words = lineWords(text);
 	const found = exactly(pool.filter(among), heading ? `#${words.replace(/^#/, '')}` : words);
@@ -135,8 +139,23 @@ export function $linkMade(made: readonly OutlineCandidate[]) {
 	}
 }
 
-/** Enter: a new line under this one. An empty line steps out instead, until it is at the top. */
-export function $enter(pool: readonly OutlineCandidate[]) {
+/** The series' line a line is under, or is. */
+function $headingOver(line: LineNode): LineNode | null {
+	for (let at: LineNode | null = line; at; at = at.getPreviousSibling() as LineNode | null) if (isHeading(at.getDepth())) return at;
+	return null;
+}
+
+/** Puts a new series after the last, its name to be typed. */
+export function $newSeries() {
+	const last = $lines().at(-1);
+	const line = last && !last.getTextContentSize() ? last : $createLine();
+	if (!line.is(last ?? null)) $getRoot().append(line);
+	line.setDepth(HEADING);
+	line.select();
+}
+
+/** Enter: a new line under this one. An empty line steps out instead, until it is at the top; there, at the end of a series, it starts the next. */
+export function $enter(pool: readonly OutlineCandidate[], headings: Headings = false) {
 	const selection = $getSelection();
 	if (!$isRangeSelection(selection)) return;
 	if (!selection.isCollapsed()) selection.removeText();
@@ -148,13 +167,23 @@ export function $enter(pool: readonly OutlineCandidate[]) {
 		line.setDepth(depth - 1);
 		return;
 	}
+	if (!size && headings) {
+		const below = line.getNextSibling();
+		// A series with no name yet waits for one.
+		if (isHeading(depth)) return;
+		if (depth === 0 && (!$isLine(below) || isHeading(below.getDepth()))) {
+			const over = $headingOver(line);
+			line.setDepth(over ? over.getDepth() : HEADING);
+			return;
+		}
+	}
 	const offset = $cursorOffset(line);
 	const link = $linkOf(line);
 	if (offset === 0 && size) {
-		line.insertBefore($createLine(depth === HEADING ? 0 : depth));
+		line.insertBefore($createLine(isHeading(depth) ? 0 : depth));
 		return;
 	}
-	const own = depth === HEADING ? 0 : depth;
+	const own = isHeading(depth) ? 0 : depth;
 	if (link || offset >= size) {
 		if (!link) $linkExact(line, pool);
 		// A line with others under it opens the first of them.
@@ -172,7 +201,7 @@ export function $enter(pool: readonly OutlineCandidate[]) {
 }
 
 /** Backspace and Delete where a line begins or ends, or beside a link. False leaves it to the editor. */
-export function $erase(backward: boolean): boolean {
+export function $erase(backward: boolean, nest = false): boolean {
 	const line = $cursorLine();
 	if (!line) return false;
 	const size = line.getTextContentSize();
@@ -184,7 +213,11 @@ export function $erase(backward: boolean): boolean {
 		return true;
 	}
 	if (backward ? offset > 0 : offset < size) return false;
-	if (backward && line.getDepth() === HEADING) {
+	if (backward && isHeading(line.getDepth())) {
+		if (nest && levelOf(line.getDepth())) {
+			$indent(-1, nest);
+			return true;
+		}
 		// A series' name goes back to being an ordinary line.
 		if ($isLine(line.getPreviousSibling()) || !size) line.setDepth(0);
 		return true;
@@ -203,20 +236,23 @@ export function $erase(backward: boolean): boolean {
 		// An empty line goes, and the one after it keeps its place.
 		upper.remove();
 		lower.selectStart();
-	} else if ($linkOf(upper) || $linkOf(lower) || lower.getDepth() === HEADING || upper.getDepth() === HEADING) {
+	} else if ($linkOf(upper) || $linkOf(lower) || isHeading(lower.getDepth()) || isHeading(upper.getDepth())) {
 		if (backward) upper.selectEnd();
 		else lower.selectStart();
 	} else return false;
 	return true;
 }
 
-/** `# ` at the start of a line makes it a series' own line, where the document holds them. */
-export function $makeHeading(): boolean {
+/** `# ` at the start of a line makes it a series' own line, where the document holds them; `## ` one nested in the series above, where they nest. */
+export function $makeHeading(nest = false): boolean {
 	const line = $cursorLine();
-	if (!line || line.getDepth() === HEADING || $linkOf(line) || !/^#\s*$/.test(line.getTextContent().slice(0, $cursorOffset(line)))) return false;
+	if (!line || isHeading(line.getDepth()) || $linkOf(line)) return false;
+	const marks = /^(#{1,6})\s*$/.exec(line.getTextContent().slice(0, $cursorOffset(line)));
+	if (!marks) return false;
 	const rest = line.getTextContent().slice($cursorOffset(line)).trim();
-	line.setDepth(HEADING);
-	$fillLine(line, { ref: '', title: rest, depth: HEADING });
+	const depth = headingAt(nest ? marks[1].length - 1 : 0);
+	line.setDepth(depth);
+	$fillLine(line, { ref: '', title: rest, depth });
 	if (rest) line.selectStart();
 	else line.select();
 	return true;
@@ -242,22 +278,22 @@ export function $copyRows(): OutlineLine[] | null {
 }
 
 /** Pasted text: several lines, or a link, come in as lines; a few words go where the cursor is. */
-export function $paste(text: string, pool: readonly OutlineCandidate[], headings: boolean): boolean {
+export function $paste(text: string, pool: readonly OutlineCandidate[], headings: Headings): boolean {
 	const selection = $getSelection();
 	if (!$isRangeSelection(selection)) return false;
 	const rows = rowsFromText(text, pool, headings);
 	if (!rows.length) return true;
 	if (!selection.isCollapsed()) selection.removeText();
-	if (rows.length === 1 && !rows[0].ref && rows[0].depth !== HEADING) {
+	if (rows.length === 1 && !rows[0].ref && !isHeading(rows[0].depth)) {
 		($getSelection() as typeof selection).insertText(rows[0].title);
 		return true;
 	}
 	let at = $cursorLine();
 	if (!at) return false;
 	const base = Math.max(0, at.getDepth());
-	const empty = !at.getTextContentSize() && at.getDepth() !== HEADING ? at : null;
+	const empty = !at.getTextContentSize() && !isHeading(at.getDepth()) ? at : null;
 	for (const row of rows) {
-		const line = $rowLine(row.depth === HEADING ? row : { ...row, depth: base + row.depth });
+		const line = $rowLine(isHeading(row.depth) ? row : { ...row, depth: base + row.depth });
 		at.insertAfter(line);
 		at = line;
 	}
@@ -290,10 +326,11 @@ function $leaveLink(before: { key: string; offset: number } | null): boolean {
 }
 
 /** Everything the outliner answers to. Returns how to take it down. */
-export function registerOutliner(editor: LexicalEditor, { headings, pool, menuTakes = () => false }: OutlinerOptions): () => void {
+export function registerOutliner(editor: LexicalEditor, { headings, pool, menuTakes = () => false, about }: OutlinerOptions): () => void {
 	let cursor: { key: string; offset: number } | null = null;
+	const nest = headings === 'nested';
 	const enter = () => {
-		$enter(pool());
+		$enter(pool(), headings);
 		return true;
 	};
 	return mergeRegister(
@@ -311,6 +348,13 @@ export function registerOutliner(editor: LexicalEditor, { headings, pool, menuTa
 				const before = cursor;
 				editor.update(() => void $leaveLink(before), { tag: ['leave-link', HISTORY_MERGE_TAG] });
 			} else cursor = inside;
+			if (headings) {
+				// A series taken out leaves those nested in it no deeper than the one now over them.
+				const depths = editorState.read(() => depthsOf($lines()));
+				const fits = nested(depths);
+				if (fits.some((depth, index) => depth !== depths[index])) editor.update(() => $lines().forEach((line, index) => line.setDepth(fits[index])), { tag: HISTORY_MERGE_TAG });
+				editorState.read(() => $drawSeries(editor, about?.()));
+			}
 			// An emptied document still has a line to write on.
 			if (editorState.read(() => $getRoot().isEmpty())) editor.update(() => void $getRoot().append($createLine(0)).selectEnd(), { tag: HISTORY_MERGE_TAG });
 		}),
@@ -320,12 +364,12 @@ export function registerOutliner(editor: LexicalEditor, { headings, pool, menuTa
 			const plain = !event.metaKey && !event.ctrlKey;
 			if (event.key === 'Tab' && plain && !event.altKey) {
 				event.preventDefault();
-				$indent(event.shiftKey ? -1 : 1);
+				$indent(event.shiftKey ? -1 : 1, nest);
 				return true;
 			}
 			if (event.altKey && plain && !event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
 				event.preventDefault();
-				$step(event.key === 'ArrowUp' ? -1 : 1);
+				$step(event.key === 'ArrowUp' ? -1 : 1, nest);
 				return true;
 			}
 			// Saving with ⌘↵ is the page's.
@@ -333,17 +377,17 @@ export function registerOutliner(editor: LexicalEditor, { headings, pool, menuTa
 		}, COMMAND_PRIORITY_HIGH),
 		editor.registerCommand(INSERT_PARAGRAPH_COMMAND, enter, COMMAND_PRIORITY_HIGH),
 		editor.registerCommand(INSERT_LINE_BREAK_COMMAND, enter, COMMAND_PRIORITY_HIGH),
-		editor.registerCommand(DELETE_CHARACTER_COMMAND, $erase, COMMAND_PRIORITY_HIGH),
+		editor.registerCommand(DELETE_CHARACTER_COMMAND, (backward) => $erase(backward, nest), COMMAND_PRIORITY_HIGH),
 		editor.registerCommand(CONTROLLED_TEXT_INSERTION_COMMAND, (input) => {
 			// Typed with the cursor inside a link: it goes beside it, never over it.
 			$leaveLink(null);
 			const text = typeof input === 'string' ? input : input.data;
-			return headings && text === ' ' && $makeHeading();
+			return !!headings && text === ' ' && $makeHeading(nest);
 		}, COMMAND_PRIORITY_HIGH),
 		// The browser puts a space in itself, so the mark is read once it has. Typing changes the words, not the line.
 		editor.registerNodeTransform(TextNode, (words) => {
 			const line = words.getParent();
-			if (headings && $isLine(line) && line.getDepth() !== HEADING && !$linkOf(line) && /^#\s/.test(line.getTextContent()) && $cursorLine()?.is(line)) $makeHeading();
+			if (headings && $isLine(line) && !isHeading(line.getDepth()) && !$linkOf(line) && /^#{1,6}\s/.test(line.getTextContent()) && $cursorLine()?.is(line)) $makeHeading(nest);
 		}),
 		editor.registerCommand(COPY_COMMAND, (event) => $copied(event), COMMAND_PRIORITY_HIGH),
 		editor.registerCommand(CUT_COMMAND, (event) => {

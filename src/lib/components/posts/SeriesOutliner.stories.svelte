@@ -4,6 +4,10 @@
 	import { SAMPLE_EVERY_SERIES, SAMPLE_POOL, SAMPLE_SERIES } from './tag-series-samples';
 
 	const { Story } = defineMeta({ title: 'Posts/SeriesOutliner', component: SeriesOutliner, tags: ['!autodocs'] });
+	const NESTED = [
+		{ ref: '/tags/technology/', title: '#technology', href: '/tags/technology/', depth: -1 },
+		...SAMPLE_EVERY_SERIES.map((line) => (line.depth < 0 ? { ...line, depth: line.depth - 1 } : line))
+	];
 	const LONG = [
 		{ ref: '/2026/12/26/long/', title: 'Thinking out loud about Daylight Computer, e-ink, paper, and everything else there is to read and write on in the sun', href: '/2026/12/26/long/', depth: 0 },
 		{ ref: 'draft:l1', title: 'A draft whose working title went on well past the point where a title should have stopped', href: '/new/article/?draft=l1', depth: 3, draft: true },
@@ -17,9 +21,14 @@
 	<SeriesOutliner lines={SAMPLE_SERIES} pool={SAMPLE_POOL} tag="Making a website" />
 </Story>
 
-<!-- Every series in one document, each under its name; “# ” starts another. -->
+<!-- Every series in one document, each under its name and what its tag says, which a press opens. Enter on an empty line at a series' end, “# ” or the button starts another. -->
 <Story name="Every series" asChild>
-	<SeriesOutliner lines={SAMPLE_EVERY_SERIES} pool={SAMPLE_POOL} label="Series" />
+	<SeriesOutliner lines={SAMPLE_EVERY_SERIES} pool={SAMPLE_POOL} label="Series" about={() => 'Description\nUnder #technology'} ondetails={() => {}} />
+</Story>
+
+<!-- The same series nested as their tags are: Tab, or a drag sideways, puts one under another. -->
+<Story name="Nested series" asChild>
+	<SeriesOutliner lines={NESTED} pool={SAMPLE_POOL} nest label="Series" about={(_, bare) => (bare ? '' : 'Description')} ondetails={() => {}} />
 </Story>
 
 <!-- Nothing on it yet. -->
