@@ -5,7 +5,8 @@ export interface YearRow {
 	year?: string;
 	/** The item in the row, or the first one after a heading or a parting. */
 	item: number;
-	parts?: true;
+	/** The day the list is parted at here. */
+	parts?: string;
 }
 
 export interface YearRows {
@@ -22,10 +23,11 @@ export interface RowSizes {
 	item: (index: number) => number;
 }
 
-/** `dates` are the items' days, newest first; one with no date goes under no heading of its own. `part` is the item the list is parted before. */
-export function yearRows(dates: readonly string[], sizes: RowSizes, part = -1): YearRows {
+/** `dates` are the items' days, newest first; one with no date goes under no heading of its own. `days`, newest first, part the list: each stands before the first item dated earlier. */
+export function yearRows(dates: readonly string[], sizes: RowSizes, days: readonly string[] = []): YearRows {
 	const list: YearRows = { rows: [], sizes: [], heads: [], months: [] };
 	let head = -1;
+	let parted = 0;
 	const add = (row: YearRow, size: number) => {
 		list.rows.push(row);
 		list.sizes.push(size);
@@ -33,7 +35,7 @@ export function yearRows(dates: readonly string[], sizes: RowSizes, part = -1): 
 	};
 	dates.forEach((date, item) => {
 		// Before the heading, where a year's first item is the first one past the parting.
-		if (item === part) add({ item, parts: true }, sizes.part ?? 0);
+		while (date && date < days[parted]) add({ item, parts: days[parted++] }, sizes.part ?? 0);
 		const year = date.slice(0, 4);
 		if (year && year !== (item ? dates[item - 1].slice(0, 4) : '')) {
 			head = list.rows.length;

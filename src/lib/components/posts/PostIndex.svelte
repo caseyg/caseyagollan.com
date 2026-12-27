@@ -28,10 +28,10 @@
 		current?: string;
 		/** A control at the end of a line, such as Delete. */
 		action?: Snippet<[IndexItem]>;
-		/** A day (`2022-11-30`) the list, newest first, is parted at: `divider` is drawn before the first line dated earlier. */
-		divide?: string;
-		/** The words on the line that parts the list at `divide`. */
-		divider?: Snippet;
+		/** Days (`2022-11-30`), newest first, that a list with `years` is parted at: `divider` is drawn for each before the first line dated earlier. */
+		divide?: readonly string[];
+		/** The words on the line that parts the list at a day. */
+		divider?: Snippet<[string]>;
 		/** Focus the search field when the list is shown, as in a menu. */
 		autofocus?: boolean;
 		/** Offer a choice of order beside the search field: last edited, oldest, title or type. */
@@ -64,9 +64,7 @@
 	const shown = $derived(filterIndex(sortable ? sortIndex(items, order) : items, query, kinds, picked));
 	const counts = $derived(filters ? kindCounts(items) : []);
 	const tagged = $derived(tagFilter ? tagCounts(items) : []);
-	/** The line the list is parted before. */
-	const parted = $derived(divide && divider ? shown.findIndex((item) => item.date && item.date < divide) : -1);
-	const lined = $derived(years ? { items: shown, ...yearRows(shown.map((item) => item.date), { head: 39, part: 90, item: () => 27 }, parted) } : undefined);
+	const lined = $derived(years ? { items: shown, ...yearRows(shown.map((item) => item.date), { head: 39, part: 90, item: () => 27 }, divider ? divide : undefined) } : undefined);
 
 	// Coming back, the reader's place may be in the part of the list that is still to come.
 	let list = $state<ScrubbedList>();
@@ -160,14 +158,13 @@
 				<ScrubbedList bind:this={list} {sizes} {heads} {months} start={Math.min(rows.length, 120)}>
 					{#snippet row(i)}
 						{@const { year, item, parts } = rows[i]}
-						{#if year}<h3>{year}</h3>{:else if parts}<div class="divider"><p>{@render divider?.()}</p></div>{:else}<div class="line" class:current={items[item].key === current}>{@render line(items[item])}</div>{/if}
+						{#if year}<h3>{year}</h3>{:else if parts}<div class="divider"><p>{@render divider?.(parts)}</p></div>{:else}<div class="line" class:current={items[item].key === current}>{@render line(items[item])}</div>{/if}
 					{/snippet}
 				</ScrubbedList>
 			{/each}
 		{:else}
 			<ul>
-				{#each shown as item, i (item.key)}
-					{#if i === parted}<li class="divider"><p>{@render divider?.()}</p></li>{/if}
+				{#each shown as item (item.key)}
 					<li class:current={item.key === current}>{@render line(item)}</li>
 				{/each}
 			</ul>
@@ -192,8 +189,8 @@
 	.divider::before, .divider::after { flex: 1; min-width: var(--space-3); border-top: 1px solid var(--border); content: ''; }
 	.divider p { max-width: 24rem; margin: 0; color: var(--text-muted); font-size: var(--fs-xs); line-height: var(--lh-snug); text-align: center; text-wrap: balance; }
 	.divider p :global(a) { color: inherit; text-underline-offset: var(--underline-offset); }
-	li:not(.divider) > a, .line > a { display: flex; flex: 1; align-items: baseline; gap: var(--space-2); min-width: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); color: inherit; font-size: var(--fs-sm); line-height: var(--lh-snug); text-decoration: none; }
-	li:not(.divider) > a:hover, .line > a:hover { background: var(--surface-2); }
+	li > a, .line > a { display: flex; flex: 1; align-items: baseline; gap: var(--space-2); min-width: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); color: inherit; font-size: var(--fs-sm); line-height: var(--lh-snug); text-decoration: none; }
+	li > a:hover, .line > a:hover { background: var(--surface-2); }
 	a :global(svg) { flex: none; align-self: center; color: var(--text-muted); }
 	a > time { flex: none; width: 3.25rem; color: var(--text-muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 	.full time { width: 6.25rem; }

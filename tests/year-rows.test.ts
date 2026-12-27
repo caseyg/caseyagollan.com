@@ -13,10 +13,15 @@ describe('yearRows', () => {
 	});
 
 	test('parts the list within a year, and before the heading of one', () => {
-		expect(yearRows(['2022-12-09', '2022-11-29'], sizes, 1).rows).toEqual([{ year: '2022', item: 0 }, { item: 0 }, { item: 1, parts: true }, { item: 1 }]);
-		const list = yearRows(['2023-01-01', '2022-11-29'], sizes, 1);
-		expect(list.rows).toEqual([{ year: '2023', item: 0 }, { item: 0 }, { item: 1, parts: true }, { year: '2022', item: 1 }, { item: 1 }]);
+		expect(yearRows(['2022-12-09', '2022-11-29'], sizes, ['2022-11-30']).rows).toEqual([{ year: '2022', item: 0 }, { item: 0 }, { item: 1, parts: '2022-11-30' }, { item: 1 }]);
+		const list = yearRows(['2023-01-01', '2022-11-29'], sizes, ['2022-11-30']);
+		expect(list.rows).toEqual([{ year: '2023', item: 0 }, { item: 0 }, { item: 1, parts: '2022-11-30' }, { year: '2022', item: 1 }, { item: 1 }]);
 		expect(list.months[1]).toEqual(['2022-11', 3]);
+	});
+
+	test('parts the list at several days, some with no item between them, and none older than the last item', () => {
+		const list = yearRows(['2023-05-01', '', '2022-11-29'], sizes, ['2023-03-14', '2022-11-30', '2022-08-22']);
+		expect(list.rows.filter((row) => row.parts)).toEqual([{ item: 2, parts: '2023-03-14' }, { item: 2, parts: '2022-11-30' }]);
 	});
 
 	test('lists items with no date, and nothing at all', () => {
