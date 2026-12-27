@@ -31,6 +31,18 @@ export async function readTagOutlines(config: Config | null | undefined, fetcher
  * is next built from. Read again and tried once more when the file moved in between. Answers the
  * outlines as saved and the commit, or no commit when nothing changed.
  */
+/**
+ * The outlines file with `change` made, to go into a commit with other files (a tag saved from its
+ * page with its outline); null when the change leaves the file as it is.
+ */
+export async function tagOutlinesChange(config: Config, change: (outlines: TagOutline[]) => TagOutline[], fetcher?: Fetcher): Promise<{ path: string; content: string } | null> {
+	const current = await createGitHubStore(config, fetcher).read(TAG_OUTLINES_PATH);
+	const outlines = change(current ? readTagOutlinesFile(current.content) : []);
+	const markdown = outlines.length ? tagOutlinesFile(outlines) : '';
+	if ((current?.content ?? '') === markdown || (!current && !outlines.length)) return null;
+	return { path: TAG_OUTLINES_PATH, content: markdown || '\n' };
+}
+
 export async function changeTagOutlines(config: Config, change: (outlines: TagOutline[]) => TagOutline[], message: string, fetcher?: Fetcher): Promise<{ outlines: TagOutline[]; commit: string | null }> {
 	const store = createGitHubStore(config, fetcher);
 	for (let attempt = 0; ; attempt++) {

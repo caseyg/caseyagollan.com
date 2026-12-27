@@ -31,10 +31,11 @@ export type TaggedFile = { path: string; tags: string[] };
 /**
  * Commits the tree to the content repository, which the site is next built from. A tag renamed or
  * merged since the last save is also renamed in the posts (and content drafts) that carry it, in
- * the same commit, so one rebuild carries both. Answers the commit and how many posts changed, or
- * null when nothing changed.
+ * the same commit, so one rebuild carries both. `also` are other files saved with it (a tag's
+ * outline, changed on its page along with the tag), in that commit too. Answers the commit and how
+ * many posts changed, or null when nothing changed.
  */
-export async function commitTagTree(config: Config, tree: TagTree, files: TaggedFile[] = [], fetcher?: Fetcher): Promise<{ commit: string; posts: number } | null> {
+export async function commitTagTree(config: Config, tree: TagTree, files: TaggedFile[] = [], fetcher?: Fetcher, also: { path: string; content: string }[] = []): Promise<{ commit: string; posts: number } | null> {
 	const store = createGitHubStore(config, fetcher);
 	const current = await store.read(TAG_TREE_PATH);
 	const before = current ? readTagTreeFile(current.content) : EMPTY_TAG_TREE;
@@ -46,18 +47,18 @@ export async function commitTagTree(config: Config, tree: TagTree, files: Tagged
 	const touched = new Set(fresh.flatMap(([old, now]) => [old, tagKey(now)]));
 	const candidates = touched.size ? files.filter((file) => file.tags.some((tag) => tag === '*' || touched.has(tagKey(tag)))).map((file) => file.path).filter((path) => POST_PATH.test(path)) : [];
 	const posts = candidates.length ? await retagged(store, candidates, clean) : [];
-	if (!posts.length) {
+	if (!posts.length && !also.length) {
 		if (current?.content === markdown) return null;
 		const { commit } = await store.write(TAG_TREE_PATH, markdown, { ...(current ? { sha: current.sha } : {}), message: 'Update tags' });
 		return { commit, posts: 0 };
 	}
 	// One commit holds at most 200 files; a larger rename goes in several, the tag file in the first.
 	const batches: { path: string; content: string }[][] = [];
-	const all = current?.content === markdown ? posts : [{ path: TAG_TREE_PATH, content: markdown }, ...posts];
+	const all = [...(current?.content === markdown ? [] : [{ path: TAG_TREE_PATH, content: markdown }]), ...also, ...posts];
 	for (let at = 0; at < all.length; at += 200) batches.push(all.slice(at, at + 200));
 	let commit = '';
 	for (const files of batches) {
-		({ commit } = await store.writeMany(files, { expectedHead: await store.head(), message: 'Update tags', body: `Renamed tags in ${posts.length} ${posts.length === 1 ? 'post' : 'posts'}.` }));
+		({ commit } = await store.writeMany(files, { expectedHead: await store.head(), message: 'Update tags', ...(posts.length ? { body: `Renamed tags in ${posts.length} ${posts.length === 1 ? 'post' : 'posts'}.` } : {}) }));
 	}
 	return { commit, posts: posts.length };
 }
