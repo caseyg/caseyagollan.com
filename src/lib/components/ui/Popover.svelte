@@ -40,9 +40,9 @@
 		if (open) return closeOnOutsideTap('.popover-panel, .popover-trigger', () => (open = false));
 	});
 
-	// Following a link inside the panel closes it, as leaving the page would.
+	// Following a link inside the panel closes it, as leaving the page would; one that opens a new tab doesn't leave.
 	function onPanelClick(event: MouseEvent) {
-		if ((event.target as Element).closest('a[href]')) open = false;
+		if ((event.target as Element).closest('a[href]:not([target="_blank"])')) open = false;
 	}
 </script>
 
