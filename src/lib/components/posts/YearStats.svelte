@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { BarChart, BarList, CellGrid, CompareBars, Heading, LineList, StatTable, WordCloud } from '$lib/components/ui';
 	import YearScrubber from './YearScrubber.svelte';
+	import { tick } from 'svelte';
 	import { replaceState } from '$app/navigation';
+	import { placeHolder } from '$lib/hold-place';
 	import { page } from '$app/state';
 	import type { StatsData } from '$lib/post-stats';
 	import { yearAddress, yearInAddress } from '$lib/year-stats';
@@ -44,6 +46,18 @@
 		const to = yearAddress(location.href, next);
 		if (to !== location.href) try { replaceState(to, page.state); } catch { /* The router isn't up yet: the next pick writes it. */ }
 	}
+	// Scrubbing redraws every reading at a new height. The heading nearest the top comes to rest
+	// under the navigation and stays there from year to year, so the page doesn't jump about.
+	const holder = placeHolder(
+		() => section,
+		'#year-in-hand, .layers > section > :first-child',
+		() => (section ? parseFloat(getComputedStyle(section).scrollMarginTop) || 0 : 0)
+	);
+	const scrub = (next: number) =>
+		holder.through(async () => {
+			pick(next);
+			await tick();
+		});
 	/** The years with posts, oldest first, as the scrubber runs. */
 	const stops = $derived([...years].reverse());
 	const counts = $derived(Object.fromEntries(overview.rows.map((row) => [row.year, row.cells.reduce((sum, cell) => sum + (cell?.value ?? 0), 0)])));
@@ -156,7 +170,7 @@
 	</div>
 	{#if stops.length > 1}
 		<!-- Stays at the foot of the window for as long as the section is on screen. -->
-		<div class="scrubber"><YearScrubber years={stops} {year} {counts} onpick={pick} /></div>
+		<div class="scrubber"><YearScrubber years={stops} {year} {counts} onpick={scrub} /></div>
 	{/if}
 </section>
 {/if}
@@ -165,6 +179,8 @@
 	.year-stats {
 		/* Clear of the pinned navigation when a link to a year scrolls here. */
 		scroll-margin-top: calc(var(--nav-lane) + var(--space-4));
+		/* The scrubber holds the reader's place itself (`hold-place.ts`), the same in every browser. */
+		overflow-anchor: none;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-6);
