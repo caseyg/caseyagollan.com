@@ -1,0 +1,484 @@
+<script lang="ts">
+	import { flushSync, onMount, untrack } from 'svelte';
+	import { TriggerMenu, TriggerMenuContent, TriggerMenuGroup, TriggerMenuGroupLabel, TriggerMenuItem, TriggerMenuList, TriggerMenuStatus, type TriggerDefinition } from '@ui-sdk/svelte/trigger-menu';
+	import type { TextEditorAdapter } from '@ui-sdk/core/trigger-menu';
+	import type { LexicalEditor } from 'lexical';
+	import Button from '../ui/Button.svelte';
+	import Icon, { type IconName } from '../ui/Icon.svelte';
+	// Suggestions are drawn as a menu, whose styles live with it.
+	import '../ui/ChoiceMenu.svelte';
+	import { tagKey } from '$lib/tag-tree';
+	import { sameRef, type OutlineCandidate, type OutlineLine } from '$lib/tag-outline';
+	// Svelte keeps names that start with $ for itself, so Lexical's are reached through their modules.
+	import * as ops from '$lib/series-outliner/editor';
+	import * as nodes from '$lib/series-outliner/nodes';
+	import { carried, find, HEADING, seriesParts, spotFor, type Range, type Spot } from '$lib/series-outliner/rows';
+	import * as suggest from '$lib/series-outliner/suggest';
+
+	interface Props {
+		/** What the outline holds when it opens. A line with no `ref` is words alone. */
+		lines: OutlineLine[];
+		/** Everything a line can link, each with the tags it carries. */
+		pool?: OutlineCandidate[];
+		/** The series this is the outline of. Without it the document holds every series, each under a heading. */
+		tag?: string;
+		label?: string;
+		onlines?: (lines: OutlineLine[]) => void;
+	}
+
+	let { lines, pool = [], tag, label = 'Outline', onlines }: Props = $props();
+	const every = $derived(tag === undefined);
+
+	let holder: HTMLDivElement;
+	let paper: HTMLDivElement;
+	let editor: LexicalEditor | undefined;
+	let adapter = $state<TextEditorAdapter>();
+	let empty = $state(untrack(() => !lines.length));
+
+	/** The document as it stands, for leaving out what is already in the series. */
+	let rows = $state.raw<OutlineLine[]>(untrack(() => lines));
+
+	/* Suggestions. */
+	let open = $state(false);
+	/** Read from the document at every change: the menu only tells of what is typed while it is open. */
+	let typed = $state.raw<suggest.Typed | null>(null);
+	const LIMIT = 8;
+	const anything = { spaces: true, pattern: /[^\n]/u, maxLength: 120, filter: () => true } as const;
+	const triggers: TriggerDefinition[] = [
+		{ char: '[[', boundary: 'anywhere', ...anything },
+		{ char: '#', boundary: 'start', ...anything },
+		{ char: suggest.WORDS, boundary: 'start', ...anything }
+	];
+	const isTag = (one: OutlineCandidate) => one.ref.startsWith('/tags/');
+	const shown = $derived.by(() => {
+		if (!typed) return [];
+		const { suggests, query, heading, series } = typed;
+		const parts = every ? seriesParts(rows).parts : [{ tag: tag!, lines: rows }];
+		const here = tagKey(every ? (series ?? '') : tag!);
+		const held = new Set(heading ? parts.map((part) => sameRef(`/tags/${tagKey(part.tag)}/`)) : (parts.find((part) => tagKey(part.tag) === here)?.lines ?? []).map((line) => sameRef(line.ref)));
+		if (!heading) held.add(sameRef(`/tags/${here}/`));
+		const fits = heading || suggests === 'tag' ? isTag : suggests === 'link' ? (one: OutlineCandidate) => !isTag(one) : (one: OutlineCandidate) => !!one.draft;
+		const free = pool.filter((one) => fits(one) && one.title && !held.has(sameRef(one.ref)));
+		// What carries the series' tag comes first, and is all there is to see until something is typed.
+		const near = free.filter((one) => one.tags?.includes(here));
+		if (!query.trim() && near.length) return near.slice(0, LIMIT);
+		return find([...near, ...free.filter((one) => !one.tags?.includes(here))], query, LIMIT);
+	});
+	const KINDS: Record<NonNullable<OutlineCandidate['kind']>, [string, IconName]> = { draft: ['Drafts', 'drafts'], post: ['Posts', 'article'], series: ['Series', 'list-ordered'], tag: ['Tags', 'hash'] };
+	const kindOf = (one: OutlineCandidate) => one.kind ?? (one.draft ? 'draft' : isTag(one) ? 'tag' : 'post');
+	const groups = $derived.by(() => {
+		const byKind = new Map<string, { name: string; icon: IconName; items: OutlineCandidate[] }>();
+		for (const one of shown) {
+			const [name, icon] = KINDS[kindOf(one)];
+			if (!byKind.has(name)) byKind.set(name, { name, icon, items: [] });
+			byKind.get(name)!.items.push(one);
+		}
+		return [...byKind.values()];
+	});
+
+	function choose(ref: string) {
+		const one = pool.find((candidate) => candidate.ref === ref);
+		if (one) editor?.update(() => ops.$choose(one));
+	}
+
+	/** Words are only looked up: Enter is a new line and Tab a step in, until an arrow has gone into the list. */
+	function menuTakes(event: KeyboardEvent): boolean {
+		if (event.defaultPrevented) return true;
+		if (!open || !shown.length || event.metaKey || event.ctrlKey || event.altKey) return false;
+		if (event.key === 'Enter' || event.key === 'Tab') return !event.shiftKey && (typed?.suggests !== 'words' || !!paper.getAttribute('aria-activedescendant'));
+		return ['ArrowUp', 'ArrowDown', 'Escape'].includes(event.key);
+	}
+
+	/* The line the cursor is on, and what can be done to it. */
+	let current = $state<{ top: number; bottom: number; line: OutlineLine } | null>(null);
+	let focused = $state(false);
+
+	function follow() {
+		current = editor?.getEditorState().read(() => {
+			const line = ops.$cursorLine();
+			const element = line && editor!.getElementByKey(line.getKey());
+			return element ? { top: element.offsetTop, bottom: element.offsetTop + element.offsetHeight, line: nodes.$row(line!) } : null;
+		}) ?? null;
+	}
+
+	/** Lines of words that a save made into drafts, as links to them. */
+	export function link(made: OutlineCandidate[]) {
+		if (made.length) editor?.update(() => ops.$linkMade(made));
+	}
+
+	onMount(() => {
+		const made = ops.createOutliner((error) => console.error('Series outliner:', error));
+		editor = made;
+		const stop = ops.registerOutliner(made, { headings: every, pool: () => pool, menuTakes });
+		made.setRootElement(paper);
+		ops.writeRows(made, lines);
+		let written = JSON.stringify(ops.readRows(made));
+		const unlisten = made.registerUpdateListener(({ editorState }) => {
+			empty = editorState.read(() => nodes.$lines().every((line) => !line.getTextContentSize()));
+			follow();
+			typed = editorState.read(suggest.$typed);
+			const next = ops.readRows(made);
+			const text = JSON.stringify(next);
+			const changed = text !== written;
+			if (changed) {
+				written = text;
+				rows = next;
+				onlines?.(next);
+			}
+			// The menu, which hears of this change next, finds its list already made.
+			flushSync();
+		});
+		adapter = suggest.suggestAdapter(made, paper);
+		return () => {
+			unlisten();
+			stop();
+			made.setRootElement(null);
+		};
+	});
+
+	export function focus() {
+		editor?.focus();
+	}
+
+	/* Dragging a line by its mark: up and down to order it, sideways to nest it. */
+	interface Drag {
+		id: number;
+		range: Range;
+		depths: number[];
+		x: number;
+		y: number;
+		/** Past the few pixels a press may wander. */
+		going: boolean;
+		spot: Spot | null;
+	}
+	let drag = $state.raw<Drag | null>(null);
+	let bar = $state<{ top: number; depth: number } | null>(null);
+
+	const elements = () => [...paper.children] as HTMLElement[];
+	/** The line whose mark is at a point: the space before its words. */
+	function markAt(target: EventTarget | null, x: number): number {
+		const element = (target as HTMLElement | null)?.closest?.<HTMLElement>('.outliner-line');
+		if (!element || !paper.contains(element)) return -1;
+		const box = element.getBoundingClientRect();
+		const edge = box.left + parseFloat(getComputedStyle(element).paddingInlineStart);
+		const room = parseFloat(getComputedStyle(paper).getPropertyValue('--mark-room')) * parseFloat(getComputedStyle(document.documentElement).fontSize);
+		return x < edge && x >= edge - room ? elements().indexOf(element) : -1;
+	}
+
+	function press(event: PointerEvent) {
+		if (event.button !== 0 || !editor) return;
+		const index = markAt(event.target, event.clientX);
+		if (index < 0) return;
+		event.preventDefault();
+		editor.getEditorState().read(() => {
+			const depths = nodes.$lines().map((line) => line.getDepth());
+			const chosen = ops.$selectedRange();
+			// A mark among several selected lines drags them all.
+			const range = chosen && chosen.to - chosen.from > 1 && index >= chosen.from && index < chosen.to ? chosen : carried(depths, index, index);
+			if (depths[index] === HEADING) {
+				range.to = index + 1;
+				while (range.to < depths.length && depths[range.to] !== HEADING) range.to++;
+			}
+			drag = { id: event.pointerId, range, depths, x: event.clientX, y: event.clientY, going: false, spot: null };
+		});
+		paper.setPointerCapture(event.pointerId);
+	}
+
+	function moveTo(event: PointerEvent) {
+		if (!drag || event.pointerId !== drag.id) return;
+		if (!drag.going && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 4) return;
+		const all = elements();
+		const gap = all.findIndex((element) => {
+			const box = element.getBoundingClientRect();
+			return event.clientY < box.top + box.height / 2;
+		});
+		const step = parseFloat(getComputedStyle(paper).getPropertyValue('--step')) * parseFloat(getComputedStyle(document.documentElement).fontSize);
+		const depth = drag.depths[drag.range.from] + Math.round((event.clientX - drag.x) / step);
+		const at = gap < 0 ? all.length : gap;
+		const spot = spotFor(drag.depths, drag.range, at, depth);
+		drag = { ...drag, going: true, spot };
+		bar = spot && { top: spot.gap < all.length ? all[spot.gap].offsetTop : all[all.length - 1].offsetTop + all[all.length - 1].offsetHeight, depth: Math.max(0, spot.depth) };
+		all.forEach((element, index) => element.classList.toggle('moving', index >= drag!.range.from && index < drag!.range.to));
+		const edge = 64;
+		if (event.clientY < edge) window.scrollBy(0, -12);
+		else if (event.clientY > window.innerHeight - edge) window.scrollBy(0, 12);
+	}
+
+	function drop(event: PointerEvent, keep = true) {
+		if (!drag || event.pointerId !== drag.id) return;
+		const { range, spot, going } = drag;
+		endDrag();
+		if (going && spot && keep) editor?.update(() => ops.$moveLines(range, spot));
+	}
+	function endDrag() {
+		drag = null;
+		bar = null;
+		for (const element of elements()) element.classList.remove('moving');
+	}
+
+	/** A finger on a mark drags the line; anywhere else it scrolls the page. Only a listener that isn't passive can say so. */
+	function marks(element: HTMLElement) {
+		const hold = (event: TouchEvent) => {
+			if (event.touches.length === 1 && markAt(event.target, event.touches[0].clientX) >= 0) event.preventDefault();
+		};
+		element.addEventListener('touchstart', hold, { passive: false });
+		return () => element.removeEventListener('touchstart', hold);
+	}
+
+	function onclick(event: MouseEvent) {
+		if (!(event.metaKey || event.ctrlKey)) return;
+		const element = (event.target as HTMLElement).closest('.outliner-link')?.closest<HTMLElement>('.outliner-line');
+		const index = element ? elements().indexOf(element) : -1;
+		const href = index < 0 ? undefined : editor?.getEditorState().read(() => nodes.$linkOf(nodes.$lines()[index])?.getLink().href);
+		if (!href) return;
+		event.preventDefault();
+		window.open(href, '_blank', 'noopener');
+	}
+
+	/** Tab is taken by the outline, so Escape is the keyboard's way out of it. It closes nothing around it. */
+	function onkeydown(event: KeyboardEvent) {
+		// Suggestions close on the Escape that reaches the document.
+		if (event.key !== 'Escape' || (open && shown.length)) return;
+		event.stopPropagation();
+		if (drag) endDrag();
+		else paper.blur();
+	}
+
+	/** A press on a tool leaves the cursor where it is. */
+	const stay = (event: Event) => event.preventDefault();
+</script>
+
+<!--
+	A series written as an outline, in one rich text field: each line links a post, a tag or a draft, or
+	is words that become an article draft when the outline is saved. `[[` finds posts and drafts, `#` tags,
+	and words find the drafts they match; Tab nests, a line's mark drags it, Option+arrows move it. With
+	no `tag`, every series in one document, each under its name (`# ` starts one).
+-->
+<div class="outliner" class:dragging={drag?.going} bind:this={holder} onfocusin={() => (focused = true)} onfocusout={(event) => (focused = holder.contains(event.relatedTarget as Node | null))}>
+	<TriggerMenu editor={adapter} {triggers} bind:open autoHighlight={typed?.suggests !== 'words'} onSelect={(value, details) => { details.preventDefault(); choose(String(value)); }}>
+		<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+		<div
+			class="paper"
+			class:empty
+			contenteditable="true"
+			role="textbox"
+			tabindex="0"
+			aria-multiline="true"
+			aria-label={label}
+			data-placeholder={every ? 'Series' : 'Outline'}
+			spellcheck="true"
+			bind:this={paper}
+			onpointerdown={press}
+			onpointermove={moveTo}
+			onpointerup={drop}
+			onpointercancel={(event) => drop(event, false)}
+			{onclick}
+			{onkeydown}
+			{@attach marks}
+		></div>
+		<div class="visually-hidden"><TriggerMenuStatus /></div>
+		<TriggerMenuContent class="choice-menu outliner-menu" align="start" sideOffset={4} collisionPadding={8}>
+			<TriggerMenuList>
+				{#each groups as group (group.name)}
+					<TriggerMenuGroup>
+						<TriggerMenuGroupLabel class="choice-menu-group">{group.name}</TriggerMenuGroupLabel>
+						{#each group.items as one (one.ref)}
+							<TriggerMenuItem class="choice-menu-item" value={one.ref} label={one.title}>
+								<Icon name={group.icon} size={14} /><span class="outliner-menu-title">{one.title}</span>
+							</TriggerMenuItem>
+						{/each}
+					</TriggerMenuGroup>
+				{/each}
+			</TriggerMenuList>
+		</TriggerMenuContent>
+	</TriggerMenu>
+	{#if bar}<span class="bar" style:top="{bar.top}px" style:--depth={bar.depth}></span>{/if}
+	{#if focused && current && !drag && !(open && shown.length) && current.line.depth !== HEADING}
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<div class="tools" style:--top="{current.top}px" style:--bottom="{current.bottom}px" onpointerdown={stay} onmousedown={stay}>
+			<span class="touch">
+				<Button variant="icon" size="sm" icon="outdent" label="Step out" disabled={current.line.depth === 0} onclick={() => editor?.update(() => ops.$indent(-1))} />
+				<Button variant="icon" size="sm" icon="indent" label="Step in" onclick={() => editor?.update(() => ops.$indent(1))} />
+			</span>
+			{#if current.line.ref}
+				<Button variant="icon" size="sm" icon="link" label="Related" pressed={!!current.line.related} onclick={() => editor?.update(() => { const line = ops.$cursorLine(); if (line) ops.$relate(line); })} />
+				{#if current.line.href}<Button variant="icon" size="sm" icon="arrow" label="Open" href={current.line.href} target="_blank" />{/if}
+			{/if}
+		</div>
+	{/if}
+</div>
+
+<style>
+	.outliner {
+		--mark-room: 1.5rem;
+		--step: 1.5rem;
+		position: relative;
+		max-width: var(--measure);
+	}
+
+	.paper {
+		position: relative;
+		box-sizing: border-box;
+		min-height: 6rem;
+		padding: var(--space-3);
+		padding-inline-start: var(--space-2);
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius-sm);
+		outline: none;
+		color: var(--text-primary);
+		line-height: var(--lh-snug);
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+
+	.paper:focus {
+		border-color: var(--text-primary);
+	}
+
+	.paper.empty::after {
+		content: attr(data-placeholder);
+		position: absolute;
+		inset-block-start: calc(var(--space-3) + var(--space-1));
+		inset-inline-start: calc(var(--space-2) + var(--mark-room));
+		color: var(--text-muted);
+		pointer-events: none;
+	}
+
+	.paper :global(.outliner-line) {
+		position: relative;
+		margin: 0;
+		padding-block: var(--space-1);
+		padding-inline-start: calc(var(--depth) * var(--step) + var(--mark-room));
+	}
+
+	/* The mark: a dot, filled for what there is and open for words that aren't a draft yet. */
+	.paper :global(.outliner-line::before) {
+		content: '';
+		position: absolute;
+		inset-block-start: calc(var(--space-1) + 0.5lh - 0.1875rem);
+		inset-inline-start: calc(var(--depth) * var(--step) + var(--mark-room) / 2 - 0.1875rem);
+		box-sizing: border-box;
+		width: 0.375rem;
+		height: 0.375rem;
+		border: 1px solid var(--text-muted);
+		border-radius: var(--radius-full);
+		cursor: grab;
+	}
+
+	.paper :global(.outliner-line:has(.outliner-link)::before) {
+		background: var(--text-muted);
+	}
+
+	/* The whole space before the words is the mark's, for the pointer and a finger. */
+	.paper :global(.outliner-line::after) {
+		content: '';
+		position: absolute;
+		inset-block: 0;
+		inset-inline-start: calc(var(--depth) * var(--step));
+		width: var(--mark-room);
+		cursor: grab;
+	}
+
+	.paper :global(.outliner-line:has(.outliner-link[data-related])::before) {
+		border-radius: 0;
+		background: none;
+		border-width: 0 0 1px 1px;
+	}
+
+	.paper :global(.outliner-line:hover::before) {
+		border-color: var(--text-primary);
+	}
+
+	.paper :global(.outliner-heading) {
+		margin-block-start: var(--space-5);
+		font-weight: var(--fw-semibold);
+		font-size: var(--fs-lg);
+	}
+
+	/* A series' name shows its mark to a pointer on it. */
+	@media (pointer: fine) {
+		.paper :global(.outliner-heading:not(:hover)::before) {
+			opacity: 0;
+		}
+	}
+
+	.paper :global(.outliner-heading:first-child) {
+		margin-block-start: 0;
+	}
+
+	.paper :global(.outliner-link) {
+		text-decoration: underline;
+		text-decoration-color: var(--border-strong);
+		text-underline-offset: 0.2em;
+	}
+
+	.paper :global(.outliner-heading .outliner-link) {
+		text-decoration: none;
+	}
+
+	.paper :global(.outliner-link[data-kind='draft']) {
+		color: var(--text-muted);
+		text-decoration-style: dotted;
+	}
+
+	.paper :global(.moving) {
+		opacity: 0.4;
+	}
+
+	.dragging .paper,
+	.dragging .paper :global(*) {
+		cursor: grabbing;
+		user-select: none;
+	}
+
+	.bar {
+		position: absolute;
+		inset-inline: calc(var(--space-2) + var(--depth) * var(--step) + var(--mark-room) / 2) var(--space-3);
+		height: 2px;
+		margin-block-start: -1px;
+		border-radius: var(--radius-full);
+		background: var(--text-primary);
+		pointer-events: none;
+	}
+
+	.tools {
+		position: absolute;
+		inset-block-start: var(--top);
+		inset-inline-end: var(--space-1);
+		display: flex;
+		border-radius: var(--radius-full);
+		background: var(--bg-primary);
+	}
+
+	.touch {
+		display: none;
+	}
+
+	@media (pointer: coarse) {
+		.outliner {
+			--mark-room: 2rem;
+		}
+
+		.touch {
+			display: contents;
+		}
+
+		/* Under the line, out of the way of its words. */
+		.tools {
+			inset-block-start: var(--bottom);
+			border: 1px solid var(--border);
+		}
+	}
+
+	:global(.outliner-menu) {
+		min-width: min(18rem, 90vw);
+		max-width: min(28rem, 90vw);
+	}
+
+	.outliner-menu-title {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+</style>

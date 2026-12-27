@@ -127,7 +127,10 @@
 		{#if failure}<Notice tone="error">{failure}</Notice>{/if}
 		{#if data.series.length}
 			<section class="part" aria-labelledby="edit-series">
-				<Heading level={2} id="edit-series">Series</Heading>
+				<div class="part-top">
+					<Heading level={2} id="edit-series">Series</Heading>
+					<Button size="sm" icon="list-ordered" href="/tags/edit/series{data.demo ? '?owner=demo' : ''}">Edit series</Button>
+				</div>
 				<SeriesArranger bind:value={tree} series={data.series} />
 			</section>
 			<Heading level={2}>Tags</Heading>
@@ -139,6 +142,13 @@
 <style>
 	:global(.page.tags-edit) {
 		padding-top: var(--space-6);
+	}
+
+	.part-top {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-3);
 	}
 
 	.part {

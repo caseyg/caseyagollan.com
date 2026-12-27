@@ -1,0 +1,269 @@
+import { isDraftRef, MAX_OUTLINE_DEPTH, outlineRef, sameRef, type OutlineCandidate, type OutlineEntry, type OutlineLine } from '../tag-outline';
+import { tagKey } from '../tag-tree';
+
+/**
+ * The series editor's document as plain rows, and the rules for moving them: safe anywhere, no
+ * editor in it. A row is an outline line; one with no `ref` is words only, and becomes an article
+ * draft when it is saved. With every series in one document, a series' own row stands at depth
+ * `HEADING`, one above the top of its outline, so the same rules nest both.
+ */
+export const HEADING = -1;
+
+export interface Range {
+	from: number;
+	/** Just past the last row. */
+	to: number;
+}
+
+/** Just past the last row nested under the one at `index`. */
+export function blockEnd(depths: readonly number[], index: number): number {
+	let end = index + 1;
+	while (end < depths.length && depths[end] > depths[index]) end++;
+	return end;
+}
+
+/** The deepest a row may sit after `above`, the depth of the row over it (none at the top). */
+export const deepest = (above: number | undefined) => (above === undefined ? 0 : Math.min(above + 1, MAX_OUTLINE_DEPTH));
+
+/** Depths that nest: none more than one below the row above it. Headings stay headings. */
+export function nested(depths: readonly number[]): number[] {
+	const next: number[] = [];
+	for (const depth of depths) next.push(depth === HEADING ? HEADING : Math.max(0, Math.min(depth, deepest(next.at(-1)))));
+	return next;
+}
+
+/** The rows that go along when those from `first` to `last` are moved: everything nested under them too. */
+export function carried(depths: readonly number[], first: number, last: number): Range {
+	let to = last + 1;
+	const top = Math.min(...depths.slice(first, last + 1));
+	while (to < depths.length && depths[to] > Math.max(top, HEADING) && depths[to] > depths[last]) to++;
+	return { from: first, to };
+}
+
+/** Tab and Shift+Tab: the depths with the rows from `first` to `last`, and what is under them, a step in or out. */
+export function indented(depths: readonly number[], first: number, last: number, step: 1 | -1): number[] {
+	const { from, to } = carried(depths, first, last);
+	const rows = depths.slice(from, to);
+	if (step > 0) {
+		const lead = rows[0];
+		if (lead === HEADING || lead + 1 > deepest(depths[from - 1]) || Math.max(...rows) >= MAX_OUTLINE_DEPTH) return [...depths];
+	}
+	return nested([...depths.slice(0, from), ...rows.map((depth) => (depth === HEADING ? depth : Math.max(0, depth + step))), ...depths.slice(to)]);
+}
+
+/** Where rows are put down: before the row at `gap` (counted with them still in place), the first at `depth`. */
+export interface Spot {
+	gap: number;
+	depth: number;
+}
+
+/** The nearest allowed place to put the rows of `range` down at `gap`, as near `depth` as it can be. Null where that changes nothing or can't be. */
+export function spotFor(depths: readonly number[], range: Range, gap: number, depth: number): Spot | null {
+	const rows = depths.slice(range.from, range.to);
+	if (!rows.length) return null;
+	if (rows[0] === HEADING) {
+		// A series goes between series, never into one.
+		while (gap < depths.length && depths[gap] !== HEADING) gap++;
+		return gap >= range.from && gap <= range.to ? null : { gap, depth: HEADING };
+	}
+	if (gap > range.from && gap < range.to) gap = range.from;
+	const above = gap === range.to ? depths[range.from - 1] : depths[gap - 1];
+	const below = gap === range.from ? depths[range.to] : depths[gap];
+	// With series in the document, nothing stands over the first.
+	if (above === undefined && depths.includes(HEADING)) return null;
+	const height = Math.max(...rows) - rows[0];
+	const most = Math.min(deepest(above), Math.max(0, MAX_OUTLINE_DEPTH - height));
+	// Shallower than the row below would take that row in.
+	const least = Math.min(most, Math.max(0, below ?? 0));
+	const at = Math.max(least, Math.min(depth, most));
+	if ((gap === range.from || gap === range.to) && at === rows[0]) return null;
+	return { gap, depth: at };
+}
+
+/** Option+Up and Option+Down: where the rows of `range` go one step up or down. */
+export function stepSpot(depths: readonly number[], range: Range, direction: 1 | -1): Spot | null {
+	const depth = depths[range.from];
+	if (direction < 0) {
+		let gap = range.from - 1;
+		while (gap > 0 && depths[gap] > depth) gap--;
+		return gap < 0 ? null : spotFor(depths, range, gap, depth);
+	}
+	if (range.to >= depths.length) return null;
+	// Past the next row and all under it; into it when it stands higher, as the next series does.
+	return spotFor(depths, range, depths[range.to] < depth ? range.to + 1 : blockEnd(depths, range.to), depth);
+}
+
+const clean = (text: string) => text.replace(/\s+/g, ' ').trim();
+
+/** Words typed into a line, without the marks of a link never finished. */
+export const lineWords = (text: string) => clean(text.replace(/^\s*\[\[/, '').replace(/\]\]\s*$/, ''));
+
+/** What can be linked whose title is exactly these words, whatever their case. */
+export function exactly(pool: readonly OutlineCandidate[], words: string): OutlineCandidate | undefined {
+	const wanted = clean(words).toLowerCase();
+	return wanted ? pool.find((one) => clean(one.title).toLowerCase() === wanted) : undefined;
+}
+
+/** What is found for what was typed, the closest first: every word must appear, and titles that start with them lead. */
+export function find(pool: readonly OutlineCandidate[], typed: string, limit: number): OutlineCandidate[] {
+	const query = clean(typed).toLowerCase().replace(/^#/, '');
+	const words = query.split(' ').filter(Boolean);
+	if (!words.length) return pool.slice(0, limit);
+	const first: OutlineCandidate[] = [];
+	const rest: OutlineCandidate[] = [];
+	for (const one of pool) {
+		const title = one.title.toLowerCase().replace(/^#/, '');
+		if (!words.every((word) => title.includes(word))) continue;
+		(title.startsWith(query) ? first : rest).push(one);
+		if (first.length >= limit) break;
+	}
+	return [...first, ...rest].slice(0, limit);
+}
+
+/** A line that links `one`. */
+export function linkedLine(one: OutlineCandidate, depth: number, related = false): OutlineLine {
+	return { ref: one.ref, title: one.title || 'Untitled', depth, ...(one.href ? { href: one.href } : {}), ...(one.draft ? { draft: true } : {}), ...(related ? { related: true } : {}) };
+}
+
+const escape = (text: string) => text.replace(/[\\[\]]/g, (mark) => `\\${mark}`);
+
+/** Rows as a Markdown list, for the clipboard: links as the outlines file writes them, a series as a heading. */
+export function rowsToText(rows: readonly OutlineLine[]): string {
+	const top = Math.min(...rows.filter((row) => row.depth !== HEADING).map((row) => row.depth));
+	return rows
+		.map((row) => {
+			if (row.depth === HEADING) return `# ${row.title.replace(/^#/, '')}`;
+			return `${'  '.repeat(row.depth - top)}- ${row.ref ? `[${escape(row.title)}](${row.ref}${row.related ? ' "related"' : ''})` : row.title}`;
+		})
+		.join('\n');
+}
+
+/**
+ * Rows from pasted text: a list by its indents, bullets or not. A link to a page of the site, an
+ * address of one, `[[Title]]` and `#tag` link what they name; anything else is words. `# Tag` starts a
+ * series where the document holds them.
+ */
+export function rowsFromText(text: string, pool: readonly OutlineCandidate[], headings = false): OutlineLine[] {
+	const byRef = new Map(pool.map((one) => [sameRef(one.ref), one]));
+	const rows: OutlineLine[] = [];
+	const indents: number[] = [];
+	for (const raw of text.replace(/\r\n?/g, '\n').split('\n')) {
+		if (!raw.trim()) continue;
+		const heading = /^#{1,6}[ \t]+(.+)$/.exec(raw);
+		if (heading && headings) {
+			const name = clean(heading[1]).replace(/^#/, '');
+			const tag = byRef.get(sameRef(`/tags/${tagKey(name)}/`));
+			rows.push(tag ? linkedLine(tag, HEADING) : { ref: '', title: name, depth: HEADING });
+			indents.length = 0;
+			continue;
+		}
+		const [, space, body] = /^([ \t]*)(?:(?:[-*+•]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?(.*)$/.exec(raw)!;
+		const indent = space.replace(/\t/g, '    ').length;
+		while (indents.length && indents[indents.length - 1] >= indent) indents.pop();
+		const depth = indents.length;
+		indents.push(indent);
+		const words = heading ? heading[1] : body;
+		const row = readLine(words, byRef, pool, depth);
+		if (row) rows.push(row);
+	}
+	const depths = nested(rows.map((row) => row.depth));
+	return rows.map((row, index) => ({ ...row, depth: depths[index] }));
+}
+
+/** The site's path in an address of it, if that is what it is. */
+function sitePath(address: string): string {
+	const path = address.replace(/^https?:\/\/(?:www\.)?caseyagollan\.com(?=\/)/i, '').replace(/[?#].*$/, '');
+	return path.startsWith('/') || isDraftRef(path) ? outlineRef(path) : '';
+}
+
+function readLine(text: string, byRef: Map<string, OutlineCandidate>, pool: readonly OutlineCandidate[], depth: number): OutlineLine | null {
+	const words = clean(text);
+	if (!words) return null;
+	const link = /^\[((?:\\.|[^\]\\])*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)$/.exec(words);
+	const title = link ? clean(link[1].replace(/\\([\\[\]])/g, '$1')) : '';
+	const ref = link ? sitePath(link[2]) : /^\S+$/.test(words) ? sitePath(words) : '';
+	const known = ref ? byRef.get(sameRef(ref)) : undefined;
+	const related = link?.[3]?.toLowerCase() === 'related';
+	if (known) return linkedLine(known, depth, related);
+	// A link the editor doesn't know, such as one copied from a page newer than its list, stays the link it is.
+	if (link && ref) return { ref, title: title || 'Untitled', depth, ...(isDraftRef(ref) ? { draft: true } : { href: ref }), ...(related ? { related: true } : {}) };
+	const wiki = /^\[\[(.+)\]\]$/.exec(words);
+	const named = wiki ? exactly(pool, wiki[1]) : /^#[^\s#]/.test(words) ? exactly(pool.filter((one) => one.ref.startsWith('/tags/')), words) : undefined;
+	if (named) return linkedLine(named, depth);
+	return { ref: '', title: wiki ? clean(wiki[1]) : title || words, depth };
+}
+
+/** One series of the document: its tag, and its outline. */
+export interface SeriesPart {
+	tag: string;
+	lines: OutlineLine[];
+}
+
+/** A document of several series taken apart at its headings; a series named twice is one. `loose` are lines above the first. */
+export function seriesParts(rows: readonly OutlineLine[]): { parts: SeriesPart[]; loose: OutlineLine[] } {
+	const parts: SeriesPart[] = [];
+	const loose: OutlineLine[] = [];
+	let into = loose;
+	for (const row of rows) {
+		if (row.depth !== HEADING) {
+			into.push(row);
+			continue;
+		}
+		const tag = row.title.replace(/^#/, '').trim();
+		let part = parts.find((one) => tagKey(one.tag) === tagKey(tag));
+		if (!part) parts.push((part = { tag, lines: [] }));
+		into = part.lines;
+	}
+	return { parts, loose };
+}
+
+/** Rows whose words are now drafts, as a save answered them. */
+export function withDrafts(rows: readonly OutlineLine[], made: readonly OutlineCandidate[]): OutlineLine[] {
+	return rows.map((row) => {
+		if (row.ref || row.depth === HEADING) return row;
+		const draft = exactly(made, row.title);
+		return draft ? linkedLine(draft, row.depth) : row;
+	});
+}
+
+/** Every series as one document, each under its name. */
+export const seriesRows = (series: readonly SeriesPart[]): OutlineLine[] =>
+	series.flatMap(({ tag, lines }) => [linkedLine({ ref: `/tags/${tagKey(tag)}/`, title: `#${tag}`, href: `/tags/${tagKey(tag)}/` }, HEADING), ...lines]);
+
+/** What a save keeps of a line. */
+export const savedEntries = (lines: readonly OutlineLine[]): OutlineEntry[] =>
+	lines.map((line) => ({ ref: line.ref, title: line.title, depth: line.depth, ...(line.related ? { related: true } : {}) }));
+
+export interface SeriesChange {
+	/** The series that differ, as they are now; one taken out has no entries. */
+	series: { tag: string; entries: OutlineEntry[] }[];
+	/** Lower-case tags in the order they are in, when that differs. */
+	order?: string[];
+}
+
+/** What to save of a document of several series that was `before`; null when nothing differs. A name with nothing under it isn't a series yet. */
+export function seriesChange(before: readonly OutlineLine[], now: readonly OutlineLine[]): SeriesChange | null {
+	const read = (rows: readonly OutlineLine[]) => new Map(seriesParts(rows).parts.filter((part) => part.lines.length).map((part) => [tagKey(part.tag), { tag: part.tag, entries: savedEntries(part.lines) }]));
+	const [was, is] = [read(before), read(now)];
+	const series = [
+		...[...is].filter(([key, one]) => JSON.stringify(one.entries) !== JSON.stringify(was.get(key)?.entries)).map(([, one]) => one),
+		...[...was].filter(([key]) => !is.has(key)).map(([, { tag }]) => ({ tag, entries: [] }))
+	];
+	const order = [...is.keys()];
+	const moved = order.join('\n') !== [...was.keys()].filter((key) => is.has(key)).join('\n');
+	return series.length || moved ? { series, ...(moved ? { order } : {}) } : null;
+}
+
+/** An unsaved edit put back over the series as they are now, which may have been saved elsewhere since: only what the edit changed is taken from it. */
+export function editOver(current: readonly OutlineLine[], before: readonly OutlineLine[], edited: readonly OutlineLine[]): OutlineLine[] {
+	const now = seriesParts(current).parts;
+	const changed = new Set(seriesChange(before, edited)?.series.map((one) => tagKey(one.tag)));
+	const { parts, loose } = seriesParts(edited);
+	const has = (list: SeriesPart[], tag: string) => list.find((one) => tagKey(one.tag) === tagKey(tag));
+	const kept = parts.flatMap((part) => {
+		if (changed.has(tagKey(part.tag)) || !part.lines.length) return [part];
+		const latest = has(now, part.tag);
+		return latest ? [latest] : [];
+	});
+	return [...loose, ...seriesRows([...kept, ...now.filter((part) => !has(kept, part.tag) && !changed.has(tagKey(part.tag)))])];
+}

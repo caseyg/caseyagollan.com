@@ -48,6 +48,8 @@ export interface OutlineCandidate {
 	draft?: boolean;
 	/** What it is, for the owner's search: a tag with an outline is a series. */
 	kind?: 'draft' | 'post' | 'tag' | 'series';
+	/** Lower-case tags it carries, and the tags over those: the series it is likeliest for. */
+	tags?: string[];
 }
 
 export const MAX_OUTLINE_DEPTH = 5;
@@ -79,20 +81,32 @@ export function refFromHillKey(key: string): string {
 const cleanTitle = (value: unknown) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, MAX_TITLE) : '');
 
 /** Entries from anywhere, made safe: one line per ref, depths that nest. */
-export function cleanOutline(value: unknown): OutlineEntry[] {
+export const cleanOutline = (value: unknown): OutlineEntry[] => cleanEntries(value, false);
+
+/** Entries as the series editor sends them: a line of words alone has no ref (`''`), and is to become a draft with that title. */
+export const cleanWrittenOutline = (value: unknown): OutlineEntry[] => cleanEntries(value, true);
+
+function cleanEntries(value: unknown, written: boolean): OutlineEntry[] {
 	const entries: OutlineEntry[] = [];
 	const seen = new Set<string>();
 	for (const row of Array.isArray(value) ? value.slice(0, MAX_ENTRIES) : []) {
 		const item = (row && typeof row === 'object' ? row : {}) as Record<string, unknown>;
 		const ref = outlineRef(item.ref);
-		if (!ref || seen.has(sameRef(ref))) continue;
-		seen.add(sameRef(ref));
+		const words = written && !ref && !item.ref ? cleanTitle(item.title).toLowerCase() : '';
+		if (!ref && !words) continue;
+		// No ref holds a space, so words never pass for one.
+		const same = ref ? sameRef(ref) : ` ${words}`;
+		if (seen.has(same)) continue;
+		seen.add(same);
 		const wanted = Number.isInteger(item.depth) ? (item.depth as number) : 0;
 		const deepest = entries.length ? Math.min(entries[entries.length - 1].depth + 1, MAX_OUTLINE_DEPTH) : 0;
 		entries.push({ ref, title: cleanTitle(item.title), depth: Math.max(0, Math.min(wanted, deepest)), ...(item.related === true ? { related: true } : {}) });
 	}
 	return entries;
 }
+
+/** A line of the series editor that is words alone. */
+export const isWritten = (entry: { ref: string }) => !entry.ref;
 
 /** Every tag's outline, made safe: one per tag, none empty. */
 export function cleanOutlines(value: unknown): TagOutline[] {
@@ -126,6 +140,12 @@ export function withOutline(outlines: TagOutline[], tag: string, entries: Outlin
 	const next = { tag: at >= 0 ? outlines[at].tag : tagName(tag), entries: clean };
 	if (at < 0) return [...rest, next];
 	return [...rest.slice(0, at), next, ...rest.slice(at)];
+}
+
+/** The outlines with one tag's set, under the tag as it is spelled now: one kept under a spelling it had before is replaced. */
+export function setOutline(outlines: TagOutline[], tag: string, entries: OutlineEntry[], spell: (name: string) => string): TagOutline[] {
+	const now = spell(tag);
+	return withOutline(outlines.filter((outline) => tagKey(outline.tag) === tagKey(now) || tagKey(spell(outline.tag)) !== tagKey(now)), now, entries);
 }
 
 /** The entries without the line at `index`; the lines nested under it move up a level. */

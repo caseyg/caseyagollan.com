@@ -34,7 +34,7 @@ export { default as SeriesShelf } from './SeriesShelf.svelte';
 export { default as SeriesSidebar } from './SeriesSidebar.svelte';
 export { default as SeriesDots } from './SeriesDots.svelte';
 export { default as TagSeries } from './TagSeries.svelte';
-export { default as TagSeriesEditor } from './TagSeriesEditor.svelte';
+export { default as SeriesOutliner } from './SeriesOutliner.svelte';
 export { default as TagSeriesLive } from './TagSeriesLive.svelte';
 export { default as PhotoTile } from './PhotoTile.svelte';
 export { default as MediaBar } from './MediaBar.svelte';
