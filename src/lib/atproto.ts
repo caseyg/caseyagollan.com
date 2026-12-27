@@ -23,6 +23,8 @@ export const DOCUMENT_COLLECTION = 'site.standard.document';
 export const BOOKMARK_COLLECTION = 'community.lexicon.bookmarks.bookmark';
 export const EVENT_COLLECTION = 'community.lexicon.calendar.event';
 export const RSVP_COLLECTION = 'community.lexicon.calendar.rsvp';
+/** Written by readers in their own repos, never by the site: they follow the publication. */
+export const SUBSCRIPTION_COLLECTION = 'site.standard.graph.subscription';
 /** The publication's base URL. Each document's `path` is joined to it, so it has no trailing slash. */
 export const PUBLICATION_URL = SITE_IDENTITY.url.replace(/\/$/, '');
 

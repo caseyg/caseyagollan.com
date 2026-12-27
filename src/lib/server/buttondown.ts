@@ -14,7 +14,7 @@ export type SubscribeResult =
 export const looksLikeEmail = (value: string) => value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 
 export async function subscribe(apiKey: string | undefined, email: string, details: { ip?: string | null } = {}, fetcher: typeof fetch = fetch): Promise<SubscribeResult> {
-	if (!looksLikeEmail(email)) return { ok: false, status: 'invalid', message: 'That doesn’t look like an email address.' };
+	if (!looksLikeEmail(email)) return { ok: false, status: 'invalid', message: 'That doesn’t look like an email address or a handle.' };
 	if (!apiKey) return { ok: false, status: 'unavailable', message: 'Email signup isn’t set up here yet. The feeds below work.' };
 
 	// `unactivated` makes Buttondown send a confirmation email (double opt-in). Subscribers

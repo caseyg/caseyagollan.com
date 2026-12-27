@@ -54,12 +54,23 @@ scope now asks for them; reconnect on `/account#bluesky` to grant it), otherwise
 The scope names each collection (`repo:site.standard.document` and so on) rather than the
 permission sets `include:site.standard.authFull` and
 `include:community.lexicon.bookmarks.authManageBookmarks`: those would also grant Standard.site
-subscriptions and recommends, which the site never writes, and depend on the PDS resolving each
+subscriptions and recommends, which the site never writes to its own repo, and depend on the PDS resolving each
 set's lexicon over DNS.
 It refuses to write to any DID but the site's.
 
 `bun utils/atproto-records.ts [--summary]` prints every record it would write from `content/`,
 without signing in or writing.
+
+## Following the site
+
+The Subscribe field takes an email address or a handle (an @ after the first character makes it an
+email address). A handle goes to its own account's sign-in page, and on return the Worker creates
+one `site.standard.graph.subscription` record in the reader's repo, with the site's publication as
+its `publication`, unless they already have one. This is a second OAuth client
+(`/oauth/subscribe/client-metadata.json`, `src/lib/server/standard-subscribe.ts`) whose scope is
+`atproto repo:site.standard.graph.subscription?action=create` and nothing more. The token is used
+once and revoked; the site stores nothing about the reader. Unfollowing is done in any Standard.site
+app, by deleting the record. Afterwards the field offers whichever way is left.
 
 Replies to Bluesky copies keep coming back through Bridgy webmentions and the site's own backfeed.
 Constellation backlinks (who links to a document record) are a possible later addition.

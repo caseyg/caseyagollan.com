@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Icon, MenuChevron, Popover, SubscribePanel, takeSubscribeStatus, type SubscribeOutcome, type SubscribeStatus } from '$lib/components/ui';
+	import { Icon, MenuChevron, Popover, SubscribePanel, takeSubscribeStatus, type SubscribeOutcome, type SubscribeAnswer } from '$lib/components/ui';
 	import { SITE_FEEDS, type SiteFeed } from '$lib/feeds';
 
 	interface Props {
@@ -10,18 +10,18 @@
 		scope?: string;
 		/** Text on the trigger. */
 		label?: string;
-		/** Offer the newsletter above the feeds. */
+		/** Offer the newsletter and Standard.site above the feeds. */
 		email?: boolean;
 		/** Stand-in for the signup request, for stories. */
-		submit?: (email: string) => Promise<SubscribeOutcome>;
+		submit?: (address: string) => Promise<SubscribeOutcome>;
 		open?: boolean;
 	}
 
 	let { feeds = SITE_FEEDS, scope, label = 'Subscribe', email = true, submit, open = $bindable(false) }: Props = $props();
 
-	let initial = $state<SubscribeStatus>();
+	let initial = $state<SubscribeAnswer>();
 
-	// A signup sent without JavaScript comes back as `?subscribe=<status>`: show its answer here.
+	// A follow, or a signup sent without JavaScript, comes back as `?subscribe=<status>`: show its answer here.
 	onMount(() => {
 		initial = takeSubscribeStatus();
 		if (initial) open = true;
