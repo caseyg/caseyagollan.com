@@ -10,11 +10,18 @@ import { draftCounts } from '$lib/server/bundled-drafts';
 import { TAG_OUTLINES } from '$lib/data/tag-outlines';
 import { outlinedTags, tagOutlineLines } from '$lib/server/tag-outline';
 import type { EntryGenerator } from './$types';
+import { building } from '$app/environment';
+import { editorSession } from '$lib/server/publishing/syndication-editor';
 
-/** Every tag with posts, and every tag with an outline, which has a page before any of its posts is published. */
-export const entries: EntryGenerator = async () => [...new Set([...tagsWithPages(await getAllPosts()), ...outlinedTags()])].map((tag) => ({ tag }));
+/** Every tag organized on /tags/edit, whose page can hold its outline before any post carries it. */
+const organizedTags = () => TAG_TREE.tags.map((one) => tagKey(one.name));
 
-export const load: PageServerLoad = async ({ params }) => {
+/** Built ahead: tags with posts, with an outline, or organized. Any other tag's page is drawn when asked, for the owner only. */
+export const prerender = 'auto';
+
+export const entries: EntryGenerator = async () => [...new Set([...tagsWithPages(await getAllPosts()), ...outlinedTags(), ...organizedTags()])].map((tag) => ({ tag }));
+
+export const load: PageServerLoad = async ({ params, request, platform, setHeaders }) => {
 	const { tag } = params;
 	const key = tag.toLowerCase();
 
@@ -22,12 +29,14 @@ export const load: PageServerLoad = async ({ params }) => {
 	// A tag's page holds its own posts and those of every tag organized under it.
 	const posts = getPostsByTag(allPosts, tag);
 
-	const withPages = new Set([...tagsWithPages(allPosts), ...outlinedTags()]);
+	const withPages = new Set([...tagsWithPages(allPosts), ...outlinedTags(), ...organizedTags()]);
 	// A series lined up in an outline: its posts, the tags under it and its drafts' working titles.
 	const outline = tagOutlineLines(tag, allPosts, withPages);
 
-	if (posts.length === 0 && !outline.length) {
-		throw error(404, `No posts found with tag "${tag}"`);
+	// A tag on nothing published and not organized, such as one only drafts carry, has a page for the owner alone.
+	if (posts.length === 0 && !outline.length && !withPages.has(key)) {
+		if (building || !(await editorSession(request, platform?.env ?? {}).catch(() => null))) throw error(404, `No posts found with tag "${tag}"`);
+		setHeaders({ 'cache-control': 'no-store' });
 	}
 
 	const postsByDay = getPostsByDay(posts);

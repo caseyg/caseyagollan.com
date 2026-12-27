@@ -10,8 +10,8 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async () => {
 	const posts = await getAllPosts();
 	const hidden = new Set(TAG_TREE.hidden);
-	// A tag with an outline has a page even before any of its posts is published.
-	const withPages = new Set([...tagsWithPages(posts), ...outlinedTags()]);
+	// A tag organized or with an outline has a page even before any of its posts is published.
+	const withPages = new Set([...tagsWithPages(posts), ...outlinedTags(), ...TAG_TREE.tags.map((tag) => tagKey(tag.name))]);
 	// The organized tags as an outline, then every other tag in the cloud. Hidden ones are in neither.
 	// A tag only drafts carry has no page yet: it is listed by name with its drafts.
 	const drafts = draftCounts(TAG_TREE);
