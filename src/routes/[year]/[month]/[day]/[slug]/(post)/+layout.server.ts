@@ -1,5 +1,5 @@
 import type { Facets } from '$lib/posts-filter';
-import type { PageServerLoad } from './$types';
+import type { LayoutServerLoad } from './$types';
 import { getAllPosts, getPostPermalink, tagsWithPages } from '$lib/posts';
 import { outlinedTags, postSeries } from '$lib/server/tag-outline';
 import { building } from '$app/environment';
@@ -16,7 +16,7 @@ export const prerender = 'auto';
 // copies all say, so serve it there (a .../slug/index.html file) and redirect the bare form to it.
 export const trailingSlash = 'always';
 
-export const load: PageServerLoad = async (event) => {
+export const load: LayoutServerLoad = async (event) => {
 	const { params, fetch, setHeaders } = event;
 	const { year, month, day, slug } = params;
 	if (!building) setHeaders({ 'cache-control': 'no-store' });
@@ -27,7 +27,7 @@ export const load: PageServerLoad = async (event) => {
 	let post = posts.find(p => p.date.startsWith(dateKey) && p.slug === slug);
 	// A post whose slug changed keeps its old address as a permanent redirect.
 	const moved = post ? undefined : movedPost(posts, params);
-	if (moved) redirect(301, encodeURI(getPostPermalink(moved)));
+	if (moved) redirect(301, encodeURI(getPostPermalink(moved)) + (event.url.pathname.match(/\/in\/[^/]+\/?$/)?.[0].slice(1) ?? ''));
 	if (!post && !building) {
 		try {
 			const publishing = publishingConfig(event.platform?.env);

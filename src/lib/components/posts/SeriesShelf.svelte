@@ -38,7 +38,7 @@
 							<SeriesProgress progress={one.progress} />
 						</div>
 						{#if one.summary}<p class="summary">{one.summary}</p>{/if}
-						<CollapsiblePanel class="series-shelf-panel"><TagSeries lines={one.lines} label={one.name} /></CollapsiblePanel>
+						<CollapsiblePanel class="series-shelf-panel"><TagSeries lines={one.lines} label={one.name} tag={one.name} /></CollapsiblePanel>
 					</Collapsible>
 				</li>
 			{/each}

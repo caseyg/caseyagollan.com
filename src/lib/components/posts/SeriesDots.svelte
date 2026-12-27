@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { DotNav, type DotNavItem } from '$lib/components/ui';
-	import { sameRef, type OutlineLine } from '$lib/tag-outline';
+	import { sameRef, seriesHref, type OutlineLine } from '$lib/tag-outline';
 	import { hasDrafts, seriesHill, seriesLineNote, type HillPlaces } from '$lib/series-hill';
 
 	interface Props {
@@ -35,7 +35,7 @@
 				label: line.title,
 				detail: seriesLineNote(line, places, now),
 				// A draft's dot opens it only for the signed-in owner, whose hill carries the editor's address.
-				href: line.draft ? (line.href ?? edits?.get(sameRef(line.ref))) : line.href,
+				href: line.draft ? (line.href ?? edits?.get(sameRef(line.ref))) : seriesHref(line, tag),
 				done: !line.draft && !!line.href,
 				current: !!current && !!line.href && sameRef(line.href) === sameRef(current)
 			}))

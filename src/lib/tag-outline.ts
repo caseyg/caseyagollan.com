@@ -204,8 +204,18 @@ export interface SeriesPlace {
 	count: number;
 	previous?: { title: string; href: string };
 	next?: { title: string; href: string };
+	/** The post's address inside this series. */
+	here: string;
 	/** The whole outline, for showing the series beside the post. */
 	lines: OutlineLine[];
+}
+
+/** A post's address inside a series, its permalink with `in/` the series: the same post, browsed in that company. */
+export const inSeries = (href: string, tag: string) => `${href.replace(/\/$/, '')}/in/${encodeURIComponent(tagKey(tag))}/`;
+
+/** Where a line of a series leads: a published post inside the series, a tag or related line to its own page. */
+export function seriesHref(line: OutlineLine, tag?: string): string | undefined {
+	return line.href && tag && !line.draft && !line.related && !line.href.startsWith('/tags/') ? inSeries(line.href, tag) : line.href;
 }
 
 /**
@@ -216,13 +226,14 @@ export function seriesPlace(tag: string, lines: OutlineLine[], path: string): Se
 	const posts = lines.filter((line) => line.href && !line.draft && !line.related && !line.href.startsWith('/tags/'));
 	const at = posts.findIndex((line) => sameRef(line.ref) === sameRef(path) || sameRef(line.href!) === sameRef(path));
 	if (at < 0) return undefined;
-	const link = (line: OutlineLine | undefined) => (line ? { title: line.title, href: line.href! } : undefined);
+	const link = (line: OutlineLine | undefined) => (line ? { title: line.title, href: inSeries(line.href!, tag) } : undefined);
 	const pieces = lines.filter((line) => !line.related && !line.ref.startsWith('/tags/'));
 	return {
 		tag,
 		href: `/tags/${tagKey(tag)}/`,
 		place: pieces.indexOf(posts[at]) + 1,
 		count: pieces.length,
+		here: inSeries(posts[at].href!, tag),
 		...(posts[at - 1] ? { previous: link(posts[at - 1]) } : {}),
 		...(posts[at + 1] ? { next: link(posts[at + 1]) } : {}),
 		lines
