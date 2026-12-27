@@ -5,16 +5,15 @@ import type { SiteIdentity } from './identity';
  * SocialSpec (socialspec.org): three plain files at well-known addresses that let a feed reader
  * show a site as a profile, with a Following tab, an About tab and contact buttons.
  *
- * - FollowSpec: /.well-known/following.opml, the feeds Casey follows, from the content
- *   repository's pages/following/following.md (FOLLOWING_PATH).
+ * - FollowSpec: /.well-known/following.opml, the feeds of everyone Casey follows on Mastodon and
+ *   Bluesky (`following.ts`) and those written in the content repository's
+ *   pages/following/following.md.
  * - AboutSpec: /.well-known/about.md, the homepage's About Casey, Currently and Exploring in
  *   Markdown, with the bio as the `summary`.
  * - ContactSpec: /.well-known/contact.vcf, the h-card as a vCard.
  *
  * Each is served with `Access-Control-Allow-Origin: *` (SOCIALSPEC_HEADERS), as the specs ask.
  */
-
-export const FOLLOWING_PATH = 'pages/following/following.md';
 
 export const SOCIALSPEC_FILES = {
 	following: { path: '/.well-known/following.opml', type: 'text/x-opml; charset=utf-8' },
@@ -32,7 +31,7 @@ export interface FollowedFeed {
 	htmlUrl?: string;
 }
 
-/** Feeds under one heading of the list; the heading is empty for feeds above the first one. */
+/** Feeds under one heading of the list, or one person's; the title is empty for feeds that stand alone. */
 export interface FollowingGroup {
 	title: string;
 	feeds: FollowedFeed[];
@@ -78,7 +77,7 @@ export function parseFollowing(markdown: string): FollowingGroup[] {
 	return groups.filter((group) => group.feeds.length);
 }
 
-const xml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const xml = (value: string) => value.replace(/[\u0000-\u001f]/g, ' ').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const outline = (feed: FollowedFeed, indent: string) =>
 	`${indent}<outline type="rss" text="${xml(feed.text)}" title="${xml(feed.text)}" xmlUrl="${xml(feed.xmlUrl)}"${feed.htmlUrl ? ` htmlUrl="${xml(feed.htmlUrl)}"` : ''}/>`;
