@@ -41,8 +41,8 @@ export default {
     try {
       const result = await processAtproto(publishingConfig(env));
       if (!result.skipped) console.log(JSON.stringify({ event: 'atproto_records_sync', ...result }));
-    } catch {
-      console.error(JSON.stringify({ event: 'atproto_records_sync_failed' }));
+    } catch (error) {
+      console.error(JSON.stringify({ event: 'atproto_records_sync_failed', reason: error instanceof Error ? error.message : 'unknown' }));
       failed = true;
     }
     // Tell the WebSub hub when this deploy changed the feeds, so readers get new posts pushed.

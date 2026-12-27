@@ -6,7 +6,7 @@ import { publicationForPost, publicationRevision, type Publication } from './pub
 import { enqueueDelivery, listQueue, processOutbox, setAsideJob, type DeliveryEvent, type OutboxJob, type DeliveryProgress } from './outbox';
 import { createGitHubStore } from './github';
 import { updateDocument, readDocument } from './document';
-import { DeliveryError, publicUrl, safePublicFetch, type PublicFetcher } from './public-fetch';
+import { DeliveryError, publicUrl, safePublicFetch, safePublicManifestFetch, type PublicFetcher } from './public-fetch';
 import { sendWebmention } from './webmention';
 import { syndicate, syndicationKey, type SentPart, type SyndicationConfig } from './syndication';
 import { PHOTO_LIMITS } from '../../social-text';
@@ -365,12 +365,12 @@ async function publicManifest(me: string, fetcher: PublicFetcher): Promise<Publi
 
 /** What built up while sending was off and is not in the queue: posts changed since the last scan. */
 export interface DeliveryBacklog { posts: number; links: number; copies: number }
-export async function deliveryBacklog(config: PublishingConfig, fetcher: PublicFetcher = safePublicFetch): Promise<DeliveryBacklog> {
+export async function deliveryBacklog(config: PublishingConfig, fetcher: PublicFetcher = safePublicManifestFetch): Promise<DeliveryBacklog> {
  const events = changesSince(await readSnapshot(config.state!), await publicManifest(config.me, fetcher), 'count');
  return { posts: events.length, links: events.reduce((sum, event) => sum + event.targets.length, 0), copies: events.reduce((sum, event) => sum + event.syndicateTo.length, 0) };
 }
 /** Forget that backlog: the site as it is now becomes the starting point, so only later changes are sent. */
-export async function skipDeliveryBacklog(config: PublishingConfig, fetcher: PublicFetcher = safePublicFetch): Promise<void> {
+export async function skipDeliveryBacklog(config: PublishingConfig, fetcher: PublicFetcher = safePublicManifestFetch): Promise<void> {
  const current = await publicManifest(config.me, fetcher);
  if (current.length > 5000) throw new DeliveryError('Publication manifest is too large', false);
  await writeSnapshot(config.state!, await readSnapshot(config.state!), current);
@@ -391,7 +391,8 @@ export async function clearDeliveryQueue(bucket: R2Bucket, now = Date.now()): Pr
 export async function processAtproto(config?: PublishingConfig, dependencies: { publicFetch?: PublicFetcher } = {}): Promise<{ skipped: true } | Awaited<ReturnType<typeof syncAtprotoRecords>>> {
  if (!config?.state || !config.syndication?.atproto || !config.syndication.bluesky) return { skipped: true };
  const fetcher = dependencies.publicFetch ?? safePublicFetch;
- return syncAtprotoRecords(config.state, config.syndication.bluesky, await publicManifest(config.me, fetcher), { fetcher, photos: photoSources(config) });
+ const publications = await publicManifest(config.me, dependencies.publicFetch ?? safePublicManifestFetch);
+ return syncAtprotoRecords(config.state, config.syndication.bluesky, publications, { fetcher, photos: photoSources(config) });
 }
 
 export async function processPublishing(config?: PublishingConfig, dependencies: { publicFetch?: PublicFetcher; gitFetch?: typeof fetch; now?: () => number } = {}): Promise<{ processed: number; failed: number }> {

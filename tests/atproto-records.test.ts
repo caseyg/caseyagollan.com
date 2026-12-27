@@ -3,7 +3,8 @@ import { ATPROTO_DID, atprotoEventUri, isEventRecord, isRsvpRecord, PUBLICATION_
 import { standardSiteCard, syncAtprotoRecords, type PlannedWrite } from '../src/lib/server/publishing/atproto-records';
 import { publicationForPost } from '../src/lib/server/publishing/publication';
 import { syndicate, type SyndicationConfig } from '../src/lib/server/publishing/syndication';
-import { syndicationOnce } from '../src/lib/server/publishing/delivery';
+import { processAtproto, syndicationOnce } from '../src/lib/server/publishing/delivery';
+import type { PublishingConfig } from '../src/lib/server/publishing/micropub';
 import type { DeliveryEvent } from '../src/lib/server/publishing/outbox';
 import { parsePost } from '../src/lib/server/parse-post';
 
@@ -259,4 +260,23 @@ test('an event already answered from another app is left alone', async () => {
 	const answered = await publicationForPost(rsvp('at://did:plc:rb2azdxlnr2dwpuzhwdro7q2/community.lexicon.calendar.event/3n44qsqvwq2oy'));
 	expect((await syncAtprotoRecords(bucket, account, [answered], { fetcher: server.fetcher, imageFetcher: server.fetcher })).rsvps).toBe(0);
 	expect(server.writes().some(write => write.collection === 'community.lexicon.calendar.rsvp')).toBe(false);
+});
+
+test('the records sync reads a manifest past the 1 MB default for public pages', async () => {
+	const publication = await publicationForPost(article);
+	// The real transport with its limits, over a stubbed network.
+	const server = pds();
+	const padding = 'x'.repeat(1_500_000);
+	const real = globalThis.fetch;
+	globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+		const url = String(input);
+		if (url.startsWith('https://cloudflare-dns.com/')) return Response.json({ Status: 0, Answer: [{ type: 1, data: '104.16.0.1' }] });
+		if (url.endsWith('/publishing.json')) return Response.json({ version: 1, publications: [{ ...publication, text: padding }] });
+		return server.fetcher(url, init);
+	}) as typeof fetch;
+	try {
+		const { bucket } = memoryBucket();
+		const result = await processAtproto({ me: 'https://caseyagollan.com/', state: bucket, syndication: config } as unknown as PublishingConfig);
+		expect(result).toMatchObject({ publication: true, documents: 1 });
+	} finally { globalThis.fetch = real; }
 });
