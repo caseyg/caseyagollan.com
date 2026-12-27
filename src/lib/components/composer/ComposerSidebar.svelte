@@ -90,9 +90,12 @@
 					if (!current) return;
 				}
 				const answer = demo ? { csrf: '', rows: seriesRows(outlines), pool: demo.pool ?? [], tree: demo.tree ?? { tags: [], hidden: [], renamed: {} } } : await readSeries();
-				const every = seriesParts(answer.rows).parts;
+				// The post being written has its title beside this, in its own form.
+				const own = <T extends { ref: string; named?: string }>(one: T): T => (current && sameRef(one.ref) === sameRef(current) ? { ...one, named: undefined } : one);
+				const every = seriesParts(answer.rows.map(own)).parts;
+				const pool = answer.pool.map(own);
 				const mine = writingSeries(every, current, tags).flatMap((one) => every.find((other) => other.tag === one.tag) ?? []);
-				opened = { ...answer, rows: seriesRows(mine), every, here: answer.pool.find((one) => !!current && sameRef(one.ref) === sameRef(current)), keep: kept(current ?? '') };
+				opened = { ...answer, pool, rows: seriesRows(mine), every, here: pool.find((one) => !!current && sameRef(one.ref) === sameRef(current)), keep: kept(current ?? '') };
 			} catch {
 				failure = 'The series could not be loaded.';
 				return;

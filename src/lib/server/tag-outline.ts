@@ -152,6 +152,9 @@ export interface OwnerDrafts {
 	content: ContentDraft[];
 }
 
+/** What a draft goes by: the title it was given, whole, or for an article without one what it says instead, which naming it replaces. Others without one are only described. */
+const goesBy = (draft: { title: string; name?: string }, article: boolean) => (draft.name || article ? { title: draft.name ?? draft.title, named: draft.name ?? draft.title } : { title: draft.title });
+
 /** Every draft as a line can link it, by `sameRef`, at its editor's address. */
 function draftCandidates({ composer, content }: OwnerDrafts): Map<string, OutlineCandidate> {
 	const tagged = (tags: string[] | undefined) => {
@@ -159,8 +162,8 @@ function draftCandidates({ composer, content }: OwnerDrafts): Map<string, Outlin
 		return keys.length ? { tags: keys } : {};
 	};
 	return new Map<string, OutlineCandidate>([
-		...composer.map((draft) => [draftRef(draft.id), { ref: draftRef(draft.id), title: draft.title, href: draftEditor(draft.id, draft.kind), draft: true, kind: 'draft', ...tagged(draft.tags) }] as const),
-		...content.map((draft) => [sameRef(draft.path), { ref: draft.path, title: draft.title, href: `${draft.path}edit/${draft.pull ? `?pr=${draft.pull.number}` : ''}`, draft: true, kind: 'draft', ...tagged(draft.tags) }] as const)
+		...composer.map((draft) => [draftRef(draft.id), { ref: draftRef(draft.id), ...goesBy(draft, draft.kind === 'article'), href: draftEditor(draft.id, draft.kind), draft: true, kind: 'draft', ...tagged(draft.tags) }] as const),
+		...content.map((draft) => [sameRef(draft.path), { ref: draft.path, ...goesBy(draft, draft.folder === 'articles'), href: `${draft.path}edit/${draft.pull ? `?pr=${draft.pull.number}` : ''}`, draft: true, kind: 'draft', ...tagged(draft.tags) }] as const)
 	]);
 }
 
@@ -177,7 +180,7 @@ function keysOver(tags: string | string[] | undefined): string[] {
 const editableLines = (lines: OutlineLine[], drafts: Map<string, OutlineCandidate>): OutlineLine[] =>
 	lines.map((line) => {
 		const draft = drafts.get(sameRef(line.ref));
-		return line.draft && draft ? { ...line, title: draft.title || line.title, href: draft.href } : line;
+		return line.draft && draft ? { ...line, title: draft.title || line.title, href: draft.href, ...(draft.named !== undefined ? { named: draft.named } : {}) } : line;
 	});
 
 /** Every series as the owner's composers show it, drafts with their current titles and editors' addresses. An outline of tags alone isn't one. */
@@ -206,9 +209,15 @@ export function seriesToEdit(posts: Post[], drafts: OwnerDrafts, tags: Iterable<
 	const spell = tagSpeller(TAG_TREE);
 	const byRef = draftCandidates(drafts);
 	const pages = outlinePages(posts, tags, outlines);
+	// A post's own title, whole, is one its line can change.
+	const names = new Map(posts.flatMap((post) => (post.title?.trim() ? [[sameRef(getPostPermalink(post)), post.title.replace(/\s+/g, ' ').trim()] as const] : [])));
+	const own = (ref: string) => {
+		const named = names.get(sameRef(ref));
+		return named === undefined ? {} : { title: named, named };
+	};
 	const series = (only === undefined ? outlines : [{ tag: only, entries: outlineFor(outlines, only, spell) }]).map((outline) => ({
 		tag: spell(outline.tag),
-		lines: editableLines(outlineLines(outline.entries, (ref) => pages.get(sameRef(ref))), byRef)
+		lines: editableLines(outlineLines(outline.entries, (ref) => pages.get(sameRef(ref))), byRef).map((line) => (line.draft ? line : { ...line, ...own(line.ref) }))
 	}));
 	const outlined = new Set(outlinedTags(outlines));
 	const pool: OutlineCandidate[] = [
@@ -218,7 +227,7 @@ export function seriesToEdit(posts: Post[], drafts: OwnerDrafts, tags: Iterable<
 			if ((post.type === 'like' || post.type === 'repost') && !tagsGiven(post).length) return [];
 			const keys = keysOver(post.category);
 			const page = pages.get(sameRef(getPostPermalink(post)))!;
-			return [{ ref: page.href, title: page.title, href: page.href, kind: 'post', ...(keys.length ? { tags: keys } : {}) }];
+			return [{ ref: page.href, title: page.title, ...own(page.href), href: page.href, kind: 'post', ...(keys.length ? { tags: keys } : {}) }];
 		}),
 		...[...pages.values()].flatMap((page): OutlineCandidate[] => {
 			if (!page.href.startsWith('/tags/')) return [];
@@ -253,7 +262,7 @@ export async function draftWrittenLines(
 		for (const [key, { title, tags }] of written) {
 			if (made.has(key)) continue;
 			const id = await create(title, tags);
-			made.set(key, { ref: draftRef(id), title, href: draftEditor(id), draft: true, kind: 'draft' });
+			made.set(key, { ref: draftRef(id), title, href: draftEditor(id), draft: true, kind: 'draft', named: title });
 		}
 	}
 	return {

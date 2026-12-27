@@ -93,7 +93,7 @@ describe('draft hill', () => {
 
 	test('draft addresses', () => {
 		expect(composerHillDraft({ id: '20261128-ab', kind: 'article', title: 'T', updated: '' })).toEqual({ key: 'c:20261128-ab', title: 'T', href: '/new/article/?draft=20261128-ab' });
-		expect(contentHillDraft({ path: '/2026/11/25/changelog/', folder: 'articles', title: 'C', date: '', pull: { number: 21, title: 'x' } })).toEqual({ key: 'p:/2026/11/25/changelog/', title: 'C', href: '/2026/11/25/changelog/edit/?pr=21' });
+		expect(contentHillDraft({ path: '/2026/11/25/changelog/', folder: 'articles', file: 'articles/2026-11-25-changelog.md', title: 'C', date: '', pull: { number: 21, title: 'x' } })).toEqual({ key: 'p:/2026/11/25/changelog/', title: 'C', href: '/2026/11/25/changelog/edit/?pr=21' });
 	});
 
 	test('a deleted draft leaves the hill at once, and the rest keep their places', async () => {
