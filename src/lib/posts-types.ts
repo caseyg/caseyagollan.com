@@ -48,6 +48,8 @@ export interface Post {
 	indexThreadPosts?: Post[];
 	/** Paths the post had before its slug changed, such as /2026/11/14/old-slug/. They redirect here. */
 	previousUrls?: string[];
+	/** Brought in from an old archive (`_pesosArchive: true`): history, not news, so nothing is ever sent for it. */
+	archive?: boolean;
 	filePath: string;
 }
 

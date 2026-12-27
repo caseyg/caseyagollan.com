@@ -85,6 +85,7 @@ export function parsePost(fileContent: string, type: string, file: string): Post
 		microformatType: data._micropubType ?? ({ events: 'h-event', reviews: 'h-review', recipes: 'h-recipe', venues: 'h-card' } as Record<string, string>)[type] ?? 'h-entry',
 		channel: data._micropubChannel,
 		...(Array.isArray(data._micropubPreviousUrls) && data._micropubPreviousUrls.length ? { previousUrls: data._micropubPreviousUrls.filter((value: unknown): value is string => typeof value === 'string' && value.startsWith('/')) } : {}),
+		...(data._pesosArchive === true ? { archive: true } : {}),
 		properties: Object.fromEntries(Object.entries(data).filter(([key]) => !key.startsWith('_')).map(([key,value]) => [key, Array.isArray(value) ? value : [value]])),
 		filePath: `${type}/${file}`
 	};

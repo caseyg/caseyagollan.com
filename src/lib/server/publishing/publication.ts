@@ -272,7 +272,15 @@ export async function publicationForPost(post: Post, origin = CANONICAL): Promis
  };
 }
 
+/** Posts brought in from an old archive (front matter `_pesosArchive: true`, read as `post.archive`)
+ * are history, not news: they are left out of the publication manifest, so nothing is ever sent for
+ * them (no Webmentions, no social copies, no AT Protocol records). The mark is per post, so a source
+ * can backfill its past this way and still send what it imports later. */
+export function isArchiveImport(post: Pick<Post, 'archive'>): boolean {
+ return post.archive === true;
+}
+
 export async function createPublicationManifest(posts: Post[], origin = CANONICAL): Promise<{ version: 1; publications: Publication[] }> {
- const visible = posts.filter(post => !post.draft && isPublicPost(post) && Number.isFinite(Date.parse(post.date)));
+ const visible = posts.filter(post => !post.draft && isPublicPost(post) && !isArchiveImport(post) && Number.isFinite(Date.parse(post.date)));
  return { version: 1, publications: await Promise.all(visible.map(post => publicationForPost(post, origin))) };
 }

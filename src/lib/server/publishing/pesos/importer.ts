@@ -145,7 +145,7 @@ export async function processPesos(env: PesosEnvironment, dependencies: Dependen
   if (tree.truncated || !Array.isArray(tree.tree)) throw new Error('Incomplete content tree');
   const folders = new Set(Object.values(POST_TYPE_PLURALS));
   const files = tree.tree.filter((f:any)=>f.type === 'blob' && folders.has(f.path.split('/')[0]) && /^[^/]+\/[^/]+\.md$/.test(f.path));
-  if (files.length > 5000) throw new Error('Content index exceeds safety limit');
+  if (files.length > 20000) throw new Error('Content index exceeds safety limit');
   progress('content_index');
   const entries: IndexEntry[] = await mapReads(files,async (file: {path:string;sha:string}) => {
    const key = `private/pesos/index/${file.sha}.json`;
