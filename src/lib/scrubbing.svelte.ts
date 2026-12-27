@@ -9,7 +9,7 @@ interface Page {
 	/** The page has begun to go by too fast to see. */
 	onrush?: () => void;
 	/** The page has slowed down enough to see what is on it. */
-	onsettle?: () => void;
+	onsettle: () => void;
 }
 
 /** Ties a `DateScrubber` to the scroll of a long list drawn only near the window. Call `follow` once mounted. */
@@ -64,7 +64,7 @@ export class Scrubbing {
 				// What went by may have changed where the place is.
 				this.#go(heightAt(this.starts, this.end, this.place));
 				this.rushing = false;
-				this.#page.onsettle?.();
+				this.#page.onsettle();
 			}, 120);
 		});
 	};
@@ -85,7 +85,7 @@ export class Scrubbing {
 		clearTimeout(this.#settled);
 		this.#settled = setTimeout(() => {
 			this.rushing = false;
-			this.#page.onsettle?.();
+			this.#page.onsettle();
 			// A finger on the scrubber slows down many times on its way; only where it rests is worth drawing.
 		}, this.held ? 120 : 90);
 	}

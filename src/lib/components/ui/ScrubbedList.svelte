@@ -25,7 +25,7 @@
 	let near: [number, number] = [0, 0];
 	/** Long enough to be worth jumping about in. */
 	let long = $state(false);
-	const scrubbing = new Scrubbing({ at: () => list?.at() ?? 0, go: (y) => list?.go(y), glide: (y) => list?.glide(y) });
+	const scrubbing = new Scrubbing({ at: () => list?.at() ?? 0, go: (y) => list?.go(y), glide: (y) => list?.glide(y), onsettle: see });
 
 	/** Tells again which rows are in sight, such as after what was fetched for them failed to come. */
 	export function see() {
