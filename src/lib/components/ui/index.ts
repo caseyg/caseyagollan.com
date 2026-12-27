@@ -60,6 +60,7 @@ export { default as Spinner } from './Spinner.svelte';
 export { default as Tabs } from './Tabs.svelte';
 export type { TabItem } from './Tabs.svelte';
 export { default as TextField } from './TextField.svelte';
+export { default as HandleInput } from './HandleInput.svelte';
 export { default as SubscribeForm } from './SubscribeForm.svelte';
 export { default as SubscribePanel } from './SubscribePanel.svelte';
 export { takeSubscribeStatus, type SubscribeAnswer, type SubscribeStatus } from './subscribeStatus';

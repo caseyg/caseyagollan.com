@@ -85,6 +85,14 @@ describe('security headers', () => {
 		expect(response.headers.get('x-content-type-options')).toBe('nosniff');
 		expect(response.headers.get('strict-transport-security')).toBe('max-age=31536000');
 	});
+	test('only a post’s own page can be framed by other sites', () => {
+		const at = (path: string) => withSecurityHeaders(new Request(`https://caseyagollan.com${path}`), new Response('<p>', { headers: { 'content-type': 'text/html' } })).headers;
+		for (const path of ['/2026/12/26/changelog/', '/2026/12/26/changelog/in/site/']) {
+			expect(at(path).has('x-frame-options')).toBe(false);
+			expect(at(path).get('content-security-policy')).toBe("base-uri 'self'; object-src 'none'");
+		}
+		for (const path of ['/2026/12/26/', '/2026/12/26/changelog/edit/', '/2026/12/26/changelog/syndicate', '/account', '/a/b/c/d/']) expect(at(path).get('x-frame-options')).toBe('SAMEORIGIN');
+	});
 	test('a route keeps its own policy', () => {
 		const own = withSecurityHeaders(request, new Response('<p>', { headers: { 'content-type': 'text/html', 'content-security-policy': "frame-ancestors 'none'" } }));
 		expect(own.headers.get('content-security-policy')).toBe("frame-ancestors 'none'");

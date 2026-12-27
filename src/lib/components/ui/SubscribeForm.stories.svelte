@@ -1,12 +1,12 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import SubscribeForm from './SubscribeForm.svelte';
-	import { answerAfter, subscribeStandIn } from './subscribeStandIn';
+	import { actorsStandIn, answerAfter, subscribeStandIn } from './subscribeStandIn';
 	const { Story } = defineMeta({
 		title: 'Primitives/SubscribeForm',
 		component: SubscribeForm,
 		parameters: { docs: { story: { height: '200px' } } },
-		args: { submit: subscribeStandIn }
+		args: { submit: subscribeStandIn, search: actorsStandIn }
 	});
 </script>
 
