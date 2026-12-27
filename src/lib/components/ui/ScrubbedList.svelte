@@ -51,7 +51,7 @@
 </script>
 
 <!-- A `VirtualList` in order of date, with a `DateScrubber` down the right edge when it is more than a few windows long. -->
-<VirtualList bind:this={list} {sizes} {heads} {start} rushing={scrubbing.rushing && !scrubbing.gliding} {row} {onlayout} {ondraw} />
+<VirtualList bind:this={list} {sizes} {heads} {start} {row} {onlayout} {ondraw} />
 {#if long}
 	<DateScrubber months={months.map(([month]) => month)} place={scrubbing.place} onscrub={scrubbing.scrub} bind:held={scrubbing.held} />
 {/if}
