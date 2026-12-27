@@ -117,7 +117,8 @@
 
 <!--
 	One field for both ways to subscribe. An address with an @ inside goes to the newsletter;
-	anything else is a handle, followed on Standard.site. Once one is done the field offers the other.
+	anything else is a handle, followed on Standard.site. Once one is done the field offers the
+	other. Its label sits below it, after any error, so the field comes first.
 -->
 <div class="subscribe">
 	<div class="done" role="status">
@@ -140,9 +141,6 @@
 	{#if !(emailed && followed)}
 		<form class="subscribe-form" method="post" {action} {onsubmit}>
 			<Field name="address" invalid={error ? true : undefined}>
-				<FieldLabel class={hideLabel && !emailed && !followed ? 'visually-hidden' : 'subscribe-form-label'}>
-					{#if hideLabel && !emailed && !followed}{prompt}{:else}{#each prompt.split(TERMS) as part, index (index)}{#if EXPLAINED[part]}<a href={EXPLAINED[part]} target="_blank" rel="noopener">{part}</a>{:else}{part}{/if}{/each}{/if}
-				</FieldLabel>
 				<div class="row">
 					<HandleInput bind:value={address} class="subscribe-form-input" name="address" required readonly={sending} suggest={!followed} autocomplete={emailed ? 'username' : 'email'} {placeholder} {search} onchange={() => (error = '')} />
 					<Button type="submit" variant="primary" disabled={sending}>{sending ? 'Sending…' : buttonLabel}</Button>
@@ -150,6 +148,9 @@
 				<FieldError class="subscribe-form-error" match={error ? true : undefined}>
 					{#snippet children(state)}{error || state.message}{/snippet}
 				</FieldError>
+				<FieldLabel class={hideLabel && !emailed && !followed ? 'visually-hidden' : 'subscribe-form-label'}>
+					{#if hideLabel && !emailed && !followed}{prompt}{:else}{#each prompt.split(TERMS) as part, index (index)}{#if EXPLAINED[part]}<a href={EXPLAINED[part]} target="_blank" rel="noopener">{part}</a>{:else}{part}{/if}{/each}{/if}
+				</FieldLabel>
 				{#if hint && !error}<FieldDescription class="subscribe-form-hint">{hint}</FieldDescription>{/if}
 			</Field>
 			<!-- Left empty by people, filled by bots; the server pretends a filled one worked. -->
@@ -167,6 +168,9 @@
 	}
 
 	:global(.subscribe-form-label) {
+		display: block;
+		margin-top: var(--space-3);
+		text-wrap: pretty;
 		color: var(--text-secondary);
 		font-size: var(--fs-sm);
 		line-height: var(--lh-snug);
@@ -187,7 +191,6 @@
 	.row {
 		display: flex;
 		gap: var(--space-2);
-		margin-top: var(--space-1);
 	}
 
 	:global(.subscribe-form-input) {

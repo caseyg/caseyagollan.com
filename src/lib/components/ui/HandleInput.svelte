@@ -4,7 +4,8 @@
 	import { useAsyncOptions } from '@ui-sdk/svelte/async-options';
 	import { actorQuery, searchActors, type Actor } from '$lib/actor-search';
 	import Avatar from './Avatar.svelte';
-	// Suggestions are drawn as a menu, whose styles live with it.
+	// Drawn as a text field with a menu, whose styles live with those components.
+	import './TextField.svelte';
 	import './ChoiceMenu.svelte';
 
 	interface Props {
