@@ -46,6 +46,19 @@ export class Scrubbing {
 		this.#going ||= requestAnimationFrame(() => {
 			this.#going = 0;
 			const y = heightAt(this.starts, this.end, this.place);
+			// TEST ONLY, to be taken out before merging: the page itself moves once, where the scrub rests.
+			if (/[?&]try=[23]\b/.test(location.search)) {
+				this.rushing = true;
+				clearTimeout(this.#settled);
+				this.#settled = setTimeout(() => {
+					this.#y = y;
+					this.#page.go(y);
+					this.#put = this.#page.at();
+					this.rushing = false;
+					this.#page.onsettle?.();
+				}, 120);
+				return;
+			}
 			this.#moved(y);
 			this.#page.go(y);
 			this.#put = this.#page.at();

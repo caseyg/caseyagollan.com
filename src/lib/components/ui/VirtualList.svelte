@@ -8,7 +8,6 @@
 
 <script lang="ts">
 	import { onMount, untrack, type Snippet } from 'svelte';
-	import type { Attachment } from 'svelte/attachments';
 	import { firstAtLeast } from '$lib/masonry';
 	import { stackRows } from '$lib/post-stream';
 
@@ -34,7 +33,12 @@
 	/** How far past the window rows are drawn, in windows. */
 	const PAST = 1;
 
+	// TEST ONLY, to be taken out before merging: finds what fills iPhone Safari's memory.
+	let trying = $state('');
+	onMount(() => void (trying = new URLSearchParams(location.search).get('try') ?? ''));
+
 	let list: HTMLDivElement;
+	let box: HTMLDivElement;
 	// Read when a row is drawn; what changes later is put right through `tops`.
 	// svelte-ignore non_reactive_update
 	let heights = new Float64Array(0);
@@ -121,26 +125,28 @@
 		if (Math.abs(scrollY + list.getBoundingClientRect().top - above) > 1) told();
 	}
 
-	const watched = new WeakMap<Element, number>();
-	let sizing: ResizeObserver | undefined;
+	/** The rows on the page, in the order of `box`'s children. */
+	let there: number[] = [];
 
-	function resized(entries: ResizeObserverEntry[]) {
+	function measure() {
 		if (!tops) return;
 		const held = holding();
 		const was = tops[held];
 		let changed = false;
-		for (const { target, borderBoxSize } of entries) {
-			const i = watched.get(target);
-			if (i === undefined || !target.isConnected || i >= heights.length) continue;
-			let height = borderBoxSize[0].blockSize;
-			if (heads?.[i] === i) {
+		there.forEach((i, at) => {
+			// A heading is drawn bare, in a box that is not there for layout.
+			const bare = i >= 0 && heads?.[i] === i;
+			const target = bare ? box.children[at]?.firstElementChild : box.children[at];
+			if (i < 0 || !target || i >= heights.length) return;
+			let height = target.getBoundingClientRect().height;
+			if (bare) {
 				const style = getComputedStyle(target);
 				height += parseFloat(style.marginTop) + parseFloat(style.marginBottom);
 			}
-			if (Math.abs(height - heights[i]) < 0.5) continue;
+			if (Math.abs(height - heights[i]) < 0.5) return;
 			heights[i] = height;
 			changed = true;
-		}
+		});
 		if (!changed) return;
 		tops = stackRows(heights);
 		drift -= tops[held] - was;
@@ -148,17 +154,10 @@
 		look();
 	}
 
-	const measured =
-		(i: number): Attachment<HTMLElement> =>
-		(node) => {
-			// A heading is drawn bare, in a box that is not there for layout.
-			const box = heads?.[i] === i ? node.firstElementChild : node;
-			if (!box) return;
-			sizing ??= new ResizeObserver(resized);
-			watched.set(box, i);
-			sizing.observe(box);
-			return () => sizing?.unobserve(box);
-		};
+	$effect(() => {
+		there = rows;
+		untrack(measure);
+	});
 
 	// The rows that were there keep what they measured; the rest are guessed.
 	$effect.pre(() => {
@@ -182,6 +181,9 @@
 		tops = stackRows(heights);
 		told();
 		look();
+		// One watch over all the rows, for what grows once it is drawn.
+		const sizing = new ResizeObserver(measure);
+		sizing.observe(box);
 		let touching = false;
 		let still: ReturnType<typeof setTimeout> | undefined;
 		const rest = () => {
@@ -206,7 +208,7 @@
 		addEventListener('touchcancel', up, { passive: true });
 		return () => {
 			clearTimeout(still);
-			sizing?.disconnect();
+			sizing.disconnect();
 			removeEventListener('scroll', onscroll);
 			removeEventListener('resize', look);
 			removeEventListener('touchstart', down);
@@ -222,15 +224,17 @@
 	are put right, so any part of it can be jumped to. While it goes by too fast to see, nothing is drawn: iPhone Safari
 	gives up on a page that keeps making and dropping rows.
 -->
-<div bind:this={list} class="list" class:rushing style:height={tops ? `${tops[tops.length - 1] + drift}px` : undefined}>
+<div bind:this={list} class="list" class:rushing class:unstuck={trying === '1' || trying === '3'} style:height={tops ? `${tops[tops.length - 1] + drift}px` : undefined}>
 	<div style:height="{tops ? tops[pinned >= 0 ? pinned : range[0]] + drift : 0}px"></div>
-	{#each rows as i (i)}
-		{#if i < 0}
-			<div style:height="{tops ? tops[range[0]] - tops[pinned + 1] : 0}px"></div>
-		{:else}
-			<div class={heads?.[i] === i ? 'bare' : 'row'} {@attach measured(i)}>{@render row(i, heights[i] ?? sizes[i])}</div>
-		{/if}
-	{/each}
+	<div bind:this={box}>
+		{#each rows as i (i)}
+			{#if i < 0}
+				<div style:height="{tops ? tops[range[0]] - tops[pinned + 1] : 0}px"></div>
+			{:else}
+				<div class={heads?.[i] === i ? 'bare' : 'row'}>{@render row(i, heights[i] ?? sizes[i])}</div>
+			{/if}
+		{/each}
+	</div>
 	<div class="shapes" aria-hidden="true"><div>{#each { length: 5 } as _, i (i)}<span></span>{/each}</div></div>
 </div>
 
@@ -271,12 +275,21 @@
 		height: calc(100dvh - var(--sticky-top, 0px));
 	}
 
+	.unstuck :global(:is(h2, h3)) {
+		position: static !important;
+	}
+
+	.unstuck > .shapes > div {
+		position: fixed;
+		inset-inline: 0;
+	}
+
 	.shapes span {
 		background: var(--surface-1);
 	}
 
-	.rushing > .row,
-	.rushing > .bare {
+	.rushing .row,
+	.rushing .bare {
 		visibility: hidden;
 	}
 </style>
