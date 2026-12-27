@@ -1,7 +1,7 @@
 import type { Facets } from '$lib/posts-filter';
 import { getAllPosts, getPostsByTag, getAllTags, tagsWithPages } from '$lib/posts';
 import { getFeedEntries } from '$lib/server/posts-feed';
-import { firstPage } from '$lib/server/list-pages';
+import { firstPage, listScope } from '$lib/server/list-pages';
 import { postsByDayArray } from '$lib/server/posts-page';
 import { error } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
@@ -53,7 +53,9 @@ export const load: PageServerLoad = async ({ params, request, platform, setHeade
 		.filter((one) => under.has(one.key) && !lined.has(sameRef(`/tags/${one.key}/`)))
 		.map((one) => ({ name: one.name, href: `/tags/${one.key}/`, summary: tagSummary(tagEntry(TAG_TREE, one.key)?.description ?? '') || undefined, progress: one.progress, lines: one.lines }));
 
-	const { posts: shown, pages } = firstPage(posts, await getFeedEntries(), { tags: [key, ...tagDescendants(TAG_TREE, key).map((one) => tagKey(one.name))] });
+	const feedEntries = await getFeedEntries();
+	const selection = { tags: [key, ...tagDescendants(TAG_TREE, key).map((one) => tagKey(one.name))] };
+	const { posts: shown, pages } = firstPage(posts, feedEntries, selection);
 
 	// Every tag with counts, the series first in Casey's order, then most used first, for the menu on the last crumb; hidden tags stay out of it.
 	const hidden = new Set(TAG_TREE.hidden);
@@ -94,6 +96,8 @@ export const load: PageServerLoad = async ({ params, request, platform, setHeade
 		seriesUnder,
 		postsByDay: postsByDayArray(shown),
 		pages,
+		// Whose posts: offered where the tag holds Casey's own and other people's.
+		scope: listScope(feedEntries, selection),
 		totalPosts: posts.length,
 		allTags
 	};

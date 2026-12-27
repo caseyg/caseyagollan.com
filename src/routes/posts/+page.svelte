@@ -8,7 +8,7 @@
 	import type { Post } from '$lib/posts-types';
 
 	// /posts/filter draws this page too, and adds `photos` when only photos are chosen.
-	let { data }: { data: PageData & { photos?: Pick<Post, 'slug' | 'date' | 'photo'>[] } } = $props();
+	let { data }: { data: PageData & { photos?: Pick<Post, 'slug' | 'date' | 'photo'>[]; tagHome?: string } } = $props();
 
 	const filtered = $derived(data.filterLabels.length > 0);
 	const shownLabel = $derived(data.filterLabels.join(', '));
@@ -40,7 +40,7 @@
 	<!-- The feed's own bar: the drafts on their hill, and beside their heading whose posts the feed shows. -->
 	<div class="feed-head">
 		{#if top}<div class="hill"><DraftHillLive collapsible /></div>{/if}
-		{#if !data.photos}<div class="scope"><FeedScope facets={data.facets} /></div>{/if}
+		{#if !data.photos}<div class="scope"><FeedScope facets={data.facets} href={data.tagHome ? (own) => (own ? facetsHref({ ...data.facets, own: true }) : data.tagHome!) : undefined} /></div>{/if}
 	</div>
 	{#if data.totalPosts === 0}
 		<p class="empty">No posts match these filters.</p>

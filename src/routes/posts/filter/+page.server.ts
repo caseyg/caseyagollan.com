@@ -6,6 +6,8 @@ import { feedChunk, feedIndex, getFeedEntries, indexFacetEntries, type FeedIndex
 import { pageSize } from '$lib/server/list-pages';
 import { pageNumber, postsByDayArray } from '$lib/server/posts-page';
 import type { PageServerLoad } from './$types';
+import { TAG_TREE } from '$lib/data/tag-tree';
+import { subtreeTag } from '$lib/tag-tree';
 
 // Any combination of types, tags and years can be requested, so render on demand from prerendered feed data.
 export const prerender = false;
@@ -88,7 +90,12 @@ export const load: PageServerLoad = async ({ url, platform }) => {
 		error(503, 'Posts temporarily unavailable. Please try again shortly.');
 	}
 
+	// A tag chosen with every tag under it is that tag's own list: named for it, with its page as "Everything".
+	const whole = facets.tags.length > 1 ? subtreeTag(TAG_TREE, facets.tags) : undefined;
+	const tagHome = whole && !facets.types.length && !facets.years.length ? `/tags/${encodeURIComponent(whole)}/` : undefined;
+
 	return {
+		tagHome,
 		postsByDay: photosOnly ? [] : postsByDayArray(posts),
 		photos: photosOnly ? posts.map(({ slug, date, photo }) => ({ slug, date, photo })) : undefined,
 		totalPosts: matches.length,
@@ -100,6 +107,6 @@ export const load: PageServerLoad = async ({ url, platform }) => {
 		facets,
 		// The tiles stay over the feed while only "by Casey" narrows it.
 		browse: index.browse,
-		filterLabels: facetLabels(facets, index.tagNames)
+		filterLabels: facetLabels(whole ? { ...facets, tags: [whole] } : facets, index.tagNames)
 	};
 };

@@ -1,11 +1,12 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import Nav from '$lib/components/Nav.svelte';
-	import { PostFeed, DropdownArchiveHeader, PostsLayout, FeedMenu, SeriesShelf, TagIntroLive, TagSeriesLive, ListPagination } from '$lib/components/posts';
+	import { PostFeed, DropdownArchiveHeader, FeedScope, PostsLayout, FeedMenu, SeriesShelf, TagIntroLive, TagSeriesLive, ListPagination } from '$lib/components/posts';
 
 	import { ownerTagUses } from '$lib/owner-tag-uses';
 	import type { TagUse } from '$lib/tag-tree';
 	import { getPostPermalink } from '$lib/posts-types';
+	import { facetsHref } from '$lib/posts-filter';
 
 	let { data }: { data: PageData } = $props();
 	// Drafts kept anywhere, for the owner: the build counts only the content repository's.
@@ -39,6 +40,7 @@
 	</DropdownArchiveHeader>
 	{#key data.name}<TagSeriesLive tag={data.name} lines={data.outline} {demoCandidates} {demoOthers} />{/key}
 	<SeriesShelf series={data.seriesUnder} />
+	{#if data.scope}<FeedScope row facets={data.scope} href={(own) => (own ? facetsHref({ ...data.scope, own: true }) : `/tags/${encodeURIComponent(data.tag.toLowerCase())}/`)} />{/if}
 	<PostFeed postsByDay={data.postsByDay} activeTag={data.tag} />
 	<ListPagination pages={data.pages} />
 </PostsLayout>
