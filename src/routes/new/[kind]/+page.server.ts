@@ -15,6 +15,7 @@ import { draftTitle } from '$lib/server/publishing/draft-file';
 import { dropHillDraft } from '$lib/server/draft-hill';
 import { dropOutlineDraft, publishOutlineDraft } from '$lib/server/tag-outline';
 import { draftRef } from '$lib/tag-outline';
+import { videoPostsEnabled } from '$lib/server/video-post/access';
 
 export const prerender = false;
 
@@ -57,7 +58,7 @@ export const load: PageServerLoad = async ({ request, params, url, platform, set
 	const { format: defaultFormat } = await readPostingSettings(platform?.env?.PUBLISHING_STATE);
 	return {
 		signedIn: true as const, kind: params.kind, csrf: context.session.csrf, fields, defaultFormat, draft, drafts: list, draftsError, contentDrafts,
-		syndication: syndicationTargets(config), mediaEnabled: !!config.mediaEnabled, draftsEnabled: !!drafts, liveDrafts: !!hubConfig(platform?.env), timeZone: config.timeZone
+		syndication: syndicationTargets(config), mediaEnabled: !!config.mediaEnabled, draftsEnabled: !!drafts, liveDrafts: !!hubConfig(platform?.env), videoPosts: videoPostsEnabled(platform?.env), timeZone: config.timeZone
 	};
 };
 

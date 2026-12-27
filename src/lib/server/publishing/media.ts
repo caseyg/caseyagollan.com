@@ -64,6 +64,15 @@ function publicOrigin(config: PublishingConfig): URL | undefined {
 	} catch { throw error(503, 'Invalid public media origin'); }
 }
 
+/** Where an upload is kept in the media bucket, from its public address; undefined for anything that isn't one of this site's uploads. */
+export function uploadKey(config: Pick<PublishingConfig, 'me' | 'mediaBaseUrl'>, address: string): string | undefined {
+	if (!URL.canParse(address)) return;
+	const url = new URL(address);
+	const at = (base: string, path: string) => (url.origin === new URL(base).origin && !url.search && !url.hash && url.pathname.startsWith(path) ? url.pathname.slice(path.length) : undefined);
+	const key = (config.mediaBaseUrl ? at(config.mediaBaseUrl, '/publishing/') : undefined) ?? at(config.me, '/media/');
+	return key && keyPattern.test(key) ? `publishing/${key}` : undefined;
+}
+
 /** Check one uploaded file and store it; returns its public URL. Shared by the media endpoint and multipart Micropub requests. */
 export async function storeMedia(config: PublishingConfig, bucket: R2Bucket, file: File, dependencies: { now?: () => Date; id?: () => string } = {}, base = config.me): Promise<string> {
 	const origin = publicOrigin(config);
