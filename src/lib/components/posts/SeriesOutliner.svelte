@@ -123,12 +123,12 @@
 
 	/** Lines of words that a save made into drafts, as links to them. */
 	export function link(made: OutlineCandidate[]) {
-		if (made.length) editor?.update(() => ops.$linkMade(made));
+		if (made.length) editor?.update(() => ops.$linkMade(made), { discrete: true });
 	}
 
 	/** These titles are the ones their posts and drafts have now. */
 	export function saved(titles: NewTitle[]) {
-		if (titles.length) editor?.update(() => ops.$titled(titles));
+		if (titles.length) editor?.update(() => ops.$titled(titles), { discrete: true });
 	}
 
 	/** Puts a new series after the last, with these lines under it, its name to be typed. */

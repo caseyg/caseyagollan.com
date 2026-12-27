@@ -3,7 +3,7 @@
 	import { browser } from '$app/environment';
 	import { Notice } from '$lib/components/ui';
 	import { keepTitles, withKeptTitles } from '$lib/kept-titles';
-	import { editOver, fromNested, linkedLine, nestedRows, newTitles, seriesChange, seriesParts, titled, withDrafts, type SeriesPart } from '$lib/series-outliner/rows';
+	import { editOver, fromNested, linkedLine, nestedRows, newTitles, savedLines, seriesChange, seriesParts, titled, withDrafts, type SeriesPart } from '$lib/series-outliner/rows';
 	import { draftRef, sameRef, type NewTitle, type OutlineCandidate, type OutlineLine, type SeriesOutline } from '$lib/tag-outline';
 	import { sameTags, tagAncestors, tagChildren, tagEntry, tagKey, tagsOver, tagSummary, takeSteps, withStep, type NestedTag, type TagChange, type TagStep, type TagTree } from '$lib/tag-tree';
 	import SeriesDetails from './SeriesDetails.svelte';
@@ -203,7 +203,7 @@
 			renamed(titles);
 			settle(sentTree, sentSteps);
 			link(made);
-			onsaved?.(seriesParts(before).parts);
+			onsaved?.(seriesParts(before).parts.map((part) => ({ ...part, lines: savedLines(part.lines) })));
 			return;
 		}
 		saving = true;
@@ -216,7 +216,7 @@
 				const { parts } = seriesParts(withDrafts(sent, made));
 				for (const { tag } of series) {
 					const key = tag.toLowerCase();
-					store(`outline-saved:${key}`, { lines: parts.find((part) => part.tag.toLowerCase() === key)?.lines ?? [], at: Date.now() });
+					store(`outline-saved:${key}`, { lines: savedLines(parts.find((part) => part.tag.toLowerCase() === key)?.lines ?? []), at: Date.now() });
 				}
 				before = withDrafts(sent, made);
 				renamed(titles);
@@ -225,7 +225,7 @@
 			}
 			link(made);
 			if (!response.ok) throw new Error(answer.error ?? 'The series weren’t saved. Try again in a moment.');
-			onsaved?.(seriesParts(before).parts);
+			onsaved?.(seriesParts(before).parts.map((part) => ({ ...part, lines: savedLines(part.lines) })));
 		} catch (cause) {
 			failure = cause instanceof Error ? cause.message : 'The series weren’t saved. Try again in a moment.';
 		} finally {

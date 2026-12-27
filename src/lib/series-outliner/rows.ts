@@ -265,6 +265,14 @@ export function withDrafts(rows: readonly OutlineLine[], made: readonly OutlineC
 export const seriesRows = (series: readonly SeriesPart[]): OutlineLine[] =>
 	series.flatMap(({ tag, lines, level = 0 }) => [!tagKey(tag) ? { ref: '', title: '', depth: headingAt(level) } : linkedLine({ ref: `/tags/${tagKey(tag)}/`, title: `#${tag}`, href: `/tags/${tagKey(tag)}/` }, headingAt(level)), ...lines]);
 
+/** A series' lines as a save keeps them: what is linked twice is there once. */
+export function savedLines(lines: readonly OutlineLine[]): OutlineLine[] {
+	const seen = new Set<string>();
+	const kept = lines.filter(({ ref }) => !ref || (!seen.has(sameRef(ref)) && seen.add(sameRef(ref))));
+	const depths = nested(kept.map((line) => line.depth));
+	return kept.map((line, index) => (line.depth === depths[index] ? line : { ...line, depth: depths[index] }));
+}
+
 /** What a save keeps of a line. */
 export const savedEntries = (lines: readonly OutlineLine[]): OutlineEntry[] =>
 	lines.map((line) => ({ ref: line.ref, title: line.title, depth: line.depth, ...(line.related ? { related: true } : {}) }));

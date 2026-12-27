@@ -8,7 +8,7 @@
 	import { TagPageEdit } from '$lib/tag-page-edit.svelte';
 	import { draftRef, type OutlineCandidate, type OutlineLine, type SeriesProgress } from '$lib/tag-outline';
 	import { keepTitles, withKeptTitles } from '$lib/kept-titles';
-	import { newTitles, savedEntries, withDrafts } from '$lib/series-outliner/rows';
+	import { newTitles, savedEntries, savedLines, withDrafts } from '$lib/series-outliner/rows';
 
 	interface Props {
 		/** The tag as the site was built with it. */
@@ -237,7 +237,7 @@
 		if (demo) {
 			before = { name: (change.name as string) ?? before.name, description: description.trim(), hidden, parent: under.at(-1) ?? null, children: [...subtags] };
 			shown = { name: before.name, html: before.description ? `<p>${escape(before.description).replace(/\n\n+/g, '</p><p>').replace(/\n/g, '<br>')}</p>` : '', children: before.children };
-			edit.outline = withDrafts(outline, outline.filter((line) => !line.ref).map((line) => ({ ref: draftRef(`demo-${line.title.replace(/[^\w-]+/g, '-')}`), title: line.title, draft: true })));
+			edit.outline = savedLines(withDrafts(outline, outline.filter((line) => !line.ref).map((line) => ({ ref: draftRef(`demo-${line.title.replace(/[^\w-]+/g, '-')}`), title: line.title, draft: true }))));
 			return close();
 		}
 		saving = true;
@@ -245,7 +245,7 @@
 			const response = await fetch('/api/tags', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: JSON.stringify({ action: 'tag', tag: before.name, ...change }) });
 			const answer = (await response.json().catch(() => ({}))) as { error?: string; tag?: { name: string; html: string } | null; made?: OutlineCandidate[] };
 			// Words that are drafts now are linked, whether or not the rest was saved.
-			const lines = withDrafts(outline, answer.made ?? []);
+			const lines = savedLines(withDrafts(outline, answer.made ?? []));
 			if (!response.ok) outliner?.link(answer.made ?? []);
 			if (!response.ok) throw new Error(answer.error ?? 'The tag wasn’t saved. Try again in a moment.');
 			const now = answer.tag ?? { name: name.trim() || before.name, html: shown?.html ?? builtDescription };

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { $createRangeSelection, $getRoot, $getSelection, $isRangeSelection, $setSelection, type LexicalEditor } from 'lexical';
 import { $bringIn, $choose, $cutLines, $enter, $erase, $indent, $linkMade, $makeHeading, $moveLines, $namedSeries, $newSeries, $paste, $step, $titled, createOutliner, readRows, writeRows } from '../src/lib/series-outliner/editor';
 import { $lines, $linkOf, $settleLine, LineNode } from '../src/lib/series-outliner/nodes';
-import { carried, editOver, find, fromNested, HEADING, headingAt, indented, nested, nestedRows, newTitles, rowsFromText, rowsToText, seriesChange, seriesParts, seriesRows, spotFor, stepSpot, titled, withDrafts } from '../src/lib/series-outliner/rows';
+import { carried, editOver, find, fromNested, HEADING, headingAt, indented, nested, nestedRows, newTitles, rowsFromText, rowsToText, savedLines, seriesChange, seriesParts, seriesRows, spotFor, stepSpot, titled, withDrafts } from '../src/lib/series-outliner/rows';
 import type { OutlineCandidate, OutlineLine } from '../src/lib/tag-outline';
 import { takeSteps } from '../src/lib/tag-tree';
 
@@ -87,6 +87,10 @@ describe('text and rows', () => {
 });
 
 describe('saving every series at once', () => {
+	test('what is linked twice is kept once, and what was under it still nests', () => {
+		const link = (ref: string, depth: number): OutlineLine => ({ ref, title: ref, depth });
+		expect(savedLines([link('draft:a', 0), link('draft:b', 0), link('draft:a', 1), link('draft:c', 2)])).toEqual([link('draft:a', 0), link('draft:b', 0), link('draft:c', 1)]);
+	});
 	const before = seriesRows([{ tag: 'One', lines: [words('a'), words('b', 1)] }, { tag: 'Two', lines: [words('c')] }]);
 	const [one, a, b, two, c] = before;
 	const entry = (title: string, depth = 0) => ({ ref: '', title, depth });
