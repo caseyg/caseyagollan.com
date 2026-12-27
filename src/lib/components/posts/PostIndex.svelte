@@ -6,7 +6,7 @@
 	import ChoiceMenu from '../ui/ChoiceMenu.svelte';
 	import SortableList from '../ui/SortableList.svelte';
 	import { moving } from '$lib/draft-order';
-	import { activeTags, byYear, filterIndex, indexPlaces, INDEX_ORDERS, kindCounts, kindIcon, kindLabel, placeId, sortIndex, tagCounts, keepOrder, keptOrder, type IndexItem, type IndexOrder } from '$lib/post-index';
+	import { activeTags, byYear, filterIndex, indexPlaces, INDEX_ORDERS, kindCounts, kindIcon, kindLabel, partings, placeId, sortIndex, tagCounts, keepOrder, keptOrder, type IndexItem, type IndexOrder } from '$lib/post-index';
 
 	interface Props {
 		/** The lines to list, newest first. */
@@ -25,10 +25,10 @@
 		current?: string;
 		/** A control at the end of a line, such as Delete. */
 		action?: Snippet<[IndexItem]>;
-		/** A day (`2022-11-30`) the list, newest first, is parted at: `divider` is drawn before the first line dated earlier. */
-		divide?: string;
-		/** The words on the line that parts the list at `divide`. */
-		divider?: Snippet;
+		/** Days (`2022-11-30`), newest first, that a list with `years` is parted at: `divider` is drawn for each before the first line dated earlier. */
+		divide?: readonly string[];
+		/** The words on the line that parts the list at a day. */
+		divider?: Snippet<[string]>;
 		/** Focus the search field when the list is shown, as in a menu. */
 		autofocus?: boolean;
 		/** Offer a choice of order beside the search field: last edited, oldest, title or type. */
@@ -64,7 +64,8 @@
 	const groups = $derived(years ? byYear(shown) : [{ year: '', items: shown }]);
 	// In the own order, lines are dragged by a grip; only drafts the order keeps (on the drafts hub) can move.
 	const arranging = $derived(sortable && order === 'own' && !!onplace && !years);
-	const parted = $derived(divide && divider ? shown.find((item) => item.date && item.date < divide)?.key : undefined);
+	/** The days the list is parted at, by the line each stands before. */
+	const parted = $derived(years && divide && divider ? partings(shown, divide) : new Map<string, string[]>());
 	const byKey = $derived(new Map(shown.map((item) => [item.key, item])));
 	const locked = $derived(shown.filter((item) => item.position === undefined).map((item) => item.key));
 
@@ -142,12 +143,12 @@
 		{:else}
 			{#each groups as group (group.year)}
 				<!-- Where a year's first line is the first one past it, the year's heading is too. -->
-				{#if parted && parted === group.items[0]?.key}<div class="divider"><p>{@render divider?.()}</p></div>{/if}
+				{#each parted.get(group.items[0]?.key) ?? [] as day (day)}<div class="divider"><p>{@render divider?.(day)}</p></div>{/each}
 				<section class:year={years}>
 					{#if years && group.year}<h3>{group.year}</h3>{/if}
 					<ul>
 						{#each group.items as item (item.key)}
-							{#if parted === item.key && item !== group.items[0]}<li class="divider"><p>{@render divider?.()}</p></li>{/if}
+							{#if item !== group.items[0]}{#each parted.get(item.key) ?? [] as day (day)}<li class="divider"><p>{@render divider?.(day)}</p></li>{/each}{/if}
 							<li class:current={item.key === current}>{@render line(item)}</li>
 						{/each}
 					</ul>

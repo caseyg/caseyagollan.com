@@ -39,6 +39,16 @@ export function kindLabel(kind: string, count = 2): string {
 
 const fold = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 
+/** Days, newest first, by the key of the first line dated earlier than each, in a list that is newest first too. */
+export function partings(items: readonly IndexItem[], days: readonly string[]): Map<string, string[]> {
+	const found = new Map<string, string[]>();
+	let next = 0;
+	for (const { key, date } of items) {
+		while (date && date < days[next]) found.set(key, [...(found.get(key) ?? []), days[next++]]);
+	}
+	return found;
+}
+
 /**
  * The items a search, a choice of types and a choice of tags keep, in the order given. Every word
  * of the search has to be in the title, the note or a tag; `#word` matches tags alone; an item

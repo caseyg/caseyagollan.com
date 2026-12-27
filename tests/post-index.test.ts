@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { byYear, editLinks, composerDraftItem, contentDraftItem, filterIndex, kindCounts, kindLabel, mergeDrafts, sortIndex, isIndexOrder, type IndexItem } from '../src/lib/post-index';
+import { byYear, editLinks, composerDraftItem, contentDraftItem, filterIndex, kindCounts, kindLabel, mergeDrafts, partings, sortIndex, isIndexOrder, type IndexItem } from '../src/lib/post-index';
 
 const items: IndexItem[] = [
 	{ key: 'a', href: '/a/', kind: 'note', title: 'Café hours on Sunday', date: '2026-12-06', tags: ['food'] },
@@ -40,6 +40,14 @@ describe('post index', () => {
 	test('the owner’s lines lead to each post’s editor', () => {
 		expect(editLinks([{ key: 'a', href: '/2026/12/06/slug/', kind: 'note', title: 'A', date: '2026-12-06' }, { key: 'b', href: '/2026/12/05/other', kind: 'note', title: 'B', date: '2026-12-05' }]).map((item) => item.href))
 			.toEqual(['/2026/12/06/slug/edit/', '/2026/12/05/other/edit/']);
+	});
+});
+
+describe('partings', () => {
+	test('each day stands before the first line dated earlier, some at the same line, none past the last', () => {
+		const line = (key: string, date: string) => ({ key, href: '#', kind: 'note', title: key, date });
+		const found = partings([line('a', '2023-05-01'), line('undated', ''), line('b', '2022-11-29')], ['2023-03-14', '2022-11-30', '2022-08-22']);
+		expect([...found]).toEqual([['b', ['2023-03-14', '2022-11-30']]]);
 	});
 });
 

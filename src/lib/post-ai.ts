@@ -14,6 +14,11 @@ export function postAiStatement(post: Pick<Post, 'content' | 'contentFormat' | '
 	return postAttribution(renderContentSync(post.content ?? '', post.contentFormat), stated)?.short;
 }
 
-/** What a post is about, as its `ai-about` says: "AI", "Computer vision", "Algorithmic art". Not how it was made, which is its statement. */
-export const postAbout = (post: Pick<Post, 'properties'>): string[] =>
-	(post.properties?.['ai-about'] ?? []).filter((subject): subject is string => typeof subject === 'string' && !!subject.trim());
+const named = (post: Pick<Post, 'properties'>, property: string): string[] =>
+	(post.properties?.[property] ?? []).filter((name): name is string => typeof name === 'string' && !!name.trim());
+
+/** What a post is about, as its `ai-about` says: "AI", "Computer vision", "Algorithmic art". Not how it was made, which is its statement and `postUses`. */
+export const postAbout = (post: Pick<Post, 'properties'>) => named(post, 'ai-about');
+
+/** The tools and methods what a post shows was made with, as its `ai-uses` says: "Markov", "Processing". Models that wrote its words are in its statement. */
+export const postUses = (post: Pick<Post, 'properties'>) => named(post, 'ai-uses');

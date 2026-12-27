@@ -3,7 +3,7 @@ import { subjectShort, type SlopItem } from '$lib/slop';
 import SlopIndex from './SlopIndex.svelte';
 
 const post = (date: string, title: string, level: SlopItem['level'], ...models: string[]): SlopItem =>
-	({ key: title, href: '#', kind: 'article', title, date, level, models, about: [] });
+	({ key: title, href: '#', kind: 'article', title, date, level, models, uses: [], about: [] });
 const about = (item: SlopItem, ...subjects: string[]): SlopItem => ({ ...item, about: subjects, note: (subjects.length > 1 ? subjects.filter((subject) => subject !== 'AI') : subjects).map(subjectShort).join(', ') });
 
 const meta = {
@@ -19,7 +19,7 @@ const meta = {
 			post('2025-10-12', 'Stupid question', 'some', 'Claude'),
 			about(post('2024-09-01', 'Why A.I. isn’t going to make art', undefined), 'AI', 'Large language models', 'AI labs', 'Agents', 'Frontier models'),
 			post('2022-11-23', 'A reply from before', 'pre'),
-			post('2012-07-08', 'Idea for a blog post:', 'slop', 'Markov'),
+			{ ...post('2012-07-08', 'Idea for a blog post:', 'slop'), uses: ['Markov'], note: 'Markov' },
 			post('2012-07-02', 'Looming, lurking', 'pre'),
 			about(post('2010-02-20', 'Sentences on Conceptual Art', 'pre'), 'Algorithmic art')
 		]
