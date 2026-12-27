@@ -30,6 +30,22 @@ describe('Tumblr sources', () => {
 });
 
 describe('converting posts', () => {
+	test('a quote credit escaped twice is read as markup', () => {
+		const post = convertPost('9', { page: parseExportPage(page('Words<div class="caption">&mdash; Cory (via &lt;a href="https://h.org"&gt;Heading East&lt;/a&gt;)</div>')), wordpress: wp('quote'), media: [] });
+		expect(post.html).toBe('<blockquote><p>Words</p></blockquote><p>— Cory (via <a href="https://h.org">Heading East</a>)</p>');
+	});
+
+	test('a video keeps its embed address apart from the body', () => {
+		const post = convertPost('8', { page: parseExportPage(page('<iframe src="https://player.vimeo.com/video/3080808"></iframe><div class="caption"><p>Sand</p></div>')), wordpress: wp('video'), media: [] });
+		expect(post).toMatchObject({ folder: 'notes', embed: 'https://vimeo.com/3080808', html: '<p>Sand</p>' });
+	});
+
+	test('a text post of pictures only keeps them', () => {
+		const jekyll = parseJekyll(`---\ndate: '2010-05-06T22:06:00-04:00'\ntumblr_url: http://caseyagollan.tumblr.com/post/7/x\n---\n<p>Old text</p>`)!;
+		const post = convertPost('7', { page: parseExportPage(page('<h1></h1><p><img src="../../media/7_0.jpg"/></p>')), wordpress: wp('standard'), jekyll, media: ['7_0.jpg'] });
+		expect(post.html).toBe('<p><img src="media:7_0.jpg"></p>');
+	});
+
 	test('a photo post whose picture tag was lost finds it by id and keeps its caption', () => {
 		const post = convertPost('1', { page: parseExportPage(page('<a href="x"></a><div class="caption"><p>Look</p></div>', ['Books'])), wordpress: wp('image'), media: ['1.jpg'] });
 		expect(post).toMatchObject({ folder: 'photos', photos: [{ file: '1.jpg', alt: '' }], html: '<p>Look</p>', tags: ['Books', 'tumblr'] });

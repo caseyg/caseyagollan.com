@@ -18,7 +18,7 @@ import { extname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { stringify } from 'yaml';
 import {
-	BLOG_HOST, NEVER_IMPORT, bodyFormat, convertPost, fromUtc, indexMedia, ownPostId, parseExportPage, parseJekyll, parseWordPress,
+	BLOG_HOST, NEVER_IMPORT, bodyFormat, playerUrl, convertPost, fromUtc, indexMedia, ownPostId, parseExportPage, parseJekyll, parseWordPress,
 	type ImportedPost, type JekyllPost, type WordPressItem
 } from './lib/tumblr';
 import { likeFile, type TumblrLike } from './lib/tumblr-likes';
@@ -78,7 +78,11 @@ for (const post of posts) {
 	let html = post.html
 		.replace(/(src|href)="media:([^"]+)"/g, (_, attr, file) => existsSync(join(mediaDir, file)) ? `${attr}="${mediaUrl(file)}"` : `${attr}=""`)
 		.replace(/href="([^"]+)"/g, (whole, href) => { const id = ownPostId(href.replace(/&amp;/g, '&')); const to = id && permalink.get(id); return to ? `href="${to}"` : whole; });
-	const body = bodyFormat(html);
+	let body = bodyFormat(html);
+	// A bare YouTube or Vimeo address on its own line becomes a player in Markdown; in HTML it needs the iframe.
+	if (post.embed) body = body.format === 'markdown'
+		? { format: 'markdown', content: `${post.embed}\n\n${body.content}`.trim() }
+		: { format: 'html', content: `<iframe src="${playerUrl(post.embed)}" width="640" height="360" allowfullscreen></iframe>\n${body.content}` };
 	const front: Record<string, unknown> = {
 		date: post.date,
 		...(post.title ? { title: post.title } : {}),

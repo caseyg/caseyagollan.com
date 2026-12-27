@@ -173,6 +173,8 @@ export interface ImportedPost {
 	/** Media file names in the export, in order, with alt text. */
 	photos: { file: string; alt: string }[];
 	video?: string;
+	/** A YouTube or Vimeo address the post's video is embedded from, put before the body. */
+	embed?: string;
 	audio?: string;
 	/** HTML body; media referenced as `media:<file>`, own links as `tumblr:<id>`. */
 	html: string;
@@ -194,7 +196,7 @@ export function convertPost(id: string, { page, wordpress, jekyll, media }: Sour
 	if (!date) notes.push('no date');
 	const reblog = /class="tumblr_blog"/.test(toHtml(page.nodes));
 	let folder: Folder = 'notes';
-	let title: string | undefined, bookmarkOf: string | undefined, video: string | undefined, audio: string | undefined;
+	let title: string | undefined, bookmarkOf: string | undefined, video: string | undefined, audio: string | undefined, embed: string | undefined;
 	let html = '';
 	let photos: { file: string; alt: string }[] = [];
 
@@ -230,10 +232,10 @@ export function convertPost(id: string, { page, wordpress, jekyll, media }: Sour
 		}
 		case 'video': {
 			const file = media.find(name => /\.(mp4|mov|m4v)$/i.test(name));
-			const embed = videoUrl(toHtml(rest));
 			if (file) { folder = 'videos'; video = file; }
-			else if (!embed) notes.push('video embed lost');
-			html = `${embed && !file ? `<p>${embed}</p>` : ''}${captionHtml}`;
+			else embed = videoUrl(toHtml(rest));
+			if (!file && !embed) notes.push('video embed lost');
+			html = captionHtml;
 			break;
 		}
 		case 'audio': {
@@ -253,7 +255,7 @@ export function convertPost(id: string, { page, wordpress, jekyll, media }: Sour
 		}
 	}
 	html = html.trim();
-	if (!stripTags(html).trim() && !photos.length && jekyll?.body && wordpress.format !== 'audio') {
+	if (!stripTags(html).trim() && !/<img\b/i.test(html) && !photos.length && !embed && jekyll?.body && wordpress.format !== 'audio') {
 		html = cleanHtml(jekyll.body.replace(/<img\b[^>]*>(<br\s*\/?>)?/gi, ''));
 		if (stripTags(html).trim()) notes.push('text from the 2017 copy');
 	}
@@ -261,7 +263,7 @@ export function convertPost(id: string, { page, wordpress, jekyll, media }: Sour
 
 	const slug = jekyll?.slug ?? wordpress.slug ?? (readableSlug(title, stripTags(html)) || id);
 	const original = `http://${BLOG_HOST}/post/${id}${jekyll?.slug || wordpress.slug ? `/${jekyll?.slug ?? wordpress.slug}` : ''}`;
-	return { id, folder, date, slug, original, title, bookmarkOf, tags: withSourceTag(page.tags), photos, video, audio, html, reblog, notes };
+	return { id, folder, date, slug, original, title, bookmarkOf, tags: withSourceTag(page.tags), photos, video, audio, embed, html, reblog, notes };
 }
 
 /** The post's own tags, then `tumblr`, the tag every brought-in post carries for its source (never doubled). */
@@ -295,8 +297,17 @@ export function videoUrl(html: string): string | undefined {
 	return iframe && /^https?:/.test(iframe) ? iframe.replace(/&amp;/g, '&') : undefined;
 }
 
+/** The player address for an embed address, for a body kept as HTML (where a bare address isn't turned into a player). */
+export function playerUrl(url: string): string {
+	const youtube = url.match(/youtube\.com\/watch\?v=([\w-]{11})/)?.[1];
+	if (youtube) return `https://www.youtube-nocookie.com/embed/${youtube}`;
+	const vimeo = url.match(/^https:\/\/vimeo\.com\/(\d+)$/)?.[1];
+	return vimeo ? `https://player.vimeo.com/video/${vimeo}` : url;
+}
+
 /** Quotes in the export are sometimes escaped twice: `&lt;p&gt;` where markup should be. */
 export function decodeEscaped(html: string): string {
+	html = html.replace(/&#(?:x3C|60);/gi, '&lt;').replace(/&#(?:x3E|62);/gi, '&gt;');
 	if (!/&lt;\/?(p|a|ol|ul|li|em|strong|blockquote|br|i|b)\b/i.test(html)) return html;
 	return html.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, '&');
 }
