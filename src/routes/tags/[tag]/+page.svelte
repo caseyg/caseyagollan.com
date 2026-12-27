@@ -18,6 +18,8 @@
 	const children = $derived((uses ? data.children.map((child) => ({ ...child, drafts: uses![child.key]?.drafts ?? child.drafts })) : data.children).filter((child) => !child.href || !shelved.has(child.href)));
 	// What `?owner=demo` can put on the outline: the page's own posts.
 	const demoCandidates = $derived(data.postsByDay.flatMap(([, posts]) => posts).map((post) => ({ ref: getPostPermalink(post), title: post.title || post.slug, href: getPostPermalink(post) })));
+	// And what it can link as related: every tag, and those posts.
+	const demoOthers = $derived([...data.allTags.map((one) => ({ ref: one.href, title: one.label, href: one.href, kind: 'tag' as const })), ...demoCandidates.map((one) => ({ ...one, kind: 'post' as const }))]);
 	const summary = $derived(data.description.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200));
 </script>
 
@@ -35,7 +37,7 @@
 		{#snippet pinned()}{#if data.feeds.feeds.length}<FeedMenu feeds={data.feeds.feeds} scope="#{data.name}" />{/if}{/snippet}
 		{#key data.name}<TagIntroLive name={data.name} description={data.description} {children} series={data.series} demoTags={data.allTags.map((one) => one.value)} demoParent={data.parents.at(-1)?.name} />{/key}
 	</DropdownArchiveHeader>
-	{#key data.name}<TagSeriesLive tag={data.name} lines={data.outline} {demoCandidates} />{/key}
+	{#key data.name}<TagSeriesLive tag={data.name} lines={data.outline} {demoCandidates} {demoOthers} />{/key}
 	<SeriesShelf series={data.seriesUnder} />
 	<PostFeed postsByDay={data.postsByDay} activeTag={data.tag} />
 </PostsLayout>

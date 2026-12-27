@@ -99,7 +99,7 @@ export function tagSeries(posts: Post[], tags: Iterable<string>, outlines = TAG_
 /** Lower-case tags whose outline holds posts or drafts, in the outlines file's order, without reading the posts. */
 export function seriesTagKeys(outlines = TAG_OUTLINES): string[] {
 	const spell = tagSpeller(TAG_TREE);
-	return outlines.filter((outline) => outline.entries.some((entry) => !entry.ref.startsWith('/tags/'))).map((outline) => tagKey(spell(outline.tag)));
+	return outlines.filter((outline) => outline.entries.some((entry) => !entry.related && !entry.ref.startsWith('/tags/'))).map((outline) => tagKey(spell(outline.tag)));
 }
 
 /** Lower-case tags with an outline, whose pages exist even before any of their posts is published. */
@@ -112,7 +112,7 @@ export function outlinedTags(outlines = TAG_OUTLINES): string[] {
  * For the owner's view of a tag's outline: the lines with drafts' current titles and their editors'
  * addresses, and everything carrying the tag that isn't on it yet, drafts first.
  */
-export function ownerOutline(tag: string, entries: OutlineEntry[], posts: Post[], composer: DraftSummary[], content: ContentDraft[], tags: Iterable<string>): { lines: OutlineLine[]; candidates: OutlineCandidate[] } {
+export function ownerOutline(tag: string, entries: OutlineEntry[], posts: Post[], composer: DraftSummary[], content: ContentDraft[], tags: Iterable<string>, series: Iterable<string> = outlinedTags()): { lines: OutlineLine[]; candidates: OutlineCandidate[]; others: OutlineCandidate[] } {
 	const spell = tagSpeller(TAG_TREE);
 	const key = tagKey(spell(tag));
 	const carries = (list: string[] | undefined) => (list ?? []).some((one) => tagKey(spell(one)) === key);
@@ -132,7 +132,14 @@ export function ownerOutline(tag: string, entries: OutlineEntry[], posts: Post[]
 		...tagChildren(TAG_TREE, key).flatMap((child) => pages.get(sameRef(`/tags/${tagKey(child.name)}/`)) ?? []).map((page) => ({ ref: page.href, title: page.title, href: page.href })),
 		...tagged.map((post) => pages.get(sameRef(getPostPermalink(post)))!).map((page) => ({ ref: page.href, title: page.title, href: page.href }))
 	].filter((candidate) => candidate && !on.has(sameRef(candidate.ref)));
-	return { lines, candidates };
+	// Everything else the owner can link as related, found by searching: every draft, tag, series and post of Casey's own.
+	const outlined = new Set([...series].map((one) => tagKey(spell(one))));
+	const others: OutlineCandidate[] = [
+		...[...drafts.values()].map((draft) => ({ ...draft, kind: 'draft' as const })),
+		...[...pages.values()].filter((page) => page.href.startsWith('/tags/') && page.href !== `/tags/${key}/`).map((page) => ({ ref: page.href, title: page.title, href: page.href, kind: outlined.has(page.href.slice(6, -1)) ? ('series' as const) : ('tag' as const) })),
+		...posts.filter((post) => post.type !== 'like' && post.type !== 'repost').map((post) => pages.get(sameRef(getPostPermalink(post)))!).map((page) => ({ ref: page.href, title: page.title, href: page.href, kind: 'post' as const }))
+	].filter((one) => one && !on.has(sameRef(one.ref)));
+	return { lines, candidates, others };
 }
 
 /** The path of a published post's address, as an outline links it. */

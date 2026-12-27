@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { cleanOutline, hideDraft, seriesHillItems, seriesPlace, seriesProgress, outlineFor, outlineLines, outlineRef, outlinesHold, refFromHillKey, removeEntry, replaceRef, showDraft, withOutline, type TagOutline } from '../src/lib/tag-outline';
+import { cleanOutline, hideDraft, seriesHillItems, showOutlinedDrafts, seriesPlace, seriesProgress, outlineFor, outlineLines, outlineRef, outlinesHold, refFromHillKey, removeEntry, replaceRef, showDraft, withOutline, type TagOutline } from '../src/lib/tag-outline';
 import { parseTagOutlinesFile, readTagOutlinesFile, tagOutlinesFile } from '../src/lib/tag-outline-file';
 
 const series: TagOutline[] = [
@@ -122,17 +122,48 @@ describe('series places', () => {
 });
 
 describe('a series hill', () => {
-	test('keeps only the outline’s drafts, in its order, none hidden', () => {
+	test('keeps only the outline’s drafts, in its order, each shown or hidden as on the main hill', () => {
 		const items = [
 			{ key: 'c:one', x: 10, title: 'One', hidden: true },
-			{ key: 'c:other', x: 20, title: 'Other' },
-			{ key: 'p:/2026/12/01/two/', x: 30, title: 'Two' }
+			{ key: 'c:other', x: 20, title: 'Other', hidden: false },
+			{ key: 'p:/2026/12/01/two/', x: 30, title: 'Two', hidden: false }
 		];
 		const entries = [
 			{ ref: '/2026/12/01/two', title: 'Two', depth: 0 },
 			{ ref: 'draft:one', title: 'One', depth: 1 }
 		];
-		expect(seriesHillItems(items, entries).map((item) => [item.key, item.hidden])).toEqual([['p:/2026/12/01/two/', false], ['c:one', false]]);
+		expect(seriesHillItems(items, entries).map((item) => [item.key, item.hidden])).toEqual([['p:/2026/12/01/two/', false], ['c:one', true]]);
+		expect(showOutlinedDrafts(items, [{ tag: 'T', entries }]).find((item) => item.key === 'c:one')?.hidden).toBe(false);
+	});
+});
+
+describe('related lines', () => {
+	const outline: TagOutline[] = [
+		{
+			tag: 'Essays',
+			entries: [
+				{ ref: '/a/', title: 'A', depth: 0 },
+				{ ref: '/r/', title: 'Elsewhere', depth: 0, related: true },
+				{ ref: 'draft:x', title: 'X', depth: 0, related: true },
+				{ ref: '/b/', title: 'B', depth: 0 }
+			]
+		}
+	];
+
+	test('are written with a "related" link title and read back', () => {
+		const file = tagOutlinesFile(outline);
+		expect(file).toContain('- [Elsewhere](/r/ "related")');
+		expect(parseTagOutlinesFile(file)).toEqual(outline);
+	});
+
+	test('stay out of the count, previous and next, and the series hill', () => {
+		const lines = outlineLines(outline[0].entries, (ref) => (ref === 'draft:x' ? undefined : { title: ref.slice(1, 2).toUpperCase(), href: ref }));
+		expect(lines[1].related).toBe(true);
+		const place = seriesPlace('Essays', lines, '/b/')!;
+		expect([place.place, place.count, place.previous?.href]).toEqual([2, 2, '/a/']);
+		expect(seriesPlace('Essays', lines, '/r/')).toBeUndefined();
+		expect(seriesHillItems([{ key: 'c:x' }], outline[0].entries)).toEqual([]);
+		expect(outlinesHold(outline, 'draft:x')).toBe(false);
 	});
 });
 
@@ -142,7 +173,8 @@ describe('seriesProgress', () => {
 			{ ref: '/2026/12/01/a/', title: 'A', href: '/2026/12/01/a/', depth: 0 },
 			{ ref: '/tags/micropub/', title: '#Micropub', href: '/tags/micropub/', depth: 1 },
 			{ ref: 'draft:b', title: 'B', depth: 1, draft: true },
-			{ ref: '/2026/12/09/c/', title: 'C', depth: 0, draft: true }
+			{ ref: '/2026/12/09/c/', title: 'C', depth: 0, draft: true },
+			{ ref: '/elsewhere/', title: 'Related', href: '/elsewhere/', depth: 0, related: true }
 		];
 		expect(seriesProgress(lines)).toEqual({ published: 1, total: 3 });
 	});

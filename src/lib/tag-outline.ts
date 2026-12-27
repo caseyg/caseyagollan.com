@@ -13,6 +13,8 @@ export interface OutlineEntry {
 	title: string;
 	/** How deep it sits, from 0 at the top. */
 	depth: number;
+	/** Linked from the series without being part of it: out of its count and its previous and next. */
+	related?: boolean;
 }
 
 export interface TagOutline {
@@ -30,6 +32,7 @@ export interface OutlineLine {
 	href?: string;
 	/** Not published yet. */
 	draft?: boolean;
+	related?: boolean;
 }
 
 /** Something the owner can put on a tag's outline: a post, a tag under it, or a draft carrying the tag. */
@@ -39,6 +42,8 @@ export interface OutlineCandidate {
 	/** Where the owner opens it: the post, the tag's page, the draft's editor. */
 	href?: string;
 	draft?: boolean;
+	/** What it is, for the owner's search: a tag with an outline is a series. */
+	kind?: 'draft' | 'post' | 'tag' | 'series';
 }
 
 export const MAX_OUTLINE_DEPTH = 5;
@@ -80,7 +85,7 @@ export function cleanOutline(value: unknown): OutlineEntry[] {
 		seen.add(sameRef(ref));
 		const wanted = Number.isInteger(item.depth) ? (item.depth as number) : 0;
 		const deepest = entries.length ? Math.min(entries[entries.length - 1].depth + 1, MAX_OUTLINE_DEPTH) : 0;
-		entries.push({ ref, title: cleanTitle(item.title), depth: Math.max(0, Math.min(wanted, deepest)) });
+		entries.push({ ref, title: cleanTitle(item.title), depth: Math.max(0, Math.min(wanted, deepest)), ...(item.related === true ? { related: true } : {}) });
 	}
 	return entries;
 }
@@ -130,7 +135,7 @@ export function removeEntry(entries: OutlineEntry[], index: number): OutlineEntr
 }
 
 /** Whether a draft is on any tag's outline. */
-export const outlinesHold = (outlines: TagOutline[], ref: string) => outlines.some((outline) => outline.entries.some((entry) => sameRef(entry.ref) === sameRef(ref)));
+export const outlinesHold = (outlines: TagOutline[], ref: string) => outlines.some((outline) => outline.entries.some((entry) => !entry.related && sameRef(entry.ref) === sameRef(ref)));
 
 /**
  * A draft shown on its tags' pages: added at the end of each tag's outline it isn't on yet. Its
@@ -178,11 +183,12 @@ export function outlineLines(entries: OutlineEntry[], pages: (ref: string) => { 
 		const entry = kept[index];
 		if (!isDraftRef(entry.ref) && !pages(entry.ref) && !entry.title) kept = removeEntry(kept, index);
 	}
-	return kept.map((entry) => {
-		if (isDraftRef(entry.ref)) return { ref: entry.ref, title: entry.title || 'Untitled', depth: entry.depth, draft: true };
+	return kept.map((entry): OutlineLine => {
+		const related = entry.related ? { related: true } : {};
+		if (isDraftRef(entry.ref)) return { ref: entry.ref, title: entry.title || 'Untitled', depth: entry.depth, draft: true, ...related };
 		const page = pages(entry.ref);
 		// A post marked draft in the content repository has an address but no page yet.
-		return page ? { ref: entry.ref, title: page.title || entry.title, href: page.href, depth: entry.depth } : { ref: entry.ref, title: entry.title, depth: entry.depth, draft: true };
+		return page ? { ref: entry.ref, title: page.title || entry.title, href: page.href, depth: entry.depth, ...related } : { ref: entry.ref, title: entry.title, depth: entry.depth, draft: true, ...related };
 	});
 }
 
@@ -205,11 +211,11 @@ export interface SeriesPlace {
  * next skip drafts and tag pages, so they always lead to a published post. None when it isn't on it.
  */
 export function seriesPlace(tag: string, lines: OutlineLine[], path: string): SeriesPlace | undefined {
-	const posts = lines.filter((line) => line.href && !line.draft && !line.href.startsWith('/tags/'));
+	const posts = lines.filter((line) => line.href && !line.draft && !line.related && !line.href.startsWith('/tags/'));
 	const at = posts.findIndex((line) => sameRef(line.ref) === sameRef(path) || sameRef(line.href!) === sameRef(path));
 	if (at < 0) return undefined;
 	const link = (line: OutlineLine | undefined) => (line ? { title: line.title, href: line.href! } : undefined);
-	const pieces = lines.filter((line) => !line.ref.startsWith('/tags/'));
+	const pieces = lines.filter((line) => !line.related && !line.ref.startsWith('/tags/'));
 	return {
 		tag,
 		href: `/tags/${tagKey(tag)}/`,
@@ -221,14 +227,23 @@ export function seriesPlace(tag: string, lines: OutlineLine[], path: string): Se
 	};
 }
 
-/** A hill chart's drafts narrowed to those on an outline, in its order. Being on it is being shown, so none stays hidden. */
+/** A hill chart's drafts narrowed to those on an outline, in its order. Each keeps the main hill's shown or hidden. */
 export function seriesHillItems<T extends { key: string; hidden?: boolean }>(items: T[], entries: OutlineEntry[]): T[] {
-	const refs = entries.map((entry) => sameRef(entry.ref));
+	const refs = entries.filter((entry) => !entry.related).map((entry) => sameRef(entry.ref));
 	const place = (item: T) => refs.indexOf(sameRef(refFromHillKey(item.key) || '\0'));
-	return items.filter((item) => place(item) >= 0).sort((a, b) => place(a) - place(b)).map((item) => ({ ...item, hidden: false }));
+	return items.filter((item) => place(item) >= 0).sort((a, b) => place(a) - place(b));
 }
 
-/** How far a series has come: its published posts and all its pieces, drafts counted (tag pages aren't). */
+/**
+ * The hill with every draft that an outline already shows by title shown on it too. Run once, when
+ * tag pages' hills stopped showing all of an outline's drafts and began to follow the main hill.
+ */
+export function showOutlinedDrafts<T extends { key: string; hidden: boolean }>(items: T[], outlines: TagOutline[]): T[] {
+	const refs = new Set(outlines.flatMap((outline) => outline.entries.filter((entry) => !entry.related).map((entry) => sameRef(entry.ref))));
+	return items.map((item) => (item.hidden && refs.has(sameRef(refFromHillKey(item.key) || '\0')) ? { ...item, hidden: false } : item));
+}
+
+/** How far a series has come: its published posts and all its pieces, drafts counted (tag pages and related lines aren't). */
 export interface SeriesProgress {
 	published: number;
 	total: number;
@@ -236,7 +251,7 @@ export interface SeriesProgress {
 
 /** A series' progress from its lines; none when it holds no posts or drafts, only tags. */
 export function seriesProgress(lines: OutlineLine[]): SeriesProgress | undefined {
-	const pieces = lines.filter((line) => !line.ref.startsWith('/tags/'));
+	const pieces = lines.filter((line) => !line.related && !line.ref.startsWith('/tags/'));
 	if (!pieces.length) return undefined;
 	return { published: pieces.filter((line) => line.href && !line.draft).length, total: pieces.length };
 }

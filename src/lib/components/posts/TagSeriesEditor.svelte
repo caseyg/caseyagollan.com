@@ -3,6 +3,7 @@
 	import Button from '../ui/Button.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import InlineForm from '../ui/InlineForm.svelte';
+	import SearchPick, { type SearchPickItem } from '../ui/SearchPick.svelte';
 	import SortableTree, { type TreeReorderRow } from '../ui/SortableTree.svelte';
 	import { MAX_OUTLINE_DEPTH, removeEntry, sameRef, type OutlineCandidate, type OutlineLine } from '$lib/tag-outline';
 
@@ -11,6 +12,8 @@
 		lines: OutlineLine[];
 		/** What could go on it: drafts carrying the tag, the tags under it, its posts. */
 		candidates?: OutlineCandidate[];
+		/** Anything else that can be linked as related, found by searching: drafts, tags, series, posts. */
+		others?: OutlineCandidate[];
 		/** Names the tree for assistive technology. */
 		label?: string;
 		onlines?: (lines: OutlineLine[]) => void;
@@ -18,7 +21,24 @@
 		oncreate?: (title: string) => Promise<OutlineCandidate | string>;
 	}
 
-	let { lines, candidates = [], label = 'Outline', onlines, oncreate }: Props = $props();
+	let { lines, candidates = [], others = [], label = 'Outline', onlines, oncreate }: Props = $props();
+
+	const KINDS = { draft: ['Drafts', 'drafts'], series: ['Series', 'list-ordered'], tag: ['Tags', 'hash'], post: ['Posts', 'article'] } as const;
+	const found = $derived.by<SearchPickItem[]>(() => {
+		const on = new Set(lines.map((line) => sameRef(line.ref)));
+		return others
+			.filter((one) => !on.has(sameRef(one.ref)))
+			.map((one) => {
+				const [group, icon] = KINDS[one.kind ?? (one.draft ? 'draft' : 'post')];
+				return { value: one.ref, label: one.title || 'Untitled', icon, group };
+			});
+	});
+
+	function relate(ref: string) {
+		const one = others.find((candidate) => candidate.ref === ref);
+		if (!one || lines.some((line) => sameRef(line.ref) === sameRef(ref))) return;
+		onlines?.([...lines, { ref: one.ref, title: one.title, depth: 0, related: true, ...(one.href ? { href: one.href } : {}), ...(one.draft ? { draft: true } : {}) }]);
+	}
 
 	let fresh = $state('');
 	let creating = $state(false);
@@ -86,7 +106,7 @@
 		const index = lines.findIndex((line) => line.ref === ref);
 		const line = lines[index];
 		if (!line) return;
-		removed = [{ ref: line.ref, title: line.title, href: line.href, draft: line.draft }, ...removed];
+		if (!line.related) removed = [{ ref: line.ref, title: line.title, href: line.href, draft: line.draft }, ...removed];
 		const kept = removeEntry(lines, index);
 		onlines?.(kept.map((entry) => ({ ...byRef.get(entry.ref)!, depth: entry.depth })));
 	}
@@ -99,7 +119,7 @@
 			{#snippet row(key)}
 				{@const line = byRef.get(key)}
 				<span class="handle" data-drag-handle aria-hidden="true"><Icon name="grip" size={16} /></span>
-				{#if line?.draft}<span class="kind" title="Draft"><Icon name="drafts" size={14} /></span>{/if}
+				{#if line?.related}<span class="kind" title="Related"><Icon name="link" size={14} /></span>{:else if line?.draft}<span class="kind" title="Draft"><Icon name="drafts" size={14} /></span>{/if}
 				{#if line?.href}<a class="title" class:draft={line.draft} href={line.href}>{line.title}</a>{:else}<span class="title" class:draft={line?.draft}>{line?.title}</span>{/if}
 				<span class="remove" {@attach ownPress}><Button variant="icon" size="sm" icon="close" label="Take off the outline" onclick={() => remove(key)} /></span>
 			{/snippet}
@@ -108,8 +128,11 @@
 	{#if oncreate}
 		<InlineForm label="New draft" name="title" hideLabel placeholder="New draft" buttonLabel="Add" busyLabel="Adding…" busy={creating} error={failure} bind:value={fresh} onsubmit={(title) => create(title)} />
 	{/if}
-	{#if items.length}
-		<div class="add"><ActionMenu label="Add" icon="plus" {items} onaction={add} /></div>
+	{#if items.length || found.length}
+		<div class="add">
+			{#if items.length}<ActionMenu label="Add" icon="plus" {items} onaction={add} />{/if}
+			{#if found.length}<div class="relate"><SearchPick label="Add related" placeholder="Add related…" items={found} icon="link" onpick={relate} /></div>{/if}
+		</div>
 	{/if}
 </div>
 
@@ -156,6 +179,14 @@
 	}
 
 	.add {
-		justify-self: start;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
+	}
+
+	.relate {
+		flex: 1;
+		min-width: min(16rem, 100%);
 	}
 </style>
