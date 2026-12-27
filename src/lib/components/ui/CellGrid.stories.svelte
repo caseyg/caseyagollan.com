@@ -26,6 +26,7 @@
 </Story>
 <!-- A word at the end of each row: here the month's word, where it has one. -->
 <Story name="Rows with a note" args={{ label: 'Posts each day', rows: stats.days.rows.map((row, at) => ({ ...row, note: at % 3 ? ['garden', 'zine', 'protocol', 'tomatoes'][at % 4] : undefined })), unit: 'posts' }} />
+<Story name="Notes that go somewhere" args={{ label: 'Posts each day', rows: stats.days.rows.map((row, at) => ({ ...row, note: at % 3 ? ['garden', 'zine', 'protocol', 'tomatoes'][at % 4] : undefined })), unit: 'posts', wordHref: (word: string) => `#${word}` }} />
 <Story name="Empty" args={{ label: 'Nothing', rows: [] }} />
 <Story asChild name="Phone width">
 	<div style="width:20rem"><CellGrid label="Posts each day" rows={stats.days.rows} unit="posts" /></div>

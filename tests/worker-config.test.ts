@@ -20,4 +20,8 @@ test('deployment entrypoint preserves the existing Durable Object class', async 
 	expect(config.migrations).toContainEqual({
 		tag: 'v1-indieauth', new_sqlite_classes: ['IndieAuthStore']
 	});
+	expect(exports).toContain('VideoPostJob');
+	expect(config.durable_objects.bindings).toContainEqual({ name: 'VIDEO_POSTS', class_name: 'VideoPostJob' });
+	expect(config.migrations).toContainEqual({ tag: 'v7-video-posts', new_sqlite_classes: ['VideoPostJob'] });
+	expect(config.media).toEqual({ binding: 'MEDIA' });
 });

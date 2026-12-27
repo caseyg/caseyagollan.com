@@ -15,6 +15,7 @@ import { draftLiveSocket, isLiveDraftPath } from './src/lib/server/publishing/dr
 export { IndieAuthStore } from './src/lib/server/indieauth/store.ts';
 export { ChatThread } from './src/lib/server/chat-thread.ts';
 export { SourceStore } from './src/lib/server/sources/store.ts';
+export { VideoPostJob } from './src/lib/server/video-post/store.ts';
 
 export default {
   fetch(request, workerEnv, context) {
