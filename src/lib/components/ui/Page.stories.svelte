@@ -62,6 +62,18 @@
 	</Page>
 </Story>
 
+<!-- `asideNarrow="hidden"`: the aside only exists beside the text, for one that repeats what narrow pages show elsewhere, as a post's series does. -->
+<Story asChild name="WithAsideOnlyWhenWide">
+	<Page asideNarrow="hidden">
+		<PageHeader trail={[{ label: 'Posts', href: '/posts/', icon: '📡', current: true }]} title="A post in a series" />
+		<Heading level={1} size="title">A post in a series</Heading>
+		<p>The text keeps its measure. Narrow the window and the aside goes.</p>
+		{#snippet aside()}
+			<Section title="Series" level={3}><p>One, Two, Three</p></Section>
+		{/snippet}
+	</Page>
+</Story>
+
 <Story asChild name="FormPage">
 	<Page as="main" width="wide">
 		<PageHeader trail={[{ label: 'Casey Gollan', href: '/', icon: '👋' }]} tight>

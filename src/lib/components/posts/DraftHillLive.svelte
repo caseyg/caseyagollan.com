@@ -24,7 +24,10 @@
 	const session = new DraftHillSession();
 	const OPEN_KEY = 'draft-hill-open';
 	let open = $state(false);
+	// The page is drawn folded; a browser that left the chart open sees its room at once (`firstPaint`), then the chart.
+	let mounted = $state(false);
 	onMount(() => {
+		mounted = true;
 		try { open = localStorage.getItem(OPEN_KEY) === '1'; } catch { /* Folded, as it starts. */ }
 		void session.load(fresh, demo, tag);
 	});
@@ -40,5 +43,5 @@
 
 <!-- The hill chart wired to the site: loads who is looking and the drafts, and saves the owner's changes. -->
 {#if show}
-	<DraftHill items={session.items} dots={session.dots} {owner} {currentKey} {compact} {collapsible} bind:open={() => open, remember} {listOpen} notice={session.notice} onaction={(action) => session.act(action)} />
+	<DraftHill items={session.items} dots={session.dots} {owner} {currentKey} {compact} {collapsible} reserve={collapsible && !mounted} pending={!session.loaded} bind:open={() => open, remember} {listOpen} notice={session.notice} onaction={(action) => session.act(action)} />
 {/if}

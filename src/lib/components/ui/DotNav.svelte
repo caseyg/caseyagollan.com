@@ -104,6 +104,11 @@
 		scale: 1.25;
 	}
 
+	/* Closed tips are in the page as it was built, before the script that would hide them has run. */
+	:global(.dot-nav-tip[data-closed]) {
+		display: none;
+	}
+
 	:global(.dot-nav-tip) {
 		box-sizing: border-box;
 		max-width: min(16rem, var(--available-width, 16rem));

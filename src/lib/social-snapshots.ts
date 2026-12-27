@@ -2,7 +2,7 @@ import { renderSocialCardHeader, renderSocialCardFooter, type SocialCardSource }
 import { sanitizePublishingHtml } from './utils/sanitizeHtml';
 
 /** A saved link card: an article's title, description and (saved) image. */
-export interface LinkPreview { url: string; title: string; description: string; site?: string; image?: string }
+export interface LinkPreview { url: string; title: string; description: string; site?: string; image?: string; /** The image's size in pixels, measured when the site is built. */ imageSize?: { width: number; height: number } }
 
 export interface SocialSnapshot {
  version: 1;
@@ -18,8 +18,8 @@ export interface SocialSnapshot {
  warning?: string;
  preview?: LinkPreview;
  /** A saved MP4, its saved poster frame, or both. A poster alone (the video was too large to save) links to the original. */
- video?: { src?: string; poster?: string; alt: string; presentation?: 'gif' };
- images: { src: string; alt: string }[];
+ video?: { src?: string; poster?: string; alt: string; presentation?: 'gif'; /** Its size in pixels, measured when the site is built, as a picture's is. */ width?: number; height?: number };
+ images: { src: string; alt: string; width?: number; height?: number }[];
  quote?: SocialSnapshot;
  /** The address of a quoted post whose author asks that it not be shown outside its network: nothing of it is read or saved, only where it is. */
  quoteLink?: string;
@@ -60,9 +60,11 @@ export function socialSnapshots(value: unknown, depth = 0, seen = new Set<unknow
   (s.quote === undefined || socialSnapshots([s.quote],depth+1,new Set([...seen,s])).length === 1));
 }
 const escape = (s: string) => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+/** The size as attributes, so the page keeps the room while the file loads. */
+const sized = (size?: { width?: number; height?: number }) => (size?.width && size.height ? ` width="${Number(size.width)}" height="${Number(size.height)}"` : '');
 export function renderLinkPreview(preview: LinkPreview): string {
  if (!validPreview(preview)) return '';
- return `<a class="social-link-preview" href="${escape(preview.url)}">${preview.image ? `<img src="${escape(preview.image)}" alt="" loading="lazy">` : ''}<span class="social-link-preview-text"><span class="social-link-preview-site">${escape(preview.site || new URL(preview.url).hostname)}</span><strong>${escape(preview.title || preview.url)}</strong>${preview.description ? `<span class="social-link-preview-description">${escape(preview.description)}</span>` : ''}</span></a>`;
+ return `<a class="social-link-preview" href="${escape(preview.url)}">${preview.image ? `<img src="${escape(preview.image)}" alt=""${sized(preview.imageSize)} loading="lazy">` : ''}<span class="social-link-preview-text"><span class="social-link-preview-site">${escape(preview.site || new URL(preview.url).hostname)}</span><strong>${escape(preview.title || preview.url)}</strong>${preview.description ? `<span class="social-link-preview-description">${escape(preview.description)}</span>` : ''}</span></a>`;
 }
 /** A quoted post that is not shown here, as a card that leads to it where it lives. */
 export function renderQuoteLink(url: string, platform: SocialSnapshot['platform']): string {
@@ -84,7 +86,7 @@ export function renderSocialSnapshotBody(snapshot: SocialSnapshot): string {
 
 function snapshotBody(s: SocialSnapshot): string {
  const body = sanitizePublishingHtml(s.html).replace(/<(?:img|iframe|video|audio|source)\b[^>]*>(?:<\/(?:iframe|video|audio)>)?/gi,'');
- const images = s.images.map(i=>`<a class="social-image-link" href="${escape(i.src)}"><img class="social-attachment" src="${escape(i.src)}" alt="${escape(i.alt)}" loading="lazy"></a>`).join('');
+ const images = s.images.map(i=>`<a class="social-image-link" href="${escape(i.src)}"><img class="social-attachment" src="${escape(i.src)}" alt="${escape(i.alt)}"${sized(i)} loading="lazy"></a>`).join('');
  const gallery = images ? `<div class="social-images social-images-${s.images.length}">${images}</div>` : '';
  const video = s.video ? renderVideo(s) : '';
  const card = s.preview ? renderLinkPreview(s.preview) : '';
@@ -96,9 +98,9 @@ function snapshotBody(s: SocialSnapshot): string {
 function renderVideo(s: SocialSnapshot): string {
  const v = s.video!;
  const poster = v.poster ? ` poster="${escape(v.poster)}"` : '';
- if (v.src) return `<video class="social-attachment social-video" src="${escape(v.src)}"${poster} aria-label="${escape(v.alt)}" controls playsinline preload="metadata"${v.presentation === 'gif' ? ' autoplay loop muted' : ''}></video>`;
+ if (v.src) return `<video class="social-attachment social-video" src="${escape(v.src)}"${poster}${sized(v)} aria-label="${escape(v.alt)}" controls playsinline preload="metadata"${v.presentation === 'gif' ? ' autoplay loop muted' : ''}></video>`;
  const where = s.platform === 'bluesky' ? 'Bluesky' : 'Mastodon';
- return `<a class="social-video social-video-link" href="${escape(s.sourceUrl ?? s.url)}"><img class="social-attachment" src="${escape(v.poster!)}" alt="${escape(v.alt)}" loading="lazy"><span class="social-video-play">▶ Watch on ${where}</span></a>`;
+ return `<a class="social-video social-video-link" href="${escape(s.sourceUrl ?? s.url)}"><img class="social-attachment" src="${escape(v.poster!)}" alt="${escape(v.alt)}"${sized(v)} loading="lazy"><span class="social-video-play">▶ Watch on ${where}</span></a>`;
 }
 
 /** Where a saved post lives on its network, as a source link. */

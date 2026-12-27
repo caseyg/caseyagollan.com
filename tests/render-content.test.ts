@@ -87,4 +87,12 @@ describe('subscribe line', () => {
   expect(renderContent('<figure class="align-right"><img src="/media/a.mov" alt=""><figcaption>cap</figcaption></figure>').trim()).toBe('<figure class="align-right"><video src="/media/a.mov" controls preload="metadata" playsinline></video><figcaption>cap</figcaption></figure>');
   expect(renderContent('![pic](https://example.com/a.png)')).toContain('<img');
  });
+ test('a picture or video of a known size keeps its room', () => {
+  const sizes = { 'https://example.com/a.png': { width: 40, height: 30 }, 'https://example.com/b.mov': { width: 9, height: 16 } };
+  const html = renderContent('![pic](https://example.com/a.png)\n\n![film](https://example.com/b.mov)\n\n![other](https://example.com/c.png)', 'markdown', undefined, sizes);
+  expect(html).toMatch(/<img src="https:\/\/example\.com\/a\.png" alt="pic" width="40" height="30">/);
+  expect(html).toMatch(/<video src="https:\/\/example\.com\/b\.mov"[^>]* width="9" height="16">/);
+  expect(html).toContain('<img src="https://example.com/c.png" alt="other">');
+  expect(renderContent('<img src="https://example.com/a.png" alt="">', 'html', undefined, sizes)).toContain('width="40" height="30"');
+ });
 });

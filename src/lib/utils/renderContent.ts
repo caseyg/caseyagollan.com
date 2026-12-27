@@ -188,15 +188,19 @@ function renderPlainText(content: string): string {
  * @param content - Raw content string (may contain markdown, URLs, etc.)
  * @returns HTML string ready for rendering with {@html}
  */
-export function renderContent(content: string, format: 'text' | 'html' | 'markdown' = 'markdown', disclosure?: 'ai-assisted' | 'ai-autonomous'): string {
+export function renderContent(content: string, format: 'text' | 'html' | 'markdown' = 'markdown', disclosure?: 'ai-assisted' | 'ai-autonomous', sizes?: MediaSizes): string {
 	if (!content) return '';
 	// Each run an AI wrote says so in the W3C report's attributes; `disclosure` is the post's own, for runs that state none.
-	if (format === 'html') return discloseAi(sanitizePublishingHtml(content), disclosure);
+	if (format === 'html') {
+		const html = sanitizePublishingHtml(content);
+		return discloseAi(sizes && Object.keys(sizes).length ? sizeMediaHtml(html, sizes) : html, disclosure);
+	}
 	if (format === 'text') return renderPlainText(content);
 
 	// Parse Markdown first so explicit links, images, and code keep their structure.
  const tree = fromHtml(marked.parse(content, { async: false }) as string, { fragment: true });
  enhanceMarkdown(tree);
+ if (sizes) sizeMedia(tree, sizes);
  const html = toHtml(tree);
 
 	return discloseAi(sanitizePublishingHtml(html), disclosure);
@@ -205,6 +209,30 @@ export function renderContent(content: string, format: 'text' | 'html' | 'markdo
 /**
  * Render content synchronously (for use in components)
  */
-export function renderContentSync(content: string, format: 'text' | 'html' | 'markdown' = 'markdown', disclosure?: 'ai-assisted' | 'ai-autonomous'): string {
-	return renderContent(content, format, disclosure);
+export function renderContentSync(content: string, format: 'text' | 'html' | 'markdown' = 'markdown', disclosure?: 'ai-assisted' | 'ai-autonomous', sizes?: MediaSizes): string {
+	return renderContent(content, format, disclosure, sizes);
+}
+
+/** Pictures' and videos' sizes in pixels, by address (a post's `imageSizes`). */
+export type MediaSizes = Record<string, { width: number; height: number }>;
+
+/**
+ * Gives each picture and video whose size is known its width and height, so the page keeps their
+ * room while they load instead of the words below jumping down when they arrive.
+ */
+function sizeMedia(node: Root | Element, sizes: MediaSizes): void {
+ for (const child of node.children) {
+  if (child.type !== 'element') continue;
+  if ((child.tagName === 'img' || child.tagName === 'video') && child.properties.width == null && child.properties.height == null) {
+   const size = sizes[String(child.properties.src ?? '')];
+   if (size) Object.assign(child.properties, { width: size.width, height: size.height });
+  }
+  sizeMedia(child, sizes);
+ }
+}
+
+function sizeMediaHtml(html: string, sizes: MediaSizes): string {
+ const tree = fromHtml(html, { fragment: true });
+ sizeMedia(tree, sizes);
+ return toHtml(tree);
 }

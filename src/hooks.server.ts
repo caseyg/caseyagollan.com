@@ -1,4 +1,5 @@
 import type { Handle } from '@sveltejs/kit';
+import { firstPaint } from '$lib/first-paint';
 import { forbiddenForm } from '$lib/server/form-origin';
 import { withOwnerHint } from '$lib/server/owner-hint';
 import { withSecurityHeaders } from '$lib/server/security-headers';
@@ -6,6 +7,9 @@ import { renamedTagPath } from '$lib/server/tag-redirect';
 
 /** Where tables live now. */
 const TABLES_SITE = 'https://sandtable.place/tables';
+
+/** Runs in the page before it is first drawn (see `firstPaint`). */
+const FIRST_PAINT = `(${firstPaint})()`;
 
 export const handle: Handle = async ({ event, resolve }) => {
 	if (forbiddenForm(event.request, event.route.id)) {
@@ -27,5 +31,5 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (pathname === '/api/tables' || pathname.startsWith('/api/tables/')) {
 		return Response.json({ error: 'Tables moved to sandtable.place.' }, { status: 410, headers: { 'cache-control': 'no-store' } });
 	}
-	return withSecurityHeaders(event.request, withOwnerHint(event.request, await resolve(event)));
+	return withSecurityHeaders(event.request, withOwnerHint(event.request, await resolve(event, { transformPageChunk: ({ html }) => html.replace('%first-paint%', () => FIRST_PAINT) })));
 };

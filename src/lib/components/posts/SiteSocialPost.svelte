@@ -28,7 +28,7 @@
  <div class="social-card-scope">
   {#if post.summary}<p class="p-summary">{post.summary}</p>{/if}
   <PostMedia photos={post.photo} videos={post.video} audio={post.audio} thumb={thumbs} />
-  <PostContent content={post.content} format={post.contentFormat} stated={post.properties?.['ai-attribution']} />
+  <PostContent content={post.content} format={post.contentFormat} stated={post.properties?.['ai-attribution']} sizes={post.imageSizes} />
   {#if cards}{@html localizeLinks(cards)}{/if}
   {#if quotes}<div class="social-quoted-post">{@html localizeLinks(quotes)}</div>{/if}
  </div>
@@ -36,4 +36,4 @@
 
 {#snippet replyContext()}Replying to <a class:u-in-reply-to={hEntry} href={replyTo?.url}>{replyTo?.label}</a>{/snippet}
 {#snippet foot()}{#if inFoot}{@render responseCounts()}{/if}{#if ai}<span class="ai"><AiLabel statement={ai} look="beside" /></span>{/if}{/snippet}
-{#snippet responseCounts()}<WebmentionCounts url={permalink} counts={counts === true ? undefined : counts || undefined} />{/snippet}
+{#snippet responseCounts()}<WebmentionCounts url={permalink} counts={counts === true ? undefined : counts || undefined} start={post.mentionCounts} />{/snippet}

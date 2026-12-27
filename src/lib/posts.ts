@@ -3,7 +3,8 @@
 
 import { building, dev } from '$app/environment';
 import { createPostReader } from './server/build-posts';
-import { measureImage } from './server/measure-image';
+import { measureMedia } from './server/measure-image';
+import { liveMentionCounts } from './server/live-mention-counts';
 import { TAG_TREE } from './data/tag-tree';
 import { tagDescendants, tagKey, tagSpeller } from './tag-tree';
 
@@ -21,7 +22,7 @@ const markdownFiles = import.meta.glob<string>('/content/*/*.md', {
 });
 
 // Pictures are measured where pages are built or tried out, never by the Worker answering a request.
-export const getAllPosts = createPostReader(markdownFiles, building && !dev, building || dev ? measureImage : undefined, tagSpeller(TAG_TREE));
+export const getAllPosts = createPostReader(markdownFiles, building && !dev, building || dev ? measureMedia : undefined, tagSpeller(TAG_TREE), building && !dev ? liveMentionCounts : undefined);
 
 export async function getPostBySlug(slug: string): Promise<Post | null> {
 	const posts = await getAllPosts();

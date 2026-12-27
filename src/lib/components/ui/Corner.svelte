@@ -14,10 +14,12 @@
 		 * `start` corner room for its title. The caller then shows a condensed version.
 		 */
 		crowded?: boolean;
+		/** At the `end` side: set once `crowded` has been measured. Until then the caller draws both versions and CSS picks by the root's `data-nav-crowded`, which `firstPaint` sets before the page is first drawn. */
+		settled?: boolean;
 		[key: string]: unknown;
 	}
 
-	let { side = 'start', phone = 'pinned', as = 'div', class: className = '', children, crowded = $bindable(false), ...rest }: Props = $props();
+	let { side = 'start', phone = 'pinned', as = 'div', class: className = '', children, crowded = $bindable(false), settled = $bindable(false), ...rest }: Props = $props();
 
 	/** The narrowest gap between the two corners that still holds a date pill with room to breathe. */
 	const DATE_ROOM = 128;
@@ -59,10 +61,18 @@
 		let fullWidth = 0;
 		const fit = () => {
 			if (side !== 'end' || getComputedStyle(node).position !== 'fixed') return;
-			if (!crowded) fullWidth = node.offsetWidth;
 			const start = width('start-need');
+			if (!settled) {
+				// A start corner that hasn't said what it needs yet is about to.
+				if (!start && document.querySelector('.corner--start')) return;
+				node.toggleAttribute('data-measure', true);
+				fullWidth = node.offsetWidth;
+				node.toggleAttribute('data-measure', false);
+			} else if (!crowded) fullWidth = node.offsetWidth;
 			const next = start > 0 && fullWidth + start + 3 * inset() > root.clientWidth;
 			if (next !== crowded) crowded = next;
+			if (root.hasAttribute('data-nav-crowded') !== next) root.toggleAttribute('data-nav-crowded', next);
+			settled = true;
 		};
 		const measureNow = () => {
 			frame = 0;

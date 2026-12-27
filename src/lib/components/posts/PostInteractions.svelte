@@ -11,9 +11,11 @@
 		syndication?: string[];
 		/** Counts already known, such as in Storybook; otherwise they're loaded. */
 		counts?: MentionCounts;
+		/** Counts from when the site was built, shown until today's are loaded. */
+		start?: MentionCounts;
 	}
 
-	let { url, syndication = [], counts }: Props = $props();
+	let { url, syndication = [], counts, start }: Props = $props();
 </script>
 
 <!-- A post's links out to its copies elsewhere, then its likes, reposts and replies: chips for a meta line or a card's footer. -->
@@ -21,4 +23,4 @@
 	{#if source.hidden}<a class="u-syndication" href={source.url} hidden aria-hidden="true" tabindex="-1">{source.title}</a>
 	{:else}<Chip href={source.url} size="sm" class="u-syndication" title={source.title} aria-label={source.title} target="_blank" rel="noopener">{source.label}</Chip>{/if}
 {/each}
-<WebmentionCounts {url} {counts} />
+<WebmentionCounts {url} {counts} {start} />

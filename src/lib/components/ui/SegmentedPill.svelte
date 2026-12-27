@@ -11,6 +11,8 @@
 		iconOnly?: boolean;
 		/** Marks the segment for the page being viewed. */
 		current?: boolean;
+		/** Only holds the segment's room, unseen, where the signed-in owner is about to get it (`owner-room` in app.css). */
+		room?: boolean;
 		count?: number;
 		/** Pages to switch between; the segment becomes a menu. */
 		menu?: MenuOption[];
@@ -80,7 +82,9 @@
 {:else}
 	<span class={classes} role="group" aria-label={label}>
 		{#each segments as segment (segment.href || segment.label)}
-			{#if segment.menu}
+			{#if segment.room}
+				<span class="segment owner-room" class:segment--icon={alone(segment)} aria-hidden="true">{@render content(segment)}</span>
+			{:else if segment.menu}
 				<span class="segment segment--menu" class:current={segment.current}>
 					<SelectMenu variant="segment" current={segment.label} currentIcon={segment.icon} count={segment.count} options={segment.menu} active={segment.menuActive} badge={segment.menuBadge} align={segment.menuAlign} />
 				</span>

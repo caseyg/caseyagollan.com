@@ -20,6 +20,11 @@ interface MenuIndex {
  */
 let index = $state<MenuIndex | undefined>();
 let requested = false;
+/** The index couldn't be read, so the segment goes back to a plain link. */
+let failed = $state(false);
+
+/** What the menu holds until its counts arrive, so the trail has its arrow from the first moment and nothing beside it moves. */
+const STARTER: MenuOption[] = [{ value: 'all', label: 'All posts', href: '/posts/', icon: '📡' }];
 
 function load() {
 	if (!browser || requested) return;
@@ -28,16 +33,16 @@ function load() {
 		.then((response) => (response.ok ? (response.json() as Promise<MenuIndex>) : undefined))
 		.then((data) => {
 			if (data) index = data;
-			else requested = false;
+			else failed = true;
 		})
-		.catch(() => (requested = false));
+		.catch(() => (failed = true));
 }
 
-/** The Posts menu for a page's selection, once the index has loaded; undefined until then and on the server. */
+/** The Posts menu for a page's selection: only its first entry until the index has loaded and on the server; undefined for a page without one. */
 export function postsMenuFor(selection: Partial<Facets> | undefined): MenuOption[] | undefined {
 	if (!selection) return undefined;
 	load();
-	if (!index) return undefined;
+	if (!index) return failed ? undefined : STARTER;
 	const { entries, tags, years, tagNames, hiddenTags, seriesTags } = index;
 	return facetMenu(entries.map((types, i) => ({ types, tags: tags[i], year: years[i] })), tagNames, selection, hiddenTags, seriesTags);
 }

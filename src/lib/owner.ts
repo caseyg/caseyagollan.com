@@ -14,6 +14,8 @@ export function rememberOwner(signedIn: boolean): void {
 		if (signedIn) localStorage.setItem(KEY, '1');
 		else localStorage.removeItem(KEY);
 	} catch { /* Storage can be unavailable; the edit page still offers sign-in. */ }
+	// The room `firstPaint` kept for the owner's controls goes with the hint.
+	if (typeof document !== 'undefined') document.documentElement?.toggleAttribute('data-owner', signedIn);
 	if (!signedIn && typeof document !== 'undefined') document.cookie = `${OWNER_HINT_COOKIE}=; Path=/; Secure; SameSite=Lax; Max-Age=0`;
 }
 

@@ -39,8 +39,10 @@ export interface Post {
 	properties?: Record<string, unknown[]>;
 	/** The statement the post's AI label is read from, worked out ahead where a list carries only the start of the post (`postAiStatement`). */
 	aiStatement?: string;
-	/** Sizes in pixels of the post's pictures, by address, measured when the site is built: an article's main image has one. */
+	/** Sizes in pixels of the post’s pictures and videos, by address, measured when the site is built: an article’s main image, and those in its words. */
 	imageSizes?: Record<string, { width: number; height: number }>;
+	/** Its likes, reposts and replies when the site was built, drawn until the browser has asked for today's. */
+	mentionCounts?: { like: number; repost: number; reply: number };
 	indexActivities?: { type: 'like' | 'repost'; date: string; permalink: string; target?: string; network?: string; author?: string; dateSource?: string }[];
 	/** Presentation-only conversation members; original records remain intact. */
 	indexThreadPosts?: Post[];

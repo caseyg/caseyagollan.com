@@ -3,15 +3,28 @@
 /* Global styles and design tokens - loaded before any page renders */
 
 /*
- * Fallback face with metrics close to ff-dagny-web-pro, so text does not
- * reflow when the Typekit font arrives.
+ * Fallback faces drawn to ff-dagny-web-pro's measure, so text keeps its lines when the Typekit
+ * font arrives a moment later. Arial (or Helvetica, or Arimo and Liberation Sans, which share its
+ * widths) is scaled to Dagny's widths, measured over a page of text: Dagny's regular is 93.8% as
+ * wide as Arial's, its bold 92.8%. The overrides give Dagny's ascent and descent at that scale.
  */
 @font-face {
 	font-family: 'Dagny Fallback';
-	src: local('Avenir Next'), local('Avenir'), local('Helvetica Neue'), local('Helvetica'), local('Arial');
-	size-adjust: 100%;
-	ascent-override: 95%;
-	descent-override: 25%;
+	src: local('Arial'), local('ArialMT'), local('Helvetica'), local('Arimo'), local('Liberation Sans');
+	font-weight: 100 500;
+	size-adjust: 93.8%;
+	ascent-override: 97.5%;
+	descent-override: 24.4%;
+	line-gap-override: 0%;
+}
+
+@font-face {
+	font-family: 'Dagny Fallback';
+	src: local('Arial Bold'), local('Arial-BoldMT'), local('Helvetica Bold'), local('Arimo Bold'), local('Liberation Sans Bold');
+	font-weight: 600 900;
+	size-adjust: 92.8%;
+	ascent-override: 101%;
+	descent-override: 28%;
 	line-gap-override: 0%;
 }
 
@@ -502,3 +515,14 @@ ai a:any-link {
 	}
 }
 
+/*
+ * Room kept for something only the signed-in owner gets, such as an edit link, which is added once the
+ * session is confirmed. `firstPaint` marks a browser the owner signed in on; everyone else has none of it.
+ */
+.owner-room {
+	visibility: hidden;
+}
+
+:root:not([data-owner]) .owner-room {
+	display: none !important;
+}

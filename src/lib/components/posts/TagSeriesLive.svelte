@@ -192,11 +192,11 @@
 		{#if failure}<Notice tone="error">{failure}</Notice>{/if}
 		<div class="bar"><Button variant="primary" size="sm" disabled={saving} onclick={done}>{saving ? 'Saving…' : 'Done'}</Button></div>
 	</section>
-{:else if lines.length || owner}
-	<section class="tag-series-live" aria-label="Outline">
+{:else}
+	<section class="tag-series-live" class:owner-room={!lines.length && !owner} aria-label="Outline">
 		<TagSeries {lines} label="Outline of #{tag}" {tag} />
 		{#if lines.some((line) => line.draft)}<DraftHillLive {tag} collapsible {demo} />{/if}
-		{#if owner}<div class="bar"><Button variant="quiet" size="sm" icon="list-ordered" disabled={loading} onclick={arrange}>{lines.length ? 'Arrange' : 'Outline'}</Button></div>{/if}
+		<div class="bar" class:owner-room={!owner}><Button variant="quiet" size="sm" icon="list-ordered" disabled={loading} onclick={arrange}>{lines.length ? 'Arrange' : 'Outline'}</Button></div>
 	</section>
 {/if}
 

@@ -22,8 +22,8 @@
 	let { lines, label = 'Outline', current, tag, places: given }: Props = $props();
 	let read = $state<HillPlaces>();
 	const places = $derived(given ?? read);
-	// Dates are relative to when the page is read, not when it was built.
-	let now = $state<Date>();
+	// Dates are relative to when the page is read. The page is built with them too, as of then, so no line grows when it wakes up.
+	let now = $state(new Date());
 	onMount(() => {
 		now = new Date();
 	});
@@ -56,7 +56,7 @@
 			<li class:draft={line.draft} class:related={line.related}>
 				{#if line.related}<span class="related-mark" title="Related"><Icon name="link" size={13} /><span class="visually-hidden">Related: </span></span>{/if}
 				<span class="line">{#if here(line)}<span class="current" aria-current="page">{line.title}</span>{:else if line.href && !line.draft}<a href={line.href}>{line.title}</a>{:else}<span>{line.title}<span class="visually-hidden"> (draft)</span></span>{/if}
-				{#if line.draft && !line.related}<Chip variant="soft" class="wip">{seriesLineNote(line, places, now)}</Chip>{:else if line.published && now && !line.related}<time class="when" datetime={line.published} title={formatAbsoluteDate(line.published)}>{seriesLineNote(line, places, now)}</time>{/if}</span>
+				{#if line.draft && !line.related}<Chip variant="soft" class="wip">{seriesLineNote(line, places, now)}</Chip>{:else if line.published && !line.related}<time class="when" datetime={line.published} title={formatAbsoluteDate(line.published)}>{seriesLineNote(line, places, now)}</time>{/if}</span>
 				{#if line.children.length}{@render list(line.children, false)}{/if}
 			</li>
 		{/each}

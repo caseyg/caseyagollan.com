@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { imageShape, parseImageSize } from '../src/lib/image-size';
-import { measureImage } from '../src/lib/server/measure-image';
+import { imageShape, parseImageSize, parseVideoSize } from '../src/lib/image-size';
+import { measureImage, measureVideo } from '../src/lib/server/measure-image';
 import { createPostReader } from '../src/lib/server/build-posts';
 import { articleLead } from '../src/lib/post-lead';
 
@@ -79,4 +79,50 @@ test('the post reader sizes an article’s main image and each post’s first ph
 	expect(posts.find((post) => post.type === 'note')!.photo).toEqual([{ url: 'https://example.com/note.png', alt: undefined, width: 1438, height: 312 }]);
 	const wide = posts.find((post) => post.type === 'article')!;
 	expect(articleLead(wide)).toEqual([{ url: 'https://example.com/wide.png', width: 1438, height: 312 }]);
+});
+
+/** A QuickTime box: its size, its four-letter name, what it holds. */
+const box = (name: string, ...parts: Uint8Array[]) => {
+	const length = parts.reduce((sum, part) => sum + part.length, 8);
+	const bytes = new Uint8Array(length);
+	new DataView(bytes.buffer).setUint32(0, length);
+	bytes.set(new TextEncoder().encode(name), 4);
+	let at = 8;
+	for (const part of parts) { bytes.set(part, at); at += part.length; }
+	return bytes;
+};
+const track = (width: number, height: number, sideways = false) => {
+	const body = new Uint8Array(84);
+	const view = new DataView(body.buffer);
+	view.setInt32(40, sideways ? 0 : 65536);
+	view.setInt32(44, sideways ? 65536 : 0);
+	view.setUint32(76, width * 65536);
+	view.setUint32(80, height * 65536);
+	return box('trak', box('tkhd', body));
+};
+
+describe('video sizes', () => {
+	test('the first track with a picture, past a sound track', () => {
+		expect(parseVideoSize(box('moov', track(0, 0), track(1002, 1204)))).toEqual({ width: 1002, height: 1204 });
+	});
+	test('a phone held upright records on its side', () => {
+		expect(parseVideoSize(box('moov', track(1920, 1080, true)))).toEqual({ width: 1080, height: 1920 });
+	});
+	test('finds the index after the frames without reading them', async () => {
+		const file = new Uint8Array([...box('ftyp', new Uint8Array(12)), ...box('mdat', new Uint8Array(5000)), ...box('moov', track(640, 360))]);
+		let read = 0;
+		const fetcher = (async (_url: string, init: RequestInit) => {
+			const [, from, to] = new Headers(init.headers).get('range')!.match(/(\d+)-(\d+)/)!;
+			const part = file.slice(Number(from), Number(to) + 1);
+			read += part.length;
+			return new Response(part, { status: 206 });
+		}) as unknown as typeof fetch;
+		expect(await measureVideo('https://example.com/film.mov', fetcher)).toEqual({ width: 640, height: 360 });
+		expect(read).toBeLessThan(500);
+	});
+	test('a server that ignores ranges is not read past its start', async () => {
+		const file = new Uint8Array([...box('mdat', new Uint8Array(5000)), ...box('moov', track(640, 360))]);
+		const fetcher = (async () => new Response(file)) as unknown as typeof fetch;
+		expect(await measureVideo('https://example.com/whole.mov', fetcher)).toBeUndefined();
+	});
 });

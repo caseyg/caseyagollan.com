@@ -30,16 +30,18 @@
 		lines?: OutlineLine[];
 		/** The owner's controls, after the tags under it. */
 		actions?: Snippet;
+		/** Holds the controls' room, unseen, until the owner's session is confirmed (`owner-room` in app.css). */
+		actionsPending?: boolean;
 	}
 
-	let { name, description = '', children = [], series, lines = [], actions }: Props = $props();
+	let { name, description = '', children = [], series, lines = [], actions, actionsPending = false }: Props = $props();
 	const serial = $derived(children.filter((child) => child.series));
 	const plain = $derived(children.filter((child) => !child.series));
 </script>
 
 <!-- A tag page's visible header: its name, what it is about, and the tags under it. -->
 <div class="tag-intro">
-	{#if series}<p class="series-line">Series {#if lines.length}<SeriesDots {lines} tag={name} /> <span class="series-count">{progressWords(series)}</span>{:else}<SeriesProgress progress={series} />{/if}</p>{/if}
+	{#if series}<div class="series-line">Series {#if lines.length}<SeriesDots {lines} tag={name} /> <span class="series-count">{progressWords(series)}</span>{:else}<SeriesProgress progress={series} />{/if}</div>{/if}
 	<Heading level={1} size="display">#{name}</Heading>
 	{#if description}
 		<Prose class="tag-description">{@html description}</Prose>
@@ -64,7 +66,7 @@
 	{/snippet}
 	{#if serial.length}{@render chips(serial, `Series under #${name}`)}{/if}
 	{#if plain.length}{@render chips(plain, `Tags under #${name}`)}{/if}
-	{#if actions}<div class="tag-actions">{@render actions()}</div>{/if}
+	{#if actions}<div class="tag-actions" class:owner-room={actionsPending}>{@render actions()}</div>{/if}
 </div>
 
 <style>
