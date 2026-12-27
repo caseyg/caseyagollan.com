@@ -22,6 +22,8 @@ interface Block {
 	gaps?: number[];
 	/** Every paragraph on the post's page, this one included. */
 	page?: Block[];
+	/** `text` as `plain` has it, once asked for. */
+	plain?: string;
 }
 
 const SKIPPED = new Set(['code', 'pre', 'kbd', 'samp', 'script', 'style', 'iframe', 'svg', 'video', 'audio', 'button', 'template']);
@@ -93,23 +95,25 @@ const CONTEXT = 6;
 function context(block: Block, start: number, end: number, text: string): Pick<Passage, 'before' | 'after'> {
 	const ends = passageEnds(text);
 	const words = plain(ends.start);
-	const others = [...(block.page ?? []).filter((other) => other !== block).map((other) => other.text), block.text.slice(0, start), block.text.slice(start + 1)].map(plain);
+	const others = (block.page ?? []).filter((other) => other !== block).map((other) => (other.plain ??= plain(other.text)));
+	others.push(plain(block.text.slice(0, start)), plain(block.text.slice(start + 1)));
 	const elsewhere = (sought: string) => others.some((other) => other.includes(sought));
 	if (!words || !elsewhere(words)) return {};
 	const from = Math.max(0, ...(block.gaps ?? []).filter((at) => at <= start));
 	const to = Math.min(block.text.length, ...(block.gaps ?? []).filter((at) => at >= end));
-	const lead = block.text.slice(from, start);
-	const trail = block.text.slice(end, to);
+	// Words with the space and marks between them kept as they are.
+	const lead = block.text.slice(from, start).split(/(?<=\s)(?=\S)/).slice(-CONTEXT);
+	const trail = block.text.slice(end, to).split(/(?<=\S)(?=\s)/).slice(0, CONTEXT);
 	for (let n = 1; n <= CONTEXT; n++) {
-		const before = new RegExp(`(?:\\S+\\s*){${n}}$`).exec(lead)?.[0];
-		if (!before) break;
+		const before = lead.slice(-n).join('');
+		if (n > lead.length || !before.trim()) break;
 		if (!elsewhere(plain(before) + words)) return { before: tidy(before).replace(/\n/g, ' ') };
 	}
 	// A long passage is followed by its last words, not its first.
 	if (ends.end || text.endsWith('…')) return {};
 	for (let n = 1; n <= CONTEXT; n++) {
-		const after = new RegExp(`^(?:\\s*\\S+){${n}}`).exec(trail)?.[0];
-		if (!after) break;
+		const after = trail.slice(0, n).join('');
+		if (n > trail.length || !after.trim()) break;
 		if (!elsewhere(words + plain(after))) return { after: tidy(after).replace(/\n/g, ' ') };
 	}
 	return {};
