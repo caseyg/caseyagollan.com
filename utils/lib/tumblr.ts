@@ -293,8 +293,9 @@ export function ownPageLink(href: string, tags: Set<string>): string | undefined
 	const tagged = path.match(/^\/tagged\/([^/]+)/)?.[1];
 	if (tagged) {
 		const name = read(tagged).toLowerCase();
-		const known = [name, name.replace(/[-_]/g, ' ')].find(one => tags.has(one)) ?? name;
-		return `/tags/${encodeURIComponent(known)}/`;
+		const known = [name, name.replace(/[-_]/g, ' ')].find(one => tags.has(one));
+		// A tag no imported post carries has no page; search for its words instead.
+		return known ? `/tags/${encodeURIComponent(known)}/` : `/?q=${encodeURIComponent(name.replace(/[-_]/g, ' '))}`;
 	}
 	const search = path.match(/^\/search\/(.+)$/)?.[1];
 	if (search) return `/?q=${encodeURIComponent(read(search))}`;

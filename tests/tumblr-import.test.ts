@@ -88,6 +88,7 @@ describe('converting posts', () => {
 		expect(ownPageLink('http://notes.caseyagollan.com/tagged/slow%20web', tags)).toBe('/tags/slow%20web/');
 		expect(ownPageLink('http://notes.caseyagollan.com/tagged/armory-show', tags)).toBe('/tags/armory%20show/');
 		expect(ownPageLink('http://notes.caseyagollan.com/search/robert+irwin', tags)).toBe('/?q=robert%20irwin');
+		expect(ownPageLink('http://notes.caseyagollan.com/tagged/Lecture_on_Fiction', tags)).toBe('/?q=lecture%20on%20fiction');
 		expect(ownPageLink('http://notes.caseyagollan.com/', tags)).toBe('/');
 		expect(ownPageLink('http://notes.caseyagollan.com/day/2009/01/03/', tags)).toBeUndefined();
 	});
