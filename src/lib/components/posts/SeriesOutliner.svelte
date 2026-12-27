@@ -3,6 +3,7 @@
 	import { TriggerMenu, TriggerMenuContent, TriggerMenuGroup, TriggerMenuGroupLabel, TriggerMenuItem, TriggerMenuList, TriggerMenuStatus, type TriggerDefinition } from '@ui-sdk/svelte/trigger-menu';
 	import type { TextEditorAdapter } from '@ui-sdk/core/trigger-menu';
 	import type { LexicalEditor } from 'lexical';
+	import { Textarea } from '@ui-sdk/svelte/textarea';
 	import Button from '../ui/Button.svelte';
 	import CombineDrafts from './CombineDrafts.svelte';
 	import Icon, { type IconName } from '../ui/Icon.svelte';
@@ -15,7 +16,7 @@
 	// Svelte keeps names that start with $ for itself, so Lexical's are reached through their modules.
 	import * as ops from '$lib/series-outliner/editor';
 	import * as nodes from '$lib/series-outliner/nodes';
-	import { carried, find, isHeading, levelOf, newTitles, seriesParts, titled, spotFor, type Range, type Spot } from '$lib/series-outliner/rows';
+	import { carried, find, isHeading, levelOf, plainNames, rewritten, seriesParts, tagOf, spotFor, type Range, type Spot } from '$lib/series-outliner/rows';
 	import * as suggest from '$lib/series-outliner/suggest';
 
 	interface Props {
@@ -27,9 +28,12 @@
 		tag?: string;
 		/** With every series: nested in one another, `Tab` putting one under the last, instead of one after another. */
 		nest?: boolean;
-		/** With every series, what is written under a series' name (`bare` with no lines under it): what its tag says, and where it sits. */
-		about?: (tag: string, bare: boolean) => string;
-		/** That was pressed, or Details on the name's line; the element is the line. */
+		/** With every series, what is drawn under a series' name (`bare` with no lines under it): what its tag says, and where it sits. */
+		about?: (tag: string, bare: boolean) => nodes.About;
+		/** A tag's description, whole, to be written in its place under the name. */
+		describe?: (tag: string) => string;
+		ondescribe?: (tag: string, description: string) => void;
+		/** Where it sits was pressed, or Details on the name's line; the element is the line. */
 		ondetails?: (tag: string, element: HTMLElement) => void;
 		/** For a document with only some of the series: the lines of one there is already, brought in when its name is given. */
 		pull?: (tag: string) => OutlineLine[];
@@ -44,10 +48,10 @@
 		/** Combines on the page only, for Storybook and `?owner=demo`. */
 		demo?: boolean;
 		/** The draft being written beside this, which is never combined here. */
-		writing?: string;
+		locked?: string;
 	}
 
-	let { lines, pool = [], tag, nest = false, about, ondetails, pull, small = false, label = 'Outline', onlines, oncombined, csrf = '', demo = false, writing }: Props = $props();
+	let { lines, pool = [], tag, nest = false, about, describe, ondescribe, ondetails, pull, small = false, label = 'Outline', onlines, oncombined, csrf = '', demo = false, locked }: Props = $props();
 	const every = $derived(tag === undefined);
 
 	let holder: HTMLDivElement;
@@ -65,7 +69,7 @@
 	function rename(next: OutlineLine[]) {
 		const now = new Map(renamed);
 		for (const row of next) if (row.named !== undefined) now.delete(sameRef(row.ref));
-		for (const { ref, title } of newTitles(next)) now.set(sameRef(ref), title);
+		for (const { ref, title } of rewritten(next)) now.set(sameRef(ref), title);
 		if (now.size !== renamed.size || [...now].some(([ref, title]) => renamed.get(ref) !== title)) renamed = now;
 	}
 
@@ -84,7 +88,7 @@
 	const shown = $derived.by(() => {
 		if (!typed) return [];
 		const { suggests, query, heading, series } = typed;
-		const parts = every ? seriesParts(rows).parts : [{ tag: tag!, lines: rows }];
+		const parts = every ? seriesParts(plainNames(rows)).parts : [{ tag: tag!, lines: rows }];
 		const here = tagKey(every ? (series ?? '') : tag!);
 		const held = new Set(heading ? parts.map((part) => sameRef(`/tags/${tagKey(part.tag)}/`)) : (parts.find((part) => tagKey(part.tag) === here)?.lines ?? []).map((line) => sameRef(line.ref)));
 		if (!heading) held.add(sameRef(`/tags/${here}/`));
@@ -142,6 +146,22 @@
 		if (titles.length) editor?.update(() => ops.$titled(titles), { discrete: true });
 	}
 
+	/** Where the cursor is, as a line's number and how far into it, for a document drawn again. */
+	export function cursor(): { line: number; offset: number } | null {
+		if (!editor || !paper.contains(document.activeElement)) return null;
+		return editor.getEditorState().read(() => {
+			const line = ops.$cursorLine();
+			return line && { line: line.getIndexWithinParent(), offset: ops.$cursorOffset(line) };
+		});
+	}
+	export function putCursor({ line, offset }: { line: number; offset: number }) {
+		editor?.update(() => {
+			const at = nodes.$lines()[line];
+			if (at) ops.$putCursor(at, offset);
+		});
+		editor?.focus();
+	}
+
 	/** Puts a new series after the last, with these lines under it, its name to be typed. */
 	export function add(lines: OutlineLine[] = []) {
 		editor?.update(() => ops.$newSeries(lines));
@@ -161,7 +181,7 @@
 	onMount(() => {
 		const made = ops.createOutliner((error) => console.error('Series outliner:', error));
 		editor = made;
-		const stop = ops.registerOutliner(made, { headings: every ? (nest ? 'nested' : 'flat') : false, pool: () => links, menuTakes, about: () => about });
+		const stop = ops.registerOutliner(made, { headings: every ? (nest ? 'nested' : 'flat') : false, pool: () => links, menuTakes, about: () => about, ondescribe: (line) => write(made.getElementByKey(line.getKey())) });
 		made.setRootElement(paper);
 		ops.writeRows(made, lines);
 		rename(lines);
@@ -197,18 +217,85 @@
 		if (every) editor?.getEditorState().read(() => nodes.$drawSeries(editor!, about));
 	});
 
-	const nameOf = (line: OutlineLine) => line.title.replace(/^#/, '').trim();
 	function details(element: HTMLElement | null) {
-		const row = element && editor?.getEditorState().read(() => nodes.$row(nodes.$lines()[elements().indexOf(element)]));
-		if (row && nameOf(row)) ondetails?.(nameOf(row), element);
+		const name = tagAt(element);
+		if (name) ondetails?.(name, element!);
 	}
-	/** Whether a press is on what is written under a series' name. */
-	function underName(event: MouseEvent) {
-		const element = (event.target as HTMLElement).closest<HTMLElement>('.outliner-heading[data-about]');
-		if (!element) return null;
+	const tagAt = (element: HTMLElement | null) => (element && editor?.getEditorState().read(() => nodes.$tagOf(nodes.$lines()[elements().indexOf(element)]))) || '';
+
+	/* A description written where it is drawn, under its series' name. The line keeps room for the field, which is no part of the document. */
+	let writing = $state.raw<{ tag: string; element: HTMLElement; text: string } | null>(null);
+	let field = $state<HTMLDivElement>();
+	let place = $state({ top: 0, left: 0 });
+	function write(element: HTMLElement | null): boolean {
+		const name = describe && ondescribe ? tagAt(element) : '';
+		if (!name) return false;
+		if (writing) stopWriting();
+		writing = { tag: name, element: element!, text: describe!(name) };
+		return true;
+	}
+	function stopWriting() {
+		const was = writing?.element;
+		writing = null;
+		was?.removeAttribute('data-writing');
+		was?.style.removeProperty('--writing');
+	}
+	/** The cursor back at the end of the name. */
+	function backToName() {
+		const index = writing ? elements().indexOf(writing.element) : -1;
+		stopWriting();
+		editor?.update(() => void nodes.$lines()[index]?.selectEnd());
+		editor?.focus();
+	}
+	$effect(() => {
+		if (!writing || !field) return;
+		const { element } = writing;
+		const box = field;
+		const fit = () => {
+			element.setAttribute('data-writing', '');
+			element.style.setProperty('--writing', `${box.offsetHeight}px`);
+			const name = nameBox(element);
+			const at = holder.getBoundingClientRect();
+			// The name's box is its letters'; what is under it starts where its line ends.
+			const line = parseFloat(getComputedStyle(element).lineHeight);
+			const rows = Math.max(1, Math.round(name.height / line));
+			place = { top: element.getBoundingClientRect().top - at.top + parseFloat(getComputedStyle(element).paddingBlockStart) + rows * line, left: element.getBoundingClientRect().left - at.left + parseFloat(getComputedStyle(element).paddingInlineStart) };
+		};
+		const watch = new ResizeObserver(fit);
+		watch.observe(box);
+		watch.observe(paper);
+		const area = box.querySelector('textarea');
+		area?.focus({ preventScroll: true });
+		area?.setSelectionRange(area.value.length, area.value.length);
+		return () => watch.disconnect();
+	});
+	function writeKeys(event: KeyboardEvent) {
+		if (event.key !== 'Escape' && !(event.key === 'Enter' && event.shiftKey)) return;
+		event.preventDefault();
+		event.stopPropagation();
+		backToName();
+	}
+	function nameBox(element: HTMLElement) {
 		const name = document.createRange();
 		name.selectNodeContents(element);
-		return event.clientY > name.getBoundingClientRect().bottom ? element : null;
+		return name.getBoundingClientRect();
+	}
+	/** The line whose description, or whose place among the tags, a press under its name is on. */
+	function underName(event: MouseEvent): { element: HTMLElement; sits: boolean } | null {
+		const element = (event.target as HTMLElement).closest<HTMLElement>('.outliner-heading[data-about]');
+		if (!element) return null;
+		if (event.clientY <= nameBox(element).bottom) return null;
+		const { about = '', sits = '' } = element.dataset;
+		if (!sits || about === sits) return { element, sits: !!sits };
+		// The two are drawn as one text, so where the second begins is measured.
+		const drawn = getComputedStyle(element, '::after');
+		const probe = document.createElement('div');
+		probe.style.cssText = `position:absolute;visibility:hidden;white-space:pre-line;width:${drawn.width};font:${drawn.font}`;
+		probe.textContent = sits;
+		holder.appendChild(probe);
+		const height = probe.offsetHeight;
+		probe.remove();
+		return { element, sits: event.clientY > element.getBoundingClientRect().bottom - parseFloat(getComputedStyle(element).paddingBlockEnd) - height };
 	}
 
 	export function focus() {
@@ -259,7 +346,7 @@
 		paper.setPointerCapture(event.pointerId);
 	}
 
-	const free = (line: OutlineLine) => isDraftRef(line.ref) && !(writing && sameRef(line.ref) === sameRef(writing));
+	const free = (line: OutlineLine) => isDraftRef(line.ref) && !(locked && sameRef(line.ref) === sameRef(locked));
 	/** Whether the line dragged, with what is under it, can be put onto the one at `index`. */
 	function takes({ rows, range, depths }: Drag, index: number): boolean {
 		const [from, into] = [rows[range.from], rows[index]];
@@ -331,8 +418,11 @@
 	}
 
 	function onclick(event: MouseEvent) {
-		const about = ondetails && underName(event);
-		if (about) return details(about);
+		const under = underName(event);
+		if (under) {
+			if (under.sits || !write(under.element)) details(under.element);
+			return;
+		}
 		if (!(event.metaKey || event.ctrlKey)) return;
 		const element = (event.target as HTMLElement).closest('span')?.closest<HTMLElement>('.outliner-line[data-kind]');
 		const index = element ? elements().indexOf(element) : -1;
@@ -361,7 +451,9 @@
 	and words find the drafts they match; writing in a post's or draft's title renames it; Tab nests, a line's mark drags it, onto another draft to
 	combine the two, Option+arrows move it. With
 	no `tag`, every series in one document, each under its name: Enter on an empty line at a series' end,
-	`# ` or the button starts one, and with `nest` they sit in one another as the tags do.
+	`# ` or the button starts one, and with `nest` they sit in one another as the tags do. A series' name
+	is its tag's, and writing in it renames that; the tag's description is written under it, where
+	Shift+Enter goes and comes back from.
 -->
 <div class="outliner" class:small class:nest class:dragging={drag?.going} bind:this={holder} onfocusin={() => (focused = true)} onfocusout={(event) => (focused = holder.contains(event.relatedTarget as Node | null))}>
 	<TriggerMenu editor={adapter} {triggers} bind:open autoHighlight={typed?.suggests !== 'words'} onSelect={(value, details) => { details.preventDefault(); choose(String(value)); }}>
@@ -401,11 +493,18 @@
 			</TriggerMenuList>
 		</TriggerMenuContent>
 	</TriggerMenu>
+	{#if writing}
+		{#key writing}
+			<div class="writing" style:top="{place.top}px" style:left="{place.left}px" bind:this={field} onfocusout={() => { if (document.hasFocus()) stopWriting(); }}>
+				<Textarea class="series-description" aria-label="Description of #{writing.tag}" placeholder="Description" autoResize rows={1} value={writing.text} oninput={(event: Event) => { if (writing) ondescribe?.(writing.tag, (event.currentTarget as HTMLTextAreaElement).value); }} onkeydown={writeKeys} />
+			</div>
+		{/key}
+	{/if}
 	{#if bar}<span class="bar" style:top="{bar.top}px" style:--depth={bar.depth}></span>{/if}
-	{#if focused && current && !drag && !(open && shown.length) && (!isHeading(current.line.depth) || nest || (ondetails && nameOf(current.line)))}
+	{#if focused && current && !drag && !writing && !(open && shown.length) && (!isHeading(current.line.depth) || nest || (ondetails && tagOf(current.line)))}
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div class="tools" style:--top="{current.top}px" style:--bottom="{current.bottom}px" onpointerdown={stay} onmousedown={stay}>
-			{#if isHeading(current.line.depth) && ondetails && nameOf(current.line)}<Button variant="icon" size="sm" icon="pencil" label="Details" onclick={() => details(current && (elements().find((element) => element.offsetTop === current!.top) ?? null))} />{/if}
+			{#if isHeading(current.line.depth) && ondetails && tagOf(current.line)}<Button variant="icon" size="sm" icon="pencil" label="Details" onclick={() => details(current && (elements().find((element) => element.offsetTop === current!.top) ?? null))} />{/if}
 			{#if nest || !isHeading(current.line.depth)}<span class="touch">
 				<Button variant="icon" size="sm" icon="outdent" label="Step out" disabled={current.line.depth === 0 || current.line.depth === -1} onclick={() => editor?.update(() => ops.$indent(-1, nest))} />
 				<Button variant="icon" size="sm" icon="indent" label="Step in" onclick={() => editor?.update(() => ops.$indent(1, nest))} />
@@ -546,6 +645,43 @@
 
 	.paper :global(.outliner-heading[data-about]:hover::after) {
 		color: var(--text-secondary);
+	}
+
+	/* The description being written stands over the room its line keeps, with where the tag sits still under it. */
+	.paper :global(.outliner-heading[data-writing]::after) {
+		content: attr(data-sits);
+		position: static;
+		display: block;
+		width: auto;
+		margin-block-start: var(--writing);
+	}
+
+	.writing {
+		position: absolute;
+		inset-inline-end: var(--space-3);
+	}
+
+	.writing :global(.series-description) {
+		box-sizing: border-box;
+		display: block;
+		width: 100%;
+		min-height: 0;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		outline: none;
+		background: transparent;
+		color: var(--text-primary);
+		font: inherit;
+		font-size: var(--fs-sm);
+		line-height: var(--lh-snug);
+		resize: none;
+		overflow: hidden;
+	}
+
+	.writing :global(.series-description::placeholder) {
+		color: var(--text-muted);
+		opacity: 1;
 	}
 
 	/* Beside something else: smaller steps and type, and the tools under the line, off its words. */

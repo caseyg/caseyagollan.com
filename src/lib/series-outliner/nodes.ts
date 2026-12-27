@@ -1,6 +1,6 @@
 import { $applyNodeReplacement, $createTextNode, $getRoot, $getSelection, $isRangeSelection, $isTextNode, ParagraphNode, type EditorConfig, type LexicalEditor, type LexicalNode, type NodeKey, type RangeSelection, type SerializedParagraphNode, type Spread, type TextNode } from 'lexical';
 import type { OutlineLine } from '../tag-outline';
-import { deepest, isHeading, levelOf, lineWords } from './rows';
+import { deepest, isHeading, levelOf, lineWords, tagOf } from './rows';
 
 /** What a line links, but for its title, which is the line's text. */
 type Link = Pick<OutlineLine, 'ref' | 'href' | 'draft' | 'related' | 'named'>;
@@ -110,6 +110,9 @@ export function $row(line: LineNode): OutlineLine {
 	return link ? { ...link, title: line.getTextContent().replace(/\s+/g, ' ').trim() || link.named || '', depth: line.getDepth() } : { ref: '', title: lineWords(line.getTextContent()), depth: line.getDepth() };
 }
 
+/** The tag a line links, or names in words. */
+export const $tagOf = (line: LineNode): string => tagOf($row(line));
+
 /** The first and last lines the selection touches; a selection that ends at the start of a line leaves that line out. */
 export function $selected(selection = $getSelection()): { lines: LineNode[]; first: number; last: number } | null {
 	if (!$isRangeSelection(selection)) return null;
@@ -162,11 +165,17 @@ export function $settleLine(line: LineNode) {
 	}
 }
 
+/** What is drawn under a series' name: what its tag says, and where that sits. */
+export interface About {
+	says?: string;
+	sits?: string;
+}
+
 /**
  * Says on each line's element what its style needs of the lines around it: how deep its series is nested, and whether a series' line has no name, or nothing under it.
- * `about` is what is written under a series' name, with no part in the document.
+ * `about` is what is drawn under a series' name, with no part in the document.
  */
-export function $drawSeries(editor: LexicalEditor, about?: (tag: string, bare: boolean) => string) {
+export function $drawSeries(editor: LexicalEditor, about?: (tag: string, bare: boolean) => About) {
 	let level = 0;
 	for (const line of $lines()) {
 		const heading = isHeading(line.getDepth());
@@ -178,9 +187,11 @@ export function $drawSeries(editor: LexicalEditor, about?: (tag: string, bare: b
 		element.classList.toggle('unnamed', heading && !line.getTextContentSize());
 		const bare = heading && !($isLine(below) && !isHeading(below.getDepth()));
 		element.classList.toggle('bare', bare);
-		const name = heading ? line.getTextContent().replace(/^#/, '').trim() : '';
-		const says = (name && about?.(name, bare)) || '';
-		if (says) element.dataset.about = says;
+		const name = heading ? $tagOf(line) : '';
+		const { says = '', sits = '' } = (name && about?.(name, bare)) || {};
+		if (says || sits) element.dataset.about = [says, sits].filter(Boolean).join('\n');
 		else delete element.dataset.about;
+		if (sits) element.dataset.sits = sits;
+		else delete element.dataset.sits;
 	}
 }

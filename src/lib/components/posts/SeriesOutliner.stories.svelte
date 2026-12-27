@@ -21,14 +21,14 @@
 	<SeriesOutliner lines={SAMPLE_SERIES} pool={SAMPLE_POOL} tag="Making a website" demo oncombined={() => {}} />
 </Story>
 
-<!-- Every series in one document, each under its name and what its tag says, which a press opens. Enter on an empty line at a series' end, “# ” or the button starts another. -->
+<!-- Every series in one document, each under its name and what its tag says, which a press lets you write in place. Enter on an empty line at a series' end, “# ” or the button starts another. -->
 <Story name="Every series" asChild>
-	<SeriesOutliner lines={SAMPLE_EVERY_SERIES} pool={SAMPLE_POOL} label="Series" about={() => 'Description\nUnder #technology'} ondetails={() => {}} demo oncombined={() => {}} />
+	<SeriesOutliner lines={SAMPLE_EVERY_SERIES} pool={SAMPLE_POOL} label="Series" about={() => ({ says: 'Description', sits: 'Under #technology' })} describe={() => ''} ondescribe={() => {}} ondetails={() => {}} demo oncombined={() => {}} />
 </Story>
 
 <!-- The same series nested as their tags are: Tab, or a drag sideways, puts one under another. -->
 <Story name="Nested series" asChild>
-	<SeriesOutliner lines={NESTED} pool={SAMPLE_POOL} nest label="Series" about={(_, bare) => (bare ? '' : 'Description')} ondetails={() => {}} demo oncombined={() => {}} />
+	<SeriesOutliner lines={NESTED} pool={SAMPLE_POOL} nest label="Series" about={(_, bare) => ({ says: bare ? '' : 'Description' })} describe={() => ''} ondescribe={() => {}} ondetails={() => {}} demo oncombined={() => {}} />
 </Story>
 
 <!-- Nothing on it yet. -->
