@@ -34,34 +34,72 @@ export function getPostsByType(posts: Post[], type: string): Post[] {
 	return posts.filter(p => p.type === type);
 }
 
-export function getAllTags(posts: Post[]): Map<string, number> {
-	const tags = new Map<string, number>();
-
-	for (const post of posts) {
-		if (!post.category) continue;
-
-		const categories = Array.isArray(post.category) ? post.category : [post.category];
-		for (const cat of categories) {
-			tags.set(cat, (tags.get(cat) || 0) + 1);
-		}
-	}
-
-	return tags;
+/**
+ * Keeps what `read` works out about a list of posts for as long as that list is held. A build renders
+ * thousands of pages from one list; reading every post again for each page made it take minutes.
+ */
+export function oncePerPosts<T>(read: (posts: Post[]) => T): (posts: Post[]) => T {
+	const kept = new WeakMap<Post[], { value: T }>();
+	return (posts) => {
+		let entry = kept.get(posts);
+		if (!entry) kept.set(posts, (entry = { value: read(posts) }));
+		return entry.value;
+	};
 }
+
+const byDay = oncePerPosts((posts) => {
+	const days = new Map<string, Post[]>();
+	for (const post of posts) {
+		const day = post.date.slice(0, 10);
+		const held = days.get(day);
+		if (held) held.push(post);
+		else days.set(day, [post]);
+	}
+	return days;
+});
+
+/** The posts dated one day (YYYY-MM-DD), in the list's order. */
+export const postsOnDay = (posts: Post[], day: string): Post[] => byDay(posts).get(day) ?? [];
+
+const tagsOf = (post: Post): string[] => (!post.category ? [] : Array.isArray(post.category) ? post.category : [post.category]);
+
+/** Every tag as written, with how many posts carry it. Shared by everything that reads the same list: do not change it. */
+export const getAllTags = oncePerPosts((posts): Map<string, number> => {
+	const tags = new Map<string, number>();
+	for (const post of posts) for (const tag of tagsOf(post)) tags.set(tag, (tags.get(tag) || 0) + 1);
+	return tags;
+});
+
+/** Where each lower-case tag's posts are in the list. */
+const placesByTag = oncePerPosts((posts) => {
+	const places = new Map<string, number[]>();
+	posts.forEach((post, index) => {
+		for (const tag of new Set(tagsOf(post).map((one) => one.toLowerCase()))) {
+			const held = places.get(tag);
+			if (held) held.push(index);
+			else places.set(tag, [index]);
+		}
+	});
+	return places;
+});
 
 /** Posts carrying a tag or any tag organized under it (the tag tree). */
 export function getPostsByTag(posts: Post[], tag: string, tree = TAG_TREE): Post[] {
 	const tagLower = tag.toLowerCase();
 	const wanted = new Set([tagLower, ...tagDescendants(tree, tagLower).map(entry => tagKey(entry.name))]);
-	return posts.filter(post => {
-		if (!post.category) return false;
-		const categories = Array.isArray(post.category) ? post.category : [post.category];
-		return categories.some(cat => wanted.has(cat.toLowerCase()));
-	});
+	const places = placesByTag(posts);
+	const found = new Set([...wanted].flatMap(one => places.get(one) ?? []));
+	return [...found].sort((a, b) => a - b).map(index => posts[index]);
 }
 
 /** Lower-case tags with a page: every tag a post carries, and every organized tag with such a tag under it. */
 export function tagsWithPages(posts: Post[], tree = TAG_TREE): string[] {
+	return tree === TAG_TREE ? [...siteTags(posts)] : findTagsWithPages(posts, tree);
+}
+
+const siteTags = oncePerPosts((posts) => findTagsWithPages(posts, TAG_TREE));
+
+function findTagsWithPages(posts: Post[], tree: typeof TAG_TREE): string[] {
 	const used = new Set([...getAllTags(posts).keys()].map(tag => tag.toLowerCase()));
 	for (const entry of tree.tags) {
 		const key = tagKey(entry.name);
