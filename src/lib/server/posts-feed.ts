@@ -1,6 +1,7 @@
 import { getAllPosts, rollupIndexPosts, type Post } from '$lib/posts';
 import { TAG_TREE } from '$lib/data/tag-tree';
 import { seriesTagKeys } from '$lib/server/tag-outline';
+import { feedVersion } from '$lib/post-stream';
 import type { PostsBrowse } from '$lib/posts-browse';
 import { getPostsBrowse } from './posts-browse';
 import { entryFacets, FEED_CHUNK_SIZE, postTags, type FacetEntry, type PostType } from '$lib/posts-filter';
@@ -39,13 +40,6 @@ export async function getFeedEntries(): Promise<Post[]> {
 		rolled.set(posts, entries);
 	}
 	return entries;
-}
-
-/** A short name for exactly these entries in this order. */
-function feedVersion(entries: Post[]): string {
-	let hash = 0x811c9dc5;
-	for (const { date, slug } of entries) for (const char of `${date} ${slug}\n`) hash = Math.imul(hash ^ char.codePointAt(0)!, 0x01000193);
-	return (hash >>> 0).toString(36);
 }
 
 const indexes = new WeakMap<Post[], FeedIndex>();

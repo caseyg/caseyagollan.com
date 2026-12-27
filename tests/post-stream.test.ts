@@ -1,7 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { entriesPath, stackRows, streamPlan } from '../src/lib/post-stream';
-import { buildFeedIndex } from '../src/lib/server/posts-feed';
-import type { Post } from '../src/lib/posts-types';
+import { entriesPath, feedVersion, stackRows, streamPlan } from '../src/lib/post-stream';
 
 describe('a list of posts as rows', () => {
 	const plan = streamPlan(['2026-12-26', '2026-12-26', '2026-12-01', '2025-03-04'], [['note'], ['photo'], ['like'], ['article']]);
@@ -27,12 +25,10 @@ describe('a list of posts as rows', () => {
 	});
 });
 
-test('the feed index has each entry’s day, and another version when the entries change', () => {
-	const post = (slug: string, date: string) => ({ slug, date, type: 'note', content: '' }) as Post;
-	const one = [post('a', '2026-12-26T10:00:00-05:00'), post('b', '2025-01-02T10:00:00-05:00')];
-	const index = buildFeedIndex(one);
-	expect(index.days).toEqual(['12-26', '01-02']);
-	expect(buildFeedIndex([...one]).version).toBe(index.version);
-	expect(buildFeedIndex(one.slice(1)).version).not.toBe(index.version);
+test('the feed has another version when its entries change, and posts are asked for in one version of it', () => {
+	const entries = [{ slug: 'a', date: '2026-12-26T10:00:00-05:00' }, { slug: 'b', date: '2025-01-02T10:00:00-05:00' }];
+	expect(feedVersion([...entries])).toBe(feedVersion(entries));
+	expect(feedVersion(entries.slice(1))).not.toBe(feedVersion(entries));
+	expect(feedVersion(entries.toReversed())).not.toBe(feedVersion(entries));
 	expect(entriesPath('v1', [3, 17])).toBe('/posts/feed-data/entries.json?v=v1&at=3,17');
 });

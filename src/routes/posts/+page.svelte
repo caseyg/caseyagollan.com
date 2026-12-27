@@ -8,7 +8,7 @@
 	import type { Post } from '$lib/posts-types';
 
 	// /posts/filter draws this page too, and adds `photos` when only photos are chosen.
-	let { data }: { data: PageData & { photos?: Pick<Post, 'slug' | 'date' | 'photo'>[] } } = $props();
+	let { data }: { data: PageData & { photos?: Pick<Post, 'slug' | 'date' | 'photo'>[]; tagHome?: string } } = $props();
 
 	// Coming back from a post, or reloading, finds the same post in the same place.
 	let stream = $state<PostStream>();
@@ -18,7 +18,9 @@
 	const shownLabel = $derived(data.filterLabels.join(', '));
 	// What is in effect, beside the menu that set it.
 	const badge = $derived(data.filterLabels.length > 2 ? `${data.filterLabels.length} filters` : shownLabel || undefined);
-	const pageHref = (page: number) => facetsHref(data.facets, page);
+	// A tag's older pages lead back to the tag's own page, or its page of Casey's posts, as their first.
+	const tagTop = $derived(data.tagHome ? `${data.tagHome}${data.facets.own ? 'casey/' : ''}` : undefined);
+	const pageHref = (page: number) => (page === 1 && tagTop ? tagTop : facetsHref(data.facets, page));
 	// The top of the feed: its first page with nothing chosen but, at most, "by Casey".
 	const top = $derived(data.page === 1 && !data.facets.types.length && !data.facets.tags.length && !data.facets.years.length);
 </script>
@@ -46,7 +48,7 @@
 	<!-- The feed's own bar: the drafts on their hill, and beside their heading whose posts the feed shows. -->
 	<div class="feed-head">
 		{#if top}<div class="hill"><DraftHillLive collapsible /></div>{/if}
-		{#if !data.photos}<div class="scope"><FeedScope facets={data.facets} /></div>{/if}
+		{#if !data.photos}<div class="scope"><FeedScope facets={data.facets} href={data.tagHome ? (own) => (own ? (data.facets.own ? tagTop! : facetsHref({ ...data.facets, own: true })) : data.tagHome!) : undefined} /></div>{/if}
 	</div>
 	{#if data.totalPosts === 0}
 		<p class="empty">No posts match these filters.</p>

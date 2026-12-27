@@ -1,6 +1,6 @@
 import type { Facets } from '$lib/posts-filter';
 import type { LayoutServerLoad } from './$types';
-import { getAllPosts, getPostPermalink, tagsWithPages } from '$lib/posts';
+import { getAllPosts, getPostPermalink, postsOnDay, tagsWithPages } from '$lib/posts';
 import { outlinedTags, postSeries } from '$lib/server/tag-outline';
 import { building } from '$app/environment';
 import { getGitHubPost, validPostParams } from '$lib/server/github-posts';
@@ -24,7 +24,7 @@ export const load: LayoutServerLoad = async (event) => {
 
 	const dateKey = `${year}-${month}-${day}`;
 	const posts = await getAllPosts();
-	let post = posts.find(p => p.date.startsWith(dateKey) && p.slug === slug);
+	let post = postsOnDay(posts, dateKey).find(p => p.slug === slug);
 	// A post whose slug changed keeps its old address as a permanent redirect.
 	const moved = post ? undefined : movedPost(posts, params);
 	if (moved) redirect(301, encodeURI(getPostPermalink(moved)) + (event.url.pathname.match(/\/in\/[^/]+\/?$/)?.[0].slice(1) ?? ''));

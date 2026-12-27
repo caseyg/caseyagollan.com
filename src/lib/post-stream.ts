@@ -59,3 +59,10 @@ export function stackRows(heights: ArrayLike<number>): Float64Array {
 }
 
 export const entriesPath = (version: string, places: number[]): string => `/posts/feed-data/entries.json?v=${version}&at=${places.join(',')}`;
+
+/** A short name for exactly these entries in this order. */
+export function feedVersion(entries: { date: string; slug: string }[]): string {
+	let hash = 0x811c9dc5;
+	for (const { date, slug } of entries) for (const char of `${date} ${slug}\n`) hash = Math.imul(hash ^ char.codePointAt(0)!, 0x01000193);
+	return (hash >>> 0).toString(36);
+}

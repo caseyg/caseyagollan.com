@@ -130,6 +130,18 @@ export function tagDescendants(tree: TagTree, key: string): TagEntry[] {
 	return index < 0 ? [] : tree.tags.slice(index + 1, subtreeEnd(tree.tags, index));
 }
 
+/**
+ * The tag whose page a set of lower-case tags stands for: the one that, with every tag under it,
+ * makes up exactly that set. A parent tag's older pages and its "by Casey" view choose tags this way.
+ */
+export function subtreeTag(tree: TagTree, keys: readonly string[]): string | undefined {
+	const chosen = new Set(keys);
+	return keys.find((key) => {
+		const under = tagDescendants(tree, key).map((one) => tagKey(one.name));
+		return under.length + 1 === chosen.size && under.every((one) => chosen.has(one));
+	});
+}
+
 /** The tag with its description, when the tree has it. */
 export function tagEntry(tree: TagTree, key: string): TagEntry | undefined {
 	return tree.tags[tagIndex(tree, key)];

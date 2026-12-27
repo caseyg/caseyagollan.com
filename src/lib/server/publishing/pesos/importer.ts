@@ -92,6 +92,18 @@ const asArchive = (content: string) => content.replace(/^---\n/,'---\n_pesosArch
 /** Files the Are.na import writes in one run. */
 const ARENA_FILES = 20;
 
+/** Every key under a prefix, so a run only reads what is there. */
+async function storedKeys(bucket: R2Bucket, prefix: string): Promise<Set<string>> {
+ const keys = new Set<string>();
+ let cursor: string | undefined;
+ do {
+  const page: R2Objects = await bucket.list({prefix,...(cursor ? {cursor} : {})});
+  for (const object of page.objects) keys.add(object.key);
+  cursor = page.truncated ? page.cursor : undefined;
+ } while (cursor);
+ return keys;
+}
+
 /** Bound concurrent reads and finish in-flight work before releasing the scan lease. */
 async function mapReads<T,R>(items: T[], read: (item:T)=>Promise<R>): Promise<R[]> {
  const results = new Array<R>(items.length);
@@ -219,7 +231,14 @@ export async function processPesos(env: PesosEnvironment, dependencies: Dependen
   const ownMastodon = config.syndication?.mastodon ? publicUrl(config.syndication.mastodon.instance).host : undefined;
   // Servers that didn't answer in this run. Their posts keep their own address, and are asked about again next run.
   const silent = new Set<string>();
+  // Like the posts, what every address turned out to be is kept in one file; an address's own file
+  // holds what a run cut short had already asked.
+  const aliasesKey = 'private/pesos/aliases.json';
+  let aliases: Record<string,string> = {};
+  let aliasesChanged = false;
   try {
+  const savedAliases = await bucket.get(aliasesKey);
+  if (savedAliases) aliases = await savedAliases.json<Record<string,string>>();
   // Mastodon local URLs for federated posts carry a different status ID from
   // the author's canonical URL. Resolve those aliases before comparing likes/reposts.
   for (const entry of entries) for (const url of [...strings(entry.properties['like-of']),...strings(entry.properties['repost-of']),...strings(entry.properties.syndication)]) {
@@ -228,13 +247,15 @@ export async function processPesos(env: PesosEnvironment, dependencies: Dependen
    const match = parsed.pathname.match(/^\/(?:@[^/]+\/|users\/[^/]+\/statuses\/|web\/statuses\/)(\d+)\/?$/);
    if (!match || silent.has(parsed.host)) continue;
    const alias = parsed.origin + parsed.pathname.replace(/\/$/,'');
+   if (Object.hasOwn(aliases,alias)) { actors[alias] = aliases[alias]; continue; }
    const key = `private/pesos/aliases/${await digest(alias)}.json`;
    const cached = await bucket.get(key);
-   if (cached) { actors[alias] = (await cached.json<{url:string}>()).url; continue; }
+   if (cached) { actors[alias] = aliases[alias] = (await cached.json<{url:string}>()).url; aliasesChanged = true; continue; }
    try {
     const {data} = await request(`${parsed.origin}/api/v1/statuses/${match[1]}`);
     const canonical = publicUrl(data.url).href;
-    actors[alias] = canonical;
+    actors[alias] = aliases[alias] = canonical;
+    aliasesChanged = true;
     await bucket.put(key,JSON.stringify({url:canonical}));
    } catch (error) {
     // A deleted original cannot appear in a current activity feed.
@@ -247,6 +268,7 @@ export async function processPesos(env: PesosEnvironment, dependencies: Dependen
     diagnostic('pesos_alias_skipped',error);
    }
   }
+  if (aliasesChanged) await bucket.put(aliasesKey,JSON.stringify(aliases));
   } catch (error) {
    // Unresolved Mastodon identities must pause that provider, not Bluesky.
    // Leave its checkpoints unchanged rather than risk duplicate imports.
@@ -257,8 +279,12 @@ export async function processPesos(env: PesosEnvironment, dependencies: Dependen
   progress('syndication_receipts');
   const keys = indexIdentities(entries,actors);
   // An outbound send can succeed before its Git bookkeeping lands. Never import in that gap.
+  // Few posts were ever sent anywhere, so the receipts are listed first and only those there are read.
+  const receipts = await storedKeys(bucket,'private/syndication/');
   await mapReads(entries.flatMap(entry=>(['mastodon','bluesky'] as const).map(service=>({entry,service}))),async ({entry,service}) => {
-   const receipt = await bucket.get(`private/syndication/${await digest(`${entry.permalink}\0${service}`)}.json`);
+   const key = `private/syndication/${await digest(`${entry.permalink}\0${service}`)}.json`;
+   if (!receipts.has(key)) return;
+   const receipt = await bucket.get(key);
    if (!receipt) return;
    const data = await receipt.json<{status:string;url?:string;parts?:{url?:unknown}[]}>();
    if (data.status === 'sending') throw new Error('Syndication outcome pending reconciliation');
