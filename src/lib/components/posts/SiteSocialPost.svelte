@@ -35,5 +35,5 @@
 </SocialPost>
 
 {#snippet replyContext()}Replying to <a class:u-in-reply-to={hEntry} href={replyTo?.url}>{replyTo?.label}</a>{/snippet}
-{#snippet foot()}{#if inFoot}{@render responseCounts()}{/if}{#if ai}<span class="ai"><AiLabel statement={ai} look="beside" /></span>{/if}{/snippet}
+{#snippet foot()}{#if inFoot}{@render responseCounts()}{/if}{#if ai}<span class="ai"><AiLabel statement={ai} look="beside" link /></span>{/if}{/snippet}
 {#snippet responseCounts()}<WebmentionCounts url={permalink} counts={counts === true ? undefined : counts || undefined} start={post.mentionCounts} />{/snippet}

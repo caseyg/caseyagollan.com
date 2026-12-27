@@ -93,7 +93,7 @@
 		{#each categories as cat (cat)}
 			<Chip href="/tags/{cat.toLowerCase()}/" active={cat.toLowerCase() === activeTag?.toLowerCase()}>#<span class="p-category">{cat}</span></Chip>
 		{/each}
-		{#if ai}<span class="ai"><AiLabel statement={ai} look="beside" /></span>{/if}
+		{#if ai}<span class="ai"><AiLabel statement={ai} look="beside" link /></span>{/if}
 	</div>
 	{#if showInteractions || editable || history}
 		<div class="meta-group meta-secondary">
