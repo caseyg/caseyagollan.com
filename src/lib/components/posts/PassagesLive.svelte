@@ -46,7 +46,7 @@
 	<div class="bar">
 		{#if other}<Chip href={other.lens.href}>{other.words}</Chip>{/if}
 		<div class="scope">
-			<SegmentedPill label="Whose words" size="md" tone="quiet" bind:value={scope} onValueChange={keep} segments={[{ label: 'Everything', value: 'all' }, { label: OWN_LABEL, value: 'casey' }]} />
+			<SegmentedPill label="Whose words" size="md" tone="quiet" bind:value={scope} onValueChange={keep} segments={[{ label: 'Everyone', value: 'all' }, { label: OWN_LABEL, value: 'casey' }]} />
 		</div>
 	</div>
 	<PassageList {groups} />

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import Nav from '$lib/components/Nav.svelte';
-	import { PostFeed, DropdownArchiveHeader, PostsLayout, FeedMenu, SeriesShelf, TagIntroLive, TagSeriesLive, ListPagination } from '$lib/components/posts';
+	import { PostFeed, DropdownArchiveHeader, FeedScope, PostsLayout, FeedMenu, SeriesShelf, TagIntroLive, TagSeriesLive, ListPagination } from '$lib/components/posts';
 
 	import { ownerTagUses } from '$lib/owner-tag-uses';
 	import type { TagUse } from '$lib/tag-tree';
@@ -29,7 +29,8 @@
 </script>
 
 <svelte:head>
-	<title>#{data.name} - Casey Gollan</title>
+	<title>#{data.name}{data.own ? ', by Casey' : ''} - Casey Gollan</title>
+	{#if data.own}<meta name="robots" content="noindex, follow" />{/if}
 	<meta name="description" content={summary || `Posts tagged #${data.name} by Casey Gollan`} />
 	<meta property="og:title" content="#{data.name} - Casey Gollan" />
 	<meta property="og:type" content="website" />
@@ -44,6 +45,7 @@
 	</DropdownArchiveHeader>
 	{#key data.name}<TagSeriesLive tag={data.name} lines={data.outline} {edit} />{/key}
 	<SeriesShelf series={data.seriesUnder} />
+	{#if data.scope}<FeedScope row facets={{ ...data.scope, own: data.own || undefined }} href={(own) => `/tags/${encodeURIComponent(data.tag.toLowerCase())}/${own ? 'casey/' : ''}`} />{/if}
 	<PostFeed postsByDay={data.postsByDay} activeTag={data.tag} />
 	<ListPagination pages={data.pages} />
 </PostsLayout>
