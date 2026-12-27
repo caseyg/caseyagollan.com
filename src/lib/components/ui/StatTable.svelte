@@ -1,6 +1,8 @@
 <script lang="ts">
 	interface Row {
 		label: string;
+		/** Words listed in place of the label, each one a link where `wordHref` is given. */
+		words?: string[];
 		/** One value per column, already worded ("1,204", "38%"). */
 		values: string[];
 		/** A part of the row above it. */
@@ -15,9 +17,19 @@
 		/** A heading per value column, such as the spans of time compared. Leave out for a table of single figures. */
 		columns?: string[];
 		rows: Row[];
+		/** Where a listed word goes, such as a search for it. */
+		wordHref?: (word: string) => string;
+		/** Takes a plain press on a listed word, in place of following its link. */
+		onword?: (word: string) => void;
 	}
 
-	let { label, columns = [], rows }: Props = $props();
+	let { label, columns = [], rows, wordHref, onword }: Props = $props();
+
+	function press(event: MouseEvent, word: string) {
+		if (!onword || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+		event.preventDefault();
+		onword(word);
+	}
 </script>
 
 <!-- Figures side by side: a measure per row, a span of time (or anything else compared) per column. -->
@@ -33,7 +45,7 @@
 	<tbody>
 		{#each rows as row (row.label)}
 			<tr class:indent={row.indent} class:gap={row.gap}>
-				<th scope="row">{row.label}</th>
+				<th scope="row">{#if row.words && wordHref}{#each row.words as word, at (word)}{at ? ', ' : ''}<a href={wordHref(word)} onclick={(event) => press(event, word)}>{word}</a>{/each}{:else}{row.label}{/if}</th>
 				{#each row.values as value, index (index)}<td>{value}</td>{/each}
 			</tr>
 		{/each}
@@ -80,5 +92,15 @@
 
 	.gap > * {
 		padding-top: var(--space-4);
+	}
+
+	a {
+		color: inherit;
+		text-decoration: none;
+	}
+
+	a:hover {
+		text-decoration: underline;
+		text-underline-offset: var(--underline-offset);
 	}
 </style>

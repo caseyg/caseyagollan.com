@@ -39,9 +39,19 @@
 		picked?: number | number[];
 		/** Makes rows something to pick: each label is a button, and pressing a square with nowhere to go picks its row. */
 		onpick?: (row: number) => void;
+		/** Where a row's note goes, such as a search for the word it is. */
+		wordHref?: (word: string) => string;
+		/** Takes a plain press on a note, in place of following its link. */
+		onword?: (word: string) => void;
 	}
 
-	let { title, label, rows, ticks = [], unit, picked, onpick }: Props = $props();
+	let { title, label, rows, ticks = [], unit, picked, onpick, wordHref, onword }: Props = $props();
+
+	function press(event: MouseEvent, word: string) {
+		if (!onword || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+		event.preventDefault();
+		onword(word);
+	}
 	const isPicked = (row: number) => (Array.isArray(picked) ? picked.includes(row) : picked === row);
 
 	const columns = $derived(Math.max(1, ...rows.map((row) => row.cells.length)));
@@ -154,7 +164,7 @@
 						<span class="cell level-{level(cell.value)}" class:hollow={cell.hollow} class:ringed={cell.ringed} class:back={picked !== undefined && !isPicked(r)} class:pickable={!!onpick} class:active={active?.row === r && active?.column === c} data-at="{r}:{c}"></span>
 					{/if}
 				{/each}
-				{#if noted}<span class="row-note">{row.note ?? ''}</span>{/if}
+				{#if noted}<span class="row-note">{#if row.note && wordHref}<a href={wordHref(row.note)} onclick={(event) => press(event, row.note ?? '')}>{row.note}</a>{:else}{row.note ?? ''}{/if}</span>{/if}
 			{/each}
 			{#if shown && active}
 				<div class="tip" use:roomAbove={active} style:--above="{100 - (100 * active.row) / rows.length}%" style:--below="{(100 * (active.row + 1)) / rows.length}%" style:left={place > 50 ? undefined : `${place}%`} style:right={place > 50 ? `${100 - place}%` : undefined}>
@@ -329,5 +339,15 @@
 
 	.ticks > span {
 		position: absolute;
+	}
+
+	.row-note a {
+		color: inherit;
+		text-decoration: none;
+	}
+
+	.row-note a:hover {
+		text-decoration: underline;
+		text-underline-offset: var(--underline-offset);
 	}
 </style>
