@@ -9,7 +9,7 @@
 
 # Security headers for the prerendered pages and other static files, which never pass through the
 # Worker's hook (src/lib/server/security-headers.ts sets the same on everything it renders):
-# HTTPS only, no MIME sniffing, no framing by other sites, no plugins or <base> tricks.
+# HTTPS only, no MIME sniffing, no framing by other sites (but see posts below), no plugins or <base> tricks.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
@@ -17,6 +17,18 @@
   Permissions-Policy: camera=(self), microphone=(self), payment=(), usb=(), geolocation=(self)
   X-Frame-Options: SAMEORIGIN
   Content-Security-Policy: base-uri 'self'; object-src 'none'; frame-ancestors 'self'
+
+# A post's page may be shown inside another site, as Standard.site readers such as Leaflet do. The
+# session cookie is SameSite=Lax, so a page in another site's frame is always a signed-out visitor's.
+# FRAMEABLE in security-headers.ts is the same rule for posts the Worker renders.
+/:year/:month/:day/:slug/
+  ! X-Frame-Options
+  ! Content-Security-Policy
+  Content-Security-Policy: base-uri 'self'; object-src 'none'
+/:year/:month/:day/:slug/in/:series/
+  ! X-Frame-Options
+  ! Content-Security-Policy
+  Content-Security-Policy: base-uri 'self'; object-src 'none'
 
 # The search index and each post's source are public already; this lets a page elsewhere (such as
 # sandtable.place, where tables now live) read them, without cookies.

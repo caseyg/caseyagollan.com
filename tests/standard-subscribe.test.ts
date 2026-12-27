@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { clientMetadata, finishSubscribe, readHandle, returnPath, startSubscribe, subscribeClient, SUBSCRIBE_SCOPE } from '../src/lib/server/standard-subscribe';
+import { actorQuery, searchActors } from '../src/lib/actor-search';
 import { isHandle } from '../src/lib/subscribe-address';
 import { PUBLICATION_URI } from '../src/lib/atproto';
 
@@ -112,4 +113,18 @@ test('another browser, server or account, or a refused write, does not follow', 
 test('a handle that leads nowhere, or to someone else, is not found', async () => {
 	const { oauth } = client(), net = network();
 	for (const handle of ['missing.example.com', 'impostor.example.com']) await expect(startSubscribe(oauth, handle, '/posts', net.fetcher)).rejects.toThrow(`Couldn’t find @${handle}.`);
+});
+
+test('accounts are searched for a handle, never for an email address', async () => {
+	expect(actorQuery('@Case')).toBe('Case');
+	for (const none of ['', '@', 'c', '@c', 'casey@', 'casey@example.com']) expect(actorQuery(none)).toBe('');
+	const urls: string[] = [];
+	const fetcher = (async (url: string) => {
+		urls.push(url);
+		return Response.json({ actors: [{ handle: 'reader.example.com', displayName: ' Reader ', avatar: 'https://cdn.bsky.app/img/avatar/plain/x' }, { handle: 'handle.invalid' }, { handle: 'plain.example.com', displayName: '' }] });
+	}) as unknown as typeof fetch;
+	expect(await searchActors('a&b', { fetcher })).toEqual([{ handle: 'reader.example.com', name: 'Reader', avatar: 'https://cdn.bsky.app/img/avatar_thumbnail/plain/x' }, { handle: 'plain.example.com', name: undefined, avatar: undefined }]);
+	expect(urls[0]).toEndWith('q=a%26b');
+	expect(await searchActors('', { fetcher })).toEqual([]);
+	expect(urls).toHaveLength(1);
 });

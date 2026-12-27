@@ -23,9 +23,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { Field, FieldDescription, FieldError, FieldLabel } from '@ui-sdk/svelte/field';
-	import { Input } from '@ui-sdk/svelte/input';
 	import Button from './Button.svelte';
+	import HandleInput from './HandleInput.svelte';
 	import Icon from './Icon.svelte';
+	import type { Actor } from '$lib/actor-search';
 	import type { SubscribeAnswer } from './subscribeStatus';
 
 	interface Props {
@@ -40,11 +41,13 @@
 		hideLabel?: boolean;
 		/** Stand-in for the request, for stories and tests. */
 		submit?: (address: string) => Promise<SubscribeOutcome>;
+		/** Stand-in for the account search, for stories and tests. */
+		search?: (query: string, options: { signal: AbortSignal }) => Promise<Actor[]>;
 		/** The answer to a follow, or a form sent without JavaScript, read back from `?subscribe=` by the page. */
 		initial?: SubscribeAnswer;
 	}
 
-	let { action = '/api/subscribe', label = 'Get new posts by email or Standard.site', hint, buttonLabel = 'Subscribe', hideLabel = false, submit, initial }: Props = $props();
+	let { action = '/api/subscribe', label = 'Get new posts by email or Standard.site', hint, buttonLabel = 'Subscribe', hideLabel = false, submit, search, initial }: Props = $props();
 
 	const FALLBACK: Record<string, string> = {
 		invalid: 'That doesn’t look like an email address or a handle.',
@@ -132,8 +135,7 @@
 			<Field name="address" invalid={error ? true : undefined}>
 				<FieldLabel class={hideLabel && !emailed && !followed ? 'visually-hidden' : 'subscribe-form-label'}>{prompt}</FieldLabel>
 				<div class="row">
-					<!-- Text, not email: the browser would turn a handle away. -->
-					<Input class="text-field-control subscribe-form-input" type="text" required autocomplete={emailed ? 'username' : 'email'} inputmode="email" autocapitalize="none" spellcheck={false} {placeholder} bind:value={address} onValueChange={() => (error = '')} readonly={sending} />
+					<HandleInput bind:value={address} class="subscribe-form-input" name="address" required readonly={sending} suggest={!followed} autocomplete={emailed ? 'username' : 'email'} {placeholder} {search} onchange={() => (error = '')} />
 					<Button type="submit" variant="primary" disabled={sending}>{sending ? 'Sending…' : buttonLabel}</Button>
 				</div>
 				<FieldError class="subscribe-form-error" match={error ? true : undefined}>

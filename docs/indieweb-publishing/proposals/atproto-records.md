@@ -72,5 +72,8 @@ its `publication`, unless they already have one. This is a second OAuth client
 once and revoked; the site stores nothing about the reader. Unfollowing is done in any Standard.site
 app, by deleting the record. Afterwards the field offers whichever way is left.
 
+Readers such as Leaflet show a post by putting its page in a frame, so post pages (and only those)
+allow other sites to frame them: `_headers` and `src/lib/server/security-headers.ts`.
+
 Replies to Bluesky copies keep coming back through Bridgy webmentions and the site's own backfeed.
 Constellation backlinks (who links to a document record) are a possible later addition.

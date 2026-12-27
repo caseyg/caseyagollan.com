@@ -1,6 +1,6 @@
 /**
  * Headers every response the Worker renders gets, unless the route set its own: no MIME sniffing,
- * HTTPS only, no framing by other sites, and no plugins or `<base>` tricks. The root `_headers`
+ * HTTPS only, no framing by other sites (except of post pages), and no plugins or `<base>` tricks. The root `_headers`
  * file gives the prerendered pages and other static files the same.
  *
  * This is not a script policy: pages still run inline and third-party scripts as before. What
@@ -8,7 +8,15 @@
  */
 export const HSTS = 'max-age=31536000';
 export const PERMISSIONS = 'camera=(self), microphone=(self), payment=(), usb=(), geolocation=(self)';
-export const PAGE_POLICY = "base-uri 'self'; object-src 'none'; frame-ancestors 'self'";
+const BASE_POLICY = "base-uri 'self'; object-src 'none'";
+export const PAGE_POLICY = `${BASE_POLICY}; frame-ancestors 'self'`;
+
+/**
+ * A post's own page (and the same post inside a series), which readers on other sites such as
+ * Leaflet show in a frame. Never its edit or syndicate pages. The session cookie is SameSite=Lax,
+ * so nobody is signed in inside another site's frame.
+ */
+const FRAMEABLE = /^\/\d{4}\/\d{2}\/\d{2}\/[^/]+(?:\/in\/[^/]+)?\/?$/;
 
 export function withSecurityHeaders(request: Request, response: Response): Response {
 	const set = (headers: Headers) => {
@@ -18,8 +26,9 @@ export function withSecurityHeaders(request: Request, response: Response): Respo
 		add('permissions-policy', PERMISSIONS);
 		if (new URL(request.url).protocol === 'https:') add('strict-transport-security', HSTS);
 		if (/^text\/html\b/i.test(headers.get('content-type') ?? '')) {
-			add('content-security-policy', PAGE_POLICY);
-			add('x-frame-options', 'SAMEORIGIN');
+			const frameable = FRAMEABLE.test(new URL(request.url).pathname);
+			add('content-security-policy', frameable ? BASE_POLICY : PAGE_POLICY);
+			if (!frameable) add('x-frame-options', 'SAMEORIGIN');
 		}
 	};
 	try {
