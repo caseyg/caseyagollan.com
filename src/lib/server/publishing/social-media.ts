@@ -113,6 +113,11 @@ export async function archiveLinkPreviewProperties(properties:Properties, store:
  }
  return {...properties,_micropubLinkPreviews:saved};
 }
+/** Copies one picture and answers with its saved address, or nothing when it can't be copied. */
+export function archivePicture(store:SocialImageStore|undefined, fetcher:PublicFetcher=safePublicImageFetch):((url:string)=>Promise<string|undefined>)|undefined {
+ if(!store)return;
+ return async url=>{ try{return await archiveImage(url,store,fetcher);}catch{return undefined;} };
+}
 /** Preserve full-resolution imported photos, alt text and unrelated properties. */
 export async function archivePhotoProperties(properties:Properties, store:SocialImageStore|undefined, fetcher:PublicFetcher=safePublicImageFetch):Promise<Properties> {
  if(!store||!properties.photo?.length)return properties;

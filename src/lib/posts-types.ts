@@ -41,6 +41,8 @@ export interface Post {
 	aiStatement?: string;
 	/** Sizes in pixels of the post’s pictures and videos, by address, measured when the site is built: an article’s main image, and those in its words. */
 	imageSizes?: Record<string, { width: number; height: number }>;
+	/** A collection's small pictures of the site's own posts in it, by their address, found when the site is built. */
+	childPictures?: Record<string, string>;
 	/** Its likes, reposts and replies when the site was built, drawn until the browser has asked for today's. */
 	mentionCounts?: { like: number; repost: number; reply: number };
 	indexActivities?: { type: 'like' | 'repost'; date: string; permalink: string; target?: string; network?: string; author?: string; dateSource?: string }[];

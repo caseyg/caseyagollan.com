@@ -65,7 +65,7 @@
 
 	<PostTitle {post} href={post.type === 'bookmark' ? undefined : permalink} size={featured ? 'display' : 'subtitle'} />
 
-	<PostDetails {post} />
+	<PostDetails {post} brief />
 	{#if post.indexActivities}
 		<details class="activity-sources">
 			<summary>{post.indexActivities.length} activities</summary>

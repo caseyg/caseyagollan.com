@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { Button, Icon, Slider, Spinner } from '$lib/components/ui';
+	import { Button, Icon, ScrubberBar, Slider, Spinner } from '$lib/components/ui';
 	import { versionLabel, type PostVersion } from '$lib/post-history';
 
 	interface Props {
@@ -33,7 +33,7 @@
 	latest, and the time beside it says when the one shown was written. Arrow keys step one
 	version, Home and End go to the first and the latest.
 -->
-<div class="version-scrubber {className}" role="group" aria-label="Version history">
+<ScrubberBar label="Version history" class="version-scrubber {className}">
 	<Icon name="history" size={18} />
 	{#if loading}
 		<span class="state"><Spinner label="Reading versions" size={16} /></span>
@@ -50,26 +50,9 @@
 		{#if actions && current}{@render actions(current)}{/if}
 	{/if}
 	{#if onclose}<Button variant="icon" size="sm" icon="close" label="Close version history" onclick={onclose} />{/if}
-</div>
+</ScrubberBar>
 
 <style>
-	/* Drawn as the site's floating bars are, but a group rather than a toolbar, so the slider keeps its arrow keys. */
-	.version-scrubber {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		box-sizing: border-box;
-		width: 100%;
-		min-height: var(--floating-bar-height);
-		padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
-		border: 1px solid var(--border);
-		border-radius: var(--radius-md);
-		background: var(--bg-primary);
-		box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
-		color: var(--text-secondary);
-		font-size: var(--fs-sm);
-	}
-
 	.line {
 		flex: 1 1 8rem;
 		min-width: 0;

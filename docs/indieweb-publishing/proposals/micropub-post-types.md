@@ -66,7 +66,7 @@ Diffs are against the [Micropub living standard](https://micropub.spec.indieweb.
 +
 +A venue is created with type h-card and the same properties at the top level.
 +
-+A collection is an h-entry with a name and up to 100 children values, each a URL
++A collection is an h-entry with a name and up to 500 children values, each a URL
 +or an h-cite.
 +
 +exercise is one h-exercise: activity (run, walk, ride, swim and so on, required),
@@ -164,5 +164,6 @@ Each type renders with its microformats classes, so a Webmention receiver or rea
 ## Open questions
 
 - `children` and `h-exercise` have no agreed vocabulary on the wiki. The names here are the ones mf2 parsers would produce for nested h-cite items and the activity-tracker posts that exist.
+- `collected-in` names the collections a post was added to: h-cites with a name, a URL and, as `published`, when it was added. It is the other side of `children`, for sites whose items belong to several collections, and the Are.na import writes it. The wiki has no property for this. Pages mark it up as `p-collected-in h-cite`.
 - Issues could also be sent to GitHub through syndication. This endpoint stores them only.
 - A client cannot yet tell from `q=config` that a server takes `mp-post-type`. Listing the `mp-` commands a server understands would cover this and `mp-slug` on update alike.

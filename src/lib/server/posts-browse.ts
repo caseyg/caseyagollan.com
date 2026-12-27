@@ -17,7 +17,7 @@ export function postsBrowse(posts: Post[]): PostsBrowse {
 		const tags = getTagCounts(posts).filter((tag) => !hidden.has(tag.name.toLowerCase()));
 		browse = {
 			series: tagSeries(posts, withPages)
-				.filter((one) => !hidden.has(one.key))
+				.filter((one) => one.placing !== 'hidden' && !hidden.has(one.key))
 				.map((one) => ({ name: one.name, published: one.progress.published, total: one.progress.total })),
 			tags: tags.slice(0, BROWSE_TAGS).map(({ name, count }) => ({ name, count })),
 			tagCount: tags.length,

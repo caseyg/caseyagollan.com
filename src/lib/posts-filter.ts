@@ -156,7 +156,7 @@ export function facetMenu(entries: FacetEntry[], tagNames: Record<string, string
 		group: 'Type'
 	}));
 
-	// Series (tags with an outline) first, in a group of their own, in the outlines' order.
+	// Series (tags with an outline) first, in a group of their own, in Casey's order.
 	// Then the most used tags that still match, with any chosen tag kept in view.
 	// Tags Casey hid from the menus show only while chosen.
 	const serial = series.filter((tag) => (tags.has(tag) && !hidden.includes(tag)) || facets.tags.includes(tag));

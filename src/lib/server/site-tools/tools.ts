@@ -270,7 +270,7 @@ export function siteTools(deps: ToolDeps): SiteTool[] {
 		// What anyone can see of Casey's Are.na is already in the site's index.
 		async publicArena(query, limit) {
 			const documents = await loadAgentIndex(deps.env.ASSETS, deps.origin()).catch(() => [] as AgentSearchDocument[]);
-			return searchDocuments(documents, query, { type: 'arena', limit }).map((result): SavedItem => ({
+			return searchDocuments(documents, query, { type: 'arena', limit }).map((found) => ({ ...found, url: found.source ?? found.url })).map((result): SavedItem => ({
 				id: result.kind === 'channel' ? result.url.split('/').pop()! : result.url.replace(/^.*\/block\//, ''), title: result.title, url: result.url, kind: result.kind ?? 'block', date: result.date, text: result.excerpt,
 				block: { kind: 'arena', url: result.url, title: result.title, meta: 'Are.na', excerpt: result.excerpt.slice(0, 300), icon: ARENA_ICON[result.kind ?? ''] }
 			}));

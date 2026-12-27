@@ -5,7 +5,9 @@
 	import { Button, Heading, PageHeader } from '$lib/components/ui';
 	import { ownerSignedIn } from '$lib/owner';
 	import { outlineDrafts, ownerTagUses } from '$lib/owner-tag-uses';
-	import type { TagUse } from '$lib/tag-tree';
+	import { demoTags, keptTags } from '$lib/kept-tags';
+	import { arrangeSeries } from '$lib/series-places';
+	import type { TagTree, TagUse } from '$lib/tag-tree';
 	import { page } from '$app/state';
 	import { postsCrumb, TAGS_CRUMB } from '$lib/components/posts/trail';
 
@@ -15,12 +17,22 @@
 	// the drafts kept anywhere, which the build counts only in the content repository.
 	let owner = $state(false);
 	let uses = $state<Record<string, TagUse> | null>(null);
+	// Tags changed on /tags/edit in this browser lately, before the rebuild carries them here.
+	let lately = $state<TagTree | null>(null);
 	$effect(() => {
 		const demo = page.url.hostname !== 'caseyagollan.com' && page.url.searchParams.get('owner') === 'demo';
-		if (demo) owner = true;
-		else void ownerSignedIn().then((signedIn) => (owner = signedIn));
+		if (demo) {
+			owner = true;
+			lately = demoTags();
+		} else {
+			void ownerSignedIn().then((signedIn) => {
+				owner = signedIn;
+				lately = signedIn ? (keptTags()?.tree ?? null) : null;
+			});
+		}
 		void ownerTagUses().then((answer) => (uses = answer));
 	});
+	const series = $derived(lately?.series ? arrangeSeries(data.series, lately.series) : data.series);
 	const outline = $derived.by(() => {
 		if (!uses) return data.outline;
 		const drafts = outlineDrafts(data.outline, uses);
@@ -46,7 +58,7 @@
 			{#if owner}{@render edit()}{/if}
 		</div>
 	</PageHeader>
-	<SeriesCards series={data.series} />
+	<SeriesCards series={series.filter((one) => one.placing === 'shown')} more={series.filter((one) => one.placing === 'more')} />
 	<!-- Where the Tags tile on /posts lands, under the series. -->
 	<section id="all-tags" class="all-tags" aria-labelledby="all-tags-heading">
 		<h2 id="all-tags-heading" class="visually-hidden">Tags</h2>

@@ -28,6 +28,7 @@ export function createPostReader(markdownFiles: Record<string, string>, cache: b
 			// Indexes and prerender discovery share this list. Draft URLs use the GitHub fallback.
 			if (!post.draft && isPublicPost(post)) posts.push(post);
 		}
+		picturedChildren(posts);
 		if (measure) {
 			// A thousand-odd pictures are read, a few at a time.
 			await eachLimited(posts, MEASURE_AT_ONCE, async (post) => {
@@ -74,6 +75,20 @@ export function contentMedia(content: string | undefined): string[] {
 	for (const match of content.matchAll(/!\[(?:[^\[\]\\]|\\.|\[[^\]]*\])*\]\(\s*<?(https?:\/\/[^)\s>]+)/g)) found.add(match[1]);
 	for (const match of content.matchAll(/<(?:img|video|source)\b[^>]*?\ssrc="(https?:\/\/[^"]+)"/g)) found.add(match[1]);
 	return [...found];
+}
+
+/** Finds the small picture (`featured`) of each of the site's own posts in a collection, so the collection can show them. */
+function picturedChildren(posts: Post[]): void {
+	const pictures = new Map(posts.flatMap((post) => (typeof post.properties?.featured?.[0] === 'string' ? [[getPostPermalink(post), post.properties.featured[0]] as const] : [])));
+	if (!pictures.size) return;
+	for (const post of posts) {
+		const found = (post.properties?.children ?? []).flatMap((child) => {
+			const url = (child as { properties?: Record<string, unknown[]> } | null)?.properties?.url?.[0];
+			const picture = typeof url === 'string' && url.startsWith('https://caseyagollan.com/') ? pictures.get(new URL(url).pathname) : undefined;
+			return picture ? [[url as string, picture]] : [];
+		});
+		if (found.length) post.childPictures = Object.fromEntries(found);
+	}
 }
 
 function respell(category: string | string[], spellTag: (tag: string) => string): string | string[] {
