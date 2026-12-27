@@ -1,4 +1,7 @@
-import { getAllPosts, getPostsByType, getPostsByDay, POST_TYPES, POST_TYPE_PLURALS } from '$lib/posts';
+import { getAllPosts, getPostsByType, POST_TYPES, POST_TYPE_PLURALS } from '$lib/posts';
+import { getFeedEntries } from '$lib/server/posts-feed';
+import { firstPage } from '$lib/server/list-pages';
+import { postsByDayArray } from '$lib/server/posts-page';
 import { error } from '@sveltejs/kit';
 import { type Facets, TYPE_ICONS, type PostType } from '$lib/posts-filter';
 import type { PageServerLoad } from './$types';
@@ -22,14 +25,13 @@ export const load: PageServerLoad = async ({ params }) => {
 	const allPosts = await getAllPosts();
 	const posts = getPostsByType(allPosts, singularType);
 
+	const { posts: shown, pages } = firstPage(posts, await getFeedEntries(), { types: [singularType as PostType] });
+
 	// Photos render as a gallery, which needs only each post's photos, date and address.
 	const photos =
 		singularType === 'photo'
-			? posts.filter((post) => post.photo?.length).map(({ slug, date, photo }) => ({ slug, date, photo }))
+			? shown.filter((post) => post.photo?.length).map(({ slug, date, photo }) => ({ slug, date, photo }))
 			: undefined;
-
-	const postsByDay = getPostsByDay(posts);
-	const postsByDayArray = Array.from(postsByDay.entries()).sort((a, b) => b[0].localeCompare(a[0]));
 
 	return {
 		postsMenuSelection: { types: [singularType as PostType] } as Partial<Facets>,
@@ -37,8 +39,9 @@ export const load: PageServerLoad = async ({ params }) => {
 		typeIcon: TYPE_ICONS[singularType as keyof typeof TYPE_ICONS] || '📌',
 		typePlural: POST_TYPE_PLURALS[singularType],
 		feeds: { title: capitalize(POST_TYPE_PLURALS[singularType]), feeds: typeFeeds(POST_TYPE_PLURALS[singularType]) } satisfies ScopedFeeds,
-		postsByDay: photos ? [] : postsByDayArray,
+		postsByDay: photos ? [] : postsByDayArray(shown),
 		photos,
-		totalPosts: photos ? photos.length : postsByDayArray.reduce((count, [, entries]) => count + entries.length, 0)
+		pages,
+		totalPosts: photos ? posts.filter((post) => post.photo?.length).length : posts.length
 	};
 };

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import Nav from '$lib/components/Nav.svelte';
-	import { PostsLayout, DateArchiveHeader, PostFeed } from '$lib/components/posts';
+	import { PostsLayout, DateArchiveHeader, PostFeed, ListPagination } from '$lib/components/posts';
 
 	let { data }: { data: PageData } = $props();
 </script>
@@ -16,4 +16,5 @@
 <PostsLayout>
 	<DateArchiveHeader year={data.year} count={data.totalPosts} />
 	<PostFeed postsByDay={data.postsByDay} />
+	<ListPagination pages={data.pages} />
 </PostsLayout>

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import Nav from '$lib/components/Nav.svelte';
-	import { PostFeed, PhotoGrid, ArchiveHeader, PostsLayout, FeedMenu } from '$lib/components/posts';
+	import { PostFeed, PhotoGrid, ArchiveHeader, PostsLayout, FeedMenu, ListPagination } from '$lib/components/posts';
 
 	let { data }: { data: PageData } = $props();
 
@@ -29,4 +29,5 @@
 	{:else}
 		<PostFeed postsByDay={data.postsByDay} showType={false} />
 	{/if}
+	<ListPagination pages={data.pages} />
 </PostsLayout>
