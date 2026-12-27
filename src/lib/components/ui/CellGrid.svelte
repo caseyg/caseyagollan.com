@@ -169,7 +169,7 @@
 			</div>
 		{/if}
 	</div>
-	<table class="visually-hidden">
+	<div class="visually-hidden"><table>
 		<caption>{label}</caption>
 		<tbody>
 			{#each rows as row, r (r)}
@@ -180,7 +180,7 @@
 				{/each}
 			{/each}
 		</tbody>
-	</table>
+	</table></div>
 </figure>
 
 <style>
