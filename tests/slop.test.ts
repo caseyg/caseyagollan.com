@@ -33,7 +33,8 @@ describe('slop levels', () => {
 
 	test('a name is parted into its provider and its model', () => {
 		expect(slopAuthor('Claude Opus 5.5')).toEqual({ provider: 'Anthropic', model: 'Claude Opus 5.5' });
-		expect(slopAuthor('OpenAI Codex')).toEqual({ provider: 'OpenAI', model: 'Codex' });
+		expect(slopAuthor('OpenAI Codex')).toEqual({ provider: 'OpenAI', model: 'OpenAI Codex' });
+		expect(slopAuthor('Google Translate')).toEqual({ provider: 'Google', model: 'Google Translate' });
 		expect(slopAuthor('Claude')).toEqual({ provider: 'Anthropic', model: UNNAMED });
 		expect(slopAuthor('OpenAI')).toEqual({ provider: 'OpenAI', model: UNNAMED });
 		expect(slopAuthor('Homemade 1')).toEqual({ provider: UNNAMED, model: 'Homemade 1' });
