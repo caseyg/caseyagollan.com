@@ -139,6 +139,20 @@ export function yearsOverview(data: StatsData, now: Date = new Date()): YearsOve
 	};
 }
 
+/** The year an address names (`?year=2018`), when it is one of the years with posts. */
+export function yearInAddress(href: string, years: number[]): number | undefined {
+	const named = new URL(href).searchParams.get('year');
+	return named && /^\d{4}$/.test(named) && years.includes(+named) ? +named : undefined;
+}
+
+/** The address with a year picked: named, unless it is the one the page opens with. */
+export function yearAddress(href: string, year: number, opening: number | undefined): string {
+	const address = new URL(href);
+	if (year === opening) address.searchParams.delete('year');
+	else address.searchParams.set('year', String(year));
+	return address.href;
+}
+
 /** The years that have posts of Casey's own, newest first. */
 export function statYears(data: StatsData): number[] {
 	return [...new Set(data.entries.filter(isOwn).map((entry) => +entry.d.slice(0, 4)))].filter(Number.isFinite).sort((a, b) => b - a);

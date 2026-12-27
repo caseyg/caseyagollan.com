@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { withoutPeople, type StatEntry, type StatsData } from '../src/lib/post-stats';
 import { statsData } from '../src/lib/server/post-stats';
 import { yearWords } from '../src/lib/server/year-words';
-import { statYears, yearsOverview, yearStats } from '../src/lib/year-stats';
+import { statYears, yearAddress, yearInAddress, yearsOverview, yearStats } from '../src/lib/year-stats';
 import type { Post } from '../src/lib/posts-types';
 
 const NOW = new Date(2026, 11, 5);
@@ -67,6 +67,15 @@ describe('year stats', () => {
 		const at = figures.findIndex((row) => row.label === 'Longest quiet');
 		expect(figures[at].values).toEqual(['878 days']);
 		expect(figures[at + 1].label).toBe('Jan 5, 2023 – Jun 1, 2025');
+	});
+
+	test('a year is named in the address, unless it is the one the page opens with', () => {
+		expect(yearInAddress('https://x.test/posts/stats/?year=2018', [2026, 2018])).toBe(2018);
+		expect(yearInAddress('https://x.test/posts/stats/?year=2019', [2026, 2018])).toBeUndefined();
+		expect(yearInAddress('https://x.test/posts/stats/?year=soon', [2026, 2018])).toBeUndefined();
+		expect(yearInAddress('https://x.test/posts/stats/', [2026, 2018])).toBeUndefined();
+		expect(yearAddress('https://x.test/posts/stats/?owner=demo', 2018, 2026)).toBe('https://x.test/posts/stats/?owner=demo&year=2018');
+		expect(yearAddress('https://x.test/posts/stats/?year=2018', 2026, 2026)).toBe('https://x.test/posts/stats/');
 	});
 
 	test('lengths sort posts by words, with the middle post’s', () => {

@@ -22,6 +22,10 @@
 <Story asChild name="Owner, with sites linked">
 	<div style="padding:var(--space-5)"><YearStats {data} now={SAMPLE_NOW} /></div>
 </Story>
+<!-- With `address`, picking a year writes it to the page's address (`?year=2024`) and a year named there is picked on load. -->
+<Story asChild name="Year kept in the address">
+	<div style="padding:var(--space-5)"><YearStats data={withoutPeople(data)} now={SAMPLE_NOW} address /></div>
+</Story>
 <Story asChild name="A whole year">
 	<div style="padding:var(--space-5)"><YearStats data={withoutPeople(data)} now={SAMPLE_NOW} year={2025} /></div>
 </Story>

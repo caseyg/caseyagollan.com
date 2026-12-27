@@ -79,7 +79,7 @@
 		{/if}
 	</div>
 	<!-- One year at a time, read several ways. -->
-	<YearStats {data} {now} />
+	<YearStats {data} {now} address />
 	<!-- Other people's posts brought back to the site, apart from Casey's own above. -->
 	{#if stats.saved.length || persons.length}
 		<div class="tables others">
