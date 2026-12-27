@@ -227,9 +227,18 @@ export function seriesPlace(tag: string, lines: OutlineLine[], path: string): Se
 	};
 }
 
-/** A hill chart's drafts narrowed to those on an outline, in its order. Being on it is being shown, so none stays hidden. */
+/** A hill chart's drafts narrowed to those on an outline, in its order. Each keeps the main hill's shown or hidden. */
 export function seriesHillItems<T extends { key: string; hidden?: boolean }>(items: T[], entries: OutlineEntry[]): T[] {
 	const refs = entries.filter((entry) => !entry.related).map((entry) => sameRef(entry.ref));
 	const place = (item: T) => refs.indexOf(sameRef(refFromHillKey(item.key) || '\0'));
-	return items.filter((item) => place(item) >= 0).sort((a, b) => place(a) - place(b)).map((item) => ({ ...item, hidden: false }));
+	return items.filter((item) => place(item) >= 0).sort((a, b) => place(a) - place(b));
+}
+
+/**
+ * The hill with every draft that an outline already shows by title shown on it too. Run once, when
+ * tag pages' hills stopped showing all of an outline's drafts and began to follow the main hill.
+ */
+export function showOutlinedDrafts<T extends { key: string; hidden: boolean }>(items: T[], outlines: TagOutline[]): T[] {
+	const refs = new Set(outlines.flatMap((outline) => outline.entries.filter((entry) => !entry.related).map((entry) => sameRef(entry.ref))));
+	return items.map((item) => (item.hidden && refs.has(sameRef(refFromHillKey(item.key) || '\0')) ? { ...item, hidden: false } : item));
 }

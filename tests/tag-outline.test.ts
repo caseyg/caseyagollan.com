@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { cleanOutline, hideDraft, seriesHillItems, seriesPlace, outlineFor, outlineLines, outlineRef, outlinesHold, refFromHillKey, removeEntry, replaceRef, showDraft, withOutline, type TagOutline } from '../src/lib/tag-outline';
+import { cleanOutline, hideDraft, seriesHillItems, showOutlinedDrafts, seriesPlace, outlineFor, outlineLines, outlineRef, outlinesHold, refFromHillKey, removeEntry, replaceRef, showDraft, withOutline, type TagOutline } from '../src/lib/tag-outline';
 import { parseTagOutlinesFile, readTagOutlinesFile, tagOutlinesFile } from '../src/lib/tag-outline-file';
 
 const series: TagOutline[] = [
@@ -122,17 +122,18 @@ describe('series places', () => {
 });
 
 describe('a series hill', () => {
-	test('keeps only the outline’s drafts, in its order, none hidden', () => {
+	test('keeps only the outline’s drafts, in its order, each shown or hidden as on the main hill', () => {
 		const items = [
 			{ key: 'c:one', x: 10, title: 'One', hidden: true },
-			{ key: 'c:other', x: 20, title: 'Other' },
-			{ key: 'p:/2026/12/01/two/', x: 30, title: 'Two' }
+			{ key: 'c:other', x: 20, title: 'Other', hidden: false },
+			{ key: 'p:/2026/12/01/two/', x: 30, title: 'Two', hidden: false }
 		];
 		const entries = [
 			{ ref: '/2026/12/01/two', title: 'Two', depth: 0 },
 			{ ref: 'draft:one', title: 'One', depth: 1 }
 		];
-		expect(seriesHillItems(items, entries).map((item) => [item.key, item.hidden])).toEqual([['p:/2026/12/01/two/', false], ['c:one', false]]);
+		expect(seriesHillItems(items, entries).map((item) => [item.key, item.hidden])).toEqual([['p:/2026/12/01/two/', false], ['c:one', true]]);
+		expect(showOutlinedDrafts(items, [{ tag: 'T', entries }]).find((item) => item.key === 'c:one')?.hidden).toBe(false);
 	});
 });
 
