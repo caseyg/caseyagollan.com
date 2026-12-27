@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { $getRoot, $getSelection, type LexicalEditor } from 'lexical';
-import { $choose, $enter, $erase, $indent, $linkMade, $moveLines, $paste, $step, createOutliner, readRows, writeRows } from '../src/lib/series-outliner/editor';
+import { $bringIn, $choose, $enter, $erase, $indent, $linkMade, $makeHeading, $moveLines, $namedSeries, $newSeries, $paste, $step, createOutliner, readRows, writeRows } from '../src/lib/series-outliner/editor';
 import { $lines, $linkOf, $settleLine, LineNode } from '../src/lib/series-outliner/nodes';
-import { carried, editOver, find, HEADING, indented, nested, rowsFromText, rowsToText, seriesChange, seriesParts, seriesRows, spotFor, stepSpot, withDrafts } from '../src/lib/series-outliner/rows';
+import { carried, editOver, find, fromNested, HEADING, headingAt, indented, nested, nestedRows, rowsFromText, rowsToText, seriesChange, seriesParts, seriesRows, spotFor, stepSpot, withDrafts } from '../src/lib/series-outliner/rows';
 import type { OutlineCandidate, OutlineLine } from '../src/lib/tag-outline';
+import { takeSteps } from '../src/lib/tag-tree';
 
 const POOL: OutlineCandidate[] = [
 	{ ref: 'draft:d1', title: 'Poem town', href: '/new/article/?draft=d1', draft: true, kind: 'draft' },
@@ -67,7 +68,7 @@ describe('text and rows', () => {
 		expect(rowsFromText(text, POOL).map((row) => [row.depth, row.ref, row.title])).toEqual([[0, '', 'One'], [1, 'draft:d1', 'Poem town'], [1, '/tags/e-ink/', '#e-ink'], [0, '/2026/12/01/why/', 'Why I left'], [0, '', 'Elsewhere']]);
 	});
 	test('headings are series only where the document holds them', () => {
-		expect(rowsFromText('# e-ink\n- One\n# New one', POOL, true).map((row) => [row.depth, row.title])).toEqual([[HEADING, '#e-ink'], [0, 'One'], [HEADING, 'New one']]);
+		expect(rowsFromText('# e-ink\n- One\n# New one', POOL, 'flat').map((row) => [row.depth, row.title])).toEqual([[HEADING, '#e-ink'], [0, 'One'], [HEADING, 'New one']]);
 		expect(rowsFromText('# e-ink', POOL).map((row) => [row.depth, row.title])).toEqual([[0, 'e-ink']]);
 	});
 	test('a document comes apart at its headings', () => {
@@ -167,5 +168,88 @@ describe('the editor', () => {
 		expect(shape(editor)).toEqual(['0 One', '1 Two', '1 A', '2 #e-ink']);
 		expect(editor.getEditorState().read(() => !!$linkOf($lines()[3]))).toBe(true);
 		expect(editor.getEditorState().read(() => $getRoot().getChildrenSize())).toBe(4);
+	});
+});
+
+describe('series nested in one another', () => {
+	const [A, B, C] = [0, 1, 2].map(headingAt);
+	const TREE = {
+		tags: [['technology', 0], ['web', 1], ['indieweb', 2], ['atmosphere', 2], ['css', 1], ['ai', 1], ['art', 0]].map(([name, depth]) => ({ name: name as string, depth: depth as number, description: '' })),
+		hidden: [],
+		renamed: {}
+	};
+	const EVERY = seriesRows([{ tag: 'ai', lines: [words('One')] }, { tag: 'indieweb', lines: [words('Two')] }, { tag: 'zines', lines: [words('Three')] }]);
+	const names = (rows: OutlineLine[]) => rows.map((row) => `${row.depth} ${row.title}`);
+
+	test('a series goes in or out with its lines and those under it', () => {
+		expect(indented([A, 0, A, 0, B], 2, 2, 1, true)).toEqual([A, 0, B, 0, C]);
+		expect(indented([A, 0, A, 0], 2, 2, 1)).toEqual([A, 0, A, 0]);
+		expect(indented([A, 0, B, 0, C], 2, 2, -1, true)).toEqual([A, 0, A, 0, B]);
+		expect(indented([A, 0], 0, 0, 1, true)).toEqual([A, 0]);
+	});
+	test('a series is dropped between series, as deep as those around it allow', () => {
+		expect(spotFor([A, 0, A, 0], { from: 2, to: 4 }, 2, B, true)).toEqual({ gap: 2, depth: B });
+		expect(spotFor([A, 0, B, A], { from: 3, to: 4 }, 1, A, true)).toEqual({ gap: 2, depth: B });
+		expect(stepSpot([A, 0, A, 0], { from: 0, to: 2 }, 1, true)).toEqual({ gap: 4, depth: A });
+	});
+	test('the document shows the tags over each series, and gives the series back as they were', () => {
+		const rows = nestedRows(EVERY, TREE);
+		expect(names(rows)).toEqual(['-1 #technology', '-2 #web', '-3 #indieweb', '0 Two', '-2 #ai', '0 One', '-1 #zines', '0 Three']);
+		const back = fromNested(rows, EVERY, TREE);
+		expect(back.rows).toEqual(EVERY);
+		expect(takeSteps(TREE, [{ nesting: back.nesting }])).toEqual(TREE);
+	});
+	test('moving a series in it moves the tag, and nothing not shown', () => {
+		const rows = nestedRows(EVERY, TREE).map((row) => (row.title === '#zines' ? { ...row, depth: B } : row));
+		const { nesting } = fromNested(rows, EVERY, TREE);
+		expect(takeSteps(TREE, [{ nesting }]).tags.map((tag) => `${tag.depth} ${tag.name}`)).toEqual(['0 technology', '1 web', '2 indieweb', '2 atmosphere', '1 css', '1 ai', '1 zines', '0 art']);
+	});
+	test('a series with no name keeps its lines across views', () => {
+		const rows = [...EVERY, words('', HEADING), words('Kept')];
+		expect(fromNested(nestedRows(rows, TREE), rows, TREE).rows).toEqual(rows);
+	});
+	test('an outline pastes back nested', () => {
+		const rows = nestedRows(EVERY, TREE);
+		expect(rowsFromText(rowsToText(rows), [], 'nested').map((row) => row.depth)).toEqual(rows.map((row) => row.depth));
+	});
+	test('Enter on an empty line at the end of a series starts the next', () => {
+		const editor = outliner([words('Gardens', HEADING), words('Soil'), words('Seeds', 1)]);
+		act(editor, () => $lines()[2].selectEnd());
+		for (let presses = 0; presses < 3; presses++) act(editor, () => $enter([], 'flat'));
+		expect(shape(editor)).toEqual(['-1 Gardens', '0 Soil', '1 Seeds', '-1 ']);
+		act(editor, () => $enter([], 'flat'));
+		expect(shape(editor)).toHaveLength(4);
+		act(editor, () => void $erase(true));
+		expect(shape(editor).at(-1)).toBe('0 ');
+	});
+	test('an empty line between others stays one', () => {
+		const editor = outliner([words('Gardens', HEADING), words('Soil'), words('Seeds')]);
+		act(editor, () => $lines()[1].selectEnd());
+		act(editor, () => $enter([], 'flat'));
+		act(editor, () => $enter([], 'flat'));
+		expect(shape(editor)).toEqual(['-1 Gardens', '0 Soil', '0 ', '0 ', '0 Seeds']);
+	});
+	test('New series takes the empty last line, and ## nests', () => {
+		const editor = outliner([words('Gardens', HEADING), words('Soil'), words('')]);
+		act(editor, () => $newSeries());
+		expect(shape(editor)).toEqual(['-1 Gardens', '0 Soil', '-1 ']);
+		const other = outliner([words('Gardens', HEADING), words('##')]);
+		act(other, () => $lines()[1].selectEnd());
+		act(other, () => void $makeHeading(true));
+		expect(shape(other)).toEqual(['-1 Gardens', '-2 ']);
+	});
+	test('lines under a series with no name yet stay its own', () => {
+		const editor = outliner([words('Gardens', HEADING), words('Soil'), words('', HEADING), words('Seeds'), words('', HEADING)]);
+		expect(readRows(editor).map((row) => `${row.depth} ${row.title}`)).toEqual(['-1 Gardens', '0 Soil', '-1 ', '0 Seeds']);
+	});
+	test('a series there is already comes in with its lines once it is named', () => {
+		const post = { ...words('Poem town'), ref: 'draft:d1', draft: true };
+		const editor = outliner([words('Gardens', HEADING), words('Soil')]);
+		act(editor, () => $newSeries([post]));
+		act(editor, () => $lines()[2].select().insertText('e-ink'));
+		expect(editor.getEditorState().read(() => $namedSeries(true))).toEqual(['gardens']);
+		expect(editor.getEditorState().read(() => $namedSeries(false))).toEqual(['gardens', 'e-ink']);
+		act(editor, () => $bringIn(['e-ink'], () => [words('One'), words('Two', 1), post]));
+		expect(shape(editor)).toEqual(['-1 Gardens', '0 Soil', '-1 e-ink', '0 One', '1 Two', '0 Poem town']);
 	});
 });

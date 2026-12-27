@@ -1,13 +1,17 @@
 import { isDraftRef, MAX_OUTLINE_DEPTH, outlineRef, sameRef, type OutlineCandidate, type OutlineEntry, type OutlineLine } from '../tag-outline';
-import { tagKey } from '../tag-tree';
+import { MAX_TAG_DEPTH, tagKey, tagsOver, type NestedTag, type TagTree } from '../tag-tree';
 
 /**
  * The series editor's document as plain rows, and the rules for moving them: safe anywhere, no
  * editor in it. A row is an outline line; one with no `ref` is words only, and becomes an article
- * draft when it is saved. With every series in one document, a series' own row stands at depth
- * `HEADING`, one above the top of its outline, so the same rules nest both.
+ * draft when it is saved. With every series in one document, a series' own row stands above its
+ * outline at `HEADING`, or below that for one nested in others: -2 under one, -3 under two.
  */
 export const HEADING = -1;
+export const isHeading = (depth: number) => depth < 0;
+/** How many series a heading is nested in, and the depth that says so. */
+export const levelOf = (depth: number) => HEADING - depth;
+export const headingAt = (level: number) => HEADING - level;
 
 export interface Range {
 	from: number;
@@ -15,40 +19,54 @@ export interface Range {
 	to: number;
 }
 
+/** Whether a row further down belongs to one at `top`: lines and deeper series to a series, deeper lines to a line. */
+const under = (depth: number, top: number) => (isHeading(top) ? !isHeading(depth) || depth < top : depth > top);
+
 /** Just past the last row nested under the one at `index`. */
 export function blockEnd(depths: readonly number[], index: number): number {
 	let end = index + 1;
-	while (end < depths.length && depths[end] > depths[index]) end++;
+	while (end < depths.length && under(depths[end], depths[index])) end++;
 	return end;
 }
 
 /** The deepest a row may sit after `above`, the depth of the row over it (none at the top). */
-export const deepest = (above: number | undefined) => (above === undefined ? 0 : Math.min(above + 1, MAX_OUTLINE_DEPTH));
+export const deepest = (above: number | undefined) => (above === undefined || isHeading(above) ? 0 : Math.min(above + 1, MAX_OUTLINE_DEPTH));
 
-/** Depths that nest: none more than one below the row above it. Headings stay headings. */
+/** The deepest a series may be nested after these rows. */
+function deepestLevel(rows: readonly number[]): number {
+	const over = rows.findLast(isHeading);
+	return over === undefined ? 0 : Math.min(levelOf(over) + 1, MAX_TAG_DEPTH);
+}
+
+/** Depths that nest: none more than one below the row above it, or for a series the series above it. Headings stay headings. */
 export function nested(depths: readonly number[]): number[] {
 	const next: number[] = [];
-	for (const depth of depths) next.push(depth === HEADING ? HEADING : Math.max(0, Math.min(depth, deepest(next.at(-1)))));
+	for (const depth of depths) next.push(isHeading(depth) ? headingAt(Math.min(levelOf(depth), deepestLevel(next))) : Math.max(0, Math.min(depth, deepest(next.at(-1)))));
 	return next;
 }
 
 /** The rows that go along when those from `first` to `last` are moved: everything nested under them too. */
 export function carried(depths: readonly number[], first: number, last: number): Range {
+	const chosen = depths.slice(first, last + 1);
+	const headings = chosen.filter(isHeading);
+	const top = headings.length ? Math.max(...headings) : depths[last];
 	let to = last + 1;
-	const top = Math.min(...depths.slice(first, last + 1));
-	while (to < depths.length && depths[to] > Math.max(top, HEADING) && depths[to] > depths[last]) to++;
+	while (to < depths.length && under(depths[to], top)) to++;
 	return { from: first, to };
 }
 
-/** Tab and Shift+Tab: the depths with the rows from `first` to `last`, and what is under them, a step in or out. */
-export function indented(depths: readonly number[], first: number, last: number, step: 1 | -1): number[] {
+/** Tab and Shift+Tab: the depths with the rows from `first` to `last`, and what is under them, a step in or out. Series step only where they nest (`nest`). */
+export function indented(depths: readonly number[], first: number, last: number, step: 1 | -1, nest = false): number[] {
 	const { from, to } = carried(depths, first, last);
 	const rows = depths.slice(from, to);
-	if (step > 0) {
-		const lead = rows[0];
-		if (lead === HEADING || lead + 1 > deepest(depths[from - 1]) || Math.max(...rows) >= MAX_OUTLINE_DEPTH) return [...depths];
-	}
-	return nested([...depths.slice(0, from), ...rows.map((depth) => (depth === HEADING ? depth : Math.max(0, depth + step))), ...depths.slice(to)]);
+	const series = isHeading(rows[0]);
+	if (series && !nest) return [...depths];
+	if (series) {
+		const levels = rows.filter(isHeading).map(levelOf);
+		if (step > 0 && (levels[0] + 1 > deepestLevel(depths.slice(0, from)) || Math.max(...levels) >= MAX_TAG_DEPTH)) return [...depths];
+	} else if (step > 0 && (rows[0] + 1 > deepest(depths[from - 1]) || Math.max(...rows) >= MAX_OUTLINE_DEPTH)) return [...depths];
+	const stepped = rows.map((depth) => (isHeading(depth) === series ? (series ? headingAt(Math.max(0, levelOf(depth) + step)) : Math.max(0, depth + step)) : depth));
+	return nested([...depths.slice(0, from), ...stepped, ...depths.slice(to)]);
 }
 
 /** Where rows are put down: before the row at `gap` (counted with them still in place), the first at `depth`. */
@@ -58,19 +76,28 @@ export interface Spot {
 }
 
 /** The nearest allowed place to put the rows of `range` down at `gap`, as near `depth` as it can be. Null where that changes nothing or can't be. */
-export function spotFor(depths: readonly number[], range: Range, gap: number, depth: number): Spot | null {
+export function spotFor(depths: readonly number[], range: Range, gap: number, depth: number, nest = false): Spot | null {
 	const rows = depths.slice(range.from, range.to);
 	if (!rows.length) return null;
-	if (rows[0] === HEADING) {
-		// A series goes between series, never into one.
-		while (gap < depths.length && depths[gap] !== HEADING) gap++;
-		return gap >= range.from && gap <= range.to ? null : { gap, depth: HEADING };
-	}
 	if (gap > range.from && gap < range.to) gap = range.from;
+	if (isHeading(rows[0])) {
+		// A series goes between series, never among one's lines.
+		while (gap < depths.length && !isHeading(depths[gap])) gap++;
+		if (gap > range.from && gap < range.to) gap = range.to;
+		const still = gap === range.from || gap === range.to;
+		if (!nest) return still ? null : { gap, depth: HEADING };
+		const levels = rows.filter(isHeading).map(levelOf);
+		const below = still ? depths[range.to] : depths[gap];
+		const most = Math.min(deepestLevel(depths.slice(0, still ? range.from : gap)), Math.max(0, MAX_TAG_DEPTH - (Math.max(...levels) - levels[0])));
+		// Shallower than the series below would take that one in.
+		const least = Math.min(most, below === undefined ? 0 : levelOf(below));
+		const at = headingAt(Math.max(least, Math.min(levelOf(depth), most)));
+		return still && at === rows[0] ? null : { gap, depth: at };
+	}
 	const above = gap === range.to ? depths[range.from - 1] : depths[gap - 1];
 	const below = gap === range.from ? depths[range.to] : depths[gap];
 	// With series in the document, nothing stands over the first.
-	if (above === undefined && depths.includes(HEADING)) return null;
+	if (above === undefined && depths.some(isHeading)) return null;
 	const height = Math.max(...rows) - rows[0];
 	const most = Math.min(deepest(above), Math.max(0, MAX_OUTLINE_DEPTH - height));
 	// Shallower than the row below would take that row in.
@@ -81,16 +108,18 @@ export function spotFor(depths: readonly number[], range: Range, gap: number, de
 }
 
 /** Option+Up and Option+Down: where the rows of `range` go one step up or down. */
-export function stepSpot(depths: readonly number[], range: Range, direction: 1 | -1): Spot | null {
+export function stepSpot(depths: readonly number[], range: Range, direction: 1 | -1, nest = false): Spot | null {
 	const depth = depths[range.from];
 	if (direction < 0) {
 		let gap = range.from - 1;
-		while (gap > 0 && depths[gap] > depth) gap--;
-		return gap < 0 ? null : spotFor(depths, range, gap, depth);
+		while (gap > 0 && under(depths[gap], depth)) gap--;
+		return gap < 0 ? null : spotFor(depths, range, gap, depth, nest);
 	}
 	if (range.to >= depths.length) return null;
+	const next = depths[range.to];
 	// Past the next row and all under it; into it when it stands higher, as the next series does.
-	return spotFor(depths, range, depths[range.to] < depth ? range.to + 1 : blockEnd(depths, range.to), depth);
+	const higher = isHeading(depth) ? next > depth : next < depth;
+	return spotFor(depths, range, higher ? range.to + 1 : blockEnd(depths, range.to), depth, nest);
 }
 
 const clean = (text: string) => text.replace(/\s+/g, ' ').trim();
@@ -129,31 +158,35 @@ const escape = (text: string) => text.replace(/[\\[\]]/g, (mark) => `\\${mark}`)
 
 /** Rows as a Markdown list, for the clipboard: links as the outlines file writes them, a series as a heading. */
 export function rowsToText(rows: readonly OutlineLine[]): string {
-	const top = Math.min(...rows.filter((row) => row.depth !== HEADING).map((row) => row.depth));
+	const top = Math.min(...rows.filter((row) => !isHeading(row.depth)).map((row) => row.depth));
 	return rows
 		.map((row) => {
-			if (row.depth === HEADING) return `# ${row.title.replace(/^#/, '')}`;
+			if (isHeading(row.depth)) return `${'#'.repeat(levelOf(row.depth) + 1)} ${row.title.replace(/^#/, '')}`;
 			return `${'  '.repeat(row.depth - top)}- ${row.ref ? `[${escape(row.title)}](${row.ref}${row.related ? ' "related"' : ''})` : row.title}`;
 		})
 		.join('\n');
 }
+
+/** Whether a document holds series under their names, and whether those nest. */
+export type Headings = 'flat' | 'nested' | false;
 
 /**
  * Rows from pasted text: a list by its indents, bullets or not. A link to a page of the site, an
  * address of one, `[[Title]]` and `#tag` link what they name; anything else is words. `# Tag` starts a
  * series where the document holds them.
  */
-export function rowsFromText(text: string, pool: readonly OutlineCandidate[], headings = false): OutlineLine[] {
+export function rowsFromText(text: string, pool: readonly OutlineCandidate[], headings: Headings = false): OutlineLine[] {
 	const byRef = new Map(pool.map((one) => [sameRef(one.ref), one]));
 	const rows: OutlineLine[] = [];
 	const indents: number[] = [];
 	for (const raw of text.replace(/\r\n?/g, '\n').split('\n')) {
 		if (!raw.trim()) continue;
-		const heading = /^#{1,6}[ \t]+(.+)$/.exec(raw);
+		const heading = /^(#{1,6})[ \t]+(.+)$/.exec(raw);
 		if (heading && headings) {
-			const name = clean(heading[1]).replace(/^#/, '');
+			const name = clean(heading[2]).replace(/^#/, '');
 			const tag = byRef.get(sameRef(`/tags/${tagKey(name)}/`));
-			rows.push(tag ? linkedLine(tag, HEADING) : { ref: '', title: name, depth: HEADING });
+			const depth = headingAt(headings === 'nested' ? heading[1].length - 1 : 0);
+			rows.push(tag ? linkedLine(tag, depth) : { ref: '', title: name, depth });
 			indents.length = 0;
 			continue;
 		}
@@ -162,7 +195,7 @@ export function rowsFromText(text: string, pool: readonly OutlineCandidate[], he
 		while (indents.length && indents[indents.length - 1] >= indent) indents.pop();
 		const depth = indents.length;
 		indents.push(indent);
-		const words = heading ? heading[1] : body;
+		const words = heading ? heading[2] : body;
 		const row = readLine(words, byRef, pool, depth);
 		if (row) rows.push(row);
 	}
@@ -197,6 +230,8 @@ function readLine(text: string, byRef: Map<string, OutlineCandidate>, pool: read
 export interface SeriesPart {
 	tag: string;
 	lines: OutlineLine[];
+	/** How many series it is nested in; none when left out. */
+	level?: number;
 }
 
 /** A document of several series taken apart at its headings; a series named twice is one. `loose` are lines above the first. */
@@ -205,13 +240,13 @@ export function seriesParts(rows: readonly OutlineLine[]): { parts: SeriesPart[]
 	const loose: OutlineLine[] = [];
 	let into = loose;
 	for (const row of rows) {
-		if (row.depth !== HEADING) {
+		if (!isHeading(row.depth)) {
 			into.push(row);
 			continue;
 		}
 		const tag = row.title.replace(/^#/, '').trim();
 		let part = parts.find((one) => tagKey(one.tag) === tagKey(tag));
-		if (!part) parts.push((part = { tag, lines: [] }));
+		if (!part) parts.push((part = { tag, lines: [], ...(levelOf(row.depth) ? { level: levelOf(row.depth) } : {}) }));
 		into = part.lines;
 	}
 	return { parts, loose };
@@ -220,7 +255,7 @@ export function seriesParts(rows: readonly OutlineLine[]): { parts: SeriesPart[]
 /** Rows whose words are now drafts, as a save answered them. */
 export function withDrafts(rows: readonly OutlineLine[], made: readonly OutlineCandidate[]): OutlineLine[] {
 	return rows.map((row) => {
-		if (row.ref || row.depth === HEADING) return row;
+		if (row.ref || isHeading(row.depth)) return row;
 		const draft = exactly(made, row.title);
 		return draft ? linkedLine(draft, row.depth) : row;
 	});
@@ -228,7 +263,7 @@ export function withDrafts(rows: readonly OutlineLine[], made: readonly OutlineC
 
 /** Every series as one document, each under its name. */
 export const seriesRows = (series: readonly SeriesPart[]): OutlineLine[] =>
-	series.flatMap(({ tag, lines }) => [linkedLine({ ref: `/tags/${tagKey(tag)}/`, title: `#${tag}`, href: `/tags/${tagKey(tag)}/` }, HEADING), ...lines]);
+	series.flatMap(({ tag, lines, level = 0 }) => [!tagKey(tag) ? { ref: '', title: '', depth: headingAt(level) } : linkedLine({ ref: `/tags/${tagKey(tag)}/`, title: `#${tag}`, href: `/tags/${tagKey(tag)}/` }, headingAt(level)), ...lines]);
 
 /** What a save keeps of a line. */
 export const savedEntries = (lines: readonly OutlineLine[]): OutlineEntry[] =>
@@ -266,4 +301,29 @@ export function editOver(current: readonly OutlineLine[], before: readonly Outli
 		return latest ? [latest] : [];
 	});
 	return [...loose, ...seriesRows([...kept, ...now.filter((part) => !has(kept, part.tag) && !changed.has(tagKey(part.tag)))])];
+}
+
+/** A document of series one after another drawn as the tags nest: each under the tags over it, which are there even with no lines. */
+export function nestedRows(rows: readonly OutlineLine[], tree: TagTree): OutlineLine[] {
+	const { parts, loose } = seriesParts(rows);
+	const lines = new Map(parts.map((part) => [tagKey(part.tag), part.lines]));
+	const over = tagsOver(tree, parts.map((part) => part.tag)).map(({ name, level }) => ({ tag: name, level, lines: lines.get(tagKey(name)) ?? [] }));
+	return [...loose, ...seriesRows([...over, ...parts.filter((part) => !tagKey(part.tag))])];
+}
+
+/**
+ * A nested document taken back apart: the series one after another, in the order they had in `rows`
+ * when it was opened with new ones last, and how its tags nest. A tag that is only there to hold
+ * others is no series.
+ */
+export function fromNested(edited: readonly OutlineLine[], rows: readonly OutlineLine[], tree: TagTree): { rows: OutlineLine[]; nesting: NestedTag[] } {
+	const { parts, loose } = seriesParts(edited);
+	const order = seriesParts(rows).parts.map((part) => tagKey(part.tag));
+	const place = ({ tag }: SeriesPart) => (order.includes(tagKey(tag)) ? order.indexOf(tagKey(tag)) : order.length);
+	const known = new Set(tree.tags.map((tag) => tagKey(tag.name)));
+	const series = parts.filter(({ tag, lines }) => lines.length || order.includes(tagKey(tag)) || (tagKey(tag) && !known.has(tagKey(tag))));
+	return {
+		rows: [...loose, ...seriesRows(series.sort((a, b) => place(a) - place(b)).map(({ tag, lines }) => ({ tag, lines })))],
+		nesting: parts.filter(({ tag }) => tagKey(tag)).map(({ tag, level = 0 }) => ({ name: tag, level }))
+	};
 }

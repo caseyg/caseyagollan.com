@@ -12,7 +12,7 @@
 	// Svelte keeps names that start with $ for itself, so Lexical's are reached through their modules.
 	import * as ops from '$lib/series-outliner/editor';
 	import * as nodes from '$lib/series-outliner/nodes';
-	import { carried, find, HEADING, seriesParts, spotFor, type Range, type Spot } from '$lib/series-outliner/rows';
+	import { carried, find, isHeading, levelOf, seriesParts, spotFor, type Range, type Spot } from '$lib/series-outliner/rows';
 	import * as suggest from '$lib/series-outliner/suggest';
 
 	interface Props {
@@ -22,11 +22,21 @@
 		pool?: OutlineCandidate[];
 		/** The series this is the outline of. Without it the document holds every series, each under a heading. */
 		tag?: string;
+		/** With every series: nested in one another, `Tab` putting one under the last, instead of one after another. */
+		nest?: boolean;
+		/** With every series, what is written under a series' name (`bare` with no lines under it): what its tag says, and where it sits. */
+		about?: (tag: string, bare: boolean) => string;
+		/** That was pressed, or Details on the name's line; the element is the line. */
+		ondetails?: (tag: string, element: HTMLElement) => void;
+		/** For a document with only some of the series: the lines of one there is already, brought in when its name is given. */
+		pull?: (tag: string) => OutlineLine[];
+		/** For a narrow column beside something else. */
+		small?: boolean;
 		label?: string;
 		onlines?: (lines: OutlineLine[]) => void;
 	}
 
-	let { lines, pool = [], tag, label = 'Outline', onlines }: Props = $props();
+	let { lines, pool = [], tag, nest = false, about, ondetails, pull, small = false, label = 'Outline', onlines }: Props = $props();
 	const every = $derived(tag === undefined);
 
 	let holder: HTMLDivElement;
@@ -106,13 +116,30 @@
 		if (made.length) editor?.update(() => ops.$linkMade(made));
 	}
 
+	/** Puts a new series after the last, with these lines under it, its name to be typed. */
+	export function add(lines: OutlineLine[] = []) {
+		editor?.update(() => ops.$newSeries(lines));
+		editor?.focus();
+	}
+
+	/** The series named so far; a name that turns up is that of one to bring in, once it is a link or the cursor has left it. */
+	let named = new Set<string>();
+	export function settle(typing = false) {
+		if (!pull || !editor) return;
+		const now = editor.getEditorState().read(() => ops.$namedSeries(typing));
+		const fresh = now.filter((key) => !named.has(key) && pull(key).length);
+		named = new Set(now);
+		if (fresh.length) editor.update(() => ops.$bringIn(fresh, pull), typing ? {} : { discrete: true });
+	}
+
 	onMount(() => {
 		const made = ops.createOutliner((error) => console.error('Series outliner:', error));
 		editor = made;
-		const stop = ops.registerOutliner(made, { headings: every, pool: () => pool, menuTakes });
+		const stop = ops.registerOutliner(made, { headings: every ? (nest ? 'nested' : 'flat') : false, pool: () => pool, menuTakes, about: () => about });
 		made.setRootElement(paper);
 		ops.writeRows(made, lines);
 		let written = JSON.stringify(ops.readRows(made));
+		named = new Set(made.getEditorState().read(() => ops.$namedSeries(false)));
 		const unlisten = made.registerUpdateListener(({ editorState }) => {
 			empty = editorState.read(() => nodes.$lines().every((line) => !line.getTextContentSize()));
 			follow();
@@ -125,6 +152,7 @@
 				rows = next;
 				onlines?.(next);
 			}
+			settle(true);
 			// The menu, which hears of this change next, finds its list already made.
 			flushSync();
 		});
@@ -135,6 +163,25 @@
 			made.setRootElement(null);
 		};
 	});
+
+	$effect(() => {
+		void about;
+		if (every) editor?.getEditorState().read(() => nodes.$drawSeries(editor!, about));
+	});
+
+	const nameOf = (line: OutlineLine) => line.title.replace(/^#/, '').trim();
+	function details(element: HTMLElement | null) {
+		const row = element && editor?.getEditorState().read(() => nodes.$row(nodes.$lines()[elements().indexOf(element)]));
+		if (row && nameOf(row)) ondetails?.(nameOf(row), element);
+	}
+	/** Whether a press is on what is written under a series' name. */
+	function underName(event: MouseEvent) {
+		const element = (event.target as HTMLElement).closest<HTMLElement>('.outliner-heading[data-about]');
+		if (!element) return null;
+		const name = document.createRange();
+		name.selectNodeContents(element);
+		return event.clientY > name.getBoundingClientRect().bottom ? element : null;
+	}
 
 	export function focus() {
 		editor?.focus();
@@ -175,10 +222,6 @@
 			const chosen = ops.$selectedRange();
 			// A mark among several selected lines drags them all.
 			const range = chosen && chosen.to - chosen.from > 1 && index >= chosen.from && index < chosen.to ? chosen : carried(depths, index, index);
-			if (depths[index] === HEADING) {
-				range.to = index + 1;
-				while (range.to < depths.length && depths[range.to] !== HEADING) range.to++;
-			}
 			drag = { id: event.pointerId, range, depths, x: event.clientX, y: event.clientY, going: false, spot: null };
 		});
 		paper.setPointerCapture(event.pointerId);
@@ -193,11 +236,13 @@
 			return event.clientY < box.top + box.height / 2;
 		});
 		const step = parseFloat(getComputedStyle(paper).getPropertyValue('--step')) * parseFloat(getComputedStyle(document.documentElement).fontSize);
-		const depth = drag.depths[drag.range.from] + Math.round((event.clientX - drag.x) / step);
+		const from = drag.depths[drag.range.from];
+		const steps = Math.round((event.clientX - drag.x) / step);
+		const depth = isHeading(from) ? Math.min(-1, from - steps) : Math.max(0, from + steps);
 		const at = gap < 0 ? all.length : gap;
-		const spot = spotFor(drag.depths, drag.range, at, depth);
+		const spot = spotFor(drag.depths, drag.range, at, depth, nest);
 		drag = { ...drag, going: true, spot };
-		bar = spot && { top: spot.gap < all.length ? all[spot.gap].offsetTop : all[all.length - 1].offsetTop + all[all.length - 1].offsetHeight, depth: Math.max(0, spot.depth) };
+		bar = spot && { top: spot.gap < all.length ? all[spot.gap].offsetTop : all[all.length - 1].offsetTop + all[all.length - 1].offsetHeight, depth: isHeading(spot.depth) ? levelOf(spot.depth) : spot.depth + levelOf(drag.depths.slice(0, spot.gap).findLast(isHeading) ?? -1) };
 		all.forEach((element, index) => element.classList.toggle('moving', index >= drag!.range.from && index < drag!.range.to));
 		const edge = 64;
 		if (event.clientY < edge) window.scrollBy(0, -12);
@@ -226,6 +271,8 @@
 	}
 
 	function onclick(event: MouseEvent) {
+		const about = ondetails && underName(event);
+		if (about) return details(about);
 		if (!(event.metaKey || event.ctrlKey)) return;
 		const element = (event.target as HTMLElement).closest('.outliner-link')?.closest<HTMLElement>('.outliner-line');
 		const index = element ? elements().indexOf(element) : -1;
@@ -252,9 +299,10 @@
 	A series written as an outline, in one rich text field: each line links a post, a tag or a draft, or
 	is words that become an article draft when the outline is saved. `[[` finds posts and drafts, `#` tags,
 	and words find the drafts they match; Tab nests, a line's mark drags it, Option+arrows move it. With
-	no `tag`, every series in one document, each under its name (`# ` starts one).
+	no `tag`, every series in one document, each under its name: Enter on an empty line at a series' end,
+	`# ` or the button starts one, and with `nest` they sit in one another as the tags do.
 -->
-<div class="outliner" class:dragging={drag?.going} bind:this={holder} onfocusin={() => (focused = true)} onfocusout={(event) => (focused = holder.contains(event.relatedTarget as Node | null))}>
+<div class="outliner" class:small class:nest class:dragging={drag?.going} bind:this={holder} onfocusin={() => (focused = true)} onfocusout={(event) => (focused = holder.contains(event.relatedTarget as Node | null))}>
 	<TriggerMenu editor={adapter} {triggers} bind:open autoHighlight={typed?.suggests !== 'words'} onSelect={(value, details) => { details.preventDefault(); choose(String(value)); }}>
 		<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
 		<div
@@ -293,22 +341,28 @@
 		</TriggerMenuContent>
 	</TriggerMenu>
 	{#if bar}<span class="bar" style:top="{bar.top}px" style:--depth={bar.depth}></span>{/if}
-	{#if focused && current && !drag && !(open && shown.length) && current.line.depth !== HEADING}
+	{#if focused && current && !drag && !(open && shown.length) && (!isHeading(current.line.depth) || nest || (ondetails && nameOf(current.line)))}
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div class="tools" style:--top="{current.top}px" style:--bottom="{current.bottom}px" onpointerdown={stay} onmousedown={stay}>
-			<span class="touch">
-				<Button variant="icon" size="sm" icon="outdent" label="Step out" disabled={current.line.depth === 0} onclick={() => editor?.update(() => ops.$indent(-1))} />
-				<Button variant="icon" size="sm" icon="indent" label="Step in" onclick={() => editor?.update(() => ops.$indent(1))} />
-			</span>
-			{#if current.line.ref}
+			{#if isHeading(current.line.depth) && ondetails && nameOf(current.line)}<Button variant="icon" size="sm" icon="pencil" label="Details" onclick={() => details(current && (elements().find((element) => element.offsetTop === current!.top) ?? null))} />{/if}
+			{#if nest || !isHeading(current.line.depth)}<span class="touch">
+				<Button variant="icon" size="sm" icon="outdent" label="Step out" disabled={current.line.depth === 0 || current.line.depth === -1} onclick={() => editor?.update(() => ops.$indent(-1, nest))} />
+				<Button variant="icon" size="sm" icon="indent" label="Step in" onclick={() => editor?.update(() => ops.$indent(1, nest))} />
+			</span>{/if}
+			{#if current.line.ref && !isHeading(current.line.depth)}
 				<Button variant="icon" size="sm" icon="link" label="Related" pressed={!!current.line.related} onclick={() => editor?.update(() => { const line = ops.$cursorLine(); if (line) ops.$relate(line); })} />
 				{#if current.line.href}<Button variant="icon" size="sm" icon="arrow" label="Open" href={current.line.href} target="_blank" />{/if}
 			{/if}
 		</div>
 	{/if}
+	{#if every && !small}<div class="new"><Button variant="quiet" size="sm" icon="plus" onclick={() => add()}>New series</Button></div>{/if}
 </div>
 
 <style>
+	.new {
+		margin-block-start: var(--space-2);
+	}
+
 	.outliner {
 		--mark-room: 1.5rem;
 		--step: 1.5rem;
@@ -348,7 +402,7 @@
 		position: relative;
 		margin: 0;
 		padding-block: var(--space-1);
-		padding-inline-start: calc(var(--depth) * var(--step) + var(--mark-room));
+		padding-inline-start: calc((var(--depth) + var(--level, 0)) * var(--step) + var(--mark-room));
 	}
 
 	/* The mark: a dot, filled for what there is and open for words that aren't a draft yet. */
@@ -356,7 +410,7 @@
 		content: '';
 		position: absolute;
 		inset-block-start: calc(var(--space-1) + 0.5lh - 0.1875rem);
-		inset-inline-start: calc(var(--depth) * var(--step) + var(--mark-room) / 2 - 0.1875rem);
+		inset-inline-start: calc((var(--depth) + var(--level, 0)) * var(--step) + var(--mark-room) / 2 - 0.1875rem);
 		box-sizing: border-box;
 		width: 0.375rem;
 		height: 0.375rem;
@@ -374,7 +428,7 @@
 		content: '';
 		position: absolute;
 		inset-block: 0;
-		inset-inline-start: calc(var(--depth) * var(--step));
+		inset-inline-start: calc((var(--depth) + var(--level, 0)) * var(--step));
 		width: var(--mark-room);
 		cursor: grab;
 	}
@@ -400,6 +454,77 @@
 		.paper :global(.outliner-heading:not(:hover)::before) {
 			opacity: 0;
 		}
+	}
+
+	.paper :global(.outliner-heading.unnamed::before) {
+		content: 'New series';
+		inset-block-start: var(--space-1);
+		inset-inline-start: calc(var(--level, 0) * var(--step) + var(--mark-room));
+		width: auto;
+		height: auto;
+		border: 0;
+		opacity: 1;
+		color: var(--text-muted);
+		cursor: text;
+		pointer-events: none;
+	}
+
+	/* What a series' tag says and where it sits: pressed to edit it, not text to write in. */
+	.paper :global(.outliner-heading[data-about]::after) {
+		content: attr(data-about);
+		position: static;
+		display: block;
+		width: auto;
+		color: var(--text-muted);
+		font-size: var(--fs-sm);
+		font-weight: var(--fw-regular);
+		white-space: pre-line;
+		cursor: pointer;
+	}
+
+	.paper :global(.outliner-heading[data-about]:hover::after) {
+		color: var(--text-secondary);
+	}
+
+	/* Beside something else: smaller steps and type, and the tools under the line, off its words. */
+	.small {
+		--mark-room: 1rem;
+		--step: 1rem;
+		font-size: var(--fs-sm);
+	}
+
+	.small .paper {
+		min-height: 0;
+		padding: var(--space-2);
+		padding-inline-start: 0;
+	}
+
+	.small .paper :global(.outliner-heading) {
+		margin-block-start: var(--space-3);
+		font-size: var(--fs-sm);
+	}
+
+	.small .paper :global(.outliner-heading:first-child) {
+		margin-block-start: 0;
+	}
+
+	.small .paper :global(.outliner-heading[data-about]::after) {
+		font-size: var(--fs-xs);
+	}
+
+	.small .tools {
+		inset-block-start: var(--bottom);
+		border: 1px solid var(--border);
+	}
+
+	/* Nested, a tag that only holds series is quieter than they are. */
+	.nest .paper :global(.outliner-heading.bare) {
+		color: var(--text-muted);
+		font-weight: var(--fw-regular);
+	}
+
+	.nest .paper :global(.outliner-heading.bare + .outliner-heading) {
+		margin-block-start: var(--space-2);
 	}
 
 	.paper :global(.outliner-heading:first-child) {
