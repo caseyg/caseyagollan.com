@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { Chip, Heading, Prose } from '$lib/components/ui';
 
 	export interface TagChild {
@@ -18,9 +19,11 @@
 		description?: string;
 		/** The tags organized under this one. */
 		children?: TagChild[];
+		/** The owner's controls, after the tags under it. */
+		actions?: Snippet;
 	}
 
-	let { name, description = '', children = [] }: Props = $props();
+	let { name, description = '', children = [], actions }: Props = $props();
 </script>
 
 <!-- A tag page's visible header: its name, what it is about, and the tags under it. -->
@@ -45,6 +48,7 @@
 			{/each}
 		</ul>
 	{/if}
+	{#if actions}<div class="tag-actions">{@render actions()}</div>{/if}
 </div>
 
 <style>
@@ -70,6 +74,11 @@
 		margin-inline-start: var(--space-1);
 		color: var(--text-muted);
 		font-variant-numeric: tabular-nums;
+	}
+
+	.tag-actions {
+		display: flex;
+		gap: var(--space-2);
 	}
 
 	.tag-children {

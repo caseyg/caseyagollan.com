@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { addTag, arrangeTags, cleanTagTree, removeTag, renameTag, setTagHidden, tagAncestors, tagChildren, tagDescendants, tagSpeller, tagSummary, treeToSave, usesFor, withEveryTag, type TagTree } from '../src/lib/tag-tree';
+import { addTag, arrangeTags, cleanTagChange, editTag, cleanTagTree, removeTag, renameTag, setTagHidden, tagAncestors, tagChildren, tagDescendants, tagSpeller, tagSummary, treeToSave, usesFor, withEveryTag, type TagTree } from '../src/lib/tag-tree';
 import { parseTagTreeFile, tagTreeFile } from '../src/lib/tag-tree-file';
 import { renamedTagPath } from '../src/lib/server/tag-redirect';
 import { tagUses } from '../src/lib/server/tag-tree';
@@ -129,5 +129,43 @@ describe('renamed tag pages', () => {
 		expect(renamedTagPath('/tags/micro-pub/feed.xml', tree)).toBe('/tags/micropub/feed.xml');
 		expect(renamedTagPath('/tags/indieweb/', tree)).toBeUndefined();
 		expect(renamedTagPath('/posts/', tree)).toBeUndefined();
+	});
+});
+
+describe('editing a tag from its page', () => {
+	const names = (t: TagTree) => t.tags.map((tag) => `${'-'.repeat(tag.depth)}${tag.name}`);
+
+	test('adds a subtag, new or from elsewhere, with what is under it', () => {
+		const next = editTag(tree, { tag: 'Teaching', children: ['Micropub', 'Pedagogy'] });
+		expect(names(next)).toEqual(['IndieWeb', '-Webmention', 'Teaching', '-Micropub', '--Bridgy', '-Pedagogy']);
+	});
+
+	test('a subtag taken off moves up beside the tag', () => {
+		expect(names(editTag(tree, { tag: 'Micropub', children: [] }))).toEqual(['IndieWeb', '-Micropub', '-Webmention', '-Bridgy', 'Teaching']);
+		expect(names(editTag(tree, { tag: 'IndieWeb', children: ['Webmention'] }))).toEqual(['IndieWeb', '-Webmention', 'Teaching', 'Micropub', '-Bridgy']);
+	});
+
+	test('orders subtags and never nests a tag under its own', () => {
+		expect(names(editTag(tree, { tag: 'IndieWeb', children: ['Webmention', 'Micropub'] }))).toEqual(['IndieWeb', '-Webmention', '-Micropub', '--Bridgy', 'Teaching']);
+		expect(editTag(tree, { tag: 'Micropub', children: ['Bridgy', 'IndieWeb'] }).tags).toEqual(tree.tags);
+		expect(editTag(tree, { tag: 'IndieWeb', parent: 'Bridgy' }).tags).toEqual(tree.tags);
+	});
+
+	test('moves a tag, renames it and describes it', () => {
+		const next = editTag(tree, { tag: 'Micropub', parent: 'Teaching', name: 'Micropub API', description: 'Posting from apps.', hidden: true });
+		expect(names(next)).toEqual(['IndieWeb', '-Webmention', 'Teaching', '-Micropub API', '--Bridgy']);
+		expect(next.tags[3].description).toBe('Posting from apps.');
+		expect(next.renamed.micropub).toBe('Micropub API');
+		expect(next.hidden).toContain('micropub api');
+		expect(names(editTag(tree, { tag: 'Bridgy', parent: null }))).toEqual(['IndieWeb', '-Micropub', '-Webmention', 'Teaching', 'Bridgy']);
+	});
+
+	test('a tag not yet organized joins the tree', () => {
+		expect(names(editTag(tree, { tag: 'Otso', parent: 'IndieWeb', description: 'x' }))).toEqual(['IndieWeb', '-Micropub', '--Bridgy', '-Webmention', '-Otso', 'Teaching']);
+	});
+
+	test('cleans a change from a request', () => {
+		expect(cleanTagChange({ tag: '#a', parent: '', children: ['b', 3, '#c'], hidden: 'yes' })).toEqual({ tag: 'a', parent: null, children: ['b', 'c'] });
+		expect(cleanTagChange({})).toBeNull();
 	});
 });
