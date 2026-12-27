@@ -60,6 +60,8 @@ export const WithMixedMarks: Story = {
 };
 /** Words an AI wrote show in their own face. The sparkle button marks the selection, or unmarks it when all of it is marked; typing inside a run parts it round what is typed. */
 export const WithAuthorship: Story = { args: { value: 'I wrote this sentence myself. <ai>This one was written by a model, with **bold** and a [link](https://example.com/) of its own.</ai> Then I carried on.\n\n<ai by="Claude">A whole paragraph of its words.</ai>' } };
+/** One AI's words over several paragraphs and list items are one passage, under one maker's mark. */
+export const WithAnAiPassage: Story = { name: 'With an AI passage', args: { value: 'I wrote this sentence myself.\n\n<ai by="Claude">\n\n## Open questions\n\n- Does a visual **imply** a judgement?\n- Is a circle better than an axis?\n\nA closing paragraph.\n\n</ai>\n\nAnd the last word is mine.' } };
 /** Pasting a passage asks whether an AI wrote it, with the provider and model; this post's AI attribution was written by hand, so it asks about that too. */
 export const Pasting: Story = { args: { attribution: 'AIA Ph Se Hin R Claude v1.0', value: 'I wrote this sentence myself, and it goes on for a good while. ' } };
 /** Pictures and videos dropped on the text or pasted into it go in where they land, faded under a turning ring until the upload answers (here, after a moment, with a stand-in address). */
