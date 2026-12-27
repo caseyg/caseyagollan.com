@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { bodyFormat, convertPost, decodeEscaped, exportTimestamp, fromUtc, indexMedia, NEVER_IMPORT, ownPostId, parseExportPage, parseJekyll, parseWordPress, tumblrSlug, videoUrl, withSourceTag, type WordPressItem } from '../utils/lib/tumblr';
+import { ownPageLink, bodyFormat, convertPost, decodeEscaped, exportTimestamp, fromUtc, indexMedia, NEVER_IMPORT, ownPostId, parseExportPage, parseJekyll, parseWordPress, tumblrSlug, videoUrl, withSourceTag, type WordPressItem } from '../utils/lib/tumblr';
 import { likeFile } from '../utils/lib/tumblr-likes';
 
 const page = (body: string, tags: string[] = []) => `<!DOCTYPE HTML><html><head></head><body>${body}<div id="footer"><span id="timestamp"> April 26th, 2009 1:28pm </span>${tags.map(tag => `<span class="tag">${tag}</span>`).join('')}</div></body></html>`;
@@ -81,6 +81,15 @@ describe('converting posts', () => {
 	test('an audio post keeps its file', () => {
 		const post = convertPost('5', { page: parseExportPage(page(`<embed type="audio/mpeg" src="../../media/5.mp3"></embed>';<div class="caption"><p>Song</p></div>`)), wordpress: wp('audio'), media: ['5.mp3'] });
 		expect(post).toMatchObject({ folder: 'audio', audio: '5.mp3', html: '<p>Song</p>' });
+	});
+
+	test('links to the old blog tag and search pages go to the site pages', () => {
+		const tags = new Set(['slow web', 'armory show']);
+		expect(ownPageLink('http://notes.caseyagollan.com/tagged/slow%20web', tags)).toBe('/tags/slow%20web/');
+		expect(ownPageLink('http://notes.caseyagollan.com/tagged/armory-show', tags)).toBe('/tags/armory%20show/');
+		expect(ownPageLink('http://notes.caseyagollan.com/search/robert+irwin', tags)).toBe('/?q=robert%20irwin');
+		expect(ownPageLink('http://notes.caseyagollan.com/', tags)).toBe('/');
+		expect(ownPageLink('http://notes.caseyagollan.com/day/2009/01/03/', tags)).toBeUndefined();
 	});
 
 	test('links to the old blog are recognised, the source tag never doubled', () => {

@@ -281,6 +281,26 @@ export function ownPostId(href: string): string | undefined {
 	} catch { return undefined; }
 }
 
+/** A link to one of the old blog's own pages that isn't a post: its tag pages go to the site's tag
+ * page for the same tag, its searches to the site's search, its front page to the site's. */
+export function ownPageLink(href: string, tags: Set<string>): string | undefined {
+	let url: URL;
+	try { url = new URL(href.trim()); } catch { return undefined; }
+	if (!OWN_HOSTS.has(url.hostname)) return undefined;
+	const path = url.pathname.replace(/\/+$/, '');
+	if (path === '') return '/';
+	const read = (value: string) => { try { return decodeURIComponent(value.replace(/\+/g, ' ')); } catch { return value; } };
+	const tagged = path.match(/^\/tagged\/([^/]+)/)?.[1];
+	if (tagged) {
+		const name = read(tagged).toLowerCase();
+		const known = [name, name.replace(/[-_]/g, ' ')].find(one => tags.has(one)) ?? name;
+		return `/tags/${encodeURIComponent(known)}/`;
+	}
+	const search = path.match(/^\/search\/(.+)$/)?.[1];
+	if (search) return `/?q=${encodeURIComponent(read(search))}`;
+	return undefined;
+}
+
 /** The body as Markdown where it renders the same, else as HTML. */
 export function bodyFormat(html: string): { format: 'markdown' | 'html'; content: string } {
 	if (!html.trim()) return { format: 'markdown', content: '' };
