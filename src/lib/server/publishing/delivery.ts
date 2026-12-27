@@ -88,7 +88,7 @@ function changesSince(snapshot: Snapshot, current: Publication[], generation: st
  const events: DeliveryEvent[] = [];
  for (const publication of current) {
   const old = prior.get(publication.url) ?? (publication.previousUrls ?? []).map(url => prior.get(url)).find(Boolean);
-  if ((!snapshot.stored && publication.syndicateTo.length) || (snapshot.stored && (!old || old.revision !== publication.revision || JSON.stringify(old.syndicateTo) !== JSON.stringify(publication.syndicateTo)))) {
+  if ((!snapshot.stored && publication.syndicateTo.length) || (snapshot.stored && (!old || ![publication.revision, publication.sizedRevision].includes(old.revision) || JSON.stringify(old.syndicateTo) !== JSON.stringify(publication.syndicateTo)))) {
    const event = eventFor(publication, old, 'publish', generation);
    if (event.targets.length || event.syndicateTo.length) events.push(event);
   }

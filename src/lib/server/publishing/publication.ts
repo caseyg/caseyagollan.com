@@ -65,6 +65,8 @@ export interface RsvpRecord {
 export interface Publication {
  url: string;
  revision: string;
+ /** The revision with its media's measured sizes in it, as every one was written on December 27, 2026. A post last seen under this one hasn't changed. */
+ sizedRevision?: string;
  targets: string[];
  text: string;
  title?: string;
@@ -96,9 +98,12 @@ const CANONICAL = 'https://caseyagollan.com';
 
 /**
  * A content revision excludes delivery bookkeeping so recording a result is not a new send, and an
- * import's source tag so tagging one isn't either.
+ * import's source tag so tagging one isn't either. Nor are the sizes of pictures and videos: the build
+ * measures them, so they are not in the post's file, and a picture that didn't answer one build would
+ * look like an edit. (`sized` puts them back, for `sizedRevision`.)
  */
-export async function publicationRevision(post: Post): Promise<string> {
+export async function publicationRevision(post: Post, sized = false): Promise<string> {
+ const media = (items: Post['photo'] = []) => sized ? items : items.map(({ width: _width, height: _height, ...item }) => item);
  const structured = Object.fromEntries(['like-of', 'repost-of', 'rsvp', 'location', 'start', 'end', 'slides', 'slides-embed', 'video-link', 'video-embed', 'conference', 'item', 'rating', 'best', 'worst', 'itinerary', 'ate', 'drank', 'checkin', 'read-of', 'read-status', 'watch-of', 'listen-of', 'play-of', 'jam-of', 'children', 'exercise', 'ingredient', 'yield', 'duration', 'audio', 'street-address', 'locality', 'region', 'country-name', 'url', 'note'].filter(key => post.properties?.[key] !== undefined).map(key => [key, post.properties![key]]));
  const state = JSON.stringify({
   ...(Object.keys(structured).length ? { structured } : {}),
@@ -106,7 +111,7 @@ export async function publicationRevision(post: Post): Promise<string> {
   ...(post.channel ? { channel: post.channel } : {}),
   slug: post.slug, type: post.type, date: post.date, title: post.title ?? null,
   html: renderContentSync(post.content, post.contentFormat), summary: post.summary ?? null,
-  category: withoutSourceTags(post.category, post.properties?.['pesos-source']) ?? null, photo: post.photo ?? [], video: post.video ?? [],
+  category: withoutSourceTags(post.category, post.properties?.['pesos-source']) ?? null, photo: media(post.photo), video: media(post.video),
   bookmarkOf: post.bookmarkOf ?? null, inReplyTo: post.inReplyTo ?? null,
   draft: !!post.draft, postStatus: post.postStatus ?? 'published',
   visibility: post.visibility ?? 'public', deleted: !!post.deleted
@@ -256,9 +261,10 @@ export async function publicationForPost(post: Post, origin = CANONICAL): Promis
  const rsvp = rsvpRecord(post);
  if (post.inReplyTo) addTarget(post.inReplyTo);
  if (post.bookmarkOf) addTarget(post.bookmarkOf);
+ const revision = await publicationRevision(post), sizedRevision = await publicationRevision(post, true);
  return {
   url: new URL(getPostPermalink(post), site).href,
-  revision: await publicationRevision(post), targets: [...targets], text,
+  revision, ...(sizedRevision !== revision ? { sizedRevision } : {}), targets: [...targets], text,
   title: post.title, published: post.date, sourcePath: post.filePath,
   ...(photos.length ? { photos } : {}),
   ...(warning ? { warning } : {}),
