@@ -214,21 +214,26 @@ export function renderContentSync(content: string, format: 'text' | 'html' | 'ma
 }
 
 /** Pictures' and videos' sizes in pixels, by address (a post's `imageSizes`). */
-export type MediaSizes = Record<string, { width: number; height: number }>;
+export type MediaSizes = Record<string, { width?: number; height?: number; timeline?: string }>;
 
 /**
  * Gives each picture and video whose size is known its width and height, so the page keeps their
- * room while they load instead of the words below jumping down when they arrive.
+ * room while they load instead of the words below jumping down when they arrive. A video with a
+ * Timelens timeline gets the room for it right after, where Prose draws it.
  */
 function sizeMedia(node: Root | Element, sizes: MediaSizes): void {
  for (const child of node.children) {
   if (child.type !== 'element') continue;
   if ((child.tagName === 'img' || child.tagName === 'video') && child.properties.width == null && child.properties.height == null) {
    const size = sizes[String(child.properties.src ?? '')];
-   if (size) Object.assign(child.properties, { width: size.width, height: size.height });
+   if (size?.width && size.height) Object.assign(child.properties, { width: size.width, height: size.height });
   }
   sizeMedia(child, sizes);
  }
+ node.children = node.children.flatMap((child): RootContent[] => {
+  const timeline = child.type === 'element' && child.tagName === 'video' ? sizes[String(child.properties.src ?? '')]?.timeline : undefined;
+  return timeline ? [child as RootContent, { type: 'element', tagName: 'span', properties: { className: ['timelens-room'], dataTimelens: timeline }, children: [] }] : [child as RootContent];
+ }) as typeof node.children;
 }
 
 function sizeMediaHtml(html: string, sizes: MediaSizes): string {

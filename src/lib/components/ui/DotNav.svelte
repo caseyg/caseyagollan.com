@@ -21,9 +21,11 @@
 		items: DotNavItem[];
 		/** Names the dots for assistive technology. */
 		label: string;
+		/** Dots open in a new tab, as beside something being written. */
+		newTab?: boolean;
 	}
 
-	let { items, label }: Props = $props();
+	let { items, label, newTab = false }: Props = $props();
 </script>
 
 <!-- Steps as dots that go somewhere: filled for done, hollow for to come, ringed for here; each with a tip on hover or focus. -->
@@ -35,7 +37,7 @@
 			<Tooltip type="label" delay={100} toggleable={!link}>
 				<TooltipTrigger class="dot-nav-dot" data-done={item.done || undefined} aria-current={item.current ? 'page' : undefined}>
 					{#snippet render({ props })}
-						{#if link}<a {...props} href={link}></a>{:else}<button {...props} type="button"></button>{/if}
+						{#if link}<a {...props} href={link} target={newTab ? '_blank' : undefined}></a>{:else}<button {...props} type="button"></button>{/if}
 					{/snippet}
 				</TooltipTrigger>
 				<TooltipContent class="dot-nav-tip" side="bottom" sideOffset={4} collisionPadding={8}>

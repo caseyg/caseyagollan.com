@@ -3,6 +3,8 @@
 	import Thumbnail from './Thumbnail.svelte';
 
 	interface Props {
+		/** The post's title, above its text. */
+		title?: string;
 		/** The post's text. Long text is cut after a few lines. */
 		text?: string;
 		/** A small line above the text, such as where the post lives and its place in a thread. */
@@ -13,20 +15,23 @@
 		/** Shows a remove button in the corner. */
 		onremove?: () => void;
 		removeLabel?: string;
+		/** As wide as its column and as tall as its words, instead of one of a row. */
+		fill?: boolean;
 	}
 
-	let { text = '', meta, href, photos = [], onremove, removeLabel = 'Remove' }: Props = $props();
+	let { title, text = '', meta, href, photos = [], onremove, removeLabel = 'Remove', fill = false }: Props = $props();
 </script>
 
 <!-- A tiny preview of a post: a line of where it lives, a few lines of its text, and its photos. -->
-<article class="mini-post" class:linked={!!href} title={text || undefined}>
+<article class="mini-post" class:linked={!!href} class:fill title={fill ? undefined : text || title || undefined}>
 	{#if meta}
 		<p class="meta">
 			{#if href}<a href={href} target="_blank" rel="noopener noreferrer">{meta}</a>{:else}{meta}{/if}
 		</p>
 	{:else if href}
-		<a class="cover" href={href} target="_blank" rel="noopener noreferrer" aria-label={text || href}></a>
+		<a class="cover" href={href} target="_blank" rel="noopener noreferrer" aria-label={title || text || href}></a>
 	{/if}
+	{#if title}<p class="title">{title}</p>{/if}
 	{#if text}<p class="text" class:short={photos.length > 0}>{text}</p>{/if}
 	{#if photos.length}
 		<div class="photos">
@@ -75,6 +80,10 @@
 		line-clamp: 4;
 		overflow-wrap: anywhere;
 	}
+	.title { flex: none; margin: 0; padding-right: 1.25rem; color: var(--text-primary); font-weight: var(--fw-medium); overflow-wrap: anywhere; }
+	.fill { width: 100%; height: auto; padding: var(--space-3); font-size: var(--fs-sm); }
+	.fill .text { -webkit-line-clamp: 6; line-clamp: 6; }
+	.fill .remove { background: var(--bg-primary); border-radius: var(--radius-full); }
 	.text.short { -webkit-line-clamp: 2; line-clamp: 2; }
 	.photos { flex: none; display: flex; gap: 2px; margin-top: auto; }
 	.remove { position: absolute; top: 2px; right: 2px; z-index: 1; opacity: 0; transition: opacity var(--duration) var(--ease); }

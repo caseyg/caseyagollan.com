@@ -1,5 +1,6 @@
 import { parseImageSize, parseVideoSize, type ImageSize } from '../image-size';
 import { isVideoAddress } from '../markdown-figure';
+import TIMELINES from '../data/timelens.json';
 
 const known = new Map<string, Promise<ImageSize | undefined>>();
 
@@ -40,9 +41,15 @@ export function measureVideo(url: string, fetcher: typeof fetch = fetch): Promis
 	});
 }
 
-/** A picture's or a video's size, by what its address names. */
-export function measureMedia(url: string, fetcher: typeof fetch = fetch): Promise<ImageSize | undefined> {
-	return isVideoAddress(url) ? measureVideo(url, fetcher) : measureImage(url, fetcher);
+/** What the build finds out about a picture or a video: its size, and a video's Timelens files. */
+export type MediaMeasure = Partial<ImageSize> & { timeline?: string };
+
+/** A picture's or a video's size, by what its address names, and the name of a video's Timelens files (`utils/build-timelens.ts`) when it has them. */
+export async function measureMedia(url: string, fetcher: typeof fetch = fetch): Promise<MediaMeasure | undefined> {
+	if (!isVideoAddress(url)) return measureImage(url, fetcher);
+	const timeline = (TIMELINES as Record<string, string>)[url];
+	const size = await measureVideo(url, fetcher);
+	return timeline ? { ...size, timeline } : size;
 }
 
 /** The largest `moov` box read: a long video's index of frames runs to a few megabytes. */

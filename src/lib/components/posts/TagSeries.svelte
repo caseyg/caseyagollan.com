@@ -17,9 +17,11 @@
 		tag?: string;
 		/** The drafts' places, given instead of read, as in stories. */
 		places?: HillPlaces;
+		/** Beside something being written: drafts link to their editors, and every line opens in a new tab. */
+		writing?: boolean;
 	}
 
-	let { lines, label = 'Outline', current, tag, places: given }: Props = $props();
+	let { lines, label = 'Outline', current, tag, places: given, writing = false }: Props = $props();
 	let read = $state<HillPlaces>();
 	const places = $derived(given ?? read);
 	// Dates are relative to when the page is read. The page is built with them too, as of then, so no line grows when it wakes up.
@@ -30,7 +32,7 @@
 	$effect(() => {
 		if (!given && tag && hasDrafts(lines)) void seriesHill(tag).then((found) => (read = found.places));
 	});
-	const here = (line: OutlineLine) => !!current && !!line.href && sameRef(line.href) === sameRef(current);
+	const here = (line: OutlineLine) => !!current && (sameRef(line.ref) === sameRef(current) || (!!line.href && sameRef(line.href) === sameRef(current)));
 
 	type Branch = OutlineLine & { children: Branch[] };
 	const branches = $derived.by(() => {
@@ -55,7 +57,7 @@
 		{#each items as line (line.ref)}
 			<li class:draft={line.draft} class:related={line.related}>
 				{#if line.related}<span class="related-mark" title="Related"><Icon name="link" size={13} /><span class="visually-hidden">Related: </span></span>{/if}
-				<span class="line">{#if here(line)}<span class="current" aria-current="page">{line.title}</span>{:else if line.href && !line.draft}<a href={seriesHref(line, tag)}>{line.title}</a>{:else}<span>{line.title}<span class="visually-hidden"> (draft)</span></span>{/if}
+				<span class="line">{#if here(line)}<span class="current" aria-current="page">{line.title}</span>{:else if line.href && (writing || !line.draft)}<a href={seriesHref(line, tag)} target={writing ? '_blank' : undefined}>{line.title}{#if line.draft}<span class="visually-hidden"> (draft)</span>{/if}</a>{:else}<span>{line.title}<span class="visually-hidden"> (draft)</span></span>{/if}
 				{#if line.draft && !line.related}<Chip variant="soft" class="wip">{seriesLineNote(line, places, now)}</Chip>{:else if line.published && !line.related}<time class="when" datetime={line.published} title={formatAbsoluteDate(line.published)}>{seriesLineNote(line, places, now)}</time>{/if}</span>
 				{#if line.children.length}{@render list(line.children, false)}{/if}
 			</li>
@@ -128,6 +130,7 @@
 		text-decoration-color: currentColor;
 	}
 
+	.draft > .line > a,
 	.draft > .line > span:not(.current) {
 		color: var(--text-muted);
 	}

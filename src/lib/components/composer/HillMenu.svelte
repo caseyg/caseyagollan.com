@@ -11,15 +11,17 @@
 		fresh?: boolean;
 		/** Sample drafts kept on the page, for Storybook. */
 		demo?: boolean;
+		/** The draft was put on its tags' outlines or taken off them. */
+		onoutline?: () => void;
 	}
-	let { currentKey, fresh = false, demo = false }: Props = $props();
+	let { currentKey, fresh = false, demo = false, onoutline }: Props = $props();
 </script>
 
 <!-- The drafts hill chart, behind an icon in the composer's bar: the same chart and controls as the posts page. -->
 <Popover panelClass="hill-panel" align="end" label="Hill chart">
 	{#snippet trigger()}<Icon name="hill" size={20} />{/snippet}
 	<DraftHillLive audience="owner" compact listOpen {currentKey} {fresh} {demo} />
-	{#if currentKey}<TagPagesSwitch {currentKey} {demo} />{/if}
+	{#if currentKey}<TagPagesSwitch {currentKey} {demo} onchange={onoutline} />{/if}
 </Popover>
 
 <style>

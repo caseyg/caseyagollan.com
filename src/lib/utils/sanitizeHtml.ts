@@ -19,6 +19,8 @@ const schema = {
   data: ['value', 'className'],
   video: ['src', 'poster', 'controls', 'preload', 'width', 'height', 'autoPlay', 'loop', 'muted', 'playsInline', 'ariaLabel'],
   audio: ['src', 'controls', 'preload'],
+  // The room kept for a video's timeline, naming its Timelens files.
+  span: [...(defaultSchema.attributes?.span ?? []), ['dataTimelens', /^[a-f0-9]{16}$/] as [string, RegExp]],
   source: ['src', 'type'],
   iframe: ['src', 'title', 'width', 'height', 'allowFullScreen', 'loading']
  },

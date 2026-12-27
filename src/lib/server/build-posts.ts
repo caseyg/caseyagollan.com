@@ -1,6 +1,6 @@
 import { parsePost, PLURAL_TO_SINGULAR, isPublicPost } from './parse-post';
 import type { Post } from '../posts-types';
-import type { ImageSize } from '../image-size';
+import type { MediaMeasure } from './measure-image';
 import type { MentionCounts } from '../webmentions';
 import type { SocialSnapshot } from '../social-snapshots';
 import { articleLead, featuredMedia } from '../post-lead';
@@ -17,7 +17,7 @@ import { getPostPermalink } from '../posts-types';
  *
  * `counts` reads every post's likes, reposts and replies as the site has them, for `mentionCounts`.
  */
-export function createPostReader(markdownFiles: Record<string, string>, cache: boolean, measure?: (url: string) => Promise<ImageSize | undefined>, spellTag?: (tag: string) => string, counts?: () => Promise<Record<string, MentionCounts> | null>) {
+export function createPostReader(markdownFiles: Record<string, string>, cache: boolean, measure?: (url: string) => Promise<MediaMeasure | undefined>, spellTag?: (tag: string) => string, counts?: () => Promise<Record<string, MentionCounts> | null>) {
 	const build = async (): Promise<Post[]> => {
 		const posts: Post[] = [];
 		for (const [path, markdown] of Object.entries(markdownFiles)) {
@@ -60,7 +60,7 @@ export function createPostReader(markdownFiles: Record<string, string>, cache: b
 const MEASURE_AT_ONCE = 24;
 
 /** Sizes a saved social post's pictures, video and link card, and those of the posts it quotes. */
-async function measureSnapshot(snapshot: SocialSnapshot, measure: (url: string) => Promise<ImageSize | undefined>): Promise<void> {
+async function measureSnapshot(snapshot: SocialSnapshot, measure: (url: string) => Promise<MediaMeasure | undefined>): Promise<void> {
 	for (const image of snapshot.images) Object.assign(image, await measure(image.src));
 	const film = snapshot.video?.src ?? snapshot.video?.poster;
 	if (film) Object.assign(snapshot.video!, await measure(film));

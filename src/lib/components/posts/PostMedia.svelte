@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { MediaItem } from '$lib/posts-types';
 	import type { ImageSize } from '$lib/image-size';
+	import { timelines } from '$lib/components/ui/timelines';
 
 	interface Props {
 		photos?: MediaItem[];
@@ -42,13 +43,16 @@
 {/if}
 
 {#if videos && videos.length > 0}
-	<div class="media">
+	<div class="media" {@attach timelines}>
 		{#each videos as vid (vid.url)}
 			<figure>
-				<!-- svelte-ignore a11y_media_has_caption -->
-				<video controls class="u-video" preload="metadata" width={vid.width} height={vid.height}>
-					<source src={vid.url} type={vid.type} />
-				</video>
+				<div class="film">
+					<!-- svelte-ignore a11y_media_has_caption -->
+					<video controls class="u-video" preload="metadata" width={vid.width} height={vid.height}>
+						<source src={vid.url} type={vid.type} />
+					</video>
+					{#if vid.timeline}<span class="timelens-room" data-timelens={vid.timeline}></span>{/if}
+				</div>
 				{#if vid.alt}
 					<figcaption>{vid.alt}</figcaption>
 				{/if}
@@ -126,6 +130,12 @@
 		max-width: 100%;
 		height: auto;
 		border-radius: var(--radius-sm);
+	}
+
+	/* As wide as its video, so the timeline under it is too. */
+	.film {
+		width: fit-content;
+		max-width: 100%;
 	}
 
 	/* A note's pictures: a row of small boxes, each picture whole inside its own. */

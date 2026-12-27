@@ -1,8 +1,8 @@
 import { TAG_OUTLINES } from '../data/tag-outlines';
 import { TAG_TREE } from '../data/tag-tree';
 import { getPostPermalink, type Post } from '../posts-types';
-import { oncePerPosts } from '../posts';
-import { cleanOutline, draftRef, hideDraft, isWritten, outlineFor, outlineLines, replaceRef, seriesPlace, type SeriesPlace, seriesProgress, type SeriesProgress, sameRef, sharedRefs, type OutlineCandidate, type OutlineEntry, type OutlineLine, type TagOutline } from '../tag-outline';
+import { oncePerPosts, tagsWithPages } from '../posts';
+import { cleanOutline, draftRef, hideDraft, isWritten, outlineFor, outlineLines, replaceRef, seriesPlace, type SeriesPlace, seriesProgress, type SeriesOutline, type SeriesProgress, sameRef, sharedRefs, type OutlineCandidate, type OutlineEntry, type OutlineLine, type TagOutline } from '../tag-outline';
 import { readTagOutlinesFile, TAG_OUTLINES_PATH, tagOutlinesFile } from '../tag-outline-file';
 import { sourceTags } from '../source-tag';
 import { arrangeSeries, type SeriesPlaces, type SeriesPlacing } from '../series-places';
@@ -173,6 +173,24 @@ function keysOver(tags: string | string[] | undefined): string[] {
 	return [...new Set(keys.flatMap((key) => [key, ...tagAncestors(TAG_TREE, key).map((over) => tagKey(over.name))]))];
 }
 
+/** Lines whose drafts have their current titles and their editors' addresses. */
+const editableLines = (lines: OutlineLine[], drafts: Map<string, OutlineCandidate>): OutlineLine[] =>
+	lines.map((line) => {
+		const draft = drafts.get(sameRef(line.ref));
+		return line.draft && draft ? { ...line, title: draft.title || line.title, href: draft.href } : line;
+	});
+
+/** Every series as the owner's composers show it, drafts with their current titles and editors' addresses. An outline of tags alone isn't one. */
+export function ownerSeries(outlines: TagOutline[], posts: Post[], composer: DraftSummary[], content: ContentDraft[]): SeriesOutline[] {
+	const spell = tagSpeller(TAG_TREE);
+	const page = outlinePageFinder(posts, [...tagsWithPages(posts), ...outlinedTags(outlines)], outlines);
+	const drafts = draftCandidates({ composer, content });
+	return outlines.flatMap((outline) => {
+		const lines = editableLines(outlineLines(outline.entries, page), drafts);
+		return seriesProgress(lines) ? [{ tag: spell(outline.tag), lines }] : [];
+	});
+}
+
 /** A post's tags without those an import gave it. */
 function tagsGiven(post: Post): string[] {
 	const imported = ['pesos', ...sourceTags(post.properties?.['pesos-source'])];
@@ -184,16 +202,13 @@ function tagsGiven(post: Post): string[] {
  * current titles and their editors' addresses, and all a line can link, drafts first, each with
  * the tags that say which series it is likeliest for.
  */
-export function ownerSeries(posts: Post[], drafts: OwnerDrafts, tags: Iterable<string>, outlines: TagOutline[], only?: string): { series: { tag: string; lines: OutlineLine[] }[]; pool: OutlineCandidate[] } {
+export function seriesToEdit(posts: Post[], drafts: OwnerDrafts, tags: Iterable<string>, outlines: TagOutline[], only?: string): { series: { tag: string; lines: OutlineLine[] }[]; pool: OutlineCandidate[] } {
 	const spell = tagSpeller(TAG_TREE);
 	const byRef = draftCandidates(drafts);
 	const pages = outlinePages(posts, tags, outlines);
 	const series = (only === undefined ? outlines : [{ tag: only, entries: outlineFor(outlines, only, spell) }]).map((outline) => ({
 		tag: spell(outline.tag),
-		lines: outlineLines(outline.entries, (ref) => pages.get(sameRef(ref))).map((line) => {
-			const draft = byRef.get(sameRef(line.ref));
-			return line.draft && draft ? { ...line, title: draft.title || line.title, href: draft.href } : line;
-		})
+		lines: editableLines(outlineLines(outline.entries, (ref) => pages.get(sameRef(ref))), byRef)
 	}));
 	const outlined = new Set(outlinedTags(outlines));
 	const pool: OutlineCandidate[] = [

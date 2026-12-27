@@ -3,8 +3,9 @@ import { getAllPosts } from '$lib/posts';
 import { cleanOutline, hideDraft, outlinesHold, refFromHillKey, sameRef, setOutline, showDraft } from '$lib/tag-outline';
 import { tagName, tagSpeller } from '$lib/tag-tree';
 import { TAG_TREE } from '$lib/data/tag-tree';
-import { changeTagOutlines, ownerSeries, readTagOutlines } from '$lib/server/tag-outline';
-import { allDrafts, linkedTags } from '$lib/server/series-save';
+import { changeTagOutlines, readTagOutlines, seriesToEdit } from '$lib/server/tag-outline';
+import { allDrafts } from '$lib/server/all-drafts';
+import { linkedTags } from '$lib/server/series-save';
 import { ProtocolError } from '$lib/server/publishing/auth';
 import { publishingConfig } from '$lib/server/publishing/config';
 import { editorSession, validateEditorSubmission } from '$lib/server/publishing/syndication-editor';
@@ -33,7 +34,7 @@ export const GET: RequestHandler = async ({ request, url, platform }) => {
 	const tag = tagName(url.searchParams.get('tag'));
 	if (!tag) return Response.json({ error: 'Name a tag.' }, { status: 400, headers: PRIVATE });
 	const posts = await getAllPosts();
-	const { series, pool } = ownerSeries(posts, await allDrafts(env), linkedTags(posts, outlines), outlines, tag);
+	const { series, pool } = seriesToEdit(posts, await allDrafts(env), linkedTags(posts, outlines), outlines, tag);
 	return Response.json({ csrf: session.csrf, canSave: !!config, lines: series[0].lines, pool }, { headers: PRIVATE });
 };
 

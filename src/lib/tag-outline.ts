@@ -275,6 +275,31 @@ export function seriesPlace(tag: string, lines: OutlineLine[], path: string): Se
 	};
 }
 
+/** A series on its own, before anything is placed in it. */
+export interface SeriesOutline {
+	tag: string;
+	lines: OutlineLine[];
+}
+
+/** A series beside a post being written: its place in it once it is on the outline, none while it only carries the tag. */
+export type WritingPlace = Omit<SeriesPlace, 'place'> & { place?: number };
+
+/**
+ * The series a post being written belongs to: those whose outline holds it (`ref`; none before it
+ * is first saved), then those whose tag it carries without being on the outline yet.
+ */
+export function writingSeries(series: SeriesOutline[], ref: string | undefined, tags: string[]): WritingPlace[] {
+	const carried = new Set(tags.map(tagKey));
+	const found = series.flatMap(({ tag, lines }): WritingPlace[] => {
+		const pieces = lines.filter((line) => !line.related && !line.ref.startsWith('/tags/'));
+		const at = ref ? pieces.findIndex((line) => sameRef(line.ref) === sameRef(ref)) : -1;
+		if (at < 0 && !carried.has(tagKey(tag))) return [];
+		const href = `/tags/${tagKey(tag)}/`;
+		return [{ tag, href, here: href, count: pieces.length, lines, ...(at >= 0 ? { place: at + 1 } : {}) }];
+	});
+	return [...found.filter((one) => one.place), ...found.filter((one) => !one.place)];
+}
+
 /** A hill chart's drafts narrowed to those on an outline, in its order. Each keeps the main hill's shown or hidden. */
 export function seriesHillItems<T extends { key: string; hidden?: boolean }>(items: T[], entries: OutlineEntry[]): T[] {
 	const refs = entries.filter((entry) => !entry.related).map((entry) => sameRef(entry.ref));
