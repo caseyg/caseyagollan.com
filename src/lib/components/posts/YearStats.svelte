@@ -5,6 +5,8 @@
 	import { replaceState } from '$app/navigation';
 	import { placeHolder } from '$lib/hold-place';
 	import { page } from '$app/state';
+	import { siteSearch } from '$lib/page-commands.svelte';
+	import { SEARCH_QUERY_PARAM } from '$lib/opensearch';
 	import type { StatsData } from '$lib/post-stats';
 	import { spanInAddress, spanStats, statYears, yearAddress, yearsOverview } from '$lib/year-stats';
 
@@ -48,6 +50,11 @@
 		const to = yearAddress(location.href, next, from);
 		if (to !== location.href) try { replaceState(to, page.state); } catch { /* The router isn't up yet: the next pick writes it. */ }
 	}
+	/** A word opens the site's search on it, within the years in hand. Its link, followed any other way, searches every year. */
+	const searchFor = (word: string) => `/?${SEARCH_QUERY_PARAM}=${encodeURIComponent(word)}`;
+	const find = (word: string) => {
+		siteSearch.ask = { query: word, filters: { Year: years.filter((each) => each >= first && each <= year).map(String) } };
+	};
 	// Scrubbing redraws every reading at a new height. The heading nearest the top comes to rest
 	// under the navigation and stays there from year to year, so the page doesn't jump about.
 	const holder = placeHolder(
@@ -104,7 +111,7 @@
 		<section aria-labelledby="year-words">
 			<Heading id="year-words" level={3} size="subtitle">Words of {span}</Heading>
 			{#if stats.words?.top.length}
-				<WordCloud label="Words that were {span}'s more than any other year's" words={(stats.words?.top ?? []).map(([text, count]) => ({ text, count }))} />
+				<WordCloud label="Words that were {span}'s more than any other year's" words={(stats.words?.top ?? []).map(([text, count]) => ({ text, count, href: searchFor(text) }))} onpick={find} />
 				<StatTable
 					label="Words of {span}"
 					rows={words ? [
@@ -144,7 +151,7 @@
 		<section aria-labelledby="year-pictures">
 			<Heading id="year-pictures" level={3} size="subtitle">Pictures</Heading>
 			{#if stats.pictures}
-				{#if stats.pictures?.seen.length}<WordCloud label="What the pictures of {span} show, by their descriptions" words={(stats.pictures?.seen ?? []).map(([text, count]) => ({ text, count }))} />{/if}
+				{#if stats.pictures?.seen.length}<WordCloud label="What the pictures of {span} show, by their descriptions" words={(stats.pictures?.seen ?? []).map(([text, count]) => ({ text, count, href: searchFor(text) }))} onpick={find} />{/if}
 				<CellGrid label="Pictures of {span} in order, filled where described" rows={stats.pictures?.rows ?? []} />
 				<StatTable label="Pictures of {span}" rows={stats.pictures?.figures ?? []} />
 			{:else}<Blank label="No pictures in {span}" />{/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { siteSearch } from '$lib/page-commands.svelte';
 	import Search from './Search.svelte';
 	import SitePalette from './SitePalette.svelte';
 	import { Corner, SegmentedPill } from '$lib/components/ui';
@@ -22,6 +23,13 @@
 	} = $props();
 
 	let search: Search | undefined = $state();
+	// A page can ask for search on a word (`siteSearch`); the ask is taken once, as a plain copy, since the search worker can't be sent a state proxy.
+	$effect(() => {
+		const ask = $state.snapshot(siteSearch.ask);
+		if (!ask || !search) return;
+		siteSearch.ask = undefined;
+		void search.openWith(ask.query, ask.filters);
+	});
 	// Set by the corner when the full row would leave a page's trail too little room, as on a phone.
 	let crowded = $state(false);
 	// Until the corner has measured itself both rows are in the page, and CSS shows the one that fits (`firstPaint`).

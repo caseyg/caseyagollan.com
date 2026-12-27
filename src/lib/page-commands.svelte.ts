@@ -17,6 +17,15 @@ export interface PageCommands {
 /** The site's command palette, for a page's own button to open (a "Search" row showing ⌘K). */
 export const sitePalette = $state({ open: false });
 
+/** A search a page asks the site's search to open with: the words typed and the filters ticked. */
+export interface SearchAsk {
+	query: string;
+	filters?: Record<string, string[]>;
+}
+
+/** The site's search, for a page to open on a word (a word in a cloud on the data page). The nav takes the ask and clears it. */
+export const siteSearch = $state<{ ask?: SearchAsk }>({});
+
 const registered = $state<{ entries: { key: symbol; commands: () => PageCommands[] }[] }>({ entries: [] });
 
 /** The sections every mounted page has added, in mount order. */
