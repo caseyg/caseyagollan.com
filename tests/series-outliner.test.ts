@@ -238,4 +238,8 @@ describe('series nested in one another', () => {
 		act(other, () => void $makeHeading(true));
 		expect(shape(other)).toEqual(['-1 Gardens', '-2 ']);
 	});
+	test('lines under a series with no name yet stay its own', () => {
+		const editor = outliner([words('Gardens', HEADING), words('Soil'), words('', HEADING), words('Seeds'), words('', HEADING)]);
+		expect(readRows(editor).map((row) => `${row.depth} ${row.title}`)).toEqual(['-1 Gardens', '0 Soil', '-1 ', '0 Seeds']);
+	});
 });

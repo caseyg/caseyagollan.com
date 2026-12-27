@@ -24,10 +24,11 @@ export function createOutliner(onError: (error: Error) => void = (error) => { th
 	return createEditor({ namespace: 'series-outliner', nodes: OUTLINER_NODES, onError });
 }
 
-/** The document as rows, lines with nothing on them left out. */
+/** The document as rows, lines with nothing on them left out; a series with no name yet stays while it has lines, which would otherwise fall to the one before. */
 export function readRows(editor: LexicalEditor): OutlineLine[] {
 	return editor.getEditorState().read(() => {
-		const rows = $lines().map($row).filter((row) => row.title);
+		const all = $lines().map($row);
+		const rows = all.filter((row, index) => row.title || (isHeading(row.depth) && all.slice(index + 1).find((below) => below.title || isHeading(below.depth))?.depth! >= 0));
 		const depths = nested(rows.map((row) => row.depth));
 		return rows.map((row, index) => ({ ...row, depth: depths[index] }));
 	});
