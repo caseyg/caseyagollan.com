@@ -40,6 +40,8 @@ export { default as MediaBar } from './MediaBar.svelte';
 export { default as PhotoGrid } from './PhotoGrid.svelte';
 export { default as FeedMenu } from './FeedMenu.svelte';
 export { default as OnThisDay } from './OnThisDay.svelte';
+export { default as PassageList } from './PassageList.svelte';
+export { default as PassagesLive } from './PassagesLive.svelte';
 export { default as RespondBar } from './RespondBar.svelte';
 export { default as RespondPanel } from './RespondPanel.svelte';
 export { default as DraftHill } from './DraftHill.svelte';

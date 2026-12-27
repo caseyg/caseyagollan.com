@@ -1,9 +1,10 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import Nav from '$lib/components/Nav.svelte';
-	import { ArchiveHeader, MediaBar, MediaGrid, PostsLayout } from '$lib/components/posts';
-	import { Pagination } from '$lib/components/ui';
-	import { MEDIA_ICONS, mediaHref } from '$lib/media-gallery';
+	import { MediaBar, MediaGrid, PostsLayout } from '$lib/components/posts';
+	import { PageHeader, Pagination } from '$lib/components/ui';
+	import { lensCrumb, postsCrumb } from '$lib/components/posts/trail';
+	import { mediaHref } from '$lib/media-gallery';
 	import { OWN_LABEL } from '$lib/posts-filter';
 
 	let { data }: { data: PageData } = $props();
@@ -21,7 +22,7 @@
 <Nav currentPage="posts" />
 
 <PostsLayout width="full">
-	<ArchiveHeader title={data.title} icon={MEDIA_ICONS[data.kind]} count={data.total} countOf={data.kind} />
+	<PageHeader trail={[postsCrumb(data.kind), lensCrumb(data.kind, { count: data.total, countOf: data.kind })]} title={data.title} />
 	<MediaBar current={data.kind} own={data.own} />
 	<MediaGrid items={data.items} label={title} />
 	<Pagination label="{data.title} pagination" page={data.page} totalPages={data.totalPages} href={(page) => mediaHref(data.kind, data.own, page)} />

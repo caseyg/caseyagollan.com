@@ -1,6 +1,7 @@
 import type { Post } from '../posts-types';
 import { getPostPermalink, POST_TYPE_PLURALS } from '../posts-types';
 import { SITE_URL } from '../feeds';
+import { LENSES } from '../lenses';
 import { isPublicPost } from './parse-post';
 
 /**
@@ -8,7 +9,7 @@ import { isPublicPost } from './parse-post';
  * and tag listings. Wiki pages are left to cag.wiki's own sitemap, since that is their home, and
  * filtered, date and paged listings are left out because they repeat what these already list.
  */
-const SECTIONS = ['/', '/posts/', '/posts/stats/', '/posts/images/', '/posts/videos/', '/tags/', '/library/', '/wiki/', '/subscribe/'];
+const SECTIONS = ['/', '/posts/', '/posts/stats/', ...LENSES.map((lens) => lens.href), '/tags/', '/library/', '/wiki/', '/subscribe/'];
 
 function xml(value: string): string {
 	return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

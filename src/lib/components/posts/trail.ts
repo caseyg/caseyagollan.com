@@ -1,6 +1,7 @@
 import { page } from '$app/state';
 import type { MenuOption, Segment } from '$lib/components/ui';
 import type { Facets } from '$lib/posts-filter';
+import { findLens, lensOptions } from '$lib/lenses';
 import { postsMenuFor } from './posts-menu.svelte';
 
 /** The first segment of every trail in the posts section; its emoji matches the corner navigation. */
@@ -27,4 +28,10 @@ export function postsCrumb(active?: string, badge?: string): Segment {
 	// The filtered feed builds its own menu; prerendered pages name their selection and the menu loads after.
 	const menu = (page.data.postsMenu as MenuOption[] | undefined) ?? postsMenuFor(page.data.postsMenuSelection as Partial<Facets> | undefined);
 	return menu?.length ? { ...POSTS_CRUMB, menu, menuActive: active ?? '', menuBadge: badge } : POSTS_CRUMB;
+}
+
+/** The last segment of a lens page's trail: the lens, as a menu of all of them, with how many things it holds where that is known. */
+export function lensCrumb(value: string, counted?: Pick<Segment, 'count' | 'countOf'>): Segment {
+	const lens = findLens(value);
+	return { label: lens?.label ?? value, href: '', icon: lens?.icon, menu: lensOptions(), menuActive: value, current: true, ...counted };
 }

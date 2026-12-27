@@ -1,5 +1,6 @@
 // Client-safe helpers for the facets of the Posts menu: post type, tag and year.
 import type { MenuOption } from './components/ui/SelectMenu.svelte';
+import { lensOptions } from './lenses';
 import { authored } from './post-stats';
 import { POST_TYPE_EMOJI, POST_TYPES, POST_TYPE_PLURALS, type Post } from './posts-types';
 
@@ -128,7 +129,8 @@ export function facetLabels(selection: Partial<Facets>, tagNames: Record<string,
 }
 
 /**
- * The Posts menu: the feed and its stats page, then post types, tags and years as check boxes that combine.
+ * The Posts menu: the feed and its stats page, then post types, tags and years as check boxes that combine,
+ * with the lenses (`lenses.ts`), pages of their own, between tags and years.
  * Each count is the number of posts the choice would show given the other facets, and a choice
  * that would show none is left out, so no combination leads to an empty page.
  */
@@ -180,5 +182,5 @@ export function facetMenu(entries: FacetEntry[], tagNames: Record<string, string
 		group: 'Year'
 	}));
 
-	return [{ value: 'all', label: 'All posts', href: '/posts/', icon: '📡' }, { value: 'list', label: 'List', href: '/posts/list/', icon: '📋' }, { value: 'stats', label: 'Stats', href: '/posts/stats/', icon: '📊' }, ...typeOptions, ...tagOptions, ...yearOptions];
+	return [{ value: 'all', label: 'All posts', href: '/posts/', icon: '📡' }, { value: 'list', label: 'List', href: '/posts/list/', icon: '📋' }, { value: 'stats', label: 'Stats', href: '/posts/stats/', icon: '📊' }, ...typeOptions, ...tagOptions, ...lensOptions('Lenses'), ...yearOptions];
 }

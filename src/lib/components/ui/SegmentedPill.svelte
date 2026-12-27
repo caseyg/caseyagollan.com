@@ -88,7 +88,7 @@
 				<span class="segment owner-room" class:segment--icon={alone(segment)} aria-hidden="true">{@render content(segment)}</span>
 			{:else if segment.menu}
 				<span class="segment segment--menu" class:current={segment.current}>
-					<SelectMenu variant="segment" current={segment.label} currentIcon={segment.icon} count={segment.count} options={segment.menu} active={segment.menuActive} badge={segment.menuBadge} align={segment.menuAlign} />
+					<SelectMenu variant="segment" current={segment.label} currentIcon={segment.icon} count={segment.count} countOf={segment.countOf} options={segment.menu} active={segment.menuActive} badge={segment.menuBadge} align={segment.menuAlign} />
 				</span>
 			{:else if segment.onclick}
 				<Button class={alone(segment) ? 'segment segment--icon' : 'segment'} aria-label={name(segment)} title={hint(segment)} onclick={segment.onclick}>{@render content(segment)}</Button>
