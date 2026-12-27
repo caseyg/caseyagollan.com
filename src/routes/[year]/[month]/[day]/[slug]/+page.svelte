@@ -19,21 +19,17 @@
 
 	let { data }: { data: PageData } = $props();
 
-	// Series navigation layouts to compare in previews (`?series=sidebar` or `?series=both`): the
-	// whole outline beside the post on wide screens, instead of or as well as the lines above and after it.
-	let seriesLayout = $state<'ends' | 'sidebar' | 'both'>('ends');
+	// A post in a series: one line above it and a zone after it; on wide screens, the whole outline beside it too.
 	let wide = $state(false);
 	onMount(() => {
-		const asked = new URLSearchParams(location.search).get('series');
-		if (asked === 'sidebar' || asked === 'both') seriesLayout = asked;
 		const query = matchMedia('(min-width: 1100px)');
 		wide = query.matches;
 		const change = () => (wide = query.matches);
 		query.addEventListener('change', change);
 		return () => query.removeEventListener('change', change);
 	});
-	const sidebar = $derived(data.series.length > 0 && seriesLayout !== 'ends' && wide);
-	const ends = $derived(data.series.length > 0 && !(sidebar && seriesLayout === 'sidebar'));
+	const sidebar = $derived(data.series.length > 0 && wide);
+	const ends = $derived(data.series.length > 0);
 	const creator = fediverseHandle();
 	// An article's Standard.site document on the site's AT Protocol repository, named before it is written.
 	const atDocument = $derived(isStandardDocument(data.post) ? documentUri(data.post) : undefined);
