@@ -314,9 +314,12 @@ export function dropBrokenLinks(html: string): string {
 		if (!/^https?:/i.test(value)) return true;
 		try { return !new URL(value).hostname; } catch { return true; }
 	};
+	// An address may be in double or single quotes or none (Tumblr kept `href=”evil.com”` with curly quotes).
+	const value = (...quoted: (string | undefined)[]) => quoted.find(one => one !== undefined) ?? '';
 	return html
-		.replace(/<a\b[^>]*\bhref="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, (whole, href, words) => broken(href) ? words : whole)
-		.replace(/<img\b[^>]*\bsrc="([^"]*)"[^>]*>/gi, (whole, src) => broken(src) || !src.trim() ? '' : whole);
+		.replace(/<a\b[^>]*?\bhref=(?:"([^"]*)"|'([^']*)'|([^\s>"']+))[^>]*>([\s\S]*?)<\/a>/gi, (whole, d, s1, u, words) => broken(value(d, s1, u)) ? words : whole)
+		.replace(/<img\b[^>]*?\bsrc=(?:"([^"]*)"|'([^']*)'|([^\s>"']+))[^>]*>/gi, (whole, d, s1, u) => { const src = value(d, s1, u); return broken(src) || !src.trim() ? '' : whole; })
+		.replace(/<img\b(?![^>]*\bsrc=)[^>]*>/gi, '');
 }
 
 /** The body as Markdown where it renders the same, else as HTML. */

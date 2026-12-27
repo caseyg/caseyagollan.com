@@ -84,7 +84,7 @@ describe('converting posts', () => {
 	});
 
 	test('links whose address cannot be read keep their words only', () => {
-		expect(dropBrokenLinks('<p><a href="http://">x</a> <a href="https://ok.org/">y</a> <a href="/z/">z</a> <a href="”evil.com”">e</a> <img src="http://"><img src=""></p>')).toBe('<p>x <a href="https://ok.org/">y</a> <a href="/z/">z</a> e </p>');
+		expect(dropBrokenLinks('<p><a href="http://">x</a> <a href="https://ok.org/">y</a> <a href="/z/">z</a> <a href=”evil.com”>e</a> <img src="http://"><img src=""></p>')).toBe('<p>x <a href="https://ok.org/">y</a> <a href="/z/">z</a> e </p>');
 	});
 
 	test('links to the old blog tag and search pages go to the site pages', () => {
