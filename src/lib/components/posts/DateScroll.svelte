@@ -75,28 +75,29 @@
 		picked.y = scrollY;
 	}
 
+	/** Asks for what is missing. When nothing is, nothing changes: a spinner put in for one step of a drag has the browser style every entry again. */
 	function need() {
-		return (needed ??= (async () => {
-			busy = true;
-			try {
-				await onneed();
-				await tick();
-				await new Promise(requestAnimationFrame);
-				entries = undefined;
-				go();
-			} catch {
+		if (needed) return;
+		const more = onneed();
+		if (!more) return;
+		busy = true;
+		needed = more
+			.then(tick)
+			.then(() => new Promise(requestAnimationFrame))
+			.then(go)
+			.catch(() => {
 				// Back to where the page is. The next hold asks again.
 				picked = undefined;
-			} finally {
+			})
+			.finally(() => {
 				busy = false;
 				needed = undefined;
-			}
-		})());
+			});
 	}
 
 	function pick(month: string) {
 		picked = { month, y: scrollY };
-		void need();
+		need();
 		// One scroll a frame, however fast the drag.
 		going ||= requestAnimationFrame(() => {
 			going = 0;

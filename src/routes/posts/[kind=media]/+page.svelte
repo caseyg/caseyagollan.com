@@ -17,6 +17,7 @@
 
 	// What has been scrolled to: the page asked for, and those added under it since.
 	let items = $derived<GalleryItem[]>(data.items);
+	let first = $derived(data.page);
 	let last = $derived(data.page);
 	/** Coming back to a longer gallery: its tiles are put back before more are asked for. */
 	let returning = $state(false);
@@ -32,14 +33,20 @@
 		last = Math.max(last, more.page);
 	}
 
-	/** Everything there is, for jumping to any month: what is above a `?page=2` too. */
+	/** Everything there is not yet, for jumping to any month: what is above a `?page=2` too. */
+	function addRest(): Promise<void> | undefined {
+		if (first > 1) return addAll();
+		if (last < data.totalPages) return add(data.totalPages);
+	}
+
 	async function addAll() {
-		if (data.page === 1) return last < data.totalPages ? add(data.totalPages) : undefined;
 		const asked = data;
 		const response = await fetch(morePath(asked.kind, asked.own, 1, asked.totalPages));
 		if (!response.ok) throw new Error(`All ${asked.kind} returned ${response.status}`);
 		const all = (await response.json()) as { items: GalleryItem[]; page: number };
-		if (asked === data) ({ items, page: last } = all);
+		if (asked !== data) return;
+		({ items, page: last } = all);
+		first = 1;
 	}
 
 	// Opening a post and coming back finds the same tiles in the same place.
@@ -80,7 +87,7 @@
 <PostsLayout width="full">
 	<PageHeader trail={[postsCrumb(data.kind), lensCrumb(data.kind, { count: data.total, countOf: data.kind })]} title={data.title} />
 	<MediaBar current={data.kind} own={data.own} />
-	<DateScroll months={data.months} onneed={addAll}>
+	<DateScroll months={data.months} onneed={addRest}>
 		<MediaGrid {items} label={title} />
 	</DateScroll>
 	{#if last < data.totalPages && !returning}
