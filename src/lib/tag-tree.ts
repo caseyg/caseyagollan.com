@@ -280,3 +280,103 @@ export function arrangeTags(tree: TagTree, rows: { key: string; depth: number }[
 export function describeTag(tree: TagTree, key: string, description: string): TagTree {
 	return { ...tree, tags: tree.tags.map((tag) => (tagKey(tag.name) === key ? { ...tag, description } : tag)) };
 }
+
+/** The tree with a tag in it: kept where it is, or added at the end, at the top level. */
+export function ensureTag(tree: TagTree, name: string): TagTree {
+	const clean = tagName(name);
+	if (!clean || tagIndex(tree, tagKey(clean)) >= 0) return tree;
+	return { ...tree, tags: [...tree.tags, { name: clean, depth: 0, description: '' }] };
+}
+
+/**
+ * The tree with a tag, and every tag under it, moved under `parent` as its last child, or to the
+ * top level, at the end, when `parent` is null. A tag can't go under itself or one of its own.
+ */
+export function moveTag(tree: TagTree, key: string, parent: string | null): TagTree {
+	const index = tagIndex(tree, key);
+	if (index < 0) return tree;
+	const end = subtreeEnd(tree.tags, index);
+	const moving = tree.tags.slice(index, end);
+	if (parent !== null && moving.some((tag) => tagKey(tag.name) === parent)) return tree;
+	const rest = [...tree.tags.slice(0, index), ...tree.tags.slice(end)];
+	const at = parent === null ? -1 : rest.findIndex((tag) => tagKey(tag.name) === parent);
+	if (parent !== null && at < 0) return tree;
+	const depth = at < 0 ? 0 : rest[at].depth + 1;
+	if (depth + Math.max(...moving.map((tag) => tag.depth - moving[0].depth)) > MAX_TAG_DEPTH) return tree;
+	const shifted = moving.map((tag) => ({ ...tag, depth: tag.depth - moving[0].depth + depth }));
+	const into = at < 0 ? rest.length : subtreeEnd(rest, at);
+	return cleanTagTree({ ...tree, tags: [...rest.slice(0, into), ...shifted, ...rest.slice(into)] });
+}
+
+/**
+ * The tree with a tag's children made `names`, in that order: tags not yet in the tree are added,
+ * tags from elsewhere move in with everything under them, and children left out move up to sit
+ * beside it. A name that is the tag or one it sits under is passed over.
+ */
+export function setTagChildren(tree: TagTree, key: string, names: string[]): TagTree {
+	let next = tree;
+	if (tagIndex(next, key) < 0) return tree;
+	const wanted = [...new Map(names.map((name) => tagName(name)).filter(Boolean).map((name) => [tagKey(name), name])).values()];
+	const above = new Set([key, ...tagAncestors(next, key).map((tag) => tagKey(tag.name))]);
+	const keep = wanted.filter((name) => !above.has(tagKey(name)));
+	const parent = tagParent(next, key);
+	for (const child of tagChildren(next, key)) {
+		if (keep.some((name) => tagKey(name) === tagKey(child.name))) continue;
+		next = moveTag(next, tagKey(child.name), null);
+		// Beside the tag: under the tag's own parent, or at the top level.
+		if (parent) next = moveTag(next, tagKey(child.name), tagKey(parent.name));
+	}
+	// Moving each wanted child to the end, in turn, leaves them in the order given.
+	for (const name of keep) next = moveTag(ensureTag(next, name), tagKey(name), key);
+	return next;
+}
+
+/** What a tag's page changes about it; whatever is left out stays as it is. */
+export interface TagChange {
+	/** The tag as it is named now. */
+	tag: string;
+	/** A new name: a rename, or a merge into a tag already named so. */
+	name?: string;
+	description?: string;
+	hidden?: boolean;
+	/** The tag it sits under, or null for the top level. */
+	parent?: string | null;
+	/** The tags directly under it, in order. */
+	children?: string[];
+}
+
+/** A change from anywhere (a request), made safe: known fields of the right kinds only. */
+export function cleanTagChange(value: unknown): TagChange | null {
+	const raw = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+	const tag = tagName(raw.tag);
+	if (!tag) return null;
+	const change: TagChange = { tag };
+	if (typeof raw.name === 'string' && tagName(raw.name)) change.name = tagName(raw.name);
+	if (typeof raw.description === 'string') change.description = raw.description.replace(/\r\n?/g, '\n').trim().slice(0, MAX_DESCRIPTION);
+	if (typeof raw.hidden === 'boolean') change.hidden = raw.hidden;
+	if (raw.parent === null || (typeof raw.parent === 'string' && !raw.parent.trim())) change.parent = null;
+	else if (typeof raw.parent === 'string' && tagName(raw.parent)) change.parent = tagName(raw.parent);
+	if (Array.isArray(raw.children)) change.children = raw.children.slice(0, 200).map(tagName).filter(Boolean);
+	return change;
+}
+
+/**
+ * The tree with one tag changed as its page asks: description, hidden, where it sits, what sits
+ * under it, then its name, last, so a rename that merges carries everything else along.
+ */
+export function editTag(tree: TagTree, change: TagChange): TagTree {
+	const key = tagKey(change.tag);
+	let next = ensureTag(tree, change.tag);
+	if (change.description !== undefined) next = describeTag(next, key, change.description);
+	if (change.hidden !== undefined) next = setTagHidden(next, key, change.hidden);
+	if (change.parent !== undefined) {
+		const parent = change.parent === null ? null : tagKey(change.parent);
+		if (parent !== (tagKey(tagParent(next, key)?.name ?? '') || null)) {
+			if (change.parent !== null) next = ensureTag(next, change.parent);
+			next = moveTag(next, key, parent);
+		}
+	}
+	if (change.children) next = setTagChildren(next, key, change.children);
+	if (change.name && change.name !== tagEntry(next, key)?.name) next = renameTag(next, key, change.name);
+	return next;
+}

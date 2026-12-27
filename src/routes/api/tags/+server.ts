@@ -1,6 +1,6 @@
 import type { RequestHandler } from './$types';
-import { cleanTagTree } from '$lib/tag-tree';
-import { commitTagTree, ownerDraftTags, tagUses, type TaggedFile } from '$lib/server/tag-tree';
+import { cleanTagChange, cleanTagTree, editTag, tagChildren, tagSpeller, tagEntry, tagKey, tagParent, withEveryTag } from '$lib/tag-tree';
+import { commitTagTree, ownerDraftTags, readTagTree, tagUses, type TaggedFile } from '$lib/server/tag-tree';
 import { composerContext } from '$lib/server/publishing/composer-route';
 import { getAllTags } from '$lib/posts';
 import { TAG_TREE } from '$lib/data/tag-tree';
@@ -9,6 +9,8 @@ import { bundledDraftPaths } from '$lib/server/bundled-drafts';
 import { ProtocolError } from '$lib/server/publishing/auth';
 import { publishingConfig } from '$lib/server/publishing/config';
 import { editorSession, validateEditorSubmission } from '$lib/server/publishing/syndication-editor';
+
+import { renderContent } from '$lib/utils/renderContent';
 
 export const prerender = false;
 
@@ -23,11 +25,29 @@ const PRIVATE = { 'cache-control': 'no-store' };
  * How many posts and drafts carry each tag, drafts kept anywhere counted, for the signed-in owner's
  * view of the prerendered tag pages. Visitors get 401: whose drafts carry what stays the owner's.
  */
-export const GET: RequestHandler = async ({ request, platform }) => {
+export const GET: RequestHandler = async ({ request, url, platform }) => {
 	const context = await composerContext(request, platform?.env).catch(() => null);
 	if (!context) return Response.json({ error: 'Sign in to see drafts.' }, { status: 401, headers: PRIVATE });
-	const { uses } = tagUses(TAG_TREE, getAllTags(await getAllPosts()), await ownerDraftTags(context));
-	return Response.json({ uses }, { headers: PRIVATE });
+	const wanted = url.searchParams.get('tag');
+	if (wanted === null) {
+		const { uses } = tagUses(TAG_TREE, getAllTags(await getAllPosts()), await ownerDraftTags(context));
+		return Response.json({ uses }, { headers: PRIVATE });
+	}
+	// `?tag=`: the tag as the content repository has it now, for editing on its page, with every tag in use to offer.
+	const [tree, drafts] = await Promise.all([readTagTree(context.config), ownerDraftTags(context)]);
+	const { uses, names } = tagUses(tree, getAllTags(await getAllPosts()), drafts);
+	const key = tagKey(tagSpeller(tree)(wanted));
+	const entry = tagEntry(tree, key);
+	const all = withEveryTag(tree, uses, names).tags.map((tag) => tag.name);
+	return Response.json(
+		{
+			csrf: context.session.csrf,
+			uses,
+			tag: { name: entry?.name ?? names[key] ?? wanted, description: entry?.description ?? '', hidden: tree.hidden.includes(key), parent: tagParent(tree, key)?.name ?? null, children: tagChildren(tree, key).map((tag) => tag.name) },
+			tags: all.sort((a, b) => (uses[tagKey(b)]?.posts ?? 0) - (uses[tagKey(a)]?.posts ?? 0) || a.localeCompare(b))
+		},
+		{ headers: PRIVATE }
+	);
 };
 
 export const POST: RequestHandler = async ({ request, platform }) => {
@@ -42,11 +62,19 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 	}
 	const body = (await request.json().catch(() => null)) as unknown;
 	if (!body || typeof body !== 'object') return Response.json({ error: 'That isn’t a list of tags.' }, { status: 400, headers: PRIVATE });
-	const tree = cleanTagTree(body);
 	const config = publishingConfig(env ?? {});
 	if (!config) return Response.json({ error: 'The tags can’t be saved here.' }, { status: 503, headers: PRIVATE });
+	// `{ action: 'tag', tag, … }`: one tag changed from its page, applied to the file as it is now.
+	const change = (body as Record<string, unknown>).action === 'tag' ? cleanTagChange(body) : null;
+	if ((body as Record<string, unknown>).action === 'tag' && !change) return Response.json({ error: 'Name a tag.' }, { status: 400, headers: PRIVATE });
 	try {
+		const tree = change ? editTag(await readTagTree(config), change) : cleanTagTree(body);
 		const commit = await commitTagTree(config, tree, await taggedFiles());
+		if (change) {
+			// The tag as saved, its description rendered, for its page to show before the rebuild.
+			const entry = tagEntry(tree, tagKey(change.name ?? change.tag));
+			return Response.json({ tag: entry ? { name: entry.name, html: entry.description ? renderContent(entry.description, 'markdown') : '' } : null, commit: commit?.commit ?? null, posts: commit?.posts ?? 0 }, { headers: PRIVATE });
+		}
 		return Response.json({ tree, commit: commit?.commit ?? null, posts: commit?.posts ?? 0 }, { headers: PRIVATE });
 	} catch (cause) {
 		console.error('Tag file commit error:', cause);
