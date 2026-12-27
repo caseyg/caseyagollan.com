@@ -71,20 +71,45 @@
 
 	let pagefind: Promise<unknown> | undefined;
 	/** Loads Pagefind's components, once. */
-	const loadPagefind = () => (pagefind ??= import('@pagefind/component-ui').then(() => customElements.whenDefined('pagefind-modal')));
+	const loadPagefind = () => (pagefind ??= import('@pagefind/component-ui').then(() => customElements.whenDefined('pagefind-modal')).then(anyOfTicked));
 
-	/** Opens search, with `query` already typed, as the command palette does. */
-	export async function openWith(query = '') {
+	type Filters = Record<string, string[] | { any: string[] }>;
+	interface SearchInstance {
+		triggerSearchWithFilters(term: string, filters: Filters): void;
+		__search__(term: string, filters: Filters): Promise<void>;
+	}
+	const instance = () => (filterPane as HTMLElement & { instance?: SearchInstance | null }).instance ?? undefined;
+	/**
+	 * Pagefind wants every ticked value of a filter at once, and a page has one type, one year and one
+	 * author, so two ticked years found nothing. For those the search itself is asked for any of them
+	 * (tags still narrow); the pane still sees the plain lists it ticks its boxes from.
+	 */
+	const ONE_EACH = ['Type', 'Year', 'Author'];
+	function anyOfTicked() {
+		const found = instance();
+		if (!found) return;
+		const search = found.__search__.bind(found);
+		found.__search__ = (term, filters) => search(term, Object.fromEntries(Object.entries(filters ?? {}).map(([name, values]) => [name, ONE_EACH.includes(name) && Array.isArray(values) && values.length > 1 ? { any: values } : values])));
+	}
+
+	/**
+	 * Opens search, with `query` already typed, as the command palette does. `filters` ticks those
+	 * values in the filter pane too, such as `{ Year: ['2018'] }`, and opens their groups.
+	 */
+	export async function openWith(query = '', filters?: Record<string, string[]>) {
 		await loadPagefind();
 		const modal = document.querySelector('pagefind-modal') as (HTMLElement & { open(): void }) | null;
 		if (!modal?.open) return;
 		modal.open();
-		if (!query) return;
+		if (!query && !filters) return;
 		requestAnimationFrame(() => {
 			const input = modal.querySelector<HTMLInputElement>('pagefind-input input');
 			if (!input) return;
 			input.value = query;
-			input.dispatchEvent(new Event('input', { bubbles: true }));
+			const found = instance();
+			if (!filters || !found) return void input.dispatchEvent(new Event('input', { bubbles: true }));
+			filterPane.setAttribute('open', [...new Set([...(filterPane.getAttribute('open') ?? '').split(',').filter(Boolean), ...Object.keys(filters)])].join(','));
+			found.triggerSearchWithFilters(query, filters);
 		});
 	}
 
