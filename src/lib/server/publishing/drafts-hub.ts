@@ -1,7 +1,7 @@
 import * as Automerge from '@automerge/automerge';
 import { isComposerKind, type ComposerFields, type ComposerKind } from '../../composer-kinds';
 import { ProtocolError } from './auth';
-import type { createDraftStore, DraftListing, DraftSummary, StoredDraft } from './composer';
+import { withName, type createDraftStore, type DraftListing, type DraftSummary, type StoredDraft } from './composer';
 import type { Json } from './document';
 import { draftFromFront, draftTitle, draftToFront, type Draft } from './draft-file';
 
@@ -96,7 +96,7 @@ export function summaryFromDoc(doc: Doc, id: string): DraftSummary | null {
 	}
 	// Pending edits to a published post are an app's business, as on GitHub.
 	if (draft.extra?.edits) return null;
-	return { id, kind: draft.kind, title: draft.title, updated: iso(doc.modified) || draft.updated, ...hubTags(draft.fields.category), ...placed(doc) };
+	return { id, kind: draft.kind, title: draft.title, ...withName(draft.fields), updated: iso(doc.modified) || draft.updated, ...hubTags(draft.fields.category), ...placed(doc) };
 }
 
 const placed = (doc: Doc) => { const position = placeOf(doc); return position === undefined ? {} : { position }; };

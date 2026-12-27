@@ -8,11 +8,11 @@
 	// Suggestions are drawn as a menu, whose styles live with it.
 	import '../ui/ChoiceMenu.svelte';
 	import { tagKey } from '$lib/tag-tree';
-	import { sameRef, type OutlineCandidate, type OutlineLine } from '$lib/tag-outline';
+	import { sameRef, type NewTitle, type OutlineCandidate, type OutlineLine } from '$lib/tag-outline';
 	// Svelte keeps names that start with $ for itself, so Lexical's are reached through their modules.
 	import * as ops from '$lib/series-outliner/editor';
 	import * as nodes from '$lib/series-outliner/nodes';
-	import { carried, find, isHeading, levelOf, seriesParts, spotFor, type Range, type Spot } from '$lib/series-outliner/rows';
+	import { carried, find, isHeading, levelOf, newTitles, seriesParts, titled, spotFor, type Range, type Spot } from '$lib/series-outliner/rows';
 	import * as suggest from '$lib/series-outliner/suggest';
 
 	interface Props {
@@ -48,6 +48,16 @@
 	/** The document as it stands, for leaving out what is already in the series. */
 	let rows = $state.raw<OutlineLine[]>(untrack(() => lines));
 
+	/** Everything a line can link, by the titles written here. One taken off and linked again keeps its new title. */
+	let renamed = $state.raw<ReadonlyMap<string, string>>(new Map());
+	const links = $derived(renamed.size ? pool.map((one) => ({ ...one, title: (one.named !== undefined && renamed.get(sameRef(one.ref))) || one.title })) : pool);
+	function rename(next: OutlineLine[]) {
+		const now = new Map(renamed);
+		for (const row of next) if (row.named !== undefined) now.delete(sameRef(row.ref));
+		for (const { ref, title } of newTitles(next)) now.set(sameRef(ref), title);
+		if (now.size !== renamed.size || [...now].some(([ref, title]) => renamed.get(ref) !== title)) renamed = now;
+	}
+
 	/* Suggestions. */
 	let open = $state(false);
 	/** Read from the document at every change: the menu only tells of what is typed while it is open. */
@@ -68,7 +78,7 @@
 		const held = new Set(heading ? parts.map((part) => sameRef(`/tags/${tagKey(part.tag)}/`)) : (parts.find((part) => tagKey(part.tag) === here)?.lines ?? []).map((line) => sameRef(line.ref)));
 		if (!heading) held.add(sameRef(`/tags/${here}/`));
 		const fits = heading || suggests === 'tag' ? isTag : suggests === 'link' ? (one: OutlineCandidate) => !isTag(one) : (one: OutlineCandidate) => !!one.draft;
-		const free = pool.filter((one) => fits(one) && one.title && !held.has(sameRef(one.ref)));
+		const free = links.filter((one) => fits(one) && one.title && !held.has(sameRef(one.ref)));
 		// What carries the series' tag comes first, and is all there is to see until something is typed.
 		const near = free.filter((one) => one.tags?.includes(here));
 		if (!query.trim() && near.length) return near.slice(0, LIMIT);
@@ -87,7 +97,7 @@
 	});
 
 	function choose(ref: string) {
-		const one = pool.find((candidate) => candidate.ref === ref);
+		const one = links.find((candidate) => candidate.ref === ref);
 		if (one) editor?.update(() => ops.$choose(one));
 	}
 
@@ -116,6 +126,11 @@
 		if (made.length) editor?.update(() => ops.$linkMade(made));
 	}
 
+	/** These titles are the ones their posts and drafts have now. */
+	export function saved(titles: NewTitle[]) {
+		if (titles.length) editor?.update(() => ops.$titled(titles));
+	}
+
 	/** Puts a new series after the last, with these lines under it, its name to be typed. */
 	export function add(lines: OutlineLine[] = []) {
 		editor?.update(() => ops.$newSeries(lines));
@@ -135,13 +150,14 @@
 	onMount(() => {
 		const made = ops.createOutliner((error) => console.error('Series outliner:', error));
 		editor = made;
-		const stop = ops.registerOutliner(made, { headings: every ? (nest ? 'nested' : 'flat') : false, pool: () => pool, menuTakes, about: () => about });
+		const stop = ops.registerOutliner(made, { headings: every ? (nest ? 'nested' : 'flat') : false, pool: () => links, menuTakes, about: () => about });
 		made.setRootElement(paper);
 		ops.writeRows(made, lines);
+		rename(lines);
 		let written = JSON.stringify(ops.readRows(made));
 		named = new Set(made.getEditorState().read(() => ops.$namedSeries(false)));
 		const unlisten = made.registerUpdateListener(({ editorState }) => {
-			empty = editorState.read(() => nodes.$lines().every((line) => !line.getTextContentSize()));
+			empty = editorState.read(() => nodes.$lines().every((line) => !line.getTextContentSize() && !line.getLink()));
 			follow();
 			typed = editorState.read(suggest.$typed);
 			const next = ops.readRows(made);
@@ -150,6 +166,7 @@
 			if (changed) {
 				written = text;
 				rows = next;
+				rename(next);
 				onlines?.(next);
 			}
 			settle(true);
@@ -274,9 +291,9 @@
 		const about = ondetails && underName(event);
 		if (about) return details(about);
 		if (!(event.metaKey || event.ctrlKey)) return;
-		const element = (event.target as HTMLElement).closest('.outliner-link')?.closest<HTMLElement>('.outliner-line');
+		const element = (event.target as HTMLElement).closest('span')?.closest<HTMLElement>('.outliner-line[data-kind]');
 		const index = element ? elements().indexOf(element) : -1;
-		const href = index < 0 ? undefined : editor?.getEditorState().read(() => nodes.$linkOf(nodes.$lines()[index])?.getLink().href);
+		const href = index < 0 ? undefined : editor?.getEditorState().read(() => nodes.$linkOf(nodes.$lines()[index])?.href);
 		if (!href) return;
 		event.preventDefault();
 		window.open(href, '_blank', 'noopener');
@@ -298,7 +315,7 @@
 <!--
 	A series written as an outline, in one rich text field: each line links a post, a tag or a draft, or
 	is words that become an article draft when the outline is saved. `[[` finds posts and drafts, `#` tags,
-	and words find the drafts they match; Tab nests, a line's mark drags it, Option+arrows move it. With
+	and words find the drafts they match; writing in a post's or draft's title renames it; Tab nests, a line's mark drags it, Option+arrows move it. With
 	no `tag`, every series in one document, each under its name: Enter on an empty line at a series' end,
 	`# ` or the button starts one, and with `nest` they sit in one another as the tags do.
 -->
@@ -419,7 +436,7 @@
 		cursor: grab;
 	}
 
-	.paper :global(.outliner-line:has(.outliner-link)::before) {
+	.paper :global(.outliner-line[data-kind]::before) {
 		background: var(--text-muted);
 	}
 
@@ -433,7 +450,7 @@
 		cursor: grab;
 	}
 
-	.paper :global(.outliner-line:has(.outliner-link[data-related])::before) {
+	.paper :global(.outliner-line[data-related]::before) {
 		border-radius: 0;
 		background: none;
 		border-width: 0 0 1px 1px;
@@ -531,19 +548,33 @@
 		margin-block-start: 0;
 	}
 
-	.paper :global(.outliner-link) {
+	.paper :global(.outliner-line[data-kind] span) {
 		text-decoration: underline;
 		text-decoration-color: var(--border-strong);
 		text-underline-offset: 0.2em;
 	}
 
-	.paper :global(.outliner-heading .outliner-link) {
+	.paper :global(.outliner-heading[data-kind] span) {
 		text-decoration: none;
 	}
 
-	.paper :global(.outliner-link[data-kind='draft']) {
+	.paper :global(.outliner-line[data-kind='draft'] span) {
 		color: var(--text-muted);
 		text-decoration-style: dotted;
+	}
+
+	/* A title rubbed out shows, in its place, the one there was. */
+	.paper :global(.outliner-line[data-named]::after) {
+		content: attr(data-named);
+		inset-block-start: var(--space-1);
+		inset-inline: calc((var(--depth) + var(--level, 0)) * var(--step) + var(--mark-room)) 0;
+		width: auto;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		color: var(--text-muted);
+		cursor: text;
+		pointer-events: none;
 	}
 
 	.paper :global(.moving) {

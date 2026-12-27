@@ -2,8 +2,9 @@
 	import { untrack } from 'svelte';
 	import { browser } from '$app/environment';
 	import { Notice } from '$lib/components/ui';
-	import { editOver, fromNested, linkedLine, nestedRows, seriesChange, seriesParts, withDrafts, type SeriesPart } from '$lib/series-outliner/rows';
-	import { draftRef, sameRef, type OutlineCandidate, type OutlineLine, type SeriesOutline } from '$lib/tag-outline';
+	import { keepTitles, withKeptTitles } from '$lib/kept-titles';
+	import { editOver, fromNested, linkedLine, nestedRows, newTitles, seriesChange, seriesParts, titled, withDrafts, type SeriesPart } from '$lib/series-outliner/rows';
+	import { draftRef, sameRef, type NewTitle, type OutlineCandidate, type OutlineLine, type SeriesOutline } from '$lib/tag-outline';
 	import { sameTags, tagAncestors, tagChildren, tagEntry, tagKey, tagsOver, tagSummary, takeSteps, withStep, type NestedTag, type TagChange, type TagStep, type TagTree } from '$lib/tag-tree';
 	import SeriesDetails from './SeriesDetails.svelte';
 	import SeriesOutliner from './SeriesOutliner.svelte';
@@ -38,7 +39,7 @@
 	/** Which way this browser last looked at them. */
 	const VIEW = 'series-view';
 
-	let before = $state.raw<OutlineLine[]>(untrack(() => built));
+	let before = $state.raw<OutlineLine[]>(untrack(() => latest(built)));
 	let saved = $state.raw<TagTree>(untrack(() => builtTree));
 	const start = begin();
 	let rows = $state.raw<OutlineLine[]>(start.rows);
@@ -50,10 +51,14 @@
 	view = startView();
 	/** The document as this view opened with it, and the series it was drawn from. */
 	let opened = $state.raw(open());
-	let pool = $state.raw<OutlineCandidate[]>(untrack(() => links));
+	let pool = $state.raw<OutlineCandidate[]>(untrack(() => latest(links)));
 	let outliner = $state<SeriesOutliner>();
 	let failure = $state('');
 
+	/** With the titles posts were given here lately, until the site is built with them. */
+	function latest<T extends OutlineLine | OutlineCandidate>(rows: T[]): T[] {
+		return browser && !demo ? withKeptTitles(rows) : rows;
+	}
 	function begin(): { rows: OutlineLine[]; steps: TagStep[] } {
 		if (!browser || demo) return { rows: before, steps: [] };
 		try {
@@ -118,6 +123,13 @@
 		pool = [...made, ...pool.filter((one) => !made.some((draft) => draft.ref === one.ref))];
 		outliner?.link(made);
 	}
+	/** Posts and drafts saved under these titles. */
+	function renamed(titles: NewTitle[]) {
+		before = titled(before, titles);
+		pool = titled(pool, titles);
+		outliner?.saved(titles);
+		if (!demo) keepTitles(titles);
+	}
 
 	/** The tags as saved; what changed about them meanwhile stays to be saved. */
 	function settle(tree: TagTree, sent: TagStep[]) {
@@ -128,7 +140,7 @@
 	/** With only some of the series here: one there is already, named here, comes in with its lines and what is being written. */
 	function lines(tag: string): OutlineLine[] {
 		const held = every.find((one) => tagKey(one.tag) === tagKey(tag))?.lines;
-		return held ? [...held, ...(current && !held.some((line) => sameRef(line.ref) === sameRef(current.ref)) ? [linkedLine(current, 0)] : [])] : [];
+		return held ? [...latest(held), ...(current && !held.some((line) => sameRef(line.ref) === sameRef(current.ref)) ? [linkedLine(current, 0)] : [])] : [];
 	}
 
 	/* A series' description, subtags and the tag it is under. */
@@ -184,9 +196,11 @@
 		const sentTree = tree;
 		const sentSteps = steps;
 		const series = change?.series ?? [];
+		const titles = newTitles(sent);
 		if (demo) {
-			const made = series.flatMap((one) => one.entries).filter((entry) => !entry.ref).map(({ title }): OutlineCandidate => ({ ref: draftRef(`demo-${title.replace(/[^\w-]+/g, '-')}`), title, draft: true, kind: 'draft' }));
+			const made = series.flatMap((one) => one.entries).filter((entry) => !entry.ref).map(({ title }): OutlineCandidate => ({ ref: draftRef(`demo-${title.replace(/[^\w-]+/g, '-')}`), title, draft: true, kind: 'draft', named: title }));
 			before = withDrafts(sent, made);
+			renamed(titles);
 			settle(sentTree, sentSteps);
 			link(made);
 			onsaved?.(seriesParts(before).parts);
@@ -194,7 +208,7 @@
 		}
 		saving = true;
 		try {
-			const response = await fetch('/api/tags', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: JSON.stringify({ action: 'series', series, ...(change?.order && !part ? { order: change.order } : {}), ...(moved ? { steps: taken() } : {}) }) });
+			const response = await fetch('/api/tags', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: JSON.stringify({ action: 'series', series, ...(change?.order && !part ? { order: change.order } : {}), ...(moved ? { steps: taken() } : {}), ...(titles.length ? { titles } : {}) }) });
 			const answer = (await response.json().catch(() => ({}))) as { error?: string; made?: OutlineCandidate[]; tags?: { name: string; html: string; children: string[] }[] };
 			const made = answer.made ?? [];
 			if (response.ok) {
@@ -205,6 +219,7 @@
 					store(`outline-saved:${key}`, { lines: parts.find((part) => part.tag.toLowerCase() === key)?.lines ?? [], at: Date.now() });
 				}
 				before = withDrafts(sent, made);
+				renamed(titles);
 				settle(sentTree, sentSteps);
 				for (const { name, html, children } of answer.tags ?? []) store(`tag-saved:${tagKey(name)}`, { name, html, children, at: Date.now() });
 			}

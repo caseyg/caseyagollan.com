@@ -56,9 +56,9 @@ describe('content repository drafts', () => {
 		expect(result.error).toBeUndefined();
 		expect(result.drafts).toEqual([
 			// The permalink's day is the post's local date, not the filename's.
-			{ path: '/2026/11/25/changelog/', folder: 'articles', title: 'Changelog', date: '2026-11-25T23:00:00-05:00', pull: { number: 21, title: 'Pull 21' } },
-			{ path: '/2026/11/25/status/', folder: 'notes', title: 'A note kept back', date: '2026-11-25T23:00:00-05:00' },
-			{ path: '/2025/09/07/testing/', folder: 'articles', title: 'Testing iA Writer', date: '2025-09-07T14:09:09.524Z' }
+			{ path: '/2026/11/25/changelog/', folder: 'articles', file: 'articles/2026-11-26-changelog.md', title: 'Changelog', name: 'Changelog', date: '2026-11-25T23:00:00-05:00', pull: { number: 21, title: 'Pull 21' } },
+			{ path: '/2026/11/25/status/', folder: 'notes', file: 'notes/2026-11-01-status.md', title: 'A note kept back', date: '2026-11-25T23:00:00-05:00' },
+			{ path: '/2025/09/07/testing/', folder: 'articles', file: 'articles/2025-09-07-testing.md', title: 'Testing iA Writer', name: 'Testing iA Writer', date: '2025-09-07T14:09:09.524Z' }
 		]);
 		expect(requests.every(request => request.method === 'GET' || request.url.endsWith('/graphql'))).toBe(true);
 		expect(requests.some(request => request.url.includes('/search/'))).toBe(false);

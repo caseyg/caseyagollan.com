@@ -12,6 +12,10 @@ export interface ContentDraft {
 	/** The content folder, such as articles. */
 	folder: string;
 	title: string;
+	/** The title it was given, whole; none when `title` only says what is in it. */
+	name?: string;
+	/** Its file in the content repository. */
+	file: string;
 	/** The post's date, as written in its frontmatter. */
 	date: string;
 	/** Set when the draft is on an open pull request's branch rather than the published branch. */
@@ -47,7 +51,8 @@ function draftFrom(file: { path: string; content: string }, pull?: ContentDraft[
 	const text = [properties.name?.[0], typeof content === 'string' ? content : undefined, doc.body, properties['bookmark-of']?.[0], properties['in-reply-to']?.[0], properties['like-of']?.[0], properties['repost-of']?.[0]]
 		.map(value => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '').find(Boolean) ?? slug;
 	return {
-		path: `/${day.replaceAll('-', '/')}/${encodeURIComponent(slug)}/`, folder,
+		path: `/${day.replaceAll('-', '/')}/${encodeURIComponent(slug)}/`, folder, file: file.path,
+		...(typeof properties.name?.[0] === 'string' && properties.name[0].trim() ? { name: properties.name[0].replace(/\s+/g, ' ').trim() } : {}),
 		title: text.length > 80 ? `${text.slice(0, 79)}…` : text, date: published || fileDate, ...(pull ? { pull } : {}),
 		...withTags((properties.category ?? []).filter((tag): tag is string => typeof tag === 'string'))
 	};
