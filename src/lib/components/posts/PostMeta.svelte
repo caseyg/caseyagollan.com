@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Chip } from '$lib/components/ui';
 	import AiLabel from './AiLabel.svelte';
-	import { aboutHref } from '$lib/slop';
+	import { aboutHref, subjectShort } from '$lib/slop';
 	import PostInteractions from './PostInteractions.svelte';
 	import { POST_TYPE_EMOJI, POST_TYPE_PLURALS } from '$lib/posts-types';
 	import { formatRelativeDate, formatAbsoluteDate } from '$lib/utils/formatDate';
@@ -97,7 +97,7 @@
 			<Chip href="/tags/{cat.toLowerCase()}/" active={cat.toLowerCase() === activeTag?.toLowerCase()}>#<span class="p-category">{cat}</span></Chip>
 		{/each}
 		{#each about as subject (subject)}
-			<Chip href={aboutHref(subject)} variant="soft">{subject}</Chip>
+			<Chip href={aboutHref(subject)} variant="soft" title={subject}>{subjectShort(subject)}</Chip>
 		{/each}
 		{#if ai}<span class="ai"><AiLabel statement={ai} look="beside" link /></span>{/if}
 	</div>
