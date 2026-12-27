@@ -8,6 +8,8 @@ export interface MediaItem {
 	/** The picture's size in pixels, when it is known. */
 	width?: number;
 	height?: number;
+	/** A video's Timelens files, by the name they share, found when the site is built. */
+	timeline?: string;
 }
 
 export interface Post {
@@ -39,8 +41,8 @@ export interface Post {
 	properties?: Record<string, unknown[]>;
 	/** The statement the post's AI label is read from, worked out ahead where a list carries only the start of the post (`postAiStatement`). */
 	aiStatement?: string;
-	/** Sizes in pixels of the post’s pictures and videos, by address, measured when the site is built: an article’s main image, and those in its words. */
-	imageSizes?: Record<string, { width: number; height: number }>;
+	/** Sizes in pixels of the post’s pictures and videos, by address, measured when the site is built: an article’s main image, and those in its words. A video's `timeline` names its Timelens files. */
+	imageSizes?: Record<string, { width?: number; height?: number; timeline?: string }>;
 	/** A collection's small pictures of the site's own posts in it, by their address, found when the site is built. */
 	childPictures?: Record<string, string>;
 	/** Its likes, reposts and replies when the site was built, drawn until the browser has asked for today's. */

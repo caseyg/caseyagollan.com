@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { mermaidBlocks } from './mermaidBlocks';
 	import { subscribeEmbeds } from './subscribeEmbeds';
+	import { timelines } from './timelines';
 
 	interface Props {
 		/** Extra classes, e.g. microformats such as `e-content`. */
@@ -12,8 +13,8 @@
 	let { class: className = '', children }: Props = $props();
 </script>
 
-<!-- Mermaid code blocks are drawn as diagrams, and subscribe lines become the signup form, once the page is up. -->
-<div class="prose {className}" {@attach mermaidBlocks} {@attach subscribeEmbeds}>
+<!-- Mermaid code blocks are drawn as diagrams, subscribe lines become the signup form, and videos get their timelines, once the page is up. -->
+<div class="prose {className}" {@attach mermaidBlocks} {@attach subscribeEmbeds} {@attach timelines}>
 	{@render children()}
 </div>
 
@@ -169,6 +170,19 @@
 		display: block;
 		width: 100%;
 		background: var(--surface-sunken);
+	}
+
+	/* Its timeline sits right under it, and takes over the space after it. */
+	.prose :global(video:has(+ .timelens-room)) {
+		margin-bottom: 0;
+	}
+
+	.prose :global(.timelens-room) {
+		margin-bottom: 1em;
+	}
+
+	.prose :global(figure .timelens-room) {
+		margin-bottom: 0;
 	}
 
 	.prose :global(figcaption) {

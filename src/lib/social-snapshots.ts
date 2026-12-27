@@ -2,7 +2,7 @@ import { renderSocialCardHeader, renderSocialCardFooter, type SocialCardSource }
 import { sanitizePublishingHtml } from './utils/sanitizeHtml';
 
 /** A saved link card: an article's title, description and (saved) image. */
-export interface LinkPreview { url: string; title: string; description: string; site?: string; image?: string; /** The image's size in pixels, measured when the site is built. */ imageSize?: { width: number; height: number } }
+export interface LinkPreview { url: string; title: string; description: string; site?: string; image?: string; /** The image's size in pixels, measured when the site is built. */ imageSize?: { width?: number; height?: number } }
 
 export interface SocialSnapshot {
  version: 1;
@@ -18,7 +18,7 @@ export interface SocialSnapshot {
  warning?: string;
  preview?: LinkPreview;
  /** A saved MP4, its saved poster frame, or both. A poster alone (the video was too large to save) links to the original. */
- video?: { src?: string; poster?: string; alt: string; presentation?: 'gif'; /** Its size in pixels, measured when the site is built, as a picture's is. */ width?: number; height?: number };
+ video?: { src?: string; poster?: string; alt: string; presentation?: 'gif'; /** Its size in pixels, measured when the site is built, as a picture's is. */ width?: number; height?: number; /** Names its Timelens files, found when the site is built. */ timeline?: string };
  images: { src: string; alt: string; width?: number; height?: number }[];
  quote?: SocialSnapshot;
  /** The address of a quoted post whose author asks that it not be shown outside its network: nothing of it is read or saved, only where it is. */
@@ -98,7 +98,7 @@ function snapshotBody(s: SocialSnapshot): string {
 function renderVideo(s: SocialSnapshot): string {
  const v = s.video!;
  const poster = v.poster ? ` poster="${escape(v.poster)}"` : '';
- if (v.src) return `<video class="social-attachment social-video" src="${escape(v.src)}"${poster}${sized(v)} aria-label="${escape(v.alt)}" controls playsinline preload="metadata"${v.presentation === 'gif' ? ' autoplay loop muted' : ''}></video>`;
+ if (v.src) return `<video class="social-attachment social-video" src="${escape(v.src)}"${poster}${sized(v)} aria-label="${escape(v.alt)}" controls playsinline preload="metadata"${v.presentation === 'gif' ? ' autoplay loop muted' : ''}></video>${v.timeline ? `<span class="timelens-room" data-timelens="${escape(v.timeline)}"></span>` : ''}`;
  const where = s.platform === 'bluesky' ? 'Bluesky' : 'Mastodon';
  return `<a class="social-video social-video-link" href="${escape(s.sourceUrl ?? s.url)}"><img class="social-attachment" src="${escape(v.poster!)}" alt="${escape(v.alt)}"${sized(v)} loading="lazy"><span class="social-video-play">▶ Watch on ${where}</span></a>`;
 }

@@ -520,6 +520,16 @@ ai a:any-link {
 }
 
 /*
+ * Room kept right after a video for its Timelens timeline, which `ui/timelines.ts` draws in it, so
+ * nothing moves when it arrives. The build leaves it only for a video that has one.
+ */
+.timelens-room {
+	display: block;
+	height: 2.5rem;
+	margin-top: var(--space-1);
+}
+
+/*
  * Room kept for something only the signed-in owner gets, such as an edit link, which is added once the
  * session is confirmed. `firstPaint` marks a browser the owner signed in on; everyone else has none of it.
  */

@@ -14,6 +14,8 @@ jobs:
   sync:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.content.outputs.changed }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,4 +38,35 @@ jobs:
           test "$(git -C content rev-parse HEAD)" = "$CONTENT_SHA"
           test "$(git rev-parse :content)" = "$CONTENT_SHA"
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "content: publish ${CONTENT_SHA}"
+          git push origin HEAD:main
+  # Timelines for the videos in new posts (utils/build-timelens.ts). After the sync, and apart from it,
+  # so a slow or broken video never holds a post up; the timeline follows in a build of its own.
+  timelens:
+    needs: sync
+    if: needs.sync.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          submodules: recursive
+          token: ${{ secrets.CONTENT_SYNC_TOKEN || github.token }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.2.17'
+      - name: Install ffmpeg if a video needs it
+        id: missing
+        run: |
+          if bun utils/build-timelens.ts --check; then exit 0; fi
+          echo "found=true" >> "$GITHUB_OUTPUT"
+          command -v ffmpeg || { sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg; }
+      - name: Make and save the missing timelines
+        if: steps.missing.outputs.found == 'true'
+        run: |
+          bun utils/build-timelens.ts
+          git add static/timelens src/lib/data/timelens.json
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Add timelines for new videos'
+          git pull --rebase
           git push origin HEAD:main
