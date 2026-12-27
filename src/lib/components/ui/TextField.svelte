@@ -17,10 +17,12 @@
 		selectOnFocus?: boolean;
 		/** No box and no visible label, the text set against the end: a value typed into a `Row`, which names it. */
 		bare?: boolean;
+		/** Fills the box as a diff does: its value is new, or replaces another. */
+		change?: 'added' | 'changed';
 		[key: string]: unknown;
 	}
 
-	let { label, value = $bindable(''), hint, hideLabel = false, multiline = false, mono = false, selectOnFocus = false, bare = false, ...rest }: Props = $props();
+	let { label, value = $bindable(''), hint, hideLabel = false, multiline = false, mono = false, selectOnFocus = false, bare = false, change, ...rest }: Props = $props();
 
 	function onfocus(event: FocusEvent) {
 		(rest.onfocus as ((event: FocusEvent) => void) | undefined)?.(event);
@@ -41,7 +43,7 @@
 	}
 </script>
 
-<Field class="text-field {bare ? 'text-field--bare' : ''}">
+<Field class="text-field {bare ? 'text-field--bare' : ''} {change ? `text-field--${change}` : ''}">
 	<FieldLabel class={hideLabel || bare ? 'visually-hidden' : 'text-field-label'}>{label}</FieldLabel>
 	{#if multiline}
 		<Textarea class="text-field-control {mono ? 'mono' : ''}" bind:value autoResize {...rest} {onfocus} />
@@ -96,6 +98,15 @@
 	:global(.text-field-control.mono) {
 		font-family: var(--font-mono);
 		font-size: 0.9em;
+	}
+
+	:global(.text-field--added .text-field-control) {
+		background: var(--diff-added);
+	}
+
+	:global(.text-field--changed .text-field-control) {
+		background: var(--diff-changed);
+		color: var(--diff-changed-ink);
 	}
 
 	:global(.text-field--bare) {

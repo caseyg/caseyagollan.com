@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { SvelteSet } from 'svelte/reactivity';
-	import { cleanMember, dismissSuggestion, joinIdentities, mergeMembers, personIndex, removeMember, removePerson, renamePerson, suggestMerges, type Identity, type PeopleMap, type Suggestion, type SuggestionReason } from '$lib/people';
+	import { acceptSuggestion, cleanMember, dismissSuggestion, joinIdentities, mergeMembers, personIndex, removeMember, removePerson, renamePerson, suggestionDiff, suggestMerges, type Identity, type PeopleMap, type Suggestion, type SuggestionReason } from '$lib/people';
+	import BetweenAction from '../ui/BetweenAction.svelte';
 	import Button from '../ui/Button.svelte';
 	import Checkbox from '../ui/Checkbox.svelte';
 	import Count from '../ui/Count.svelte';
@@ -29,15 +30,26 @@
 	const index = $derived(personIndex(value));
 	const card = (id: string): CardMember => ({ id, label: known.get(id)?.label ?? id, count: known.get(id)?.count, href: known.get(id)?.href });
 
-	/* Suggested merges. A name typed over a suggestion, and members left out of it, are kept by its key until it is merged or turned down. */
+	/* Suggested merges, each shown as a diff against the people as grouped. A name typed over a suggestion, and members taken off it, are kept by its key until it is accepted or turned down. */
 	const suggestions = $derived(suggestMerges(everyone, value));
 	let allSuggestions = $state(false);
 	let names = $state<Record<string, string>>({});
 	let left = $state<Record<string, string[]>>({});
-	const membersOf = (suggestion: Suggestion) => suggestion.members.filter((member) => !left[suggestion.key]?.includes(member));
+	const shown = $derived(allSuggestions ? suggestions : suggestions.slice(0, SHOWN));
+	const edits = ({ key }: Suggestion) => ({ name: names[key], out: left[key] });
 
-	function merge(suggestion: Suggestion) {
-		value = mergeMembers(value, membersOf(suggestion), names[suggestion.key] ?? suggestion.name, suggestion.person);
+	/** Accepts one or many as a single change, so they are saved together. */
+	function accept(accepted: Suggestion[]) {
+		value = accepted.reduce((map, suggestion) => acceptSuggestion(map, suggestion, edits(suggestion)), value);
+		for (const { key } of accepted) {
+			delete names[key];
+			delete left[key];
+		}
+	}
+
+	function toggle({ key }: Suggestion, id: string) {
+		const out = left[key] ?? [];
+		left[key] = out.includes(id) ? out.filter((member) => member !== id) : [...out, id];
 	}
 
 	/* People, most posts first, as they stood when the page opened: a card stays put while it is renamed. */
@@ -76,7 +88,8 @@
 
 <!--
 	Groups the accounts and sites the posts answer into people. A field at the top takes any handle
-	or address and starts a person with it. Likely merges come next, each one press; then the people as grouped, renamed and added to in place; then everyone else, to find
+	or address and starts a person with it. Likely merges come next, each drawn
+	as a diff of what accepting it does, with a way between them to accept all those above at once; then the people as grouped, renamed and added to in place; then everyone else, to find
 	and group by hand. It changes `value` only: the page around it saves.
 -->
 <div class="people-editor">
@@ -84,19 +97,25 @@
 	{#if suggestions.length}
 		<section aria-labelledby="people-suggested">
 			<Heading id="people-suggested" size="section">Suggested <Count value={suggestions.length} /></Heading>
-			<div class="cards">
-				{#each allSuggestions ? suggestions : suggestions.slice(0, SHOWN) as suggestion (suggestion.key)}
+			<div class="cards suggested">
+				{#each shown as suggestion, at (suggestion.key)}
+					{@const diff = suggestionDiff(value, suggestion, edits(suggestion))}
+					<!-- An addition can be left out while the suggestion still has something to do: one more account for a person, two for a new one. -->
+					{@const enough = diff.members.filter(({ change }) => change === 'added').length > (suggestion.person ? 1 : 2)}
 					<PersonCard
-						bind:name={() => names[suggestion.key] ?? suggestion.name, (name) => (names[suggestion.key] = name)}
-						members={membersOf(suggestion).map(card)}
-						onremove={membersOf(suggestion).length > 2 ? (id) => (left[suggestion.key] = [...(left[suggestion.key] ?? []), id]) : undefined}
+						was={diff.was}
+						nameChange={diff.nameChange}
+						bind:name={() => diff.name, (name) => (names[suggestion.key] = name)}
+						members={diff.members.map(({ id, change }) => ({ ...card(id), change, fixed: change === 'added' && !enough }))}
+						onremove={(id) => toggle(suggestion, id)}
 						note={suggestion.reasons.map((reason) => SHARED[reason]).join(', ')}
 					>
 						{#snippet actions()}
 							<Button variant="icon" size="sm" icon="close" label="Not the same person" onclick={() => (value = dismissSuggestion(value, suggestion.key))} />
-							<Button size="sm" onclick={() => merge(suggestion)}>Merge</Button>
+							<Button size="sm" onclick={() => accept([suggestion])}>Accept</Button>
 						{/snippet}
 					</PersonCard>
+					<BetweenAction onclick={() => accept(shown.slice(0, at + 1))}>Accept all suggestions above</BetweenAction>
 				{/each}
 			</div>
 			{#if suggestions.length > SHOWN}
@@ -166,6 +185,15 @@
 		display: grid;
 		gap: var(--space-2);
 		width: 100%;
+	}
+
+	/* The room between suggestions is `BetweenAction`'s; the cards it would accept are outlined while it shows. */
+	.suggested {
+		gap: 0;
+	}
+
+	.suggested > :global(.person-card:has(~ .between:is(:hover, :focus-within))) {
+		border-color: var(--text-primary);
 	}
 
 	.find {

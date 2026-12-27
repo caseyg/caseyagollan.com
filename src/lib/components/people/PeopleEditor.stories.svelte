@@ -9,6 +9,7 @@
 	const accounts = identities(sampleStats());
 	let fresh = $state<PeopleMap>({ people: [] });
 	let grouped = $state<PeopleMap>(samplePeople());
+	let partly = $state<PeopleMap>({ people: [{ id: 'ada-okafor', name: 'Ada Okafor', members: ['@ada@example.social', 'okafor.example'] }] });
 	let offering = $state<PeopleMap>(samplePeople());
 	let narrow = $state<PeopleMap>(samplePeople());
 	let named = $state<PeopleMap>({ people: [] });
@@ -18,8 +19,10 @@
 
 <!-- Nothing grouped yet: the likely merges lead, then every account and site. -->
 <Story name="Suggestions" asChild><PeopleEditor identities={accounts} bind:value={fresh} /></Story>
-<!-- One person grouped; a suggestion offers to add to them only when it touches them. -->
+<!-- One person grouped. -->
 <Story name="With people" asChild><PeopleEditor identities={accounts} bind:value={grouped} /></Story>
+<!-- A person who has some of the accounts already: those stay plain, the new ones are green. Take one of theirs off and it turns red; type another name and it turns yellow. Pointing between two suggestions offers to accept all those above. -->
+<Story name="Adding to a person" asChild><PeopleEditor identities={accounts} bind:value={partly} /></Story>
 <!-- The fields also offer who the owner follows and the sites the posts link to: type "mika" or "paper" at the top. -->
 <Story name="With follows and linked sites" asChild><PeopleEditor identities={accounts} more={sampleMore()} bind:value={offering} /></Story>
 <!-- A site an account names in its own profile is suggested for it: "In their profile". -->

@@ -217,6 +217,11 @@
 	/* Charts: the white ink for what is Casey's own, a dark one for what is set apart, such as other people's posts. */
 	--chart-ink: var(--text-primary);
 	--chart-aside: rgb(0 0 0 / 0.28);
+	/* Diffs: what accepting a proposed change adds, changes and removes. White ink reads on green and red, dark on yellow. */
+	--diff-added: #14693a;
+	--diff-changed: #ffd84d;
+	--diff-changed-ink: #111;
+	--diff-removed: #a3231c;
 
 	/* Type */
 	--font-sans: ff-dagny-web-pro, 'Dagny Fallback', system-ui, -apple-system, sans-serif;
