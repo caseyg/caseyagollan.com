@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { mediaHref } from '../src/lib/media-gallery';
+import { addItems, mediaHref, morePath } from '../src/lib/media-gallery';
 import type { Post } from '../src/lib/posts-types';
 import { mediaGalleries } from '../src/lib/server/media-gallery';
 import type { SocialSnapshot } from '../src/lib/social-snapshots';
@@ -49,4 +49,11 @@ test('videos are those attached, in the words, saved with a liked post, and YouT
 test('each page of a gallery has one address', () => {
 	expect(mediaHref('images')).toBe('/posts/images');
 	expect(mediaHref('videos', true, 3)).toBe('/posts/videos?by=casey&page=3');
+});
+
+test('more is added at the end, without a tile the gallery already has', () => {
+	const item = (n: number) => ({ src: `https://f.test/${n}.jpg`, href: `/2026/01/02/p${n}/`, date: '2026-01-02' });
+	expect(addItems([item(1), item(2)], [item(2), item(3)])).toEqual([item(1), item(2), item(3)]);
+	expect(morePath('images', true, 2)).toBe('/posts/images/page.json?by=casey&page=2');
+	expect(morePath('videos', false, 2, 5)).toBe('/posts/videos/page.json?page=2&to=5');
 });

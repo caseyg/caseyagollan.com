@@ -28,30 +28,30 @@
 		// Browsers with native masonry lay the items out themselves.
 		if (CSS.supports('grid-template-rows', 'masonry')) return;
 
-		const gap = () => parseFloat(getComputedStyle(grid).columnGap) || 0;
-		const place = (cell: HTMLElement) => {
-			const content = cell.firstElementChild as HTMLElement | null;
-			if (!content) return;
-			const span = Math.max(1, Math.ceil((content.getBoundingClientRect().height + gap()) / TRACK));
-			cell.style.gridRowEnd = `span ${span}`;
+		/** Every height is read before any is written: a read after a write lays the whole wall out again. */
+		const place = (contents: Element[]) => {
+			const gap = parseFloat(getComputedStyle(grid).columnGap) || 0;
+			const heights = contents.map((content) => content.getBoundingClientRect().height);
+			contents.forEach((content, i) => {
+				(content.parentElement as HTMLElement).style.gridRowEnd = `span ${Math.max(1, Math.ceil((heights[i] + gap) / TRACK))}`;
+			});
 		};
 
 		// Each item's content is measured as it loads or resizes, so the columns stay packed.
-		const observer = new ResizeObserver((entries) => {
-			for (const entry of entries) place((entry.target as HTMLElement).parentElement as HTMLElement);
-		});
-		const observe = () => {
-			for (const cell of grid.children) {
-				const content = cell.firstElementChild;
-				if (content) observer.observe(content);
-				place(cell as HTMLElement);
-			}
+		const observer = new ResizeObserver((entries) => place(entries.map((entry) => entry.target).filter((content) => content.isConnected)));
+		const observe = (cells: Iterable<Node>) => {
+			const contents = [...cells].flatMap((cell) => (cell instanceof HTMLElement && cell.isConnected && cell.firstElementChild ? [cell.firstElementChild] : []));
+			for (const content of contents) observer.observe(content);
+			place(contents);
 		};
-		observe();
+		observe(grid.children);
 		ready = true;
 
-		// New items (a longer list, a filter change) are observed too.
-		const mutations = new MutationObserver(observe);
+		// New items (a longer list, a filter change) are observed too; those already placed are left be.
+		const mutations = new MutationObserver((records) => {
+			for (const record of records) for (const node of record.removedNodes) if (node instanceof HTMLElement && !node.isConnected && node.firstElementChild) observer.unobserve(node.firstElementChild);
+			observe(records.flatMap((record) => [...record.addedNodes]));
+		});
 		mutations.observe(grid, { childList: true });
 
 		return () => {

@@ -45,6 +45,7 @@ export { default as CompareBars } from './CompareBars.svelte';
 export { default as WordCloud } from './WordCloud.svelte';
 export { default as StatTable } from './StatTable.svelte';
 export { default as TimeStrip } from './TimeStrip.svelte';
+export { default as InfiniteScroll } from './InfiniteScroll.svelte';
 export { default as Popover } from './Popover.svelte';
 export { default as ProgressBar } from './ProgressBar.svelte';
 export { default as ProgressDots } from './ProgressDots.svelte';
