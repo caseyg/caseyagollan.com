@@ -25,11 +25,15 @@
 		name?: (key: string) => string | undefined;
 		/** A move was dropped: the whole new order, and the key that moved. */
 		onorder?: (order: string[], key: string, details: SortableListChange) => void;
+		/** An item was dropped onto another, not between two: the order stays. Leave out for a list that is only sorted. */
+		oncombine?: (key: string, onto: string) => void;
+		/** Whether an item can be dropped onto another; headings never can. */
+		combinable?: (key: string, onto: string) => boolean;
 		/** What an item shows beside its handle. */
 		item: Snippet<[key: string]>;
 	}
 
-	let { order, label, locked: held = [], headings = [], name, onorder, item }: Props = $props();
+	let { order, label, locked: held = [], headings = [], name, onorder, oncombine, combinable, item }: Props = $props();
 
 	const id = $props.id();
 	const locked = $derived([...held, ...headings]);
@@ -41,7 +45,9 @@
 		onOrderChange: (next: string[], details: SortableListChange) => {
 			const moved = movedKey(order, next, locked);
 			if (moved) onorder?.(next, moved, details);
-		}
+		},
+		onCombine: oncombine,
+		canCombine: (key: string, onto: string) => !headings.includes(onto) && (combinable?.(key, onto) ?? true)
 	}));
 	setContext(sortableList, handle);
 	const root = usePart(handle, 'root');
@@ -84,7 +90,7 @@
 
 <!--
 	A list put in order by hand: each item has a grip that drags it, or picks it up with Space for the
-	arrows to move. The item itself keeps its own links and buttons. Storybook `Primitives/SortableList`.
+	arrows to move. With `oncombine`, an item can also be dropped onto another. The item itself keeps its own links and buttons. Storybook `Primitives/SortableList`.
 -->
 {#if root.present}
 	<Part tag="ul" part={root} props={{ class: 'sortable-list', 'aria-label': label, children: items }} />
@@ -139,6 +145,11 @@
 		opacity: 0.5;
 	}
 
+	:global(.sortable-list-item[data-onto]) {
+		background: var(--accent);
+		color: var(--text-primary);
+	}
+
 	:global(.sortable-list-item[data-dragging]),
 	:global(.sortable-list-item[data-dragging] .sortable-list-handle) {
 		cursor: grabbing;
@@ -148,5 +159,10 @@
 		background: var(--bg-primary);
 		box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 0.3);
 		opacity: 1;
+	}
+
+	/* Hangs below the item it would drop onto, so both can be read. */
+	:global([data-drag-preview][data-onto].sortable-list-item) {
+		transform: translate(var(--space-5), 80%);
 	}
 </style>
