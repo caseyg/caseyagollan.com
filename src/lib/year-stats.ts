@@ -1,4 +1,4 @@
-// The year layers of /posts/stats/: one year of Casey's own posts read several ways (its days, its
+// The year layers of /posts/data/: one year of Casey's own posts read several ways (its days, its
 // hours, how long the posts ran, against the year before, its words, its biggest day, its pictures).
 // Pure and client-safe, worked out from the same small entries as the rest of the page.
 
@@ -38,16 +38,21 @@ export interface CompareRow {
 }
 
 export interface YearStats {
+	/** The last year read; the only one, unless a span of years is. */
 	year: number;
+	/** The first year read. */
+	from: number;
+	/** What is read, in words: "2018", "2012–2014". */
+	label: string;
 	/** Whether the year is still going: the figures run to today. */
 	partial: boolean;
 	days: { rows: GridRow[]; figures: StatRow[] };
 	hours: { rows: GridRow[]; ticks: { at: number; label: string }[]; figures: StatRow[] };
 	lengths: { buckets: ChartBucket[]; figures: StatRow[] };
 	/** Against the year before, over the same stretch: undefined for the first year. */
-	compare?: { then: number; through?: string; rows: CompareRow[] };
+	compare?: { then: string; through?: string; rows: CompareRow[] };
 	/** Where the year's posts were first posted: this site, or a network they were brought back from. */
-	from: { label: string; value: number }[];
+	first: { label: string; value: number }[];
 	/** Whose words the year's are, where an AI wrote any: Casey's and an AI's. */
 	whose?: StatRow[];
 	words?: YearWords;
@@ -145,10 +150,19 @@ export function yearInAddress(href: string, years: number[]): number | undefined
 	return named && /^\d{4}$/.test(named) && years.includes(+named) ? +named : undefined;
 }
 
+/** The years an address names: one (`?year=2018`) or a span (`?year=2012-2014`), each end a year with posts. */
+export function spanInAddress(href: string, years: number[]): [number, number] | undefined {
+	const named = new URL(href).searchParams.get('year') ?? '';
+	const ends = /^(\d{4})(?:-(\d{4}))?$/.exec(named);
+	if (!ends) return undefined;
+	const [first, last] = [+ends[1], +(ends[2] ?? ends[1])];
+	return first <= last && years.includes(first) && years.includes(last) ? [first, last] : undefined;
+}
+
 /** The address with a year picked. Every year is named, the newest too, so a link copied this year still opens this year next year. */
-export function yearAddress(href: string, year: number): string {
+export function yearAddress(href: string, year: number, first?: number): string {
 	const address = new URL(href);
-	address.searchParams.set('year', String(year));
+	address.searchParams.set('year', first !== undefined && first < year ? `${first}-${year}` : String(year));
 	return address.href;
 }
 
@@ -184,17 +198,76 @@ const SITES = 10;
 const BIGGEST = 10;
 
 export function yearStats(data: StatsData, year: number, now: Date = new Date()): YearStats {
+	return spanStats(data, year, year, now);
+}
+
+/** The words of several years as one: counts added up, lists joined newest first. What can't be added truthfully (different words, words used once, each month's word) is left out. */
+export function wordsOfYears(all: YearWords[]): YearWords | undefined {
+	if (all.length < 2) return all[0];
+	const add = (lists: [string, number][][], most: number): [string, number][] => {
+		const sums = new Map<string, number>();
+		for (const list of lists) for (const [text, count] of list) sums.set(text, (sums.get(text) ?? 0) + count);
+		return [...sums].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, most);
+	};
+	const most = <T>(pick: (words: YearWords) => T[]) => Math.max(...all.map((words) => pick(words).length));
+	const newest = [...all].reverse();
+	const some = (pick: (words: YearWords) => string[]) => [...new Set(newest.flatMap(pick))].slice(0, most(pick));
+	const sum = (pick: (words: YearWords) => number) => all.reduce((total, words) => total + pick(words), 0);
+	return {
+		top: add(all.map((words) => words.top), most((words) => words.top)),
+		fresh: some((words) => words.fresh),
+		months: [],
+		distinct: 0,
+		once: 0,
+		onceSome: [],
+		emoji: add(all.map((words) => words.emoji), most((words) => words.emoji)),
+		asked: sum((words) => words.asked),
+		questions: newest.flatMap((words) => words.questions),
+		asides: sum((words) => words.asides),
+		doubled: sum((words) => words.doubled),
+		stretched: [sum((words) => words.stretched[0]), some((words) => words.stretched[1])],
+		shouted: [sum((words) => words.shouted[0]), some((words) => words.shouted[1])],
+		seen: add(all.map((words) => words.seen), most((words) => words.seen))
+	};
+}
+
+/**
+ * The same readings over a span of years, `first` to `year`, as one: its days fall on one calendar
+ * (every March 3 together), and it is set against the span of the same length before it.
+ */
+export function spanStats(data: StatsData, first: number, year: number, now: Date = new Date()): YearStats {
 	const today = iso(utc(now.getFullYear(), now.getMonth(), now.getDate()));
+	const several = first < year;
+	const label = several ? `${first}–${year}` : String(year);
 	const partial = +today.slice(0, 4) === year;
 	const end = partial ? today : `${year}-12-31`;
-	const inYear = (entry: StatEntry, y: number, through: string) => entry.d.slice(0, 4) === String(y) && entry.d.slice(5) <= through.slice(5);
+	const start = `${first}-01-01`;
+	/** In the years `a` to `b`, the last of them only as far into it as `through` is into its year. */
+	const inSpan = (entry: StatEntry, a: number, b: number, through: string) => {
+		const y = +entry.d.slice(0, 4);
+		return y >= a && y <= b && (y < b || entry.d.slice(5) <= through.slice(5));
+	};
+	const inYear = (entry: StatEntry, y: number, through: string) => inSpan(entry, y - (year - first), y, through);
 	const own = data.entries.filter((entry) => isOwn(entry) && inYear(entry, year, end)).sort((a, b) => a.d.localeCompare(b.d));
 	const byDay = new Map<string, StatEntry[]>();
 	for (const entry of own) byDay.set(entry.d, [...(byDay.get(entry.d) ?? []), entry]);
 
 	// The days: a row per month, a square per day, and the longest run and the longest break.
-	const yearWords = data.words?.[String(year)];
-	const days: GridRow[] = MONTHS.map((month, index) => ({
+	const yearWords = wordsOfYears(Array.from({ length: year - first + 1 }, (_, at) => data.words?.[String(first + at)]).filter((words) => words !== undefined));
+	const byDate = new Map<string, StatEntry[]>();
+	if (several) for (const entry of own) byDate.set(entry.d.slice(5), [...(byDate.get(entry.d.slice(5)) ?? []), entry]);
+	const days: GridRow[] = several
+		? MONTHS.map((month, index) => ({
+				label: month.slice(0, 3),
+				// A leap year's calendar, so that every February 29 has its square.
+				cells: Array.from({ length: 31 }, (_, at) => {
+					const date = utc(2024, index, at + 1);
+					if (date.getUTCMonth() !== index) return undefined;
+					const posts = byDate.get(iso(date).slice(5)) ?? [];
+					return { value: posts.length, label: `${month} ${at + 1}, ${label}`, ...(posts.length ? { tip: bucketTip(posts) } : {}) };
+				})
+			}))
+		: MONTHS.map((month, index) => ({
 		label: month.slice(0, 3),
 		...(yearWords?.months[index] ? { note: yearWords.months[index]! } : {}),
 		cells: Array.from({ length: 31 }, (_, at) => {
@@ -209,10 +282,10 @@ export function yearStats(data: StatsData, year: number, now: Date = new Date())
 	let run = { length: 0, from: '', to: '' };
 	let gap = { length: 0, from: '', to: '' };
 	let current = { length: 0, from: '' };
-	const dayCount = Math.round((Date.parse(end) - Date.parse(`${year}-01-01`)) / DAY) + 1;
-	let since = `${year}-01-01`;
+	const dayCount = Math.round((Date.parse(end) - Date.parse(start)) / DAY) + 1;
+	let since = start;
 	for (let at = 0; at < dayCount; at++) {
-		const day = iso(new Date(Date.parse(`${year}-01-01`) + at * DAY));
+		const day = iso(new Date(Date.parse(start) + at * DAY));
 		if (byDay.has(day)) {
 			current = current.length ? { length: current.length + 1, from: current.from } : { length: 1, from: day };
 			if (current.length > run.length) run = { length: current.length, from: current.from, to: day };
@@ -223,7 +296,8 @@ export function yearStats(data: StatsData, year: number, now: Date = new Date())
 			if (length > gap.length) gap = { length, from: since, to: day };
 		}
 	}
-	const stretch = ({ from, to }: { from: string; to: string }) => (from === to ? shortDay(from) : `${shortDay(from)} – ${shortDay(to)}`);
+	const dated = (day: string) => (several ? `${shortDay(day)}, ${day.slice(0, 4)}` : shortDay(day));
+	const stretch = ({ from, to }: { from: string; to: string }) => (from === to ? dated(from) : `${dated(from)} – ${dated(to)}`);
 	const dayFigures: StatRow[] = [
 		{ label: 'Days with a post', values: [`${number(posted.length)} of ${number(dayCount)}`] },
 		...(run.length ? [{ label: 'Longest run', values: [plural(run.length, 'day')] }, { label: stretch(run), indent: true, values: [''] }] : []),
@@ -257,7 +331,7 @@ export function yearStats(data: StatsData, year: number, now: Date = new Date())
 	const hourFigures: StatRow[] = timed.length
 		? [
 				...(busiest.count ? [{ label: 'Busiest hour', values: [`${WEEKDAYS[busiest.day].slice(0, 3)} ${hourName(busiest.hour)}`] }] : []),
-				...(sitting.count > 1 ? [{ label: 'Most in one sitting', values: [plural(sitting.count, 'post')] }, { label: `${shortDay(sitting.day)}, from ${clock(sitting.at)}`, indent: true, values: [''] }] : []),
+				...(sitting.count > 1 ? [{ label: 'Most in one sitting', values: [plural(sitting.count, 'post')] }, { label: `${dated(sitting.day)}, from ${clock(sitting.at)}`, indent: true, values: [''] }] : []),
 				...PARTS.map((part, index) => ({ label: part.label, gap: index === 0, values: [share(timed.filter((entry) => partOf(hourOf(entry)) === part).length, timed.length)] }))
 			]
 		: [];
@@ -281,8 +355,9 @@ export function yearStats(data: StatsData, year: number, now: Date = new Date())
 			: []
 	};
 
-	// Against the year before, over the same stretch of it.
-	const before = data.entries.filter((entry) => inYear(entry, year - 1, end));
+	// Against the year before, over the same stretch of it; a span against the span of the same length before.
+	const years = year - first + 1;
+	const before = data.entries.filter((entry) => inYear(entry, year - years, end));
 	const all = data.entries.filter((entry) => inYear(entry, year, end));
 	const measure = (list: StatEntry[]): number[] => {
 		const mine = list.filter(isOwn);
@@ -302,14 +377,14 @@ export function yearStats(data: StatsData, year: number, now: Date = new Date())
 	const thenFigures = measure(before);
 	const compare = before.length
 		? {
-				then: year - 1,
+				then: several ? `${first - years}–${first - 1}` : String(year - 1),
 				...(partial ? { through: shortDay(end) } : {}),
 				rows: MEASURES.map((label, index) => ({ label, now: nowFigures[index], then: thenFigures[index] })).filter(({ now, then }) => now || then)
 			}
 		: undefined;
 
 	// Where the posts were first posted.
-	const from = FROM.map(([mark, label]) => ({ label, value: own.filter((entry) => entry.f === mark).length })).filter(({ value }) => value);
+	const firstOn = FROM.map(([mark, label]) => ({ label, value: own.filter((entry) => entry.f === mark).length })).filter(({ value }) => value);
 
 	// Whose words: Casey's, and an AI's where it wrote any.
 	const total = own.reduce((sum, entry) => sum + entry.w, 0);
@@ -340,7 +415,7 @@ export function yearStats(data: StatsData, year: number, now: Date = new Date())
 	const biggest =
 		top && top[1].length > 1
 			? {
-					label: longDay(top[0]),
+					label: several ? `${longDay(top[0])}, ${top[0].slice(0, 4)}` : longDay(top[0]),
 					href: dayHref(top[0]),
 					count: top[1].length,
 					rows: top[1].slice(0, BIGGEST).map((entry) => ({ label: entry.l || 'Untitled', href: entry.h ?? dayHref(top[0]), icon: iconOf(entry), value: entry.w }))
@@ -377,12 +452,14 @@ export function yearStats(data: StatsData, year: number, now: Date = new Date())
 
 	return {
 		year,
+		from: first,
+		label,
 		partial,
 		days: { rows: days, figures: dayFigures },
 		hours: { rows: hours, ticks: [0, 6, 12, 18].map((at) => ({ at, label: at === 0 ? '12a' : at === 12 ? '12p' : at < 12 ? `${at}a` : `${at - 12}p` })), figures: hourFigures },
 		lengths,
 		compare,
-		from,
+		first: firstOn,
 		whose,
 		words,
 		voice,

@@ -9,7 +9,7 @@
 </script>
 
 <!--
-	The year layers of /posts/stats/. Every year is drawn at once, a square per week, and a year is
+	The year layers of /posts/data/. Every year is drawn at once, a square per week, and a year is
 	picked by its label or any of its squares. The year in hand then shows its days with each month's
 	word, its hours and longest sitting, its own words and the ones new that year, habits of the
 	writing, its questions, whose words they are (only where an AI wrote some), where the posts were

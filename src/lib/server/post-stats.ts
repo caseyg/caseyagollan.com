@@ -48,7 +48,7 @@ const answered = (post: Post) => {
 	return address ? siteOf(address) : undefined;
 };
 
-/** What /posts/stats/ is drawn from: one small entry per public post, and the names its tables link by. */
+/** What /posts/data/ is drawn from: one small entry per public post, and the names its tables link by. */
 export function statsData(posts: Post[]): StatsData {
 	const tagNames: Record<string, string> = {};
 	const people: Record<string, string> = {};

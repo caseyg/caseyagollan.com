@@ -11,7 +11,7 @@
 	];
 </script>
 
-<!-- Named things with one figure each, drawn as a bar too: the longest and latest posts on /posts/stats/. -->
+<!-- Named things with one figure each, drawn as a bar too: the longest and latest posts on /posts/data/. -->
 <Story name="Posts by words" args={{ label: 'Longest posts by words', unit: 'words', rows }} />
 <Story name="Without notes or icons" args={{ label: 'Tags', rows: rows.map(({ label, value }) => ({ label, value })) }} />
 <Story name="Empty" args={{ label: 'Longest posts by words', rows: [] }} />

@@ -186,7 +186,7 @@
 						<Button size="sm" href="/new/">New post</Button>
 						<Button size="sm" href="/readwise">Review bookmarks</Button>
 						<Button size="sm" href="/home/edit">Homepage text</Button>
-						<Button size="sm" href="/posts/stats/people/edit">People</Button>
+						<Button size="sm" href="/posts/data/people/edit">People</Button>
 					</span>
 				{/if}
 			</div>
