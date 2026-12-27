@@ -17,6 +17,7 @@
 <Story name="Across spans of time" args={{ label: 'Stats', columns: ['30 days', '1 year', 'All time'], rows }} />
 <Story name="Single figures" args={{ label: 'Unpublished', rows: [{ label: 'Drafts', values: ['7'] }, { label: 'On the hill chart', indent: true, values: ['4'] }, { label: 'Waiting to be sent', values: ['0'] }] }} />
 <Story name="Nothing to count" args={{ label: 'Stats', columns: ['30 days', '1 year', 'All time'], rows: [{ label: 'Posts', values: ['0', '0', '0'] }, { label: 'Words per post', values: ['–', '–', '–'] }] }} />
+<Story name="Words that go somewhere" args={{ label: 'Words', rows: [{ label: 'New this year', values: [''] }, { label: 'garden, zine, printer', words: ['garden', 'zine', 'printer'], indent: true, values: [''] }], wordHref: (word: string) => `#${word}` }} />
 <Story asChild name="Narrow">
 	<div style="width:17rem"><StatTable label="Stats" columns={['30 days', '1 year', 'All time']} {rows} /></div>
 </Story>
