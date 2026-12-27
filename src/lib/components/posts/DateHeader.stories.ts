@@ -5,5 +5,3 @@ const meta = { title: 'Posts/DateHeader', component: DateHeader, args: { dateKey
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
-/** As it goes by while the list is scrubbed. */
-export const Passing: Story = { args: { passing: true } };

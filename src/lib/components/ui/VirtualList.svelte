@@ -21,15 +21,18 @@
 		heads?: ArrayLike<number>;
 		/** How many rows are drawn before the list is measured, and without script. */
 		start?: number;
-		/** How far past the window rows are drawn, in windows. Less of it keeps a list light while it goes by fast. */
-		past?: number;
+		/** Going by too fast to see: a few bare shapes stand in for the rows, and no row is drawn or dropped until it is over. */
+		rushing?: boolean;
 		/** Told where the rows are on the page, whenever that changes: where each begins, and where to scroll for the list to begin under the navigation. */
 		onlayout?: (tops: Float64Array, above: number) => void;
 		/** Told which rows are drawn, from one up to another. */
 		ondraw?: (first: number, end: number) => void;
 	}
 
-	let { sizes, row, heads, start = 0, past = 1, onlayout, ondraw }: Props = $props();
+	let { sizes, row, heads, start = 0, rushing = false, onlayout, ondraw }: Props = $props();
+
+	/** How far past the window rows are drawn, in windows. */
+	const PAST = 1;
 
 	let list: HTMLDivElement;
 	// Read when a row is drawn; what changes later is put right through `tops`.
@@ -60,6 +63,7 @@
 	export const at = (): number => scrollY - drift;
 
 	export function go(y: number) {
+		if (drift && tops) list.style.height = `${tops[tops.length - 1]}px`;
 		drift = 0;
 		scrollTo({ top: y, behavior: 'instant' });
 		look();
@@ -105,11 +109,11 @@
 	}
 
 	function look() {
-		if (!tops) return;
+		if (!tops || rushing) return;
 		const y = scrolled() - drift;
 		const count = tops.length - 1;
-		const first = Math.max(0, Math.min(count, firstAtLeast(tops, y - innerHeight * past) - 1));
-		const end = Math.min(count, firstAtLeast(tops, y + innerHeight * (1 + past)));
+		const first = Math.max(0, Math.min(count, firstAtLeast(tops, y - innerHeight * PAST) - 1));
+		const end = Math.min(count, firstAtLeast(tops, y + innerHeight * (1 + PAST)));
 		if (first !== drawn[0] || end !== drawn[1]) {
 			drawn = [first, end];
 			ondraw?.(first, end);
@@ -170,7 +174,7 @@
 	});
 
 	$effect(() => {
-		void past;
+		void rushing;
 		untrack(look);
 	});
 
@@ -215,9 +219,10 @@
 <!--
 	A list of thousands of rows of any height, of which only those near the window exist. It is as long as
 	its rows are guessed to be until they are drawn, and what is in view stays where it is as the guesses
-	are put right, so any part of it can be jumped to.
+	are put right, so any part of it can be jumped to. While it goes by too fast to see, nothing is drawn: iPhone Safari
+	gives up on a page that keeps making and dropping rows.
 -->
-<div bind:this={list} class="list" style:height={tops ? `${tops[tops.length - 1] + drift}px` : undefined}>
+<div bind:this={list} class="list" class:rushing style:height={tops ? `${tops[tops.length - 1] + drift}px` : undefined}>
 	<div style:height="{tops ? tops[pinned >= 0 ? pinned : range[0]] + drift : 0}px"></div>
 	{#each rows as i (i)}
 		{#if i < 0}
@@ -226,11 +231,13 @@
 			<div class={heads?.[i] === i ? 'bare' : 'row'} {@attach measured(i)}>{@render row(i, heights[i] ?? sizes[i])}</div>
 		{/if}
 	{/each}
+	<div class="shapes" aria-hidden="true"><div>{#each { length: 5 } as _, i (i)}<span></span>{/each}</div></div>
 </div>
 
 <style>
 	/* A first heading's margin is part of the list, as it is measured, not of what is above it. */
 	.list {
+		position: relative;
 		display: flow-root;
 		overflow-anchor: none;
 		scroll-margin-top: var(--sticky-top, 0px);
@@ -243,5 +250,33 @@
 
 	.bare {
 		display: contents;
+	}
+
+	.shapes {
+		display: none;
+	}
+
+	/* Laid over the list, as long as it is, so they start and end where it does. */
+	.rushing > .shapes {
+		position: absolute;
+		inset: 0;
+		display: block;
+	}
+
+	.shapes > div {
+		position: sticky;
+		top: var(--sticky-top, 0px);
+		display: grid;
+		gap: var(--space-5);
+		height: calc(100dvh - var(--sticky-top, 0px));
+	}
+
+	.shapes span {
+		background: var(--surface-1);
+	}
+
+	.rushing > .row,
+	.rushing > .bare {
+		visibility: hidden;
 	}
 </style>

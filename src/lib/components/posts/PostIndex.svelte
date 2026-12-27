@@ -66,7 +66,7 @@
 	const tagged = $derived(tagFilter ? tagCounts(items) : []);
 	/** The line the list is parted before. */
 	const parted = $derived(divide && divider ? shown.findIndex((item) => item.date && item.date < divide) : -1);
-	const lined = $derived(years ? yearRows(shown.map((item) => item.date), { head: 39, part: 90, item: () => 27 }, parted) : undefined);
+	const lined = $derived(years ? { items: shown, ...yearRows(shown.map((item) => item.date), { head: 39, part: 90, item: () => 27 }, parted) } : undefined);
 
 	// Coming back, the reader's place may be in the part of the list that is still to come.
 	let list = $state<ScrubbedList>();
@@ -155,15 +155,15 @@
 				{#snippet item(key)}{@const one = byKey.get(key)}{#if one}<div class="line" class:current={key === current}>{@render line(one)}</div>{/if}{/snippet}
 			</SortableList>
 		{:else if lined}
-			<!-- Searched or filtered, it is another list, from its top. -->
-			{#key lined}
-				<ScrubbedList bind:this={list} sizes={lined.sizes} heads={lined.heads} months={lined.months} start={Math.min(lined.rows.length, 120)}>
+			<!-- Searched or filtered, it is another list, from its top. The one it takes the place of keeps its own rows until it is gone. -->
+			{#each [lined] as { items, rows, sizes, heads, months } (rows)}
+				<ScrubbedList bind:this={list} {sizes} {heads} {months} start={Math.min(rows.length, 120)}>
 					{#snippet row(i)}
-						{@const { year, item, parts } = lined.rows[i]}
-						{#if year}<h3>{year}</h3>{:else if parts}<div class="divider"><p>{@render divider?.()}</p></div>{:else}<div class="line" class:current={shown[item].key === current}>{@render line(shown[item])}</div>{/if}
+						{@const { year, item, parts } = rows[i]}
+						{#if year}<h3>{year}</h3>{:else if parts}<div class="divider"><p>{@render divider?.()}</p></div>{:else}<div class="line" class:current={items[item].key === current}>{@render line(items[item])}</div>{/if}
 					{/snippet}
 				</ScrubbedList>
-			{/key}
+			{/each}
 		{:else}
 			<ul>
 				{#each shown as item, i (item.key)}

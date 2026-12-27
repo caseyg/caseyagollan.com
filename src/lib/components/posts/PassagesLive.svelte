@@ -53,7 +53,8 @@
 			<SegmentedPill label="Whose words" size="md" tone="quiet" bind:value={scope} onValueChange={keep} segments={[{ label: 'Everyone', value: 'all' }, { label: OWN_LABEL, value: 'casey' }]} />
 		</div>
 	</div>
-	{#key scope}<PassageList bind:this={list} {groups} />{/key}
+	<!-- Each scope is a list of its own, which keeps its rows until it is gone. -->
+	{#each [{ scope, groups }] as one (one.scope)}<PassageList bind:this={list} groups={one.groups} />{/each}
 </div>
 
 <style>

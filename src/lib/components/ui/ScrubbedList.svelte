@@ -11,8 +11,8 @@
 		heads?: ArrayLike<number>;
 		/** Every month in the list, newest first, as `YYYY-MM`, and its first row. */
 		months: [month: string, row: number][];
-		/** Draws a row, given its place, the height it has or is guessed to have, and whether it goes by too fast to be worth drawing in full. */
-		row: Snippet<[number, number, boolean]>;
+		/** Draws a row, given its place and the height it has or is guessed to have. */
+		row: Snippet<[number, number]>;
 		/** How many rows are drawn before the list is measured, and without script. */
 		start?: number;
 		/** Told which rows are drawn, from one up to another, once the scroll is slow enough to see them. */
@@ -23,11 +23,9 @@
 
 	let list = $state<VirtualList>();
 	let near: [number, number] = [0, 0];
-	/** The rows that were drawn in full when a rush began, which stay so. */
-	let kept = $state.raw<[number, number]>([0, 0]);
 	/** Long enough to be worth jumping about in. */
 	let long = $state(false);
-	const scrubbing = new Scrubbing({ at: () => list?.at() ?? 0, go: (y) => list?.go(y), onrush: () => (kept = near), onsettle: see });
+	const scrubbing = new Scrubbing({ at: () => list?.at() ?? 0, go: (y) => list?.go(y) });
 
 	/** Tells again which rows are in sight, such as after what was fetched for them failed to come. */
 	export function see() {
@@ -53,10 +51,7 @@
 </script>
 
 <!-- A `VirtualList` in order of date, with a `DateScrubber` down the right edge when it is more than a few windows long. -->
-<VirtualList bind:this={list} {sizes} {heads} {start} past={scrubbing.rushing || scrubbing.held ? 0.25 : 1} {onlayout} {ondraw}>
-	{#snippet row(i, height)}{@render drawn(i, height)}{/snippet}
-</VirtualList>
-{#snippet drawn(i: number, height: number)}{@render row(i, height, scrubbing.rushing && !(i >= kept[0] && i < kept[1]))}{/snippet}
+<VirtualList bind:this={list} {sizes} {heads} {start} rushing={scrubbing.rushing} {row} {onlayout} {ondraw} />
 {#if long}
 	<DateScrubber months={months.map(([month]) => month)} place={scrubbing.place} onscrub={scrubbing.scrub} bind:held={scrubbing.held} />
 {/if}

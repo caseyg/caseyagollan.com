@@ -33,8 +33,11 @@ export class Scrubbing {
 	layout(starts: number[], end: number) {
 		this.starts = starts;
 		this.end = end;
-		if (this.#put !== undefined) this.#put = this.#page.at();
-		else if (!this.held) this.place = placeAt(starts, end, this.#page.at());
+		if (this.#put !== undefined) {
+			this.#put = this.#page.at();
+			// Drawn, the last rows can turn out taller than they were guessed to be, and the end further on.
+			if (this.place >= starts.length) this.scrub(this.place);
+		} else if (!this.held) this.place = placeAt(starts, end, this.#page.at());
 	}
 
 	scrub = (to: number) => {
@@ -50,7 +53,7 @@ export class Scrubbing {
 	};
 
 	#moved(now: number) {
-		if (!this.rushing && Math.abs(now - this.#y) > innerHeight * 0.75) {
+		if (!this.rushing && Math.abs(now - this.#y) > innerHeight * (this.held ? 0.25 : 0.75)) {
 			this.#page.onrush?.();
 			this.rushing = true;
 		}
@@ -61,7 +64,7 @@ export class Scrubbing {
 			this.rushing = false;
 			this.#page.onsettle?.();
 			// A finger on the scrubber slows down many times on its way; only where it rests is worth drawing.
-		}, this.held ? 200 : 90);
+		}, this.held ? 120 : 90);
 	}
 
 	follow(): () => void {

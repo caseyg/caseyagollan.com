@@ -131,12 +131,12 @@
 	<data class="p-name" value={name}></data>
 	<HCard variant="author" />
 	<ScrubbedList bind:this={list} sizes={plan.sizes} heads={plan.heads} months={plan.months} start={places ? 0 : plan.rows.length} {onsee}>
-		{#snippet row(i, height, rushing)}
+		{#snippet row(i, height)}
 			{@const { day, post: place, next } = plan.rows[i]}
 			{#if day}
-				<DateHeader dateKey={day} passing={rushing} />
+				<DateHeader dateKey={day} />
 			{:else}
-				{@const post = rushing ? undefined : find(place)}
+				{@const post = find(place)}
 				{#if post}
 					{#if next}<Divider />{/if}
 					{#key post}<StreamPost {post} {showType} {activeTag} />{/key}
@@ -149,7 +149,7 @@
 </div>
 
 <style>
-	/* A post that isn't here yet, or is going by too fast to read. */
+	/* A post that isn't here yet. */
 	.coming {
 		box-sizing: border-box;
 		padding-block-end: var(--space-3);
