@@ -352,10 +352,10 @@ export function playerUrl(url: string): string {
 	return vimeo ? `https://player.vimeo.com/video/${vimeo}` : url;
 }
 
-/** Quotes in the export are sometimes escaped twice: `&lt;p&gt;` where markup should be. */
+/** Quotes in the export are sometimes escaped twice: `&lt;p&gt;` where markup should be, `&amp;ldquo;` for a mark. */
 export function decodeEscaped(html: string): string {
-	html = html.replace(/&#(?:x3C|60);/gi, '&lt;').replace(/&#(?:x3E|62);/gi, '&gt;');
-	if (!/&lt;\/?(p|a|ol|ul|li|em|strong|blockquote|br|i|b)\b/i.test(html)) return html;
+	html = html.replace(/&#(?:x26|38);/gi, '&amp;').replace(/&amp;(#\d+|#x[\da-f]+|[a-z][a-z\d]*);/gi, '&$1;').replace(/&#(?:x3C|60);/gi, '&lt;').replace(/&#(?:x3E|62);/gi, '&gt;');
+	if (!/&lt;\/?(p|a|ol|ul|li|em|strong|blockquote|br|i|b|acronym|abbr)\b/i.test(html)) return html;
 	return html.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, '&');
 }
 
