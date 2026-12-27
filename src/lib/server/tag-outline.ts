@@ -7,6 +7,7 @@ import { readTagOutlinesFile, TAG_OUTLINES_PATH, tagOutlinesFile } from '../tag-
 import { sourceTags } from '../source-tag';
 import { arrangeSeries, type SeriesPlaces, type SeriesPlacing } from '../series-places';
 import { tagAncestors, tagKey, tagSpeller } from '../tag-tree';
+import type { DraftSeries } from '../post-index';
 import { indexTitle } from './post-index';
 import { createGitHubStore, GitHubStoreError } from './publishing/github';
 import type { DraftSummary } from './publishing/composer';
@@ -138,6 +139,16 @@ export function seriesTagKeys(outlines = TAG_OUTLINES, places: SeriesPlaces | un
 	const spell = tagSpeller(TAG_TREE);
 	const series = outlines.filter((outline) => outline.entries.some((entry) => !entry.related && !entry.ref.startsWith('/tags/'))).map((outline) => ({ key: tagKey(spell(outline.tag)) }));
 	return arrangeSeries(series, places).flatMap((one) => (one.placing === 'hidden' ? [] : [one.key]));
+}
+
+/** The series as the owner's drafts lists group by them, in Casey's order, those hidden left out. */
+export function draftSeries(outlines = TAG_OUTLINES, places: SeriesPlaces | undefined = TAG_TREE.series): DraftSeries[] {
+	const spell = tagSpeller(TAG_TREE);
+	const series = outlines.map((outline) => {
+		const name = spell(outline.tag);
+		return { key: tagKey(name), name, refs: outline.entries.filter((entry) => !entry.related && !entry.ref.startsWith('/tags/')).map((entry) => entry.ref) };
+	});
+	return arrangeSeries(series, places).flatMap(({ placing, ...one }) => (placing === 'hidden' || !one.refs.length ? [] : [one]));
 }
 
 /** Lower-case tags with an outline, whose pages exist even before any of their posts is published. */

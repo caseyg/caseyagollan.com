@@ -21,6 +21,8 @@
 		locked?: string[];
 		/** Keys of headings among the items: they stay where they are and have no handle, and items move past them. */
 		headings?: string[];
+		/** How many items at the top, headings among them, keep their order: they can only be dropped onto another, and none is moved in among them. */
+		fixedTop?: number;
 		/** The name an item is moved by, for its handle's label and what screen readers hear. */
 		name?: (key: string) => string | undefined;
 		/** A move was dropped: the whole new order, and the key that moved. */
@@ -33,7 +35,7 @@
 		item: Snippet<[key: string]>;
 	}
 
-	let { order, label, locked: held = [], headings = [], name, onorder, oncombine, combinable, item }: Props = $props();
+	let { order, label, locked: held = [], headings = [], fixedTop, name, onorder, oncombine, combinable, item }: Props = $props();
 
 	const id = $props.id();
 	const locked = $derived([...held, ...headings]);
@@ -41,6 +43,7 @@
 		id,
 		order,
 		locked,
+		fixedTop,
 		label: name,
 		onOrderChange: (next: string[], details: SortableListChange) => {
 			const moved = movedKey(order, next, locked);
@@ -99,6 +102,7 @@
 <style>
 	:global(.sortable-list) {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		margin: 0;
 		padding: 0;
 		list-style: none;

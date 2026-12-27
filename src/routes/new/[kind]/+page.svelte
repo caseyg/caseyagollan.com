@@ -333,7 +333,7 @@
 		dropLocalDraft(localKey);
 		localKey = composerKey(id);
 		draft = { id, sha, created, updated };
-		drafts = [{ id, kind, title, updated }, ...drafts.filter(item => item.id !== id)];
+		drafts = [{ ...drafts.find(item => item.id === id), id, kind, title, updated }, ...drafts.filter(item => item.id !== id)];
 		fresh = true;
 		await tick();
 		// Written while the save was on its way: kept here against the version just saved.
@@ -419,7 +419,7 @@
 			<PostTypeMenu {kind} notes={to => convertFields(kind, to, fieldsFromForm(new URLSearchParams(formEntries('composer')))).notes} onchange={retype} />
 			{#snippet tools()}
 				<HillMenu currentKey={draft ? composerDraftKey(draft.id) : undefined} fresh={fresh || page.url.searchParams.has('saved')} onoutline={() => void sidebar?.refresh()} />
-				<DraftsMenu drafts={data.draftsEnabled ? drafts : undefined} error={data.draftsError} content={data.contentDrafts} currentId={draft?.id} csrf={data.csrf} back={draft?.id ? `/new/${data.kind}/?draft=${draft.id}` : `/new/${data.kind}/`} />
+				<DraftsMenu drafts={data.draftsEnabled ? drafts : undefined} error={data.draftsError} content={data.contentDrafts} series={data.draftSeries} currentId={draft?.id} csrf={data.csrf} back={draft?.id ? `/new/${data.kind}/?draft=${draft.id}` : `/new/${data.kind}/`} />
 				{#if draft}<ComposerMore draft={{ title: draftTitle }} remove={{ action: '?/discard', fields: { csrf: data.csrf, id: draft.id } }} />{/if}
 			{/snippet}
 			{#snippet actions()}

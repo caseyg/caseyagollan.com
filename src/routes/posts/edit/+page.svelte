@@ -6,7 +6,7 @@
 	import { POSTS_CRUMB } from '$lib/components/posts/trail';
 	import { CombineDrafts, DraftActions, DraftMenu } from '$lib/components/posts';
 	import { Notice, PageHeader } from '$lib/components/ui';
-	import { mergeDrafts, type IndexItem } from '$lib/post-index';
+	import { combineInSeries, mergeDrafts, type DraftSeries, type IndexItem } from '$lib/post-index';
 	import { watchDrafts } from '$lib/drafts-events';
 	import { invalidateAll } from '$app/navigation';
 
@@ -51,6 +51,7 @@
 	/** Two drafts are one now: it stands where the draft dropped on did. The hub's word of both changes follows. */
 	function combined(item: IndexItem, into: IndexItem, from: IndexItem, kept: boolean) {
 		orderError = kept ? `“${from.title}” was added but couldn’t be deleted.` : '';
+		series = combineInSeries(series, { into, from, as: item, kept });
 		drafts = drafts.flatMap((one) => one.key === into.key ? [{ ...item, position: one.position }] : one.key === from.key && !kept ? [] : [one]);
 	}
 
@@ -60,6 +61,14 @@
 		let current = true;
 		content = [];
 		void data.content.then((items) => { if (current) content = items; });
+		return () => { current = false; };
+	});
+	let series = $state.raw<DraftSeries[]>([]);
+	$effect.pre(() => { series = data.signedIn ? data.series : []; });
+	$effect(() => {
+		if (!data.signedIn) return;
+		let current = true;
+		void data.seriesNow.then((now) => { if (current) series = now; });
 		return () => { current = false; };
 	});
 	let removed = $state<string[]>([]);
@@ -93,7 +102,7 @@
 		<div data-sveltekit-reload>
 			{#if data.draftsError}<Notice tone="error">{data.draftsError}</Notice>{/if}
 			{#if orderError}<Notice tone="error">{orderError}</Notice>{/if}
-			<PostIndex items={shown} label="Drafts" filters tagFilter sortable bind:query bind:kinds bind:tags onplace={place} oncombine={(from, into) => void combining?.ask(from, into)}>
+			<PostIndex items={shown} label="Drafts" filters tagFilter sortable {series} bind:query bind:kinds bind:tags onplace={place} oncombine={(from, into) => void combining?.ask(from, into)}>
 				{#snippet action(item)}
 					{#if item.draftId}<DraftMenu {item} ondelete={(one) => actions?.remove(one)} onmove={(one, kind) => actions?.move(one, kind)} />{/if}
 				{/snippet}
