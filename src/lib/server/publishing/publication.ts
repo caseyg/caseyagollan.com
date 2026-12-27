@@ -1,3 +1,4 @@
+import { withoutSourceTags } from '../../source-tag';
 import { aiWarning } from '../../authorship';
 import { renderPostDetails } from '../../utils/post-details';
 import { fromHtml } from 'hast-util-from-html';
@@ -93,7 +94,10 @@ export interface Publication {
 }
 const CANONICAL = 'https://caseyagollan.com';
 
-/** A content revision excludes delivery bookkeeping so recording a result is not a new send. */
+/**
+ * A content revision excludes delivery bookkeeping so recording a result is not a new send, and an
+ * import's source tag so tagging one isn't either.
+ */
 export async function publicationRevision(post: Post): Promise<string> {
  const structured = Object.fromEntries(['like-of', 'repost-of', 'rsvp', 'location', 'start', 'end', 'slides', 'slides-embed', 'video-link', 'video-embed', 'conference', 'item', 'rating', 'best', 'worst', 'itinerary', 'ate', 'drank', 'checkin', 'read-of', 'read-status', 'watch-of', 'listen-of', 'play-of', 'jam-of', 'children', 'exercise', 'ingredient', 'yield', 'duration', 'audio', 'street-address', 'locality', 'region', 'country-name', 'url', 'note'].filter(key => post.properties?.[key] !== undefined).map(key => [key, post.properties![key]]));
  const state = JSON.stringify({
@@ -102,7 +106,7 @@ export async function publicationRevision(post: Post): Promise<string> {
   ...(post.channel ? { channel: post.channel } : {}),
   slug: post.slug, type: post.type, date: post.date, title: post.title ?? null,
   html: renderContentSync(post.content, post.contentFormat), summary: post.summary ?? null,
-  category: post.category ?? null, photo: post.photo ?? [], video: post.video ?? [],
+  category: withoutSourceTags(post.category, post.properties?.['pesos-source']) ?? null, photo: post.photo ?? [], video: post.video ?? [],
   bookmarkOf: post.bookmarkOf ?? null, inReplyTo: post.inReplyTo ?? null,
   draft: !!post.draft, postStatus: post.postStatus ?? 'published',
   visibility: post.visibility ?? 'public', deleted: !!post.deleted

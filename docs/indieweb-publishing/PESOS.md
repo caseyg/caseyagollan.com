@@ -62,6 +62,14 @@ URLs and alt text. Like/repost previews use the same saved snapshot mechanism as
 the publishing endpoint. Original post media remains referenced by source URL;
 it is not copied into permanent storage by this importer.
 
+## Source tags
+
+Every import is tagged with the network it came from, after any tags of its own: `bluesky`,
+`mastodon`, `twitter`, `arena`, `tumblr` (`src/lib/source-tag.ts`, read from `pesos-source`). A post
+consolidated from two networks has both. `bun utils/tag-sources.ts --write` tags posts imported
+before this. `publicationRevision` leaves the source tag out, so tagging a post never sends its
+Webmentions again.
+
 ## Imported URLs and migration
 
 New imports use the original social post ID as their slug, including likes and
