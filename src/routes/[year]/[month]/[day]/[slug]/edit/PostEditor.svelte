@@ -46,8 +46,10 @@
 		merged?: number;
 		/** Set when the post-type menu just changed the post's type. */
 		retyped?: boolean;
+		/** The draft was put on its tags' outlines or taken off them. */
+		onoutline?: () => void;
 	}
-	let { editor, csrf, form, base, moved = false, merged, retyped = false, restored = false }: Props = $props();
+	let { editor, csrf, form, base, moved = false, merged, retyped = false, restored = false, onoutline }: Props = $props();
 	// A stored draft, or any post still on a pull request, is published from here.
 	const unpublished = $derived(editor.fields.status === 'draft' || !!editor.pull);
 	const savedSlug = $derived(decodeURIComponent(base.split('/')[4] ?? ''));
@@ -216,7 +218,7 @@
 <ComposerBar close={{ href: editor.pull ? '/posts/edit/' : base, label: editor.pull ? 'Back to drafts' : 'Back to the post' }} title={editor.retype ? undefined : `Edit ${kindLabel}`} icon={kindIcon}>
 	{#if editor.retype}<PostTypeMenu kind={editor.retype.kind} verb="Edit" notes={typeNotes} onchange={retype} />{/if}
 	{#snippet tools()}
-		{#if unpublished}<HillMenu currentKey={contentDraftKey(base)} fresh={savedHere || !!form?.saved} />{/if}
+		{#if unpublished}<HillMenu currentKey={contentDraftKey(base)} fresh={savedHere || !!form?.saved} {onoutline} />{/if}
 		<ComposerMore {links} draft={unpublished ? { title: draftTitle } : undefined} post={unpublished ? undefined : { title: draftTitle }} onunpublish={unpublished ? undefined : unpublish} remove={{ fields: { csrf, revision, intent: 'delete' } }} />
 	{/snippet}
 	{#snippet actions()}

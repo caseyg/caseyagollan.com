@@ -17,8 +17,10 @@
 	import ComposerBar from '$lib/components/composer/ComposerBar.svelte';
 	import DraftsMenu from '$lib/components/composer/DraftsMenu.svelte';
 	import HillMenu from '$lib/components/composer/HillMenu.svelte';
+	import ComposerSidebar from '$lib/components/composer/ComposerSidebar.svelte';
 	import ComposerMore from '$lib/components/composer/ComposerMore.svelte';
 	import { composerDraftKey } from '$lib/draft-hill';
+	import { draftRef } from '$lib/tag-outline';
 	import { LiveDraft, isHubDraft, liveDraftPath } from '$lib/drafts-live';
 	import { autosaver, blankFields, composerKey, dropLocalDraft, markSent, pruneComposerDrafts, readLocalDraft, sentAccepted, takeSent, writeLocalDraft } from '$lib/local-draft';
 	import { DEFAULT_POSTING_SETTINGS } from '$lib/posting-settings';
@@ -114,6 +116,7 @@
 		place: !!(value('venue-url') || value('street-address') || value('locality') || value('region') || value('country-name'))
 	});
 	let postOptions = $state<PostOptions>();
+	let sidebar = $state<ComposerSidebar>();
 	let uploading = $state(0);
 	// Pictures on their way into the text.
 	let placing = $state(0);
@@ -395,7 +398,9 @@
 	<noscript><style>.composer [hidden].panel { display: flex !important; }</style></noscript>
 </svelte:head>
 
-<Page as="main" class="compose-page">
+{#snippet beside()}<ComposerSidebar bind:this={sidebar} current={draft ? draftRef(draft.id) : undefined} {tags} />{/snippet}
+
+<Page as="main" class="compose-page" aside={data.signedIn ? beside : undefined} asideLabel="Pinned posts and series">
 	{#if !data.signedIn}
 		<PageHeader trail={[{ label: 'Casey Gollan', href: '/', icon: '👋' }]} />
 		<OwnerSignIn title="Sign in to post" />
@@ -403,7 +408,7 @@
 		<ComposerBar close={{ href: '/posts/edit/', label: 'Close' }}>
 			<PostTypeMenu {kind} notes={to => convertFields(kind, to, fieldsFromForm(new URLSearchParams(formEntries('composer')))).notes} onchange={retype} />
 			{#snippet tools()}
-				<HillMenu currentKey={draft ? composerDraftKey(draft.id) : undefined} fresh={fresh || page.url.searchParams.has('saved')} />
+				<HillMenu currentKey={draft ? composerDraftKey(draft.id) : undefined} fresh={fresh || page.url.searchParams.has('saved')} onoutline={() => void sidebar?.refresh()} />
 				<DraftsMenu drafts={data.draftsEnabled ? drafts : undefined} error={data.draftsError} content={data.contentDrafts} currentId={draft?.id} csrf={data.csrf} back={draft?.id ? `/new/${data.kind}/?draft=${draft.id}` : `/new/${data.kind}/`} />
 				{#if draft}<ComposerMore draft={{ title: draftTitle }} remove={{ action: '?/discard', fields: { csrf: data.csrf, id: draft.id } }} />{/if}
 			{/snippet}

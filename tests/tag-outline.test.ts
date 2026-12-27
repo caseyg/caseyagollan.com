@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { cleanOutline, inSeries, seriesHref, sharedRefs, hideDraft, seriesHillItems, showOutlinedDrafts, progressWords, seriesPlace, seriesProgress, outlineFor, outlineLines, outlineRef, outlinesHold, refFromHillKey, removeEntry, replaceRef, showDraft, withOutline, type TagOutline } from '../src/lib/tag-outline';
+import { cleanOutline, inSeries, seriesHref, sharedRefs, hideDraft, seriesHillItems, showOutlinedDrafts, progressWords, seriesPlace, seriesProgress, outlineFor, outlineLines, outlineRef, outlinesHold, refFromHillKey, removeEntry, replaceRef, showDraft, withOutline, writingSeries, type TagOutline } from '../src/lib/tag-outline';
 import { parseTagOutlinesFile, readTagOutlinesFile, tagOutlinesFile } from '../src/lib/tag-outline-file';
 import { seriesLineNote } from '../src/lib/series-hill';
 
@@ -227,5 +227,24 @@ describe('series notes', () => {
 		expect(seriesLineNote({ ref: 'draft:one', title: 'One', depth: 0, draft: true }, places, undefined)).toBe('WIP 46%');
 		expect(seriesLineNote({ ref: 'draft:two', title: 'Two', depth: 0, draft: true }, places, undefined)).toBe('WIP');
 		expect(seriesLineNote({ ref: '/2026/12/01/a/', title: 'A', depth: 0, href: '/2026/12/01/a/', published: '2026-12-01T00:00:00Z' }, places, new Date('2026-12-04T00:00:00Z'))).toBe('3 days ago');
+	});
+});
+
+describe('series beside a post being written', () => {
+	const lines = [
+		{ ref: '/2026/12/01/one/', title: 'One', href: '/2026/12/01/one/', depth: 0 },
+		{ ref: 'draft:x', title: 'X', depth: 1, draft: true },
+		{ ref: '/tags/other/', title: '#other', href: '/tags/other/', depth: 0 },
+		{ ref: 'draft:r', title: 'R', depth: 0, draft: true, related: true }
+	];
+	const all = [{ tag: 'E-ink', lines: lines.slice(0, 1) }, { tag: 'Making', lines }];
+
+	test('places a draft on an outline, then the series whose tag it only carries', () => {
+		expect(writingSeries(all, 'draft:x', ['e-ink', 'loose']).map(({ tag, place, count }) => [tag, place, count])).toEqual([['Making', 2, 2], ['E-ink', undefined, 1]]);
+	});
+	test('a new post has only its tags, and a related line is not a place', () => {
+		expect(writingSeries(all, undefined, [])).toEqual([]);
+		expect(writingSeries(all, undefined, ['making'])[0].place).toBeUndefined();
+		expect(writingSeries(all, 'draft:r', [])).toEqual([]);
 	});
 });

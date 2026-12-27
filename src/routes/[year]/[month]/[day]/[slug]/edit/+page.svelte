@@ -4,6 +4,7 @@
 	import { rememberOwner } from '$lib/owner';
 	import OwnerSignIn from '$lib/components/composer/OwnerSignIn.svelte';
 	import ComposerBar from '$lib/components/composer/ComposerBar.svelte';
+	import ComposerSidebar from '$lib/components/composer/ComposerSidebar.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import { Notice, Page, PageHeader } from '$lib/components/ui';
 	import PostEditor from './PostEditor.svelte';
@@ -13,6 +14,12 @@
 
 	// Absolute, so links work whether or not the address ends in a slash.
 	const base = $derived(`/${page.params.year}/${page.params.month}/${page.params.day}/${encodeURIComponent(page.params.slug ?? '')}/`);
+	// The post's stored tags, once it has been read.
+	let tags = $state<string[]>([]);
+	let sidebar = $state<ComposerSidebar>();
+	$effect(() => {
+		if (data.signedIn) void data.editor.then((editor) => { if ('fields' in editor) tags = editor.fields.properties?.category ?? []; });
+	});
 	onMount(() => {
 		if (!data.signedIn) return;
 		rememberOwner(true);
@@ -24,7 +31,9 @@
 
 <svelte:head><title>Edit post — Casey Gollan</title><meta name="robots" content="noindex,nofollow" /></svelte:head>
 
-<Page as="main" class="compose-page">
+{#snippet beside()}<ComposerSidebar bind:this={sidebar} current={base} {tags} />{/snippet}
+
+<Page as="main" class="compose-page" aside={data.signedIn ? beside : undefined} asideLabel="Pinned posts and series">
 	{#if !data.signedIn}
 		<PageHeader trail={[{ label: 'Posts', href: '/posts/', icon: '📡' }, { label: 'Original post', href: base }]} />
 		<OwnerSignIn title="Sign in to edit this post" />
@@ -57,7 +66,7 @@
 					<Notice tone="error">{editor.error}</Notice>
 				{/if}
 			{:else}
-				<PostEditor {editor} csrf={data.csrf} form={form as never} {base} moved={data.moved} merged={data.merged} retyped={data.retyped} restored={data.restored} />
+				<PostEditor {editor} csrf={data.csrf} form={form as never} {base} moved={data.moved} merged={data.merged} retyped={data.retyped} restored={data.restored} onoutline={() => void sidebar?.refresh()} />
 			{/if}
 		{/await}
 	{/if}

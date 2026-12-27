@@ -4,28 +4,16 @@ import { cleanOutline, draftRef, hideDraft, outlineFor, outlinesHold, refFromHil
 import { tagKey, tagName, tagSpeller } from '$lib/tag-tree';
 import { TAG_TREE } from '$lib/data/tag-tree';
 import { changeTagOutlines, ownerOutline, readTagOutlines } from '$lib/server/tag-outline';
-import { bundledDraftPaths } from '$lib/server/bundled-drafts';
+import { allDrafts } from '$lib/server/all-drafts';
 import { ProtocolError } from '$lib/server/publishing/auth';
 import { draftStore } from '$lib/server/publishing/composer-route';
 import { publishingConfig } from '$lib/server/publishing/config';
 import { readPostingSettings } from '$lib/server/publishing/posting-settings';
-import { listContentDrafts } from '$lib/server/publishing/content-drafts';
 import { editorSession, validateEditorSubmission } from '$lib/server/publishing/syndication-editor';
 
 export const prerender = false;
 
 const PRIVATE = { 'cache-control': 'no-store', vary: 'Cookie' };
-
-/** Every draft kept anywhere, for the owner: the drafts hub or repository, and the content repository. */
-async function allDrafts(env: App.Platform['env'] | undefined) {
-	const config = publishingConfig(env);
-	const store = draftStore(env);
-	const [composer, content] = await Promise.all([
-		store ? store.list().catch(() => []) : Promise.resolve([]),
-		config ? listContentDrafts(config, fetch, bundledDraftPaths()).then(({ drafts }) => drafts, () => []) : Promise.resolve([])
-	]);
-	return { composer, content };
-}
 
 /**
  * The owner's view of outlines, read fresh from the content repository. `?tag=` gives that tag's
