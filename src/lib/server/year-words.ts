@@ -76,6 +76,8 @@ function questionsIn(text: string): string[] {
 	// Only a post's own opening may start small ("is there a coffee shop…"); later, a small start is the tail of a sentence.
 	const opening = lines.find((line) => line.trim());
 	for (const line of lines) {
+		// Without a mark there is nothing to find, and looking takes the pattern a while on a long line.
+		if (!line.includes('?')) continue;
 		for (const match of line.matchAll(/[^.!?…\n]*(?:[.!…](?=\S)[^.!?…\n]*)*\?+(?:!+\?*)?[)"”’]*/g)) {
 			const partway = match.index > 0 || found.length > 0 || line !== opening;
 			let question = match[0]

@@ -1,7 +1,7 @@
 import { TAG_OUTLINES } from '../data/tag-outlines';
 import { TAG_TREE } from '../data/tag-tree';
 import { getPostPermalink, type Post } from '../posts-types';
-import { getPostsByTag } from '../posts';
+import { getPostsByTag, oncePerPosts } from '../posts';
 import { draftRef, hideDraft, outlineLines, replaceRef, seriesPlace, type SeriesPlace, seriesProgress, type SeriesProgress, sameRef, sharedRefs, type OutlineCandidate, type OutlineEntry, type OutlineLine, type TagOutline } from '../tag-outline';
 import { readTagOutlinesFile, TAG_OUTLINES_PATH, tagOutlinesFile } from '../tag-outline-file';
 import { arrangeSeries, type SeriesPlaces, type SeriesPlacing } from '../series-places';
@@ -51,19 +51,38 @@ export async function changeTagOutlines(config: Config, change: (outlines: TagOu
 /** A page an outline can link: a post the build holds, or a tag's page. */
 export type OutlinePage = { title: string; href: string; published?: string; shared?: boolean };
 
-/** The site's pages an outline can link, by `sameRef`, those in more than one of `outlines` marked. */
-export function outlinePages(posts: Post[], tags: Iterable<string>, outlines: TagOutline[]): Map<string, OutlinePage> {
-	const pages = new Map<string, OutlinePage>();
+/** Every post by `sameRef`. Naming a post reads its words, so that waits until one is asked for. */
+const postsByRef = oncePerPosts((posts) => new Map(posts.map((post) => [sameRef(getPostPermalink(post)), post])));
+const titles = new WeakMap<Post, string>();
+function titleOf(post: Post): string {
+	let title = titles.get(post);
+	if (title === undefined) titles.set(post, (title = indexTitle(post)));
+	return title;
+}
+
+const postPage = (post: Post, shared: Set<string>): OutlinePage => {
+	const href = getPostPermalink(post);
+	return { title: titleOf(post), href, published: post.date, ...(shared.has(sameRef(href)) ? { shared: true } : {}) };
+};
+const tagPage = (tag: string): OutlinePage => ({ title: `#${tag}`, href: `/tags/${tagKey(tag)}/` });
+
+/** Finds one page an outline links, by its ref, reading only the posts asked for. */
+function outlinePageFinder(posts: Post[], tags: Iterable<string>, outlines: TagOutline[]): (ref: string) => OutlinePage | undefined {
 	const shared = sharedRefs(outlines, tagSpeller(TAG_TREE));
-	for (const post of posts) {
-		const href = getPostPermalink(post);
-		pages.set(sameRef(href), { title: indexTitle(post), href, published: post.date, ...(shared.has(sameRef(href)) ? { shared: true } : {}) });
-	}
-	for (const tag of tags) {
-		const href = `/tags/${tagKey(tag)}/`;
-		pages.set(sameRef(href), { title: `#${tag}`, href });
-	}
-	return pages;
+	const tagPages = new Map([...tags].map((tag) => [sameRef(tagPage(tag).href), tag]));
+	return (ref) => {
+		const key = sameRef(ref);
+		const tag = tagPages.get(key);
+		if (tag !== undefined) return tagPage(tag);
+		const post = postsByRef(posts).get(key);
+		return post && postPage(post, shared);
+	};
+}
+
+/** All the site's pages an outline can link, by `sameRef`, those in more than one of `outlines` marked. */
+export function outlinePages(posts: Post[], tags: Iterable<string>, outlines: TagOutline[]): Map<string, OutlinePage> {
+	const shared = sharedRefs(outlines, tagSpeller(TAG_TREE));
+	return new Map([...posts.map((post) => postPage(post, shared)), ...[...tags].map(tagPage)].map((page) => [sameRef(page.href), page]));
 }
 
 /** A tag's outline as visitors get it: published lines link, drafts show their working titles. */
@@ -72,8 +91,8 @@ export function tagOutlineLines(tag: string, posts: Post[], tags: Iterable<strin
 	const key = tagKey(spell(tag));
 	const entries = outlines.find((outline) => tagKey(spell(outline.tag)) === key)?.entries ?? [];
 	if (!entries.length) return [];
-	const pages = outlinePages(posts, tags, outlines);
-	return outlineLines(entries, (ref) => pages.get(sameRef(ref)));
+	const page = outlinePageFinder(posts, tags, outlines);
+	return outlineLines(entries, page);
 }
 
 /** A tag with a series on its page: its name, its lines and how far it has come. */
@@ -91,9 +110,9 @@ export interface SeriesSummary {
 /** Every tag whose outline holds posts or drafts, as Casey arranged them, new ones in the outlines file's order. */
 export function tagSeries(posts: Post[], tags: Iterable<string>, outlines = TAG_OUTLINES, places: SeriesPlaces | undefined = TAG_TREE.series): SeriesSummary[] {
 	const spell = tagSpeller(TAG_TREE);
-	const pages = outlinePages(posts, tags, outlines);
+	const page = outlinePageFinder(posts, tags, outlines);
 	const series = outlines.flatMap((outline) => {
-		const lines = outlineLines(outline.entries, (ref) => pages.get(sameRef(ref)));
+		const lines = outlineLines(outline.entries, page);
 		const progress = seriesProgress(lines);
 		const name = spell(outline.tag);
 		return progress ? [{ name, key: tagKey(name), lines, progress }] : [];
@@ -186,6 +205,6 @@ export function postSeries(path: string, posts: Post[], tags: Iterable<string>, 
 	const spell = tagSpeller(TAG_TREE);
 	const held = outlines.filter((outline) => outline.entries.some((entry) => sameRef(entry.ref) === sameRef(path)));
 	if (!held.length) return [];
-	const pages = outlinePages(posts, tags, outlines);
-	return held.flatMap((outline) => seriesPlace(spell(outline.tag), outlineLines(outline.entries, (ref) => pages.get(sameRef(ref))), path) ?? []);
+	const page = outlinePageFinder(posts, tags, outlines);
+	return held.flatMap((outline) => seriesPlace(spell(outline.tag), outlineLines(outline.entries, page), path) ?? []);
 }

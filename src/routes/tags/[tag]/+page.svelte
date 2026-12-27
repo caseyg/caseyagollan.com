@@ -5,9 +5,11 @@
 
 	import { ownerTagUses } from '$lib/owner-tag-uses';
 	import type { TagUse } from '$lib/tag-tree';
+	import { tagsMenuFor } from '$lib/components/posts/tags-menu.svelte';
 	import { getPostPermalink } from '$lib/posts-types';
 
 	let { data }: { data: PageData } = $props();
+	const allTags = $derived(tagsMenuFor(data.name));
 	// Drafts kept anywhere, for the owner: the build counts only the content repository's.
 	let uses = $state<Record<string, TagUse> | null>(null);
 	$effect(() => {
@@ -19,7 +21,7 @@
 	// What `?owner=demo` can put on the outline: the page's own posts.
 	const demoCandidates = $derived(data.postsByDay.flatMap(([, posts]) => posts).map((post) => ({ ref: getPostPermalink(post), title: post.title || post.slug, href: getPostPermalink(post) })));
 	// And what it can link as related: every tag, and those posts.
-	const demoOthers = $derived([...data.allTags.map((one) => ({ ref: one.href, title: one.label, href: one.href, kind: 'tag' as const })), ...demoCandidates.map((one) => ({ ...one, kind: 'post' as const }))]);
+	const demoOthers = $derived([...allTags.map((one) => ({ ref: one.href, title: one.label, href: one.href, kind: 'tag' as const })), ...demoCandidates.map((one) => ({ ...one, kind: 'post' as const }))]);
 	const summary = $derived(data.description.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200));
 </script>
 
@@ -33,9 +35,9 @@
 <Nav currentPage="posts" />
 
 <PostsLayout>
-	<DropdownArchiveHeader current="#{data.name}" options={data.allTags} count={data.totalPosts || undefined} parents={data.parents}>
+	<DropdownArchiveHeader current="#{data.name}" options={allTags} count={data.totalPosts || undefined} parents={data.parents}>
 		{#snippet pinned()}{#if data.feeds.feeds.length}<FeedMenu feeds={data.feeds.feeds} scope="#{data.name}" />{/if}{/snippet}
-		{#key data.name}<TagIntroLive name={data.name} description={data.description} {children} series={data.series} lines={data.outline} demoTags={data.allTags.map((one) => one.value)} demoParent={data.parents.at(-1)?.name} />{/key}
+		{#key data.name}<TagIntroLive name={data.name} description={data.description} {children} series={data.series} lines={data.outline} demoTags={allTags.map((one) => one.value)} demoParent={data.parents.at(-1)?.name} />{/key}
 	</DropdownArchiveHeader>
 	{#key data.name}<TagSeriesLive tag={data.name} lines={data.outline} {demoCandidates} {demoOthers} />{/key}
 	<SeriesShelf series={data.seriesUnder} />
