@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
 import { DEFAULT_HOME_ABOUT } from '../src/lib/home-about';
 import { SITE_IDENTITY } from '../src/lib/identity';
 import { aboutMarkdown, contactVcard, followingOpml, parseFollowing } from '../src/lib/socialspec';
@@ -20,12 +19,6 @@ describe('FollowSpec', () => {
 		expect(opml).toContain('text="A &amp; &quot;B&quot;"');
 		expect(opml).toContain('xmlUrl="https://a.example/feed?x=1&amp;y=2"');
 		expect(opml).toMatch(/<outline text="Pods" title="Pods">\n\t\t\t<outline type="rss" text="P"[^>]*htmlUrl="https:\/\/p.example\/"\/>\n\t\t<\/outline>/);
-	});
-
-	test('the repository copy of the list has feeds and every one is a web address', () => {
-		const feeds = parseFollowing(readFileSync('src/lib/data/following.md', 'utf8')).flatMap((group) => group.feeds);
-		expect(feeds.length).toBeGreaterThan(50);
-		for (const feed of feeds) expect(feed.xmlUrl).toMatch(/^https?:\/\//);
 	});
 });
 

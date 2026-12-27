@@ -7,6 +7,7 @@ import { syncWebmentions } from './src/lib/server/webmentions.ts';
 import { publishFeedUpdates } from './src/lib/server/websub.ts';
 import { syncBackfeed } from './src/lib/server/backfeed.ts';
 import { syncFollows } from './src/lib/server/people-follows.ts';
+import { syncFollowingFeeds } from './src/lib/server/following-feeds.ts';
 
 import { withPreviewOrigin } from './src/lib/server/indieauth/contracts.ts';
 import { draftLiveSocket, isLiveDraftPath } from './src/lib/server/publishing/drafts-live.ts';
@@ -82,7 +83,7 @@ export default {
         failed = true;
       }
     }
-    // Who Casey follows on Mastodon and Bluesky, for the people editor: looked at once an hour, read again once a day.
+    // Who Casey follows on Mastodon and Bluesky, for the people editor and the Following list: looked at once an hour, read again once a day.
     if (Math.floor(event.scheduledTime / 60_000) % 60 === 35) {
       try {
         const result = await syncFollows(env);
@@ -91,6 +92,14 @@ export default {
         console.error(JSON.stringify({ event: 'follows_sync_failed' }));
         failed = true;
       }
+    }
+    // The feeds of their websites, for /.well-known/following.opml: a few websites each run until all are looked at.
+    try {
+      const result = await syncFollowingFeeds(env);
+      if (result.looked) console.log(JSON.stringify({ event: 'following_feeds_sync', ...result }));
+    } catch {
+      console.error(JSON.stringify({ event: 'following_feeds_sync_failed' }));
+      failed = true;
     }
     // Bring the site's own copy of Casey's Readwise, Raindrop and Are.na up to date. The store decides
     // what is due, logs its own counts, and wakes itself to carry on a long first sync.
