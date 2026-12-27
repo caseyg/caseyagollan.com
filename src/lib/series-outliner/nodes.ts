@@ -1,12 +1,12 @@
 import { $applyNodeReplacement, $createTextNode, $getRoot, $getSelection, $isRangeSelection, ParagraphNode, TextNode, type EditorConfig, type LexicalEditor, type LexicalNode, type NodeKey, type RangeSelection, type SerializedParagraphNode, type SerializedTextNode, type Spread } from 'lexical';
 import type { OutlineLine } from '../tag-outline';
-import { HEADING, deepest, lineWords } from './rows';
+import { deepest, isHeading, levelOf, lineWords } from './rows';
 
 type SerializedLine = Spread<{ depth: number }, SerializedParagraphNode>;
 type Link = Omit<OutlineLine, 'depth' | 'published' | 'shared'>;
 type SerializedLink = Spread<{ link: Link }, SerializedTextNode>;
 
-/** A line of the outline: what it links or says, and how deep it sits (`HEADING` for a series' own line). */
+/** A line of the outline: what it links or says, and how deep it sits (below 0 for a series' own line). */
 export class LineNode extends ParagraphNode {
 	__depth: number;
 
@@ -39,12 +39,12 @@ export class LineNode extends ParagraphNode {
 		return false;
 	}
 	#draw(element: HTMLElement) {
-		element.className = this.__depth === HEADING ? 'outliner-line outliner-heading' : 'outliner-line';
+		element.className = isHeading(this.__depth) ? 'outliner-line outliner-heading' : 'outliner-line';
 		element.style.setProperty('--depth', String(Math.max(0, this.__depth)));
 	}
 
 	insertNewAfter(_selection: RangeSelection, restoreSelection = true): LineNode {
-		const line = $createLine(this.getDepth() === HEADING ? 0 : this.getDepth());
+		const line = $createLine(isHeading(this.getDepth()) ? 0 : this.getDepth());
 		this.insertAfter(line, restoreSelection);
 		return line;
 	}
@@ -150,7 +150,7 @@ export function $settleLine(line: LineNode) {
 	if (!line.isAttached()) return;
 	const above = line.getPreviousSibling();
 	const depth = line.getDepth();
-	if (depth !== HEADING) line.setDepth(Math.max(0, Math.min(depth, deepest($isLine(above) ? above.getDepth() : undefined))));
+	if (!isHeading(depth)) line.setDepth(Math.max(0, Math.min(depth, deepest($isLine(above) ? above.getDepth() : undefined))));
 	const below = line.getNextSibling();
 	if ($isLine(below) && below.getDepth() > line.getDepth() + 1) below.markDirty();
 
@@ -166,12 +166,35 @@ export function $settleLine(line: LineNode) {
 		line.insertBefore(next);
 	} else for (const node of before) node.remove();
 	if (said(after)) {
-		const next = $createLine(own === HEADING ? 0 : own);
+		const next = $createLine(isHeading(own) ? 0 : own);
 		next.append(...after);
 		line.insertAfter(next);
 		for (const node of after) if (!$isLink(node) && node instanceof TextNode && /^\s/.test(node.getTextContent())) node.setTextContent(node.getTextContent().trimStart());
 	} else if (after.length) {
 		for (const node of after) node.remove();
 		link.selectEnd();
+	}
+}
+
+/**
+ * Says on each line's element what its style needs of the lines around it: how deep its series is nested, and whether a series' line has no name, or nothing under it.
+ * `about` is what is written under a series' name, with no part in the document.
+ */
+export function $drawSeries(editor: LexicalEditor, about?: (tag: string, bare: boolean) => string) {
+	let level = 0;
+	for (const line of $lines()) {
+		const heading = isHeading(line.getDepth());
+		if (heading) level = levelOf(line.getDepth());
+		const element = editor.getElementByKey(line.getKey());
+		if (!element) continue;
+		const below = line.getNextSibling();
+		element.style.setProperty('--level', String(level));
+		element.classList.toggle('unnamed', heading && !line.getTextContentSize());
+		const bare = heading && !($isLine(below) && !isHeading(below.getDepth()));
+		element.classList.toggle('bare', bare);
+		const name = heading ? line.getTextContent().replace(/^#/, '').trim() : '';
+		const says = (name && about?.(name, bare)) || '';
+		if (says) element.dataset.about = says;
+		else delete element.dataset.about;
 	}
 }

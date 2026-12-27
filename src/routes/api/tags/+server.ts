@@ -1,5 +1,5 @@
 import type { RequestHandler } from './$types';
-import { cleanTagChange, cleanTagTree, editTag, tagChildren, tagSpeller, tagEntry, tagKey, tagName, tagParent, withEveryTag } from '$lib/tag-tree';
+import { cleanTagChange, cleanTagSteps, cleanTagTree, editTag, tagChildren, tagSpeller, tagEntry, takeSteps, tagKey, tagName, tagParent, withEveryTag } from '$lib/tag-tree';
 import { cleanWrittenOutline, setOutline, type OutlineCandidate } from '$lib/tag-outline';
 import { placesInOrder } from '$lib/series-places';
 import { draftSeries } from '$lib/server/series-save';
@@ -79,19 +79,26 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 	let made: OutlineCandidate[] = [];
 	try {
 		if ((body as Record<string, unknown>).action === 'series') {
-			const { series, order } = body as Record<string, unknown>;
+			const { series, order, steps } = body as Record<string, unknown>;
 			const given = (Array.isArray(series) ? series.slice(0, 500) : []).flatMap((one) => {
 				const tag = tagName((one as Record<string, unknown> | null)?.tag);
 				return tag ? [{ tag, entries: cleanWrittenOutline((one as Record<string, unknown>).entries) }] : [];
 			});
-			const before = await readTagTree(config);
-			const spell = tagSpeller(before);
+			const read = await readTagTree(config);
+			const spell = tagSpeller(read);
+			const taken = cleanTagSteps(steps);
+			const before = takeSteps(read, taken);
 			const drafted = await draftSeries(env, given.map((one) => ({ ...one, tag: spell(one.tag) })));
 			made = drafted.made;
 			const file = await tagOutlinesChange(config, (outlines) => drafted.series.reduce((next, one) => setOutline(next, one.tag, one.entries, spell), outlines));
 			const keys = Array.isArray(order) ? [...new Set(order.map((one) => tagKey(spell(tagName(one)))).filter(Boolean))] : null;
 			const commit = await commitTagTree(config, keys ? { ...before, series: placesInOrder(before.series, keys) } : before, [], undefined, file ? [file] : []);
-			return Response.json({ made, commit: commit?.commit ?? null }, { headers: PRIVATE });
+			// The tags changed, as saved, for their pages to show before the rebuild.
+			const tags = [...new Set(taken.flatMap((step) => ('tag' in step ? [tagKey(spell(step.tag))] : [])))].flatMap((key) => {
+				const entry = tagEntry(before, key);
+				return entry ? [{ name: entry.name, html: entry.description ? renderContent(entry.description, 'markdown') : '', children: tagChildren(before, key).map((child) => child.name) }] : [];
+			});
+			return Response.json({ made, tags, commit: commit?.commit ?? null }, { headers: PRIVATE });
 		}
 		// Only a change to the tag itself writes it into the tree: an outline alone leaves a tag kept out of the file where it is.
 		const before = change ? await readTagTree(config) : null;
