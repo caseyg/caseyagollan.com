@@ -3,7 +3,7 @@ import { duplicateOriginal } from './duplicates';
 import { withSourceTags } from '../../../source-tag';
 import { getPostPermalink, POST_TYPE_PLURALS } from '../../../posts-types';
 import { parsePost } from '../../parse-post';
-import { DeliveryError, publicUrl, safePublicFetch, type PublicFetcher } from '../public-fetch';
+import { DeliveryError, publicUrl, safePublicFetch, safePublicTreeFetch, type PublicFetcher } from '../public-fetch';
 import { enrichSocialSnapshots } from '../social-snapshots';
 import { archivePicture, socialImageStore, socialVideoStore, archivePhotoProperties, archiveLinkPreviewProperties } from '../social-media';
 import { publishingConfig, type PublishingEnvironment } from '../config';
@@ -130,15 +130,16 @@ export async function processPesos(env: PesosEnvironment, dependencies: Dependen
  };
  const progress = (next: string) => { stage = next; diagnostic('pesos_stage'); };
  const deadline = AbortSignal.timeout(7 * 60_000);
- const request: GetJson = async (url,headers = {}) => {
+ const requestWith = (read: PublicFetcher): GetJson => async (url,headers = {}) => {
   const target = publicUrl(url);
   requests++;
   try {
-   const response = await fetcher(url,{headers:{Accept:'application/json',...headers},cache:'no-store',redirect:'error',signal:AbortSignal.any([deadline,AbortSignal.timeout(15_000)])});
+   const response = await read(url,{headers:{Accept:'application/json',...headers},cache:'no-store',redirect:'error',signal:AbortSignal.any([deadline,AbortSignal.timeout(15_000)])});
    if (!response.ok) throw new UpstreamError(response.status);
    return {data:await response.json(),link:response.headers.get('link') ?? undefined};
   } catch (error) { diagnostic('pesos_request_failed',error,{host:target.hostname}); throw error; }
  };
+ const request = requestWith(fetcher);
  const leaseKey = 'private/pesos/lease.json';
  const previous = await bucket.get(leaseKey);
  if (previous && (await previous.json<{until:number}>()).until > now()) return result;
@@ -150,7 +151,7 @@ export async function processPesos(env: PesosEnvironment, dependencies: Dependen
   const repo = `https://api.github.com/repos/${config.owner}/${config.repo}`;
   const head = (await request(`${repo}/git/ref/heads/${encodeURIComponent(config.branch)}`,githubHeaders)).data.object.sha as string;
   progress('content_tree');
-  const tree = (await request(`${repo}/git/trees/${head}?recursive=1`,githubHeaders)).data;
+  const tree = (await requestWith(dependencies.fetcher ?? safePublicTreeFetch)(`${repo}/git/trees/${head}?recursive=1`,githubHeaders)).data;
   if (tree.truncated || !Array.isArray(tree.tree)) throw new Error('Incomplete content tree');
   const folders = new Set(Object.values(POST_TYPE_PLURALS));
   const files = tree.tree.filter((f:any)=>f.type === 'blob' && folders.has(f.path.split('/')[0]) && /^[^/]+\/[^/]+\.md$/.test(f.path));

@@ -104,6 +104,10 @@ export const safePublicImageFetch: PublicFetcher = (url,init)=>safePublicFetch(u
 export const MAX_MANIFEST_BYTES = 16 * 1024 * 1024;
 export const safePublicManifestFetch: PublicFetcher = (url,init)=>safePublicFetch(url,init,fetch,MAX_MANIFEST_BYTES);
 
+/** GitHub's list of every file in the content repository, which outgrew the 1 MB default with the Tumblr import. */
+export const MAX_TREE_BYTES = 16 * 1024 * 1024;
+export const safePublicTreeFetch: PublicFetcher = (url,init)=>safePublicFetch(url,init,fetch,MAX_TREE_BYTES);
+
 /** Saved social videos: Bluesky allows uploads up to 100 MB. */
 export const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
 export const safePublicVideoStream: PublicFetcher = (url,init)=>safePublicStream(url,init,fetch,MAX_VIDEO_BYTES);

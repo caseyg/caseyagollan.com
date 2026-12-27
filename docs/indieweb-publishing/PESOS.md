@@ -207,4 +207,4 @@ backfill its past this way and still send what it imports later. They still
 appear in archives, tags, search and stats like any post. The main feeds hold
 the latest 50 posts, so old dates never reach them, and their WebSub
 fingerprint does not change. The PESOS importer reads up to 20,000 content
-files (it was 5,000).
+files (it was 5,000), and GitHub's list of them may be up to 16 MB (it was 1 MB).
