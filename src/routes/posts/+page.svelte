@@ -15,7 +15,7 @@
 	// What is in effect, beside the menu that set it.
 	const badge = $derived(data.filterLabels.length > 2 ? `${data.filterLabels.length} filters` : shownLabel || undefined);
 	const pageHref = (page: number) => facetsHref(data.facets, page);
-	// The top of the feed: its first page with nothing chosen but, at most, "By Casey".
+	// The top of the feed: its first page with nothing chosen but, at most, "by Casey".
 	const top = $derived(data.page === 1 && !data.facets.types.length && !data.facets.tags.length && !data.facets.years.length);
 </script>
 

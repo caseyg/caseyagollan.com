@@ -3,7 +3,7 @@
 	import { facetsHref, OWN_LABEL, type Facets } from '$lib/posts-filter';
 
 	interface Props {
-		/** The filters the feed is showing; the switch keeps them and turns only "By Casey" on or off. */
+		/** The filters the feed is showing; the switch keeps them and turns only "by Casey" on or off. */
 		facets?: Partial<Facets>;
 	}
 
