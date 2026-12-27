@@ -1,4 +1,6 @@
 <script lang="ts">
+	import type { SeriesProgress } from '$lib/tag-outline';
+
 	export interface OutlineTag {
 		name: string;
 		/** Lower-case tag. */
@@ -12,6 +14,8 @@
 		depth: number;
 		/** The start of its description, as plain text. */
 		summary?: string;
+		/** Its series' progress, counted in its place, when its page has one. */
+		series?: SeriesProgress;
 	}
 
 	interface Props {
@@ -40,7 +44,9 @@
 		{#each items as tag (tag.key ?? tag.href ?? tag.name)}
 			<li>
 				{#if tag.href}<a href={tag.href} class="name" class:top>{tag.name}</a>{:else}<span class="name" class:top>{tag.name}</span>{/if}
-				{#if tag.count}
+				{#if tag.series}
+					<span class="count">{tag.series.published} of {tag.series.total}<span class="visually-hidden"> published</span></span>
+				{:else if tag.count}
 					<span class="count">{tag.count}<span class="visually-hidden"> {tag.count === 1 ? 'post' : 'posts'}</span></span>
 				{:else if tag.drafts}
 					<span class="count">{tag.drafts} {tag.drafts === 1 ? 'draft' : 'drafts'}</span>

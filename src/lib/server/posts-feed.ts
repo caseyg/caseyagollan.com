@@ -1,5 +1,6 @@
 import { getAllPosts, rollupIndexPosts, type Post } from '$lib/posts';
 import { TAG_TREE } from '$lib/data/tag-tree';
+import { seriesTagKeys } from '$lib/server/tag-outline';
 import { entryFacets, FEED_CHUNK_SIZE, postTags, type FacetEntry, type PostType } from '$lib/posts-filter';
 
 /** The prerendered summary the filtered feed reads instead of parsing every post at request time. */
@@ -12,6 +13,8 @@ export interface FeedIndex {
 	tagNames: Record<string, string>;
 	/** Lower-case tags kept out of the Posts menu (the tag tree's `hidden`). */
 	hiddenTags?: string[];
+	/** Lower-case tags whose outline holds posts or drafts, in the outlines' order: the Posts menu's Series group. */
+	seriesTags?: string[];
 	chunkSize: number;
 }
 
@@ -42,6 +45,7 @@ export function buildFeedIndex(entries: Post[]): FeedIndex {
 			years: facets.map((entry) => entry.year),
 			tagNames,
 			hiddenTags: TAG_TREE.hidden,
+			seriesTags: seriesTagKeys(),
 			chunkSize: FEED_CHUNK_SIZE
 		};
 		indexes.set(entries, index);

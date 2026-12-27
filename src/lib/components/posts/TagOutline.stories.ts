@@ -30,3 +30,14 @@ export const DraftOnlyTags: Story = {
 		]
 	}
 };
+
+/** A tag whose page holds a series counts its published pieces of all of them. */
+export const WithSeries: Story = {
+	args: {
+		tags: [
+			{ name: 'IndieWeb', href: '/tags/indieweb/', count: 42, depth: 0 },
+			{ name: 'Leaving Squarespace', href: '/tags/leaving-squarespace/', count: 3, depth: 1, series: { published: 3, total: 5 } },
+			{ name: 'Micropub', href: '/tags/micropub/', count: 9, depth: 1 }
+		]
+	}
+};

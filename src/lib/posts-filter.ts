@@ -111,7 +111,7 @@ export function facetLabels(selection: Partial<Facets>, tagNames: Record<string,
  * Each count is the number of posts the choice would show given the other facets, and a choice
  * that would show none is left out, so no combination leads to an empty page.
  */
-export function facetMenu(entries: FacetEntry[], tagNames: Record<string, string>, selection: Partial<Facets> = {}, hidden: readonly string[] = []): MenuOption[] {
+export function facetMenu(entries: FacetEntry[], tagNames: Record<string, string>, selection: Partial<Facets> = {}, hidden: readonly string[] = [], series: readonly string[] = []): MenuOption[] {
 	const facets = normalizeFacets(selection);
 	const types = new Map<PostType, number>();
 	const tags = new Map<string, number>();
@@ -133,18 +133,21 @@ export function facetMenu(entries: FacetEntry[], tagNames: Record<string, string
 		group: 'Type'
 	}));
 
-	// The most used tags that still match, with any chosen tag kept in view.
+	// Series (tags with an outline) first, in a group of their own, in the outlines' order.
+	// Then the most used tags that still match, with any chosen tag kept in view.
 	// Tags Casey hid from the menus show only while chosen.
-	const ranked = [...new Set([...facets.tags, ...[...tags.keys()].filter((tag) => !hidden.includes(tag))])].sort((a, b) => (tags.get(b) ?? 0) - (tags.get(a) ?? 0) || a.localeCompare(b));
+	const serial = series.filter((tag) => (tags.has(tag) && !hidden.includes(tag)) || facets.tags.includes(tag));
+	const ranked = [...new Set([...facets.tags, ...[...tags.keys()].filter((tag) => !hidden.includes(tag))])].filter((tag) => !serial.includes(tag)).sort((a, b) => (tags.get(b) ?? 0) - (tags.get(a) ?? 0) || a.localeCompare(b));
 	const shownTags = ranked.filter((tag, i) => i < MENU_TAGS || facets.tags.includes(tag));
-	const tagOptions: MenuOption[] = shownTags.map((tag) => ({
+	const tagOption = (tag: string, group: string): MenuOption => ({
 		value: `tag:${tag}`,
 		label: `#${tagNames[tag] ?? tag}`,
 		count: tags.get(tag) ?? 0,
 		href: facetsHref({ ...facets, tags: toggled(facets.tags, tag) }),
 		checked: facets.tags.includes(tag),
-		group: 'Tag'
-	}));
+		group
+	});
+	const tagOptions: MenuOption[] = [...serial.map((tag) => tagOption(tag, 'Series')), ...shownTags.map((tag) => tagOption(tag, 'Tag'))];
 	if (Object.keys(tagNames).length) tagOptions.push({ value: 'tags', label: 'All tags', href: '/tags/', icon: '🏷️', group: 'Tag' });
 
 	const yearOptions: MenuOption[] = [...new Set([...facets.years, ...years.keys()])].sort().reverse().map((year) => ({

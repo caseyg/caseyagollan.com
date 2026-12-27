@@ -67,3 +67,13 @@ test('nothing chosen lists everything, and labels say what is chosen', () => {
 	expect(menu.find((item) => item.value === '2026')?.href).toBe('/2026/');
 	expect(facetLabels({ types: ['note'], tags: ['indieweb'], years: ['2026'] }, tagNames)).toEqual(['Notes', '#IndieWeb', '2026']);
 });
+
+test('series get a group of their own ahead of the other tags', () => {
+	const menu = facetMenu(entries, tagNames, {}, [], ['maps', 'gone']);
+	const tagGroups = menu.filter((item) => item.group === 'Series' || item.group === 'Tag').map((item) => [item.value, item.group]);
+	// A series with no posts that match is left out, like any tag.
+	expect(tagGroups[0]).toEqual(['tag:maps', 'Series']);
+	expect(tagGroups.filter(([value]) => value === 'tag:maps')).toHaveLength(1);
+	expect(tagGroups.find(([value]) => value === 'tag:indieweb')?.[1]).toBe('Tag');
+	expect(tagGroups.some(([value]) => value === 'tag:gone')).toBe(false);
+});

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import Nav from '$lib/components/Nav.svelte';
-	import { PostFeed, DropdownArchiveHeader, PostsLayout, FeedMenu, TagIntroLive, TagSeriesLive } from '$lib/components/posts';
+	import { PostFeed, DropdownArchiveHeader, PostsLayout, FeedMenu, SeriesShelf, TagIntroLive, TagSeriesLive } from '$lib/components/posts';
 
 	import { ownerTagUses } from '$lib/owner-tag-uses';
 	import type { TagUse } from '$lib/tag-tree';
@@ -13,7 +13,9 @@
 	$effect(() => {
 		void ownerTagUses().then((answer) => (uses = answer));
 	});
-	const children = $derived(uses ? data.children.map((child) => ({ ...child, drafts: uses![child.key]?.drafts ?? child.drafts })) : data.children);
+	// Series under this tag are shown where its outline is, so their chips stay out of the header.
+	const shelved = $derived(new Set(data.seriesUnder.map((one) => one.href)));
+	const children = $derived((uses ? data.children.map((child) => ({ ...child, drafts: uses![child.key]?.drafts ?? child.drafts })) : data.children).filter((child) => !child.href || !shelved.has(child.href)));
 	// What `?owner=demo` can put on the outline: the page's own posts.
 	const demoCandidates = $derived(data.postsByDay.flatMap(([, posts]) => posts).map((post) => ({ ref: getPostPermalink(post), title: post.title || post.slug, href: getPostPermalink(post) })));
 	// And what it can link as related: every tag, and those posts.
@@ -33,8 +35,9 @@
 <PostsLayout>
 	<DropdownArchiveHeader current="#{data.name}" options={data.allTags} count={data.totalPosts || undefined} parents={data.parents}>
 		{#snippet pinned()}{#if data.feeds.feeds.length}<FeedMenu feeds={data.feeds.feeds} scope="#{data.name}" />{/if}{/snippet}
-		{#key data.name}<TagIntroLive name={data.name} description={data.description} {children} demoTags={data.allTags.map((one) => one.value)} demoParent={data.parents.at(-1)?.name} />{/key}
+		{#key data.name}<TagIntroLive name={data.name} description={data.description} {children} series={data.series} demoTags={data.allTags.map((one) => one.value)} demoParent={data.parents.at(-1)?.name} />{/key}
 	</DropdownArchiveHeader>
 	{#key data.name}<TagSeriesLive tag={data.name} lines={data.outline} {demoCandidates} {demoOthers} />{/key}
+	<SeriesShelf series={data.seriesUnder} />
 	<PostFeed postsByDay={data.postsByDay} activeTag={data.tag} />
 </PostsLayout>

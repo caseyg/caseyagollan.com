@@ -2,7 +2,7 @@ import { TAG_OUTLINES } from '../data/tag-outlines';
 import { TAG_TREE } from '../data/tag-tree';
 import { getPostPermalink, type Post } from '../posts-types';
 import { getPostsByTag } from '../posts';
-import { draftRef, hideDraft, outlineLines, replaceRef, seriesPlace, type SeriesPlace, sameRef, type OutlineCandidate, type OutlineEntry, type OutlineLine, type TagOutline } from '../tag-outline';
+import { draftRef, hideDraft, outlineLines, replaceRef, seriesPlace, type SeriesPlace, seriesProgress, type SeriesProgress, sameRef, type OutlineCandidate, type OutlineEntry, type OutlineLine, type TagOutline } from '../tag-outline';
 import { readTagOutlinesFile, TAG_OUTLINES_PATH, tagOutlinesFile } from '../tag-outline-file';
 import { tagChildren, tagKey, tagSpeller } from '../tag-tree';
 import { indexTitle } from './post-index';
@@ -72,6 +72,34 @@ export function tagOutlineLines(tag: string, posts: Post[], tags: Iterable<strin
 	if (!entries.length) return [];
 	const pages = outlinePages(posts, tags);
 	return outlineLines(entries, (ref) => pages.get(sameRef(ref)));
+}
+
+/** A tag with a series on its page: its name, its lines and how far it has come. */
+export interface SeriesSummary {
+	/** The tag as the tree spells it. */
+	name: string;
+	/** Lower-case tag. */
+	key: string;
+	lines: OutlineLine[];
+	progress: SeriesProgress;
+}
+
+/** Every tag whose outline holds posts or drafts, in the outlines file's order. */
+export function tagSeries(posts: Post[], tags: Iterable<string>, outlines = TAG_OUTLINES): SeriesSummary[] {
+	const spell = tagSpeller(TAG_TREE);
+	const pages = outlinePages(posts, tags);
+	return outlines.flatMap((outline) => {
+		const lines = outlineLines(outline.entries, (ref) => pages.get(sameRef(ref)));
+		const progress = seriesProgress(lines);
+		const name = spell(outline.tag);
+		return progress ? [{ name, key: tagKey(name), lines, progress }] : [];
+	});
+}
+
+/** Lower-case tags whose outline holds posts or drafts, in the outlines file's order, without reading the posts. */
+export function seriesTagKeys(outlines = TAG_OUTLINES): string[] {
+	const spell = tagSpeller(TAG_TREE);
+	return outlines.filter((outline) => outline.entries.some((entry) => !entry.related && !entry.ref.startsWith('/tags/'))).map((outline) => tagKey(spell(outline.tag)));
 }
 
 /** Lower-case tags with an outline, whose pages exist even before any of their posts is published. */

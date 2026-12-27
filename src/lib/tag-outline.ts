@@ -242,3 +242,16 @@ export function showOutlinedDrafts<T extends { key: string; hidden: boolean }>(i
 	const refs = new Set(outlines.flatMap((outline) => outline.entries.filter((entry) => !entry.related).map((entry) => sameRef(entry.ref))));
 	return items.map((item) => (item.hidden && refs.has(sameRef(refFromHillKey(item.key) || '\0')) ? { ...item, hidden: false } : item));
 }
+
+/** How far a series has come: its published posts and all its pieces, drafts counted (tag pages and related lines aren't). */
+export interface SeriesProgress {
+	published: number;
+	total: number;
+}
+
+/** A series' progress from its lines; none when it holds no posts or drafts, only tags. */
+export function seriesProgress(lines: OutlineLine[]): SeriesProgress | undefined {
+	const pieces = lines.filter((line) => !line.related && !line.ref.startsWith('/tags/'));
+	if (!pieces.length) return undefined;
+	return { published: pieces.filter((line) => line.href && !line.draft).length, total: pieces.length };
+}
