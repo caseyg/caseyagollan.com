@@ -5,9 +5,11 @@
 	interface Props {
 		/** The filters the feed is showing; the switch keeps them and turns only "by Casey" on or off. */
 		facets?: Partial<Facets>;
+		/** Where each choice leads, for a page other than the feed. */
+		href?: (own: boolean) => string;
 	}
 
-	let { facets = {} }: Props = $props();
+	let { facets = {}, href = (own) => facetsHref({ ...facets, own: own || undefined }) }: Props = $props();
 
 	const own = $derived(!!facets.own);
 </script>
@@ -21,7 +23,7 @@
 	size="md"
 	tone="quiet"
 	segments={[
-		{ label: 'Everything', href: facetsHref({ ...facets, own: undefined }), current: !own },
-		{ label: OWN_LABEL, href: facetsHref({ ...facets, own: true }), current: own }
+		{ label: 'Everything', href: href(false), current: !own },
+		{ label: OWN_LABEL, href: href(true), current: own }
 	]}
 />

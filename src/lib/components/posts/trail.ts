@@ -30,8 +30,8 @@ export function postsCrumb(active?: string, badge?: string): Segment {
 	return menu?.length ? { ...POSTS_CRUMB, menu, menuActive: active ?? '', menuBadge: badge } : POSTS_CRUMB;
 }
 
-/** The last segment of a lens page's trail: the lens, as a menu of all of them. */
-export function lensCrumb(value: string): Segment {
+/** The last segment of a lens page's trail: the lens, as a menu of all of them, with how many things it holds where that is known. */
+export function lensCrumb(value: string, counted?: Pick<Segment, 'count' | 'countOf'>): Segment {
 	const lens = findLens(value);
-	return { label: lens?.label ?? value, href: '', icon: lens?.icon, menu: lensOptions(), menuActive: value, current: true };
+	return { label: lens?.label ?? value, href: '', icon: lens?.icon, menu: lensOptions(), menuActive: value, current: true, ...counted };
 }

@@ -14,6 +14,8 @@
 		/** Only holds the segment's room, unseen, where the signed-in owner is about to get it (`owner-room` in app.css). */
 		room?: boolean;
 		count?: number;
+		/** What the count is of, for its accessible name; posts unless said. */
+		countOf?: string;
 		/** Pages to switch between; the segment becomes a menu. */
 		menu?: MenuOption[];
 		/** Value of the menu entry for the page being viewed, when it is not the one labelled like the segment. */
@@ -67,7 +69,7 @@
 {#snippet content(segment: Segment)}
 	{#if segment.icon}<span class="icon" aria-hidden="true">{segment.icon}</span>{/if}
 	<span class="text">{segment.label}</span>
-	{#if segment.count !== undefined}<span class="count"><Count value={segment.count} label="{segment.count} posts" /></span>{/if}
+	{#if segment.count !== undefined}<span class="count"><Count value={segment.count} label="{segment.count} {segment.countOf ?? 'posts'}" /></span>{/if}
 {/snippet}
 
 {#if value !== undefined}
@@ -86,7 +88,7 @@
 				<span class="segment owner-room" class:segment--icon={alone(segment)} aria-hidden="true">{@render content(segment)}</span>
 			{:else if segment.menu}
 				<span class="segment segment--menu" class:current={segment.current}>
-					<SelectMenu variant="segment" current={segment.label} currentIcon={segment.icon} count={segment.count} options={segment.menu} active={segment.menuActive} badge={segment.menuBadge} align={segment.menuAlign} />
+					<SelectMenu variant="segment" current={segment.label} currentIcon={segment.icon} count={segment.count} countOf={segment.countOf} options={segment.menu} active={segment.menuActive} badge={segment.menuBadge} align={segment.menuAlign} />
 				</span>
 			{:else if segment.onclick}
 				<Button class={alone(segment) ? 'segment segment--icon' : 'segment'} aria-label={name(segment)} title={hint(segment)} onclick={segment.onclick}>{@render content(segment)}</Button>

@@ -60,6 +60,12 @@ test('other people’s saved posts are named, read once, and left out of Casey�
 	expect(ownPassages(groups).flatMap((group) => group.passages.map((passage) => passage.text))).toEqual(['"own"']);
 });
 
+test('a block saved on Are.na is not Casey’s own words', () => {
+	const groups = gatherPassages([post('Really?', { type: 'bookmark', properties: { 'pesos-source': ['arena:block:1'] } })]).questions;
+	expect(groups[0].from).toBe('Are.na');
+	expect(ownPassages(groups)).toEqual([]);
+});
+
 test('a passage’s address names its words, by its ends when it is long', () => {
 	expect(textFragment('"small-ish, thing"')).toBe('#:~:text=%22small%2Dish%2C%20thing%22');
 	expect(textFragment('one two three four five six seven\neight nine')).toBe('#:~:text=one%20two%20three%20four%20five%20six,eight%20nine');

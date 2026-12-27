@@ -97,6 +97,8 @@
 		/** A drawn icon on the trigger, in place of `currentIcon`. */
 		currentIconName?: IconName;
 		count?: number;
+		/** What `count` counts. */
+		countOf?: string;
 		options: MenuOption[];
 		/** Value of the option for the page being viewed. Defaults to the option labelled like `current`. */
 		active?: string;
@@ -120,7 +122,7 @@
 		onpick?: (option: MenuOption, event: MouseEvent) => void;
 	}
 
-	let { current, currentIcon, currentIconName, count, options, active, badge, variant = 'title', label, icon, reload = false, align = 'start', columns = 1, onpick }: Props = $props();
+	let { current, currentIcon, currentIconName, count, countOf = 'posts', options, active, badge, variant = 'title', label, icon, reload = false, align = 'start', columns = 1, onpick }: Props = $props();
 
 	const isActive = (option: MenuOption) => (active === undefined ? option.label === current : option.value === active);
 	const selected = $derived(options.find(isActive));
@@ -201,7 +203,7 @@
 			<span class="text">{current}</span>
 		</span>
 		{#if badge}<span class="badge">{badge}</span>{/if}
-		{#if count !== undefined}<span class="count"><Count value={count} label="{count} posts" /></span>{/if}
+		{#if count !== undefined}<span class="count"><Count value={count} label="{count} {countOf}" /></span>{/if}
 		<MenuChevron split={variant !== 'quiet'} />
 	</MenuTrigger>
 	<MenuContent class="select-menu select-menu--{variant} {columns === 2 ? 'select-menu--columns' : ''}" side="bottom" {align} sideOffset={4} collisionPadding={4}>

@@ -16,3 +16,7 @@ export const Several: Story = { args: { count: 4 } };
 export const NoAlt: Story = { args: { photo: { url: '/author-avatar.webp' } } };
 /** A photo whose size is known holds its shape before it loads, so the grid around it doesn't move. */
 export const SizeKnown: Story = { args: { photo: { url: '/sisu.gif', alt: 'Sisu, an animated illustration', width: 1000, height: 563 } } };
+/** A video by its saved still, marked with a play sign. */
+export const VideoWithStill: Story = { args: { video: true, photo: { url: '/sisu.gif', alt: 'Sisu, moving', width: 1000, height: 563 } } };
+/** From a post Casey liked or shared: whose it is shows beside the date on hover. */
+export const SomeoneElses: Story = { args: { by: 'A person with quite a long display name' } };

@@ -1,6 +1,7 @@
 import { fromHtml } from 'hast-util-from-html';
 import type { Element, Root } from 'hast';
 import { getPostPermalink, type Post } from '../posts-types';
+import { authored } from '../post-stats';
 import { flattenSocialSnapshots } from '../social-snapshots';
 import { sanitizePublishingHtml } from '../utils/sanitizeHtml';
 import { renderContent } from '../utils/renderContent';
@@ -285,7 +286,9 @@ function sources(posts: Post[]): Source[] {
 		const about = { href: getPostPermalink(post), date: post.date.slice(0, 10), type: post.type };
 		const blocks = textBlocks(renderContent(post.content, post.contentFormat));
 		if (post.title && !TITLED_BY_OTHERS.has(post.type)) blocks.unshift({ text: post.title, ai: [], quote: 0 });
-		found.push({ ...about, blocks });
+		// A block saved on Are.na is mostly someone else's words, as the feed's "by Casey" has it.
+		const saved = post.type === 'bookmark' && !authored(post);
+		found.push({ ...about, ...(saved ? { from: 'Are.na' } : {}), blocks });
 		for (const snapshot of flattenSocialSnapshots(post.socialSnapshots ?? [])) {
 			// What its author put behind a warning is only read on the post itself.
 			if (snapshot.warning || OWN_HANDLES.has(snapshot.author.handle) || seen.has(snapshot.author.handle + snapshot.html)) continue;

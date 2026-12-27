@@ -1,3 +1,4 @@
+import { MEDIA_ICONS, MEDIA_KINDS, MEDIA_LABELS, mediaHref } from './media-gallery';
 import type { MenuOption } from './components/ui/SelectMenu.svelte';
 
 /**
@@ -18,7 +19,8 @@ export const LENSES: readonly Lens[] = [
 	{ value: 'questions', label: 'Questions', icon: '?', href: '/posts/questions/' },
 	{ value: 'parentheticals', label: 'Parentheticals', icon: '()', href: '/posts/parentheticals/' },
 	{ value: 'allcaps', label: 'All caps', icon: 'AA', href: '/posts/allcaps/' },
-	{ value: 'scarequotes', label: 'Scarequotes', icon: '““', href: '/posts/scarequotes/' }
+	{ value: 'scarequotes', label: 'Scarequotes', icon: '““', href: '/posts/scarequotes/' },
+	...MEDIA_KINDS.map((kind) => ({ value: kind, label: MEDIA_LABELS[kind], icon: MEDIA_ICONS[kind], href: mediaHref(kind) }))
 ];
 
 export const findLens = (value: string): Lens | undefined => LENSES.find((lens) => lens.value === value);
