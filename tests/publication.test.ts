@@ -46,3 +46,12 @@ test('the archive mark is read from front matter and kept out of the properties'
  expect(post.properties?._pesosArchive).toBeUndefined();
  expect(parsePost('---\ndate: 2026-01-01T00:00:00Z\n---\nhi', 'notes', '2026-01-01-hi.md').archive).toBeUndefined();
 });
+
+test('the sizes a build measures are not part of a revision, so it matches the post\'s file', async () => {
+ const photo = { url: 'https://media.example/a.jpg', alt: 'A' };
+ const file = await publicationForPost(p({ photo: [{ ...photo }] }));
+ const built = await publicationForPost(p({ photo: [{ ...photo, width: 800, height: 600 }] }));
+ expect(built.revision).toBe(file.revision);
+ expect(file.sizedRevision).toBeUndefined();
+ expect(built.sizedRevision).not.toBe(built.revision);
+});

@@ -125,6 +125,12 @@ describe('the backlog', () => {
 		await reconcilePublications(bucket, [...changed, publication('third', 'e')], 1);
 		expect([...files.keys()].filter(key => key.startsWith('private/outbox/'))).toHaveLength(1);
 	});
+	test('a post last seen with its measured sizes in its revision has not changed', async () => {
+		const { bucket, files } = setup();
+		await reconcilePublications(bucket, [publication('sized', 'a'), publication('edited', 'b')], 0);
+		await reconcilePublications(bucket, [publication('sized', 'c', { sizedRevision: 'a'.repeat(64) }), publication('edited', 'd', { sizedRevision: 'e'.repeat(64) })], 1);
+		expect([...files.keys()].filter(key => key.startsWith('private/outbox/'))).toHaveLength(1);
+	});
 	test('a manifest that cannot be read is an error, not an empty backlog', async () => {
 		const { bucket } = setup();
 		await expect(deliveryBacklog(config(bucket), async () => new Response('', { status: 500 }))).rejects.toThrow();
