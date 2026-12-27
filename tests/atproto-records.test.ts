@@ -141,16 +141,18 @@ test('an article’s Bluesky post carries a card naming its document and publica
 test('automatic sends add the card only when switched on, and fall back to a plain card', async () => {
 	const publication = await publicationForPost(article);
 	const event: DeliveryEvent = { source: publication.url, revision: publication.revision, action: 'publish', targets: [], syndicateTo: ['bluesky'], text: publication.text, title: publication.title, published: publication.published, document: publication.document };
+	// Records off: the article still gets a plain card, and nothing but the post is written.
 	const off = pds();
 	await syndicationOnce(memoryBucket().bucket, event, 'bluesky', { bluesky: account }, off.fetcher, () => 0);
 	expect(off.writes().map(write => write.collection)).toEqual(['app.bsky.feed.post']);
-	expect(off.writes()[0].record.embed).toBeUndefined();
+	expect(off.writes()[0].record.embed).toEqual({ $type: 'app.bsky.embed.external', external: { uri: publication.url, title: '2026-11-14 Changelog', description: 'A composer at /new.' } });
 
 	const broken = pds('did:plc:someoneelse');
 	await syndicationOnce(memoryBucket().bucket, event, 'bluesky', config, broken.fetcher, () => 0);
 	const post = broken.writes().at(-1);
 	expect(post.collection).toBe('app.bsky.feed.post');
 	expect(post.record.embed.external).toEqual({ uri: publication.url, title: '2026-11-14 Changelog', description: 'A composer at /new.' });
+	// A note has no card.
 	const notes = pds();
 	await syndicationOnce(memoryBucket().bucket, { ...event, document: undefined }, 'bluesky', config, notes.fetcher, () => 0);
 	expect(notes.writes().map(write => write.collection)).toEqual(['app.bsky.feed.post']);
@@ -158,6 +160,24 @@ test('automatic sends add the card only when switched on, and fall back to a pla
 
 const event = parsePost('---\ndate: 2026-12-01T09:00:00-05:00\ntitle: Zine cataloging meetup\nstart: 2026-12-16T13:00:00-06:00\nend: 2026-12-16T14:00:00-06:00\nlocation:\n  - type: [h-card]\n    properties:\n      name: [Barnard Zine Library]\n      street-address: [3009 Broadway]\n      locality: [New York]\n      region: [NY]\n      country-name: [US]\n      latitude: ["40.8090"]\n      longitude: ["-73.9637"]\n---\nCome by.', 'events', '2026-12-01-zine-cataloging-meetup.md');
 const rsvp = (to: string, answer = 'yes') => parsePost(`---\ndate: 2026-12-02T10:00:00-05:00\ninReplyTo: ${to}\nrsvp:\n  - ${answer}\n---\nSee you there.`, 'rsvps', `2026-12-02-${answer}.md`);
+
+test('with records off, an article’s card carries its main picture, uploaded as the thumb', async () => {
+	const pictured = parsePost('---\ndate: 2026-11-14T20:00:00-05:00\ntitle: Pictured\nfeatured:\n  - https://files.caseyagollan.com/publishing/cover.jpg\n---\nText.', 'articles', '2026-11-14-pictured.md');
+	const publication = await publicationForPost(pictured);
+	const event: DeliveryEvent = { source: publication.url, revision: publication.revision, action: 'publish', targets: [], syndicateTo: ['bluesky'], text: publication.text, title: publication.title, published: publication.published, document: publication.document };
+	const server = pds();
+	const jpeg = new Uint8Array([255, 216, 255, 224, 0, 16]);
+	const fetcher = async (url: string, init?: RequestInit) => url.endsWith('/cover.jpg') ? new Response(jpeg, { headers: { 'content-type': 'image/jpeg' } }) : server.fetcher(url, init);
+	await syndicationOnce(memoryBucket().bucket, event, 'bluesky', { bluesky: account }, server.fetcher, () => 0, undefined, { sources: { fetcher } });
+	const post = server.writes().at(-1);
+	expect(post.record.embed.external).toMatchObject({ uri: publication.url, title: 'Pictured', thumb: { ref: { $link: 'bafyicon' } } });
+	expect(server.writes().map(write => write.collection)).toEqual(['app.bsky.feed.post']);
+
+	// A picture that can't be read: the card goes out without one.
+	const missing = pds();
+	await syndicationOnce(memoryBucket().bucket, event, 'bluesky', { bluesky: account }, missing.fetcher, () => 0, undefined, { sources: { fetcher: async () => new Response('', { status: 404 }) } });
+	expect(missing.writes().at(-1).record.embed.external.thumb).toBeUndefined();
+});
 
 test('event posts become calendar events, with their time and place', async () => {
 	expect(isEventRecord({ ...event, type: 'event' })).toBe(true);
