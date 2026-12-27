@@ -398,7 +398,7 @@ export async function processAtproto(config?: PublishingConfig, dependencies: { 
 export async function processPublishing(config?: PublishingConfig, dependencies: { publicFetch?: PublicFetcher; gitFetch?: typeof fetch; now?: () => number } = {}): Promise<{ processed: number; failed: number }> {
  if (!config?.state || !await deliveryOn(config.state)) return { processed: 0, failed: 0 };
  const fetcher = dependencies.publicFetch ?? safePublicFetch;
- try { await reconcilePublications(config.state, await publicManifest(config.me, fetcher), dependencies.now?.()); }
- catch { console.warn(JSON.stringify({ event: 'publishing_manifest_retry' })); }
+ try { await reconcilePublications(config.state, await publicManifest(config.me, dependencies.publicFetch ?? safePublicManifestFetch), dependencies.now?.()); }
+ catch (error) { console.warn(JSON.stringify({ event: 'publishing_manifest_retry', reason: error instanceof Error ? error.message : 'unknown' })); }
  return processOutbox(config.state, (job, checkpoint) => deliverPublication(config, config.state!, job, checkpoint, dependencies), { now: dependencies.now, limit: 3, maxAttempts: 20 });
 }
