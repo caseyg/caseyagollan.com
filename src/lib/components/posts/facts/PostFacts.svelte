@@ -1,5 +1,6 @@
 <script lang="ts">
 	import FactCard from './FactCard.svelte';
+	import CollectionItems from './CollectionItems.svelte';
 	import DateBadge from './DateBadge.svelte';
 	import TimeRange from './TimeRange.svelte';
 	import PlaceName from './PlaceName.svelte';
@@ -7,7 +8,7 @@
 	import Stars from '$lib/components/ui/Stars.svelte';
 	import type { IconName } from '$lib/components/ui/Icon.svelte';
 	import { postFacts, type PostFact, type Work } from '$lib/post-facts';
-	import type { Post } from '$lib/posts-types';
+	import { getPostPermalink, type Post } from '$lib/posts-types';
 
 	/**
 	 * A post's structured details (`postFacts`), each drawn as a `FactCard`: an event's calendar page, time and
@@ -20,9 +21,11 @@
 		post: Post;
 		/** Facts worked out already, to draw instead of the post's. */
 		facts?: PostFact[];
+		/** On a card in a feed: a long collection shows its first few items and links to the rest. */
+		brief?: boolean;
 	}
 
-	let { post, facts }: Props = $props();
+	let { post, facts, brief = false }: Props = $props();
 	const shown = $derived(facts ?? postFacts(post));
 
 	const CITE_ICONS: Record<string, IconName> = { 'read-of': 'book', 'watch-of': 'tv', 'listen-of': 'headphones', 'play-of': 'gamepad', 'jam-of': 'music' };
@@ -116,10 +119,13 @@
 				{#snippet title()}<span class="p-name">{fact.name}</span>{/snippet}
 			</FactCard>
 		{:else if fact.kind === 'collection'}
+			{#snippet held()}<CollectionItems items={fact.items} limit={brief ? 11 : undefined} href={brief ? getPostPermalink(post) : undefined} />{/snippet}
+			<!-- Pictures get the post's whole width. -->
+			{#if fact.items.some((item) => item.photo)}{@render held()}{:else}<FactCard icon="layers">{@render held()}</FactCard>{/if}
+		{:else if fact.kind === 'collected'}
 			<FactCard icon="layers">
-				<ol class="collection">
-					{#each fact.items as item, i (i)}<li class="u-children h-cite">{@render work(item)}{#if item.authors.length}{' '}<span class="fact-line">by {item.authors.join(', ')}</span>{/if}</li>{/each}
-				</ol>
+				{#snippet kicker()}Collected in{/snippet}
+				{#snippet title()}{#each fact.items as item, i (i)}{i > 0 ? ', ' : ''}<span class="p-collected-in h-cite">{@render work(item)}</span>{/each}{/snippet}
 			</FactCard>
 		{:else if fact.kind === 'issue'}
 			<FactCard icon={fact.repository.url.startsWith('https://github.com/') ? 'github' : 'issue'}>
@@ -135,13 +141,11 @@
 		display: none;
 	}
 
-	.ingredients,
-	.collection {
+	.ingredients {
 		padding-left: var(--space-5);
 	}
 
-	.ingredients li + li,
-	.collection li + li {
+	.ingredients li + li {
 		margin-top: var(--space-1);
 	}
 

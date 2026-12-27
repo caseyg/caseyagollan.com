@@ -109,7 +109,7 @@ export function validateQuill(p: Properties, root = 'h-entry', depth = 0): void 
  if (root === 'h-cite' && !p.name && !p.url && !p.uid) bad('A citation needs a name or URL');
  if (root === 'h-exercise') singleText(p, 'activity', true);
  if (root === 'h-recipe' && depth === 0 && !p.ingredient?.length) bad('A recipe needs at least one ingredient');
- if (p.children && p.children.length > 100) bad('A collection holds at most 100 items');
+ if (p.children && p.children.length > 500) bad('A collection holds at most 500 items');
  if (root === 'h-leg') for (const key of ['origin', 'destination', 'departure', 'arrival']) singleText(p, key, true);
  if (root === 'h-review') {
   if (!p.item || p.item.length !== 1) bad('A review needs one item');

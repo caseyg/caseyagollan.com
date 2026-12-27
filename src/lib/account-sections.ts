@@ -18,11 +18,11 @@ export type AccountSection = (typeof ACCOUNT_SECTIONS)[number]['value'];
  */
 const ANCHORS: Record<string, AccountSection> = {
 	format: 'posting', bluesky: 'posting', mastodon: 'posting', sending: 'posting', newsletter: 'posting', connections: 'posting', tools: 'posting',
-	sources: 'saves', pictures: 'saves',
+	arena: 'saves', sources: 'saves', pictures: 'saves',
 	passkeys: 'security', tokens: 'security', session: 'security'
 };
 /** A sign-in callback's query parameter, and the block that reports on it. */
-const CALLBACKS: Record<string, string> = { bluesky: 'bluesky', mastodon: 'mastodon' };
+const CALLBACKS: Record<string, string> = { bluesky: 'bluesky', mastodon: 'mastodon', arena: 'arena' };
 
 const isSection = (value: string): value is AccountSection => ACCOUNT_SECTIONS.some((section) => section.value === value);
 

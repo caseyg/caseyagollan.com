@@ -1,10 +1,9 @@
 import { getPostsByDay, type Post } from '$lib/posts';
 import type { Facets } from '$lib/posts-filter';
+import { PAGE_SIZE } from './list-pages';
 import { getFeedEntries } from './posts-feed';
 import { getPostsBrowse } from './posts-browse';
 import { error } from '@sveltejs/kit';
-
-export const PAGE_SIZE = 20;
 
 export function pageNumber(pageParam: string, totalPages: number): number {
 	const page = Number(pageParam);

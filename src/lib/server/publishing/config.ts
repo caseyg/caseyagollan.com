@@ -6,6 +6,10 @@ import { instanceOrigin, mastodonOAuthConfig } from './mastodon-oauth';
 export interface PublishingEnvironment extends IndieAuthEnvironment {
 	READWISE_ACCESS_TOKEN?: string;
 	PESOS_ENABLED?: string;
+	/** When the ongoing Are.na import began: older items come only from the backfill (utils/import-arena.ts). Unset, nothing is imported from Are.na. */
+	PESOS_ARENA_SINCE?: string;
+	/** The Are.na app the owner signs in to on /account (arena-oauth.ts). Public: it is in the sign-in address. */
+	ARENA_CLIENT_ID?: string;
 	PUBLISHING_AUTH_MODE?: string;
 	PUBLISHING_ENABLED?: string;
 	PUBLISHING_MEDIA?: R2Bucket;

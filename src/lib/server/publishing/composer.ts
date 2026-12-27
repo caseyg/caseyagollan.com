@@ -176,7 +176,7 @@ export function entryFromFields(kind: ComposerKind, fields: ComposerFields, time
 			set('name', required(fields.name, 'Collection title'));
 			const children = list(fields.children).map(child => url(child, 'Each item')!);
 			if (!children.length) invalid('Add at least one link.');
-			if (children.length > 100) invalid('A collection holds at most 100 links.');
+			if (children.length > 500) invalid('A collection holds at most 500 links.');
 			properties.children = children;
 			setContent(); break;
 		}

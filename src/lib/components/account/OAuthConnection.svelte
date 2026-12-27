@@ -1,5 +1,5 @@
 <script module lang="ts">
-	/** How one posting service is connected, as the settings draw it. Never holds tokens. */
+	/** How one service is connected, as the settings draw it. Never holds tokens. */
 	export interface OAuthConnectionView {
 		/** False when the site can't offer OAuth for this service here. */
 		configured: boolean;
@@ -35,7 +35,9 @@
 		/** Turns the endpoint's answer into what is drawn. */
 		view: (state: T) => OAuthConnectionView;
 		/** What posts use without OAuth, such as "app password". */
-		fallbackName: string;
+		fallbackName?: string;
+		/** The site only imports from this service, so nothing is said about posts. */
+		reads?: boolean;
 		/** The owner's CSRF token, sent with each change. */
 		csrf?: string;
 		/** What the sign-in callback reported: `connected`, or `error` with a message. */
@@ -47,7 +49,7 @@
 		disconnect?: () => Promise<T>;
 	}
 
-	let { id, title, endpoint, view, fallbackName, csrf, result, message, load, connect, disconnect }: Props = $props();
+	let { id, title, endpoint, view, fallbackName = 'older credential', reads = false, csrf, result, message, load, connect, disconnect }: Props = $props();
 
 	let raw = $state<T | null>(null);
 	let busy = $state(false);
@@ -87,7 +89,7 @@
 		if (error) notice = error;
 		else {
 			raw = next;
-			notice = view(next).hasFallback ? `Disconnected. ${title} posts use the ${fallbackName} until you connect again.` : `Disconnected. ${title} posts wait until you connect again.`;
+			notice = reads ? 'Disconnected.' : view(next).hasFallback ? `Disconnected. ${title} posts use the ${fallbackName} until you connect again.` : `Disconnected. ${title} posts wait until you connect again.`;
 		}
 	}
 
@@ -96,10 +98,10 @@
 	const info = $derived(raw ? view(raw) : null);
 </script>
 
-<!-- How syndication signs in to one service: OAuth once connected, with an older credential as the fallback. -->
+<!-- How the site signs in to one service: OAuth once connected; posting has an older credential as the fallback. -->
 <div {id}>
 	<Section {title}>
-		{#if result === 'connected'}<Notice>{title} is connected. New posts go out with OAuth.</Notice>{/if}
+		{#if result === 'connected'}<Notice>{title} is connected.{#if !reads}&nbsp;New posts go out with OAuth.{/if}</Notice>{/if}
 		{#if result === 'error'}<Notice tone="error">{message || `${title} could not be connected.`}</Notice>{/if}
 		{#if !info}
 			<p class="hint">Checking {title}…</p>
@@ -108,19 +110,19 @@
 		{:else if !info.configured}
 			<Notice>{title} OAuth needs publishing and the <code>PUBLISHING_STATE</code> bucket, on the site’s own address.</Notice>
 		{:else if info.broken}
-			<Notice tone="error">{title} stopped accepting this connection: {info.broken.reason}. Connect again to keep posting with OAuth.</Notice>
+			<Notice tone="error">{title} stopped accepting this connection: {info.broken.reason}. {reads ? 'Connect again.' : 'Connect again to keep posting with OAuth.'}</Notice>
 			{#if info.hasFallback}<p class="hint">Until then, posts use the {fallbackName}.</p>{/if}
 			<div class="actions">
 				<Button variant="primary" disabled={busy} onclick={onConnect}>{busy ? `Opening ${title}…` : `Reconnect ${title}`}</Button>
 				<Button variant="quiet" disabled={busy} onclick={onDisconnect}>Disconnect</Button>
 			</div>
 		{:else if info.connected}
-			<p>Posts go to {#if info.accountUrl}<a href={info.accountUrl}>@{info.account}</a>{:else}@{info.account}{/if} with OAuth.</p>
+			<p>{reads ? 'Signed in as' : 'Posts go to'} {#if info.accountUrl}<a href={info.accountUrl}>@{info.account}</a>{:else}@{info.account}{/if}{reads ? '' : ' with OAuth'}.</p>
 			<dl class="details">
 				{#if info.connectedAt}<dt>Connected</dt><dd>{date(info.connectedAt)}</dd>{/if}
-				<dt>Last OAuth post</dt><dd>{info.lastPostAt ? date(info.lastPostAt) : 'None yet'}</dd>
+				{#if !reads}<dt>Last OAuth post</dt><dd>{info.lastPostAt ? date(info.lastPostAt) : 'None yet'}</dd>{/if}
 				{#if info.fallback}<dt>Last {fallbackName} fallback</dt><dd>{date(info.fallback.at)} · {info.fallback.reason}</dd>{/if}
-				<dt>Fallback</dt><dd>{info.hasFallback ? `${capital(fallbackName)}, if OAuth fails` : 'None'}</dd>
+				{#if !reads}<dt>Fallback</dt><dd>{info.hasFallback ? `${capital(fallbackName)}, if OAuth fails` : 'None'}</dd>{/if}
 			</dl>
 			<div class="actions">
 				<Button disabled={busy} onclick={onConnect}>{busy ? `Opening ${title}…` : 'Reconnect'}</Button>

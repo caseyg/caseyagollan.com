@@ -1,5 +1,6 @@
 import { getFeedEntries } from '$lib/server/posts-feed';
-import { loadPostsPage, PAGE_SIZE } from '$lib/server/posts-page';
+import { PAGE_SIZE } from '$lib/server/list-pages';
+import { loadPostsPage } from '$lib/server/posts-page';
 import type { EntryGenerator, PageServerLoad } from './$types';
 
 export const entries: EntryGenerator = async () => {

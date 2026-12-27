@@ -213,9 +213,12 @@ export function countWords(content: string): number {
 
 /**
  * Whether Casey wrote the post: anything but a like, or a repost with no words added, which are
- * someone else's post brought back to the site. The stats page and the feed's "by Casey" share it.
+ * someone else's post brought back to the site, or a block saved on Are.na, which is mostly found
+ * pictures and links. A channel Casey keeps there is a collection, and counts. The stats page and the
+ * feed's "by Casey" share it.
  */
-export function authored(post: { type: string; content: string }): boolean {
+export function authored(post: { type: string; content: string; properties?: Record<string, unknown[]> }): boolean {
+	if (post.type === 'bookmark' && String(post.properties?.['pesos-source']?.[0] ?? '').startsWith('arena:')) return false;
 	return post.type !== 'like' && !(post.type === 'repost' && !countWords(post.content));
 }
 

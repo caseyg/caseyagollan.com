@@ -39,3 +39,10 @@ test('the tiles count photos, and only Casey\'s own posts over time', () => {
 	expect(counts.kinds).toEqual(['note', 'photo', 'other']);
 	expect(counts.months.slice(-2)).toEqual([[0, 0, 1], [1, 1, 0]]);
 });
+
+test('a block saved on Are.na is not Casey\'s own; a channel and any other bookmark are', () => {
+	const from = (type: string, id: string) => authored({ type, content: 'Words', properties: { 'pesos-source': [id] } });
+	expect(from('bookmark', 'arena:block:1')).toBe(false);
+	expect(from('collection', 'arena:channel:1')).toBe(true);
+	expect(from('bookmark', 'raindrop:1')).toBe(true);
+});

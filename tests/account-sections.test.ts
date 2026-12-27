@@ -21,6 +21,7 @@ describe('account settings addresses', () => {
 	});
 	test('a sign-in callback lands on its block', () => {
 		expect(place('?bluesky=connected')).toEqual({ section: 'posting', anchor: 'bluesky' });
+		expect(place('?arena=connected')).toEqual({ section: 'saves', anchor: 'arena' });
 		expect(place('?mastodon=error&message=No')).toEqual({ section: 'posting', anchor: 'mastodon' });
 	});
 	test('anything else leaves the page where it is', () => {

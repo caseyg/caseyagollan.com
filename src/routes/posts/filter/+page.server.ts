@@ -3,13 +3,12 @@ import { error, redirect } from '@sveltejs/kit';
 import type { Post } from '$lib/posts';
 import { facetLabels, facetMenu, facetsHref, matchesFacets, parseFacets } from '$lib/posts-filter';
 import { feedChunk, feedIndex, getFeedEntries, indexFacetEntries, type FeedIndex } from '$lib/server/posts-feed';
-import { PAGE_SIZE, pageNumber, postsByDayArray } from '$lib/server/posts-page';
+import { pageSize } from '$lib/server/list-pages';
+import { pageNumber, postsByDayArray } from '$lib/server/posts-page';
 import type { PageServerLoad } from './$types';
 
 // Any combination of types, tags and years can be requested, so render on demand from prerendered feed data.
 export const prerender = false;
-
-const PHOTO_PAGE_SIZE = 60;
 
 interface FeedSource {
 	index(): Promise<FeedIndex>;
@@ -68,12 +67,12 @@ export const load: PageServerLoad = async ({ url, platform }) => {
 	entries.forEach((entry, i) => {
 		if (matchesFacets(entry, facets)) matches.push(i);
 	});
-	// Photos alone show as the same gallery as /type/photos, a bigger page since tiles are small.
+	// Photos alone show as the same gallery as /type/photos.
 	const photosOnly = facets.types.length === 1 && facets.types[0] === 'photo';
-	const pageSize = photosOnly ? PHOTO_PAGE_SIZE : PAGE_SIZE;
-	const totalPages = Math.max(1, Math.ceil(matches.length / pageSize));
+	const size = pageSize(facets);
+	const totalPages = Math.max(1, Math.ceil(matches.length / size));
 	const page = pageNumber(pageParam, totalPages);
-	const onPage = matches.slice((page - 1) * pageSize, page * pageSize);
+	const onPage = matches.slice((page - 1) * size, page * size);
 
 	const chunks = new Map<number, Promise<Post[]>>();
 	for (const i of onPage) {
