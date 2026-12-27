@@ -45,6 +45,12 @@ test('parentheticals are whole, nested ones inside, without plurals, letters and
 	expect(read('parentheticals', 'Some (many (most)) book(s) from (2019), (a) one ((but why??)) :)')).toEqual(['(many (most))', '((but why??))']);
 });
 
+test('an aside keeps every layer of its brackets, over paragraphs and with one missing', () => {
+	expect(read('parentheticals', 'So ((test)) and (((deeper))), (one over)), ((one short).')).toEqual(['((test))', '(((deeper)))', '(one over))', '((one short)']);
+	expect(read('parentheticals', '((And a first part\n\nwhich is (literally!) going on))\n\nthen (more)')).toEqual(['((And a first part\n\nwhich is (literally!) going on))', '(more)']);
+	expect(read('parentheticals', 'Sad :( but (fine)')).toEqual(['(fine)']);
+});
+
 describe('all caps', () => {
 	test('keeps shouted words and leaves acronyms', () => {
 		expect(read('allcaps', 'You must see it, you must. You MUST read HTML by AI in NYC about JSON.')).toEqual(['MUST']);

@@ -196,20 +196,46 @@ function questions(blocks: Block[]): Passage[] {
 	return found;
 }
 
+/** Where the aside opened at `start` of paragraph `from` closes, if it does: in that paragraph or, for one that runs on, a later one. */
+function closing(blocks: Block[], from: number, start: number): { block: number; end: number } | undefined {
+	let depth = 0;
+	let read = 0;
+	for (let b = from; b < blocks.length && blocks[b].quote === blocks[from].quote && read <= LONGEST; b++) {
+		const { text } = blocks[b];
+		for (let i = b === from ? start : 0; i < text.length; i++) {
+			if (text[i] === '(') depth++;
+			else if (text[i] === ')' && !--depth) return { block: b, end: i + 1 };
+		}
+		read += text.length;
+	}
+	return undefined;
+}
+
+/** Asides with every layer of brackets they are written in: "((this))" is one, and so is "((this)" with a bracket missing. */
 function parentheticals(blocks: Block[]): Passage[] {
 	const found: Passage[] = [];
-	for (const block of blocks) {
-		let depth = 0;
-		let start = 0;
-		for (let i = 0; i < block.text.length; i++) {
-			const mark = block.text[i];
-			if (mark === '(') { if (!depth++) start = i; }
-			else if (mark === ')' && depth && !--depth) {
-				// "book(s)" is one word, "(a)" a list's letter.
-				if (/[\p{L}\p{N}]/u.test(block.text[start - 1] ?? '') || !/\p{L}.*\p{L}/su.test(block.text.slice(start, i))) continue;
-				found.push(lift(block, start, i + 1));
-			}
+	let b = 0;
+	let i = 0;
+	while (b < blocks.length) {
+		const { text } = blocks[b];
+		const start = text.indexOf('(', i);
+		if (start < 0) { b++; i = 0; continue; }
+		// Brackets in a row open together; those never closed still belong to the aside.
+		let layer = start;
+		let close = closing(blocks, b, layer);
+		while (!close && text[layer + 1] === '(') close = closing(blocks, b, ++layer);
+		if (!close) { i = layer + 1; continue; }
+		const last = blocks[close.block];
+		while (last.text[close.end] === ')') close.end++;
+		const parts = blocks.slice(b, close.block + 1).map((block, n) => lift(block, n ? 0 : start, b + n === close.block ? close.end : block.text.length));
+		const words = parts.map((part) => part.text).join('\n\n');
+		// "book(s)" is one word, "(a)" a list's letter.
+		if (!/[\p{L}\p{N}]/u.test(text[start - 1] ?? '') && /\p{L}.*\p{L}/su.test(words)) {
+			const ai = parts.every((part) => part.ai !== undefined) ? parts[0].ai : undefined;
+			found.push({ text: shorten(words), ...(ai === undefined ? {} : { ai }) });
 		}
+		b = close.block;
+		i = close.end;
 	}
 	return found;
 }
