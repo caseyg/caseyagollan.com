@@ -37,3 +37,18 @@ export function mediaHref(kind: MediaKind, own = false, page = 1): string {
 	if (page > 1) params.set('page', String(page));
 	return `/posts/${kind}${params.size ? `?${params}` : ''}`;
 }
+
+/** What tells one tile from another. */
+export const galleryKey = (item: GalleryItem): string => `${item.href} ${typeof item.video === 'string' ? item.video : item.src}`;
+
+/** A gallery with more added at its end. The site may have been published to since it opened, which moves pages along, so a tile it already has is not added twice. */
+export function addItems(items: GalleryItem[], more: GalleryItem[]): GalleryItem[] {
+	const had = new Set(items.map(galleryKey));
+	return [...items, ...more.filter((item) => !had.has(galleryKey(item)))];
+}
+
+/** Where the page asks for more of a gallery as it is scrolled: pages `from` to `to`. */
+export function morePath(kind: MediaKind, own: boolean, from: number, to = from): string {
+	const params = new URLSearchParams({ ...(own ? { by: 'casey' } : {}), page: String(from), ...(to > from ? { to: String(to) } : {}) });
+	return `/posts/${kind}/page.json?${params}`;
+}

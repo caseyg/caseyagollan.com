@@ -385,7 +385,8 @@ export function postStats(data: StatsData, now: Date = new Date()): PostStats {
 	];
 	const asideKinds = new Set(entries.filter((entry) => !isOwn(entry)).map((entry) => entry.t));
 	const asideSeries = [...CHART_ASIDE.filter((type) => asideKinds.has(type)), ...[...asideKinds].filter((type) => !CHART_ASIDE.includes(type))].map((type) => ({
-		name: kind(type).label,
+		// A kind Casey also posts (bookmarks, since Are.na saves came in) is told apart by name: a chart can't hold two series called the same.
+		name: ownSeries.some(({ name }) => name === kind(type).label) ? `Others’ ${kind(type).label.toLowerCase()}` : kind(type).label,
 		has: (entry: StatEntry) => !isOwn(entry) && entry.t === type
 	}));
 	const postSeries = [...ownSeries, ...asideSeries];

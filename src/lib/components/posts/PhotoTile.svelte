@@ -15,9 +15,11 @@
 		count?: number;
 		/** Whose it is, when it isn't Casey's; shown beside the date. */
 		by?: string;
+		/** Told when the picture's file can't be had. */
+		ongone?: () => void;
 	}
 
-	let { photo, video, href, dateKey, count = 1, by }: Props = $props();
+	let { photo, video, href, dateKey, count = 1, by, ongone }: Props = $props();
 
 	/** Lazy video is new to browsers and not yet in Svelte's types; one without it reads each film's first bytes. */
 	const LAZY: Record<string, string> = { loading: 'lazy' };
@@ -34,6 +36,7 @@
 			height={photo.height}
 			loading="lazy"
 			decoding="async"
+			onerror={() => ongone?.()}
 		/>
 	{:else if typeof video === 'string'}
 		<!-- `#t` has Safari draw a frame rather than an empty box. -->
