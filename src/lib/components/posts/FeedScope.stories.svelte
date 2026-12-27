@@ -7,7 +7,7 @@
 </script>
 
 <!-- Over the feed on /posts: everything, or only what Casey wrote (no likes or plain reposts). -->
-<Story name="Everything" />
+<Story name="Everyone" />
 <Story name="by Casey" args={{ facets: { own: true } }} />
 <!-- Over another page: the links are that page's own. -->
 <Story name="All images" args={{ href: (own: boolean) => mediaHref('images', own) }} />

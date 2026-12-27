@@ -26,7 +26,7 @@
 		size="md"
 		tone="quiet"
 		segments={[
-			{ label: 'Everything', href: href(false), current: !own },
+			{ label: 'Everyone', href: href(false), current: !own },
 			{ label: OWN_LABEL, href: href(true), current: own }
 		]}
 	/>

@@ -90,7 +90,7 @@ export const load: PageServerLoad = async ({ url, platform }) => {
 		error(503, 'Posts temporarily unavailable. Please try again shortly.');
 	}
 
-	// A tag chosen with every tag under it is that tag's own list: named for it, with its page as "Everything".
+	// A tag chosen with every tag under it is that tag's own list: named for it, with its page as "Everyone".
 	const whole = facets.tags.length > 1 ? subtreeTag(TAG_TREE, facets.tags) : undefined;
 	const tagHome = whole && !facets.types.length && !facets.years.length ? `/tags/${encodeURIComponent(whole)}/` : undefined;
 
