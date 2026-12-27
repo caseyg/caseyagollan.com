@@ -4,6 +4,7 @@ import { getPostPermalink, type Post } from '../posts-types';
 import { getPostsByTag } from '../posts';
 import { draftRef, hideDraft, outlineLines, replaceRef, seriesPlace, type SeriesPlace, seriesProgress, type SeriesProgress, sameRef, sharedRefs, type OutlineCandidate, type OutlineEntry, type OutlineLine, type TagOutline } from '../tag-outline';
 import { readTagOutlinesFile, TAG_OUTLINES_PATH, tagOutlinesFile } from '../tag-outline-file';
+import { arrangeSeries, type SeriesPlaces, type SeriesPlacing } from '../series-places';
 import { tagChildren, tagKey, tagSpeller } from '../tag-tree';
 import { indexTitle } from './post-index';
 import { createGitHubStore, GitHubStoreError } from './publishing/github';
@@ -83,24 +84,28 @@ export interface SeriesSummary {
 	key: string;
 	lines: OutlineLine[];
 	progress: SeriesProgress;
+	/** Where Casey put it among the series; one hidden is in no list of them. */
+	placing: SeriesPlacing;
 }
 
-/** Every tag whose outline holds posts or drafts, in the outlines file's order. */
-export function tagSeries(posts: Post[], tags: Iterable<string>, outlines = TAG_OUTLINES): SeriesSummary[] {
+/** Every tag whose outline holds posts or drafts, as Casey arranged them, new ones in the outlines file's order. */
+export function tagSeries(posts: Post[], tags: Iterable<string>, outlines = TAG_OUTLINES, places: SeriesPlaces | undefined = TAG_TREE.series): SeriesSummary[] {
 	const spell = tagSpeller(TAG_TREE);
 	const pages = outlinePages(posts, tags, outlines);
-	return outlines.flatMap((outline) => {
+	const series = outlines.flatMap((outline) => {
 		const lines = outlineLines(outline.entries, (ref) => pages.get(sameRef(ref)));
 		const progress = seriesProgress(lines);
 		const name = spell(outline.tag);
 		return progress ? [{ name, key: tagKey(name), lines, progress }] : [];
 	});
+	return arrangeSeries(series, places);
 }
 
-/** Lower-case tags whose outline holds posts or drafts, in the outlines file's order, without reading the posts. */
-export function seriesTagKeys(outlines = TAG_OUTLINES): string[] {
+/** Lower-case tags of the series as `tagSeries` has them, those hidden left out, without reading the posts. */
+export function seriesTagKeys(outlines = TAG_OUTLINES, places: SeriesPlaces | undefined = TAG_TREE.series): string[] {
 	const spell = tagSpeller(TAG_TREE);
-	return outlines.filter((outline) => outline.entries.some((entry) => !entry.related && !entry.ref.startsWith('/tags/'))).map((outline) => tagKey(spell(outline.tag)));
+	const series = outlines.filter((outline) => outline.entries.some((entry) => !entry.related && !entry.ref.startsWith('/tags/'))).map((outline) => ({ key: tagKey(spell(outline.tag)) }));
+	return arrangeSeries(series, places).flatMap((one) => (one.placing === 'hidden' ? [] : [one.key]));
 }
 
 /** Lower-case tags with an outline, whose pages exist even before any of their posts is published. */

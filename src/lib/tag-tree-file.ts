@@ -4,7 +4,8 @@ import { cleanTagTree, EMPTY_TAG_TREE, MAX_TAG_DEPTH, type TagTree } from './tag
 /**
  * The tag tree as the Markdown file the content repository keeps (`pages/tags/tags.md`): each tag a
  * heading, one `#` deeper for each level it sits under, its description the Markdown beneath it;
- * which tags stay out of the menus and which old names were renamed go in the front matter. Not for
+ * which tags stay out of the menus, which old names were renamed and how the series are arranged go
+ * in the front matter. Not for
  * the browser (it brings a YAML parser): the build and the server read and write it.
  *
  * ```markdown
@@ -13,6 +14,11 @@ import { cleanTagTree, EMPTY_TAG_TREE, MAX_TAG_DEPTH, type TagTree } from './tag
  *   - g9x
  * renamed:
  *   micro-pub: Micropub
+ * series:
+ *   shown:
+ *     - indieweb
+ *   more:
+ *     - e-ink
  * ---
  *
  * # IndieWeb
@@ -29,6 +35,8 @@ export function tagTreeFile(tree: TagTree): string {
 	const front: Record<string, unknown> = {};
 	if (clean.hidden.length) front.hidden = clean.hidden;
 	if (Object.keys(clean.renamed).length) front.renamed = clean.renamed;
+	const series = Object.entries(clean.series ?? {}).filter(([, keys]) => keys.length);
+	if (series.length) front.series = Object.fromEntries(series);
 	const head = Object.keys(front).length ? `---\n${stringify(front, { lineWidth: 0 })}---\n\n` : '';
 	const body = clean.tags
 		.map((tag) => {
@@ -68,7 +76,7 @@ export function parseTagTreeFile(text: string): TagTree {
 		} else lines.push(line);
 	}
 	close();
-	return cleanTagTree({ tags, hidden: front.hidden, renamed: front.renamed });
+	return cleanTagTree({ tags, hidden: front.hidden, renamed: front.renamed, series: front.series });
 }
 
 /** The file read safely: an unreadable one counts as no organizing at all. */

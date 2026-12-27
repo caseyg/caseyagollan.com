@@ -2,19 +2,16 @@
 	import ComposerBar from '$lib/components/composer/ComposerBar.svelte';
 	import OwnerSignIn from '$lib/components/composer/OwnerSignIn.svelte';
 	import { TAGS_CRUMB } from '$lib/components/posts/trail';
-	import { TagEditor } from '$lib/components/tags';
-	import { Button, Notice, Page, PageHeader } from '$lib/components/ui';
-	import { cleanTagTree, EMPTY_TAG_TREE, tagKey, treeToSave, withEveryTag, type TagTree } from '$lib/tag-tree';
+	import { SeriesArranger, TagEditor } from '$lib/components/tags';
+	import { Button, Heading, Notice, Page, PageHeader } from '$lib/components/ui';
+	import { EMPTY_TAG_TREE, tagKey, treeToSave, withEveryTag, type TagTree } from '$lib/tag-tree';
+	import { DEMO_TAGS_KEY, demoTags, KEPT_TAGS_KEY, keptTags } from '$lib/kept-tags';
 	import type { PageData } from './$types';
 	import { browser } from '$app/environment';
 	import { beforeNavigate } from '$app/navigation';
 
 	let { data }: { data: PageData } = $props();
 
-	const DEMO_KEY = 'tags-demo';
-	/** This browser's copy of a tree not yet saved, or saved so lately that GitHub may still answer the one before. */
-	const KEPT_KEY = 'tags-kept';
-	const KEPT_FOR = 15 * 60_000;
 	/** Each save is a commit and a site rebuild, so changes wait for a quiet two minutes (or Save, ⌘S, leaving). */
 	const SAVE_AFTER = 120_000;
 
@@ -22,12 +19,7 @@
 	function start() {
 		if (!data.signedIn) return { before: EMPTY_TAG_TREE, tree: EMPTY_TAG_TREE, saved: '' };
 		let first = data.tree;
-		if (data.demo && browser) {
-			try {
-				const kept = localStorage.getItem(DEMO_KEY);
-				if (kept) first = cleanTagTree(JSON.parse(kept));
-			} catch { /* the build's copy, then */ }
-		}
+		if (data.demo && browser) first = demoTags() ?? first;
 		const all = withEveryTag(first, data.uses, data.names);
 		const saved = JSON.stringify(treeToSave(all, data.uses, first));
 		const kept = data.demo ? null : keptTree(saved);
@@ -35,14 +27,8 @@
 	}
 	/** The kept copy, when it is recent and differs from what the content repository answered. */
 	function keptTree(answered: string): TagTree | null {
-		if (!browser) return null;
-		try {
-			const kept = JSON.parse(localStorage.getItem(KEPT_KEY) ?? 'null') as { tree: string; at: number } | null;
-			if (!kept || Date.now() - kept.at > KEPT_FOR || kept.tree === answered) return null;
-			return cleanTagTree(JSON.parse(kept.tree));
-		} catch {
-			return null;
-		}
+		const kept = browser ? keptTags() : null;
+		return kept && kept.written !== answered ? kept.tree : null;
 	}
 	const begun = start();
 	let before = $state<TagTree>(begun.before);
@@ -62,7 +48,7 @@
 	$effect(() => {
 		const latest = toSave;
 		if (!changed) return;
-		if (!data.demo) localStorage.setItem(KEPT_KEY, JSON.stringify({ tree: latest, at: Date.now() }));
+		if (!data.demo) localStorage.setItem(KEPT_TAGS_KEY, JSON.stringify({ tree: latest, at: Date.now() }));
 		clearTimeout(timer);
 		timer = setTimeout(() => void save(), SAVE_AFTER);
 		return () => clearTimeout(timer);
@@ -84,7 +70,7 @@
 		failure = '';
 		const body = toSave;
 		if (data.demo) {
-			localStorage.setItem(DEMO_KEY, body);
+			localStorage.setItem(DEMO_TAGS_KEY, body);
 			saved = body;
 			return;
 		}
@@ -94,7 +80,7 @@
 			const answer = (await response.json().catch(() => ({}))) as { error?: string };
 			if (!response.ok) throw new Error(answer.error ?? 'The tags weren’t saved. Try again in a moment.');
 			saved = body;
-			localStorage.setItem(KEPT_KEY, JSON.stringify({ tree: body, at: Date.now() }));
+			localStorage.setItem(KEPT_TAGS_KEY, JSON.stringify({ tree: body, at: Date.now() }));
 		} catch (cause) {
 			failure = cause instanceof Error ? cause.message : 'The tags weren’t saved. Try again in a moment.';
 		} finally {
@@ -106,7 +92,7 @@
 	function flush() {
 		if (!changed || !data.signedIn) return;
 		clearTimeout(timer);
-		if (data.demo) localStorage.setItem(DEMO_KEY, toSave);
+		if (data.demo) localStorage.setItem(DEMO_TAGS_KEY, toSave);
 		else void send(toSave, true).catch(() => {});
 	}
 	const onpagehide = flush;
@@ -125,7 +111,7 @@
 	const initial = typeof location === 'undefined' ? null : tagKey(decodeURIComponent(location.hash.slice(1))) || null;
 </script>
 
-<svelte:head><title>Edit tags · Casey Gollan</title></svelte:head>
+<svelte:head><title>Edit series and tags · Casey Gollan</title></svelte:head>
 <svelte:window {onkeydown} {onpagehide} />
 
 <Page as="main" width="wide" class="tags-edit">
@@ -133,12 +119,19 @@
 		<PageHeader trail={[TAGS_CRUMB]} />
 		<OwnerSignIn title="Sign in to edit tags" />
 	{:else}
-		<ComposerBar close={{ href: back, label: 'Close' }} title="Tags" icon="hash">
+		<ComposerBar close={{ href: back, label: 'Close' }} title="Series and tags" icon="hash">
 			{#snippet actions()}
 				<Button variant="primary" disabled={saving || !(changed || failure)} onclick={() => save()}>{saving ? 'Saving…' : changed || failure ? 'Save' : 'Saved'}</Button>
 			{/snippet}
 		</ComposerBar>
 		{#if failure}<Notice tone="error">{failure}</Notice>{/if}
+		{#if data.series.length}
+			<section class="part" aria-labelledby="edit-series">
+				<Heading level={2} id="edit-series">Series</Heading>
+				<SeriesArranger bind:value={tree} series={data.series} />
+			</section>
+			<Heading level={2}>Tags</Heading>
+		{/if}
 		<TagEditor bind:value={tree} {uses} {names} {initial} />
 	{/if}
 </Page>
@@ -146,5 +139,11 @@
 <style>
 	:global(.page.tags-edit) {
 		padding-top: var(--space-6);
+	}
+
+	.part {
+		display: grid;
+		gap: var(--space-3);
+		margin-block-end: var(--space-7);
 	}
 </style>

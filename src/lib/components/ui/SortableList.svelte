@@ -19,6 +19,8 @@
 		label: string;
 		/** Keys of items that can't be moved: their handle is faded and does nothing. */
 		locked?: string[];
+		/** Keys of headings among the items: they stay where they are and have no handle, and items move past them. */
+		headings?: string[];
 		/** The name an item is moved by, for its handle's label and what screen readers hear. */
 		name?: (key: string) => string | undefined;
 		/** A move was dropped: the whole new order, and the key that moved. */
@@ -27,9 +29,10 @@
 		item: Snippet<[key: string]>;
 	}
 
-	let { order, label, locked = [], name, onorder, item }: Props = $props();
+	let { order, label, locked: held = [], headings = [], name, onorder, item }: Props = $props();
 
 	const id = $props.id();
+	const locked = $derived([...held, ...headings]);
 	const handle = usePrimitive(sortableList, () => ({
 		id,
 		order,
@@ -50,6 +53,18 @@
 		return handle.api.reorder.order(handle.state);
 	});
 
+	// Moving an item's element takes the focus off its handle, and the next arrow would go nowhere: put it back.
+	let focused: HTMLElement | null = null;
+	$effect.pre(() => {
+		void shown;
+		const active = document.activeElement;
+		focused = active instanceof HTMLElement && active.matches('.sortable-list-handle') ? active : null;
+	});
+	$effect(() => {
+		void shown;
+		if (focused?.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
+	});
+
 	/** The key that moved: taken out of both orders, the rest agree. Of two swapped neighbours, one that may move. */
 	function movedKey(before: readonly string[], after: readonly string[], fixed: readonly string[]): string | undefined {
 		const without = (list: readonly string[], key: string) => list.filter((one) => one !== key).join('\u0000');
@@ -61,7 +76,7 @@
 {#snippet items()}
 	{#each shown as key (key)}
 		<Item value={key} class="sortable-list-item">
-			<Handle value={key} class="sortable-list-handle"><Icon name="grip" size={16} /></Handle>
+			{#if !headings.includes(key)}<Handle value={key} class="sortable-list-handle"><Icon name="grip" size={16} /></Handle>{/if}
 			{@render item(key)}
 		</Item>
 	{/each}

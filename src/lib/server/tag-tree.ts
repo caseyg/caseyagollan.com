@@ -36,10 +36,11 @@ export type TaggedFile = { path: string; tags: string[] };
  */
 export async function commitTagTree(config: Config, tree: TagTree, files: TaggedFile[] = [], fetcher?: Fetcher): Promise<{ commit: string; posts: number } | null> {
 	const store = createGitHubStore(config, fetcher);
-	const clean = cleanTagTree(tree);
-	const markdown = tagTreeFile(clean);
 	const current = await store.read(TAG_TREE_PATH);
 	const before = current ? readTagTreeFile(current.content) : EMPTY_TAG_TREE;
+	// An editor opened before series could be arranged knows nothing of them: they stay as they are.
+	const clean = cleanTagTree({ ...tree, series: tree.series ?? before.series });
+	const markdown = tagTreeFile(clean);
 	// Old names newly renamed, and the tags they became: a post carrying either may need rewriting.
 	const fresh = Object.entries(clean.renamed).filter(([old, now]) => before.renamed[old] !== now);
 	const touched = new Set(fresh.flatMap(([old, now]) => [old, tagKey(now)]));

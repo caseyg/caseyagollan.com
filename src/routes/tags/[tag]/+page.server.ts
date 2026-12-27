@@ -43,8 +43,8 @@ export const load: PageServerLoad = async ({ params, request, platform, setHeade
 		setHeaders({ 'cache-control': 'no-store' });
 	}
 
-	// Every series, by its lower-case tag: they stand apart in the tag switcher and among the tags under this one.
-	const everySeries = tagSeries(allPosts, withPages);
+	// Every series but the hidden, by its lower-case tag: they stand apart in the tag switcher and among the tags under this one.
+	const everySeries = tagSeries(allPosts, withPages).filter((one) => one.placing !== 'hidden');
 	const series = new Map(everySeries.map((one) => [one.key, one.progress]));
 	// The series organized anywhere under this tag show where its outline is, by themselves, unless the outline already lines them up.
 	const under = new Set(tagDescendants(TAG_TREE, key).map((one) => tagKey(one.name)).filter((one) => !TAG_TREE.hidden.includes(one)));
@@ -55,12 +55,13 @@ export const load: PageServerLoad = async ({ params, request, platform, setHeade
 
 	const { posts: shown, pages } = firstPage(posts, await getFeedEntries(), { tags: [key, ...tagDescendants(TAG_TREE, key).map((one) => tagKey(one.name))] });
 
-	// Every tag with counts, most used first, for the menu on the last crumb; hidden tags stay out of it.
+	// Every tag with counts, the series first in Casey's order, then most used first, for the menu on the last crumb; hidden tags stay out of it.
 	const hidden = new Set(TAG_TREE.hidden);
 	const tagCounts = getAllTags(allPosts);
+	const order = new Map(everySeries.map((one, index) => [one.key, index - everySeries.length]));
 	const allTags = Array.from(tagCounts.entries())
 		.filter(([tagName]) => !hidden.has(tagName.toLowerCase()) || tagName.toLowerCase() === key)
-		.sort((a, b) => Number(series.has(b[0].toLowerCase())) - Number(series.has(a[0].toLowerCase())) || b[1] - a[1])
+		.sort((a, b) => (order.get(a[0].toLowerCase()) ?? 0) - (order.get(b[0].toLowerCase()) ?? 0) || b[1] - a[1])
 		.map(([tagName, count]) => ({
 			value: tagName,
 			label: `#${tagName}`,
