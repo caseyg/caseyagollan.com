@@ -271,7 +271,8 @@ export function convertPost(id: string, { page, wordpress, jekyll, media }: Sour
 /** The post's own tags, then `tumblr`, the tag every brought-in post carries for its source (never doubled). */
 export function withSourceTag(tags: string[]): string[] {
 	const seen = new Set<string>();
-	return [...tags, 'tumblr'].filter(tag => { const key = tag.toLowerCase(); if (seen.has(key)) return false; seen.add(key); return true; });
+	// Characters that mean something in an address (`humor?`) would make a tag page nobody can reach.
+	return [...tags.map(tag => tag.replace(/[?#/\\%]+/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean), 'tumblr'].filter(tag => { const key = tag.toLowerCase(); if (seen.has(key)) return false; seen.add(key); return true; });
 }
 
 /** Old posts link to each other on the blog's addresses; those links go to the posts' new pages. */
@@ -308,8 +309,9 @@ export function ownPageLink(href: string, tags: Set<string>): string | undefined
 export function dropBrokenLinks(html: string): string {
 	const broken = (href: string) => {
 		const value = href.replace(/&amp;/g, '&').trim();
-		if (!/^[a-z][a-z0-9+.-]*:/i.test(value)) return false; // relative, #, mailto handled below
-		if (/^(mailto|tel):/i.test(value)) return false;
+		if (/^(mailto|tel):/i.test(value) || /^[/#?]/.test(value)) return false;
+		// Anything else that isn't a web address (`”evil.com”`, `page.html`) pointed nowhere on Tumblr either.
+		if (!/^https?:/i.test(value)) return true;
 		try { return !new URL(value).hostname; } catch { return true; }
 	};
 	return html

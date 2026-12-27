@@ -84,7 +84,7 @@ describe('converting posts', () => {
 	});
 
 	test('links whose address cannot be read keep their words only', () => {
-		expect(dropBrokenLinks('<p><a href="http://">x</a> <a href="https://ok.org/">y</a> <a href="/z/">z</a> <img src="http://"><img src=""></p>')).toBe('<p>x <a href="https://ok.org/">y</a> <a href="/z/">z</a> </p>');
+		expect(dropBrokenLinks('<p><a href="http://">x</a> <a href="https://ok.org/">y</a> <a href="/z/">z</a> <a href="”evil.com”">e</a> <img src="http://"><img src=""></p>')).toBe('<p>x <a href="https://ok.org/">y</a> <a href="/z/">z</a> e </p>');
 	});
 
 	test('links to the old blog tag and search pages go to the site pages', () => {
@@ -102,6 +102,7 @@ describe('converting posts', () => {
 		expect(ownPostId(' http://notes.caseyagollan.com/post/577577550/x ')).toBe('577577550');
 		expect(ownPostId('https://example.tumblr.com/post/1')).toBeUndefined();
 		expect(withSourceTag(['Tumblr', 'art'])).toEqual(['Tumblr', 'art']);
+		expect(withSourceTag(['humor?', 'a/b'])).toEqual(['humor', 'a b', 'tumblr']);
 		expect(decodeEscaped('a &amp; b')).toBe('a &amp; b');
 		expect(bodyFormat('<p>Plain <em>words</em></p>').format).toBe('markdown');
 	});
