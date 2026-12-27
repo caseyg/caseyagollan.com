@@ -1,6 +1,7 @@
 import { getAllPosts, rollupIndexPosts, type Post } from '$lib/posts';
 import { TAG_TREE } from '$lib/data/tag-tree';
 import { seriesTagKeys } from '$lib/server/tag-outline';
+import { feedVersion } from '$lib/post-stream';
 import type { PostsBrowse } from '$lib/posts-browse';
 import { getPostsBrowse } from './posts-browse';
 import { entryFacets, FEED_CHUNK_SIZE, postTags, type FacetEntry, type PostType } from '$lib/posts-filter';
@@ -11,6 +12,10 @@ export interface FeedIndex {
 	entries: PostType[][];
 	tags: string[][];
 	years: string[];
+	/** Each entry's local day within its year, as `MM-DD`, so a list of posts can be laid out by date without them. */
+	days: string[];
+	/** Changes when the entries do, so a post is never asked for by its place in another version of the feed. */
+	version: string;
 	/** 1 where the entry is Casey's own (`entryOwn`), for the feed's "by Casey". */
 	own?: number[];
 	/** What the tiles at the top of /posts draw, for the feed rendered on request. */
@@ -26,12 +31,12 @@ export interface FeedIndex {
 
 const rolled = new WeakMap<Post[], Post[]>();
 
-/** The main feed's entries. Prerendering reuses one parsed list, so memoise the rollup per list. */
+/** The main feed's entries, newest day first by each post's own local day, the one it is listed under. Prerendering reuses one parsed list, so memoise the rollup per list. */
 export async function getFeedEntries(): Promise<Post[]> {
 	const posts = await getAllPosts();
 	let entries = rolled.get(posts);
 	if (!entries) {
-		entries = rollupIndexPosts(posts);
+		entries = rollupIndexPosts(posts).toSorted((a, b) => (a.date.slice(0, 10) < b.date.slice(0, 10) ? 1 : a.date.slice(0, 10) > b.date.slice(0, 10) ? -1 : 0));
 		rolled.set(posts, entries);
 	}
 	return entries;
@@ -49,6 +54,8 @@ export function buildFeedIndex(entries: Post[]): FeedIndex {
 			entries: facets.map((entry) => entry.types),
 			tags: facets.map((entry) => entry.tags),
 			years: facets.map((entry) => entry.year),
+			days: entries.map((post) => post.date.slice(5, 10)),
+			version: feedVersion(entries),
 			own: facets.map((entry) => (entry.own ? 1 : 0)),
 			tagNames,
 			hiddenTags: TAG_TREE.hidden,

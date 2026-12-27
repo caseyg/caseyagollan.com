@@ -1,7 +1,8 @@
 <script lang="ts">
-	import type { PageData } from './$types';
+	import type { PageData, Snapshot } from './$types';
+	import type { ListPlace } from '$lib/components/ui';
 	import Nav from '$lib/components/Nav.svelte';
-	import { PostFeed, DropdownArchiveHeader, FeedScope, PostsLayout, FeedMenu, SeriesShelf, TagIntroLive, TagSeriesLive, ListPagination } from '$lib/components/posts';
+	import { PostStream, DropdownArchiveHeader, FeedScope, PostsLayout, FeedMenu, SeriesShelf, TagIntroLive, TagSeriesLive, ListPagination } from '$lib/components/posts';
 
 	import { ownerTagUses } from '$lib/owner-tag-uses';
 	import type { TagUse } from '$lib/tag-tree';
@@ -11,6 +12,10 @@
 
 	let { data }: { data: PageData } = $props();
 	const allTags = $derived(tagsMenuFor(data.name));
+
+	// Coming back from a post, or reloading, finds the same post in the same place.
+	let stream = $state<PostStream>();
+	export const snapshot: Snapshot<ListPlace | undefined> = { capture: () => stream?.capture(), restore: (place) => stream?.restore(place) };
 	// Drafts kept anywhere, for the owner: the build counts only the content repository's.
 	let uses = $state<Record<string, TagUse> | null>(null);
 	$effect(() => {
@@ -46,6 +51,6 @@
 	{#key data.name}<TagSeriesLive tag={data.name} lines={data.outline} {edit} />{/key}
 	<SeriesShelf series={data.seriesUnder} />
 	{#if data.scope}<FeedScope row facets={{ ...data.scope, own: data.own || undefined }} href={(own) => `/tags/${encodeURIComponent(data.tag.toLowerCase())}/${own ? 'casey/' : ''}`} />{/if}
-	<PostFeed postsByDay={data.postsByDay} activeTag={data.tag} />
-	<ListPagination pages={data.pages} />
+	{#key `${data.name} ${data.own}`}<PostStream bind:this={stream} posts={data.postsByDay.flatMap(([, posts]) => posts)} facets={data.pages?.facets} activeTag={data.tag} />{/key}
+	<noscript><ListPagination pages={data.pages} /></noscript>
 </PostsLayout>

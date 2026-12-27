@@ -1,14 +1,18 @@
 <script lang="ts">
-	import type { PageData } from './$types';
+	import type { PageData, Snapshot } from './$types';
 	import Nav from '$lib/components/Nav.svelte';
-	import { DraftHillLive, FeedMenu, FeedScope, MediaBar, PhotoGrid, PostFeed, PostsBrowse, PostsLayout } from '$lib/components/posts';
-	import { PageHeader, Pagination } from '$lib/components/ui';
+	import { DraftHillLive, FeedMenu, FeedScope, MediaBar, PhotoGrid, PostsBrowse, PostsLayout, PostStream } from '$lib/components/posts';
+	import { PageHeader, Pagination, type ListPlace } from '$lib/components/ui';
 	import { postsCrumb } from '$lib/components/posts/trail';
-	import { facetsHref } from '$lib/posts-filter';
+	import { facetsHref, PAGE_SIZE } from '$lib/posts-filter';
 	import type { Post } from '$lib/posts-types';
 
 	// /posts/filter draws this page too, and adds `photos` when only photos are chosen.
 	let { data }: { data: PageData & { photos?: Pick<Post, 'slug' | 'date' | 'photo'>[]; tagHome?: string } } = $props();
+
+	// Coming back from a post, or reloading, finds the same post in the same place.
+	let stream = $state<PostStream>();
+	export const snapshot: Snapshot<ListPlace | undefined> = { capture: () => stream?.capture(), restore: (place) => stream?.restore(place) };
 
 	const filtered = $derived(data.filterLabels.length > 0);
 	const shownLabel = $derived(data.filterLabels.join(', '));
@@ -31,6 +35,8 @@
 
 <Nav currentPage="posts" />
 
+{#snippet pages()}<Pagination label="Posts pagination" page={data.page} totalPages={data.totalPages} href={pageHref} />{/snippet}
+
 <PostsLayout width={data.photos ? 'full' : 'reading'}>
 	<PageHeader
 		trail={[{ ...postsCrumb(filtered ? undefined : 'all', badge), current: true }]}
@@ -51,14 +57,11 @@
 	{#if data.photos?.length}
 		<PhotoGrid posts={data.photos} label={shownLabel} />
 	{:else}
-		<PostFeed postsByDay={data.postsByDay} />
+		{#key facetsHref(data.facets, data.page)}
+			<PostStream bind:this={stream} posts={data.postsByDay.flatMap(([, posts]) => posts)} facets={data.totalPages > 1 ? data.facets : undefined} from={(data.page - 1) * PAGE_SIZE} />
+		{/key}
 	{/if}
-	<Pagination
-		label="Posts pagination"
-		page={data.page}
-		totalPages={data.totalPages}
-		href={pageHref}
-	/>
+	{#if data.photos}{@render pages()}{:else}<noscript>{@render pages()}</noscript>{/if}
 </PostsLayout>
 
 <style>

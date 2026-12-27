@@ -1,0 +1,238 @@
+<script module lang="ts">
+	/** A row and how far below the top of the window it is: a place in a list that holds whatever the rows above it come to measure. */
+	export interface ListPlace {
+		row: number;
+		off: number;
+	}
+</script>
+
+<script lang="ts">
+	import { onMount, untrack, type Snippet } from 'svelte';
+	import type { Attachment } from 'svelte/attachments';
+	import { firstAtLeast } from '$lib/masonry';
+	import { stackRows } from '$lib/post-stream';
+
+	interface Props {
+		/** A guess at each row's height, used until the row has been drawn and measured. Rows may be added at the end. */
+		sizes: ArrayLike<number>;
+		/** Draws a row, given its place and the height it has or is guessed to have. */
+		row: Snippet<[number, number]>;
+		/** For each row, the heading row it is under; its own place for a heading. Headings are drawn bare, so they can stick to the top of the window. */
+		heads?: ArrayLike<number>;
+		/** How many rows are drawn before the list is measured, and without script. */
+		start?: number;
+		/** Told where the rows are on the page, whenever that changes: where each begins, and where to scroll for the list to begin under the navigation. */
+		onlayout?: (tops: Float64Array, above: number) => void;
+		/** Told which rows are drawn, from one up to another. */
+		ondraw?: (first: number, end: number) => void;
+	}
+
+	let { sizes, row, heads, start = 0, onlayout, ondraw }: Props = $props();
+
+	/** How far past the window rows are drawn, in windows. */
+	const PAST = 1;
+
+	let list: HTMLDivElement;
+	// Read when a row is drawn; what changes later is put right through `tops`.
+	// svelte-ignore non_reactive_update
+	let heights = new Float64Array(0);
+	let tops = $state.raw<Float64Array>();
+	let drawn = $state.raw<[number, number]>([0, 0]);
+	/**
+	 * How far the rows sit from where their heights would put them. When a row above the window turns out
+	 * taller than guessed, the ones in view must not move, and scrolling to make up for it would stop a
+	 * phone's glide. So the difference is kept here, and made up once the page is still.
+	 */
+	let drift = $state(0);
+	let above = 0;
+
+	const range = $derived(tops ? drawn : ([0, start] as const));
+	const pinned = $derived(heads && range[1] > range[0] && heads[range[0]] < range[0] ? heads[range[0]] : -1);
+	const rows = $derived.by(() => {
+		const list = Array.from({ length: Math.max(0, range[1] - range[0]) }, (_, i) => range[0] + i);
+		return pinned >= 0 ? [pinned, -1, ...list] : list;
+	});
+
+	const scrolled = () => -list.getBoundingClientRect().top;
+	/** The line under the navigation, from the top of the window. */
+	const line = () => parseFloat(getComputedStyle(list).scrollMarginTop) || 0;
+
+	/** Where the page is scrolled to, were every row where its height puts it. */
+	export const at = (): number => scrollY - drift;
+
+	export function go(y: number) {
+		drift = 0;
+		scrollTo({ top: y, behavior: 'instant' });
+		look();
+	}
+
+	/** The row to hold still: the first to begin in view, else the one in view. None when the list begins in view. */
+	function holding(): number {
+		if (!tops) return 0;
+		const y = scrolled() - drift + line() - 1;
+		const next = firstAtLeast(tops, y);
+		const count = tops.length - 1;
+		return Math.max(0, next >= count || (next > 0 && tops[next] > y + innerHeight * 0.75) ? next - 1 : next);
+	}
+
+	export function place(): ListPlace {
+		const held = holding();
+		return { row: held, off: (tops?.[held] ?? 0) - (scrolled() - drift) };
+	}
+
+	export function goTo({ row, off }: ListPlace) {
+		if (!tops || row >= tops.length - 1) return;
+		drift = 0;
+		scrollTo({ top: scrolled() * -1 + scrollY + tops[row] - off, behavior: 'instant' });
+		look();
+	}
+
+	function told() {
+		above = scrollY + list.getBoundingClientRect().top;
+		onlayout?.(tops!, above - line());
+	}
+
+	/** Puts the rows where their heights say, and the page with them, so nothing is seen to move. */
+	function makeUp() {
+		if (!drift) return;
+		const by = drift;
+		drift = 0;
+		list.style.height = `${tops![tops!.length - 1]}px`;
+		if (list.firstElementChild instanceof HTMLElement) list.firstElementChild.style.height = `${tops![pinned >= 0 ? pinned : range[0]]}px`;
+		scrollBy({ top: -by, behavior: 'instant' });
+	}
+
+	function look() {
+		if (!tops) return;
+		const y = scrolled() - drift;
+		const count = tops.length - 1;
+		const first = Math.max(0, Math.min(count, firstAtLeast(tops, y - innerHeight * PAST) - 1));
+		const end = Math.min(count, firstAtLeast(tops, y + innerHeight * (1 + PAST)));
+		if (first !== drawn[0] || end !== drawn[1]) {
+			drawn = [first, end];
+			ondraw?.(first, end);
+		}
+		if (Math.abs(scrollY + list.getBoundingClientRect().top - above) > 1) told();
+	}
+
+	const watched = new WeakMap<Element, number>();
+	let sizing: ResizeObserver | undefined;
+
+	function resized(entries: ResizeObserverEntry[]) {
+		if (!tops) return;
+		const held = holding();
+		const was = tops[held];
+		let changed = false;
+		for (const { target, borderBoxSize } of entries) {
+			const i = watched.get(target);
+			if (i === undefined || !target.isConnected || i >= heights.length) continue;
+			let height = borderBoxSize[0].blockSize;
+			if (heads?.[i] === i) {
+				const style = getComputedStyle(target);
+				height += parseFloat(style.marginTop) + parseFloat(style.marginBottom);
+			}
+			if (Math.abs(height - heights[i]) < 0.5) continue;
+			heights[i] = height;
+			changed = true;
+		}
+		if (!changed) return;
+		tops = stackRows(heights);
+		drift -= tops[held] - was;
+		told();
+		look();
+	}
+
+	const measured =
+		(i: number): Attachment<HTMLElement> =>
+		(node) => {
+			// A heading is drawn bare, in a box that is not there for layout.
+			const box = heads?.[i] === i ? node.firstElementChild : node;
+			if (!box) return;
+			sizing ??= new ResizeObserver(resized);
+			watched.set(box, i);
+			sizing.observe(box);
+			return () => sizing?.unobserve(box);
+		};
+
+	// The rows that were there keep what they measured; the rest are guessed.
+	$effect.pre(() => {
+		const next = Float64Array.from(sizes);
+		untrack(() => {
+			next.set(heights.subarray(0, next.length));
+			heights = next;
+			if (!tops) return;
+			tops = stackRows(heights);
+			told();
+			look();
+		});
+	});
+
+	onMount(() => {
+		tops = stackRows(heights);
+		told();
+		look();
+		let touching = false;
+		let still: ReturnType<typeof setTimeout> | undefined;
+		const rest = () => {
+			clearTimeout(still);
+			still = setTimeout(() => (touching ? undefined : makeUp()), 160);
+		};
+		const onscroll = () => {
+			// At either end of the page there is no room left to be out by.
+			if (drift && (drawn[0] === 0 || scrolled() < innerHeight)) makeUp();
+			look();
+			rest();
+		};
+		const down = () => (touching = true);
+		const up = (event: TouchEvent) => {
+			touching = event.touches.length > 0;
+			rest();
+		};
+		addEventListener('scroll', onscroll, { passive: true });
+		addEventListener('resize', look);
+		addEventListener('touchstart', down, { passive: true });
+		addEventListener('touchend', up, { passive: true });
+		addEventListener('touchcancel', up, { passive: true });
+		return () => {
+			clearTimeout(still);
+			sizing?.disconnect();
+			removeEventListener('scroll', onscroll);
+			removeEventListener('resize', look);
+			removeEventListener('touchstart', down);
+			removeEventListener('touchend', up);
+			removeEventListener('touchcancel', up);
+		};
+	});
+</script>
+
+<!--
+	A list of thousands of rows of any height, of which only those near the window exist. It is as long as
+	its rows are guessed to be until they are drawn, and what is in view stays where it is as the guesses
+	are put right, so any part of it can be jumped to.
+-->
+<div bind:this={list} class="list" style:height={tops ? `${tops[tops.length - 1] + drift}px` : undefined}>
+	<div style:height="{tops ? tops[pinned >= 0 ? pinned : range[0]] + drift : 0}px"></div>
+	{#each rows as i (i)}
+		{#if i < 0}
+			<div style:height="{tops ? tops[range[0]] - tops[pinned + 1] : 0}px"></div>
+		{:else}
+			<div class={heads?.[i] === i ? 'bare' : 'row'} {@attach measured(i)}>{@render row(i, heights[i] ?? sizes[i])}</div>
+		{/if}
+	{/each}
+</div>
+
+<style>
+	.list {
+		overflow-anchor: none;
+		scroll-margin-top: var(--sticky-top, 0px);
+	}
+
+	/* Keeps the margins of what is in a row inside it, where they are measured. */
+	.row {
+		display: flow-root;
+	}
+
+	.bare {
+		display: contents;
+	}
+</style>

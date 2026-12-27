@@ -1,7 +1,7 @@
-import { entryFacets, matchesFacets, normalizeFacets, type FacetEntry, type Facets } from '$lib/posts-filter';
+import { entryFacets, matchesFacets, normalizeFacets, PAGE_SIZE, type FacetEntry, type Facets } from '$lib/posts-filter';
 import type { Post } from '$lib/posts-types';
 
-export const PAGE_SIZE = 20;
+export { PAGE_SIZE };
 /** Photos alone show as a gallery, a bigger page since tiles are small. */
 export const PHOTO_PAGE_SIZE = 60;
 /** A tag, type or year with more posts than this opens on a first page; the filtered feed holds the older ones. */

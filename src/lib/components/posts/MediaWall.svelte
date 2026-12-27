@@ -2,7 +2,8 @@
 	import { onMount } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { DateScrubber, VirtualMasonry } from '$lib/components/ui';
-	import { heightAt, placeAt, type Wall } from '$lib/masonry';
+	import type { Wall } from '$lib/masonry';
+	import { Scrubbing } from '$lib/scrubbing.svelte';
 	import { GALLERY_PAGE, type GalleryItem, type GalleryPlan } from '$lib/media-gallery';
 	import PhotoTile from './PhotoTile.svelte';
 
@@ -23,19 +24,11 @@
 	const asked = new Set<number>();
 	const find = (i: number): GalleryItem | undefined => (i >= from && i < from + items.length ? items[i - from] : pages.get(Math.floor(i / GALLERY_PAGE) + 1)?.[i % GALLERY_PAGE]);
 
-	/** Going by too fast to see. Tiles that come into view meanwhile are only their shape, and nothing is fetched for them. */
-	let rushing = $state(false);
 	let near: [number, number] = [0, 0];
-	/** The tiles that had their pictures when the rush began, which keep them. */
+	/** The tiles that had their pictures when a rush began, which keep them. The others are only their shape until it is over. */
 	let kept = $state.raw<[number, number]>([0, 0]);
-
-	/** Where the scroll is at the start of each month, and at the end of the last. */
-	let starts = $state.raw<number[]>([]);
-	let end = $state(0);
-	let place = $state(0);
-	let held = $state(false);
-	/** Where the scrubber last put the page. The place it was given stands until the page is scrolled some other way: the last months can't reach the top of the window. */
-	let put = -1;
+	const scrubbing = new Scrubbing({ at: () => scrollY, go: (y) => scrollTo({ top: y, behavior: 'instant' }), onrush: () => (kept = near), onsettle: fill });
+	let laid = false;
 
 	async function fetchPage(number: number) {
 		if (asked.has(number) || pages.has(number) || (number === page && items.length)) return;
@@ -52,7 +45,7 @@
 	}
 
 	function fill() {
-		if (rushing || near[1] <= near[0]) return;
+		if (scrubbing.rushing || near[1] <= near[0]) return;
 		for (let number = Math.floor(near[0] / GALLERY_PAGE) + 1; number <= Math.floor((near[1] - 1) / GALLERY_PAGE) + 1; number++) void fetchPage(number);
 	}
 
@@ -62,52 +55,13 @@
 	}
 
 	function onlayout(wall: Wall, above: number) {
+		if (!laid && from > 0 && !scrollY) scrollTo({ top: above + wall.tops[from], behavior: 'instant' });
+		laid = true;
 		// A month begins with its first tile under the navigation; the newest, at the top of the page.
-		const first = put < 0 && !starts.length && from > 0 && !scrollY;
-		starts = months.map(([, i], n) => (n ? above + wall.tops[i] : 0));
-		end = above + wall.height;
-		if (first) scrollTo({ top: above + wall.tops[from], behavior: 'instant' });
-		place = placeAt(starts, end, scrollY);
+		scrubbing.layout(months.map(([, i], n) => (n ? above + wall.tops[i] : 0)), above + wall.height);
 	}
 
-	onMount(() => {
-		let y = scrollY;
-		let settled: ReturnType<typeof setTimeout> | undefined;
-		const onscroll = () => {
-			if (!rushing && Math.abs(scrollY - y) > innerHeight * 0.75) {
-				kept = near;
-				rushing = true;
-			}
-			y = scrollY;
-			if (rushing) {
-				clearTimeout(settled);
-				settled = setTimeout(() => {
-					rushing = false;
-					fill();
-				}, 90);
-			}
-			if (held || Math.abs(scrollY - put) <= 1) return;
-			put = -1;
-			place = placeAt(starts, end, scrollY);
-		};
-		addEventListener('scroll', onscroll, { passive: true });
-		return () => {
-			removeEventListener('scroll', onscroll);
-			clearTimeout(settled);
-			cancelAnimationFrame(going);
-		};
-	});
-
-	let going = 0;
-	function scrub(to: number) {
-		place = to;
-		// One scroll a frame, however fast the drag.
-		going ||= requestAnimationFrame(() => {
-			going = 0;
-			scrollTo({ top: heightAt(starts, end, place), behavior: 'instant' });
-			put = scrollY;
-		});
-	}
+	onMount(() => scrubbing.follow());
 </script>
 
 <!--
@@ -118,7 +72,7 @@
 <div class:scrubbed={months.length > 1}>
 	<VirtualMasonry {shapes} {label} start={[from, from + items.length]} {onlayout} {ondraw}>
 		{#snippet item(i)}
-			{@const one = !rushing || (i >= kept[0] && i < kept[1]) ? find(i) : undefined}
+			{@const one = !scrubbing.rushing || (i >= kept[0] && i < kept[1]) ? find(i) : undefined}
 			{#if one}
 				<PhotoTile
 					fill
@@ -134,7 +88,7 @@
 	</VirtualMasonry>
 </div>
 {#if months.length > 1}
-	<DateScrubber months={months.map(([month]) => month)} {place} onscrub={scrub} bind:held />
+	<DateScrubber months={months.map(([month]) => month)} place={scrubbing.place} onscrub={scrubbing.scrub} bind:held={scrubbing.held} />
 {/if}
 
 <style>

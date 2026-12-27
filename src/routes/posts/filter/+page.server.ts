@@ -1,8 +1,8 @@
-import { dev } from '$app/environment';
 import { error, redirect } from '@sveltejs/kit';
 import type { Post } from '$lib/posts';
 import { facetLabels, facetMenu, facetsHref, matchesFacets, parseFacets } from '$lib/posts-filter';
-import { feedChunk, feedIndex, getFeedEntries, indexFacetEntries, type FeedIndex } from '$lib/server/posts-feed';
+import { feedSource, readEntries } from '$lib/server/feed-source';
+import { indexFacetEntries, type FeedIndex } from '$lib/server/posts-feed';
 import { pageSize } from '$lib/server/list-pages';
 import { pageNumber, postsByDayArray } from '$lib/server/posts-page';
 import type { PageServerLoad } from './$types';
@@ -12,39 +12,8 @@ import { subtreeTag } from '$lib/tag-tree';
 // Any combination of types, tags and years can be requested, so render on demand from prerendered feed data.
 export const prerender = false;
 
-interface FeedSource {
-	index(): Promise<FeedIndex>;
-	chunk(chunk: number): Promise<Post[]>;
-}
-
-let deployedIndex: Promise<FeedIndex> | undefined;
-
-/** Read the deployed static data: parsing every Markdown post per request costs too much CPU. */
-function assetSource(assets: Fetcher, origin: string): FeedSource {
-	const read = async <T>(path: string): Promise<T> => {
-		const response = await assets.fetch(new URL(path, origin));
-		if (!response.ok) throw new Error(`Feed data ${path} returned ${response.status}`);
-		return response.json() as Promise<T>;
-	};
-	return {
-		// Assets only change with a deploy, which starts a new isolate.
-		index: () => (deployedIndex ??= read<FeedIndex>('/posts/feed-data/index.json').catch((cause) => {
-			deployedIndex = undefined;
-			throw cause;
-		})),
-		chunk: (chunk) => read<Post[]>(`/posts/feed-data/${chunk}.json`)
-	};
-}
-
-/** Development has no fresh build output, so read the Markdown directly. */
-const localSource: FeedSource = {
-	index: () => feedIndex(),
-	chunk: async (chunk) => feedChunk(await getFeedEntries(), chunk)
-};
-
 export const load: PageServerLoad = async ({ url, platform }) => {
-	const assets = (platform?.env as { ASSETS?: Fetcher } | undefined)?.ASSETS;
-	const source = !dev && assets ? assetSource(assets, url.origin) : localSource;
+	const source = feedSource(platform, url.origin);
 
 	let index: FeedIndex;
 	try {
@@ -76,15 +45,9 @@ export const load: PageServerLoad = async ({ url, platform }) => {
 	const page = pageNumber(pageParam, totalPages);
 	const onPage = matches.slice((page - 1) * size, page * size);
 
-	const chunks = new Map<number, Promise<Post[]>>();
-	for (const i of onPage) {
-		const chunk = Math.floor(i / index.chunkSize);
-		if (!chunks.has(chunk)) chunks.set(chunk, source.chunk(chunk));
-	}
 	let posts: Post[];
 	try {
-		const loaded = new Map(await Promise.all([...chunks].map(async ([n, p]) => [n, await p] as const)));
-		posts = onPage.map((i) => loaded.get(Math.floor(i / index.chunkSize))![i % index.chunkSize]);
+		posts = await readEntries(source, index.chunkSize, onPage);
 	} catch (cause) {
 		console.error('Could not read feed data', cause);
 		error(503, 'Posts temporarily unavailable. Please try again shortly.');
