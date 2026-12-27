@@ -4,12 +4,12 @@ import { error } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import { tagFeeds, type ScopedFeeds } from '$lib/feeds';
 import { TAG_TREE } from '$lib/data/tag-tree';
-import { tagAncestors, tagChildren, tagEntry, tagKey } from '$lib/tag-tree';
+import { tagAncestors, tagChildren, tagDescendants, tagEntry, tagKey, tagSummary } from '$lib/tag-tree';
 import { renderContent } from '$lib/utils/renderContent';
 import { draftCounts } from '$lib/server/bundled-drafts';
 import { TAG_OUTLINES } from '$lib/data/tag-outlines';
 import { outlinedTags, tagOutlineLines, tagSeries } from '$lib/server/tag-outline';
-import { seriesProgress } from '$lib/tag-outline';
+import { sameRef, seriesProgress } from '$lib/tag-outline';
 import type { EntryGenerator } from './$types';
 import { building } from '$app/environment';
 import { editorSession } from '$lib/server/publishing/syndication-editor';
@@ -41,7 +41,14 @@ export const load: PageServerLoad = async ({ params, request, platform, setHeade
 	}
 
 	// Every series, by its lower-case tag: they stand apart in the tag switcher and among the tags under this one.
-	const series = new Map(tagSeries(allPosts, withPages).map((one) => [one.key, one.progress]));
+	const everySeries = tagSeries(allPosts, withPages);
+	const series = new Map(everySeries.map((one) => [one.key, one.progress]));
+	// The series organized anywhere under this tag show where its outline is, by themselves, unless the outline already lines them up.
+	const under = new Set(tagDescendants(TAG_TREE, key).map((one) => tagKey(one.name)).filter((one) => !TAG_TREE.hidden.includes(one)));
+	const lined = new Set(outline.map((line) => sameRef(line.ref)));
+	const seriesUnder = everySeries
+		.filter((one) => under.has(one.key) && !lined.has(sameRef(`/tags/${one.key}/`)))
+		.map((one) => ({ name: one.name, href: `/tags/${one.key}/`, summary: tagSummary(tagEntry(TAG_TREE, one.key)?.description ?? '') || undefined, progress: one.progress, lines: one.lines }));
 
 	const postsByDay = getPostsByDay(posts);
 	const postsByDayArray = Array.from(postsByDay.entries()).sort((a, b) => b[0].localeCompare(a[0]));
@@ -81,6 +88,7 @@ export const load: PageServerLoad = async ({ params, request, platform, setHeade
 		feeds: { title: `#${key}`, feeds: posts.length ? tagFeeds(tag) : [] } satisfies ScopedFeeds,
 		outline,
 		series: seriesProgress(outline),
+		seriesUnder,
 		postsByDay: postsByDayArray,
 		totalPosts: postsByDayArray.reduce((count, [, entries]) => count + entries.length, 0),
 		allTags
