@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { addItems, mediaHref, morePath } from '../src/lib/media-gallery';
+import { galleryPlan, mediaHref, tilesPath } from '../src/lib/media-gallery';
 import type { Post } from '../src/lib/posts-types';
 import { mediaGalleries } from '../src/lib/server/media-gallery';
 import type { SocialSnapshot } from '../src/lib/social-snapshots';
@@ -51,9 +51,13 @@ test('each page of a gallery has one address', () => {
 	expect(mediaHref('videos', true, 3)).toBe('/posts/videos?by=casey&page=3');
 });
 
-test('more is added at the end, without a tile the gallery already has', () => {
-	const item = (n: number) => ({ src: `https://f.test/${n}.jpg`, href: `/2026/01/02/p${n}/`, date: '2026-01-02' });
-	expect(addItems([item(1), item(2)], [item(2), item(3)])).toEqual([item(1), item(2), item(3)]);
-	expect(morePath('images', true, 2)).toBe('/posts/images/page.json?by=casey&page=2');
-	expect(morePath('videos', false, 2, 5)).toBe('/posts/videos/page.json?page=2&to=5');
+test('a gallery is planned from its shapes and the first tile of each month', () => {
+	const item = (date: string, width?: number, height?: number) => ({ src: 'https://f.test/a.jpg', href: '/', date, width, height });
+	expect(galleryPlan([item('2026-02-03', 400, 300), item('2026-02-01'), item('2025-12-31', 100, 1000)])).toEqual({
+		shapes: [0.75, 1, 10],
+		months: [['2026-02', 0], ['2025-12', 2]]
+	});
+	expect(galleryPlan([])).toEqual({ shapes: [], months: [] });
+	expect(tilesPath('images', true, 2)).toBe('/posts/images/page.json?by=casey&page=2');
+	expect(tilesPath('videos', false, 5)).toBe('/posts/videos/page.json?page=5');
 });

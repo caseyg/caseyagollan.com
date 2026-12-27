@@ -25,7 +25,7 @@
 	const OWN_GESTURES = 'canvas, svg, input, textarea, select, [contenteditable], [data-no-pull], dialog, [role="dialog"]';
 	const TOP_BAND = 120;
 	// Things that are themselves dragged (a dot on the hill chart, a reorder handle) keep their drag wherever they are, the top band included.
-	const DRAGGED = '[data-no-pull], [draggable="true"]';
+	const DRAGGED = '[data-no-pull], [draggable="true"], .slider';
 
 	onMount(() => {
 		let start: { x: number; y: number } | null = null;
