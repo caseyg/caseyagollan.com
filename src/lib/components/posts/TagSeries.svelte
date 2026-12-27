@@ -3,7 +3,7 @@
 	import { onMount } from 'svelte';
 	import Icon from '../ui/Icon.svelte';
 	import Chip from '../ui/Chip.svelte';
-	import { hasDrafts, seriesHillPlaces, seriesLineNote, type HillPlaces } from '$lib/series-hill';
+	import { hasDrafts, seriesHill, seriesLineNote, type HillPlaces } from '$lib/series-hill';
 	import { formatAbsoluteDate } from '$lib/utils/formatDate';
 
 	interface Props {
@@ -28,7 +28,7 @@
 		now = new Date();
 	});
 	$effect(() => {
-		if (!given && tag && hasDrafts(lines)) void seriesHillPlaces(tag).then((found) => (read = found));
+		if (!given && tag && hasDrafts(lines)) void seriesHill(tag).then((found) => (read = found.places));
 	});
 	const here = (line: OutlineLine) => !!current && !!line.href && sameRef(line.href) === sameRef(current);
 

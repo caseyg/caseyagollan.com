@@ -1,26 +1,40 @@
 import { refFromHillKey, sameRef, type OutlineLine } from './tag-outline';
 import { formatRelativeDate } from './utils/formatDate';
+import { ownerHint } from './owner';
 
 /** How far along each of a series' drafts is on the hill chart, by `sameRef`: only drafts shown there. */
 export type HillPlaces = Map<string, number>;
 
-const asked = new Map<string, Promise<HillPlaces>>();
+/** What a series' hill tells a page: its drafts' places, and for the signed-in owner where each draft is edited. */
+export interface SeriesHill {
+	places: HillPlaces;
+	/** Editors' addresses by `sameRef`; empty for visitors. */
+	edits: Map<string, string>;
+}
 
-/** A series' drafts' places on the hill, asked once a page for each tag. Never throws: no hill is no places. */
-export function seriesHillPlaces(tag: string, fetcher: typeof fetch = fetch): Promise<HillPlaces> {
+const asked = new Map<string, Promise<SeriesHill>>();
+
+/** A series' hill, asked once a page for each tag. Never throws: no hill is no places. */
+export function seriesHill(tag: string, fetcher: typeof fetch = fetch): Promise<SeriesHill> {
 	const key = tag.toLowerCase();
-	let places = asked.get(key);
-	if (!places) {
-		places = fetcher(`/api/drafts/hill?tag=${encodeURIComponent(tag)}`, { credentials: 'same-origin' })
+	let hill = asked.get(key);
+	if (!hill) {
+		// The owner's answer is private; a different address keeps it apart from the cached public one.
+		const owner = typeof document !== 'undefined' && ownerHint();
+		hill = fetcher(`/api/drafts/hill?tag=${encodeURIComponent(tag)}${owner ? '&owner' : ''}`, { credentials: 'same-origin', ...(owner ? { cache: 'no-store' as const } : {}) })
 			.then((response) => (response.ok ? response.json() : {}))
-			.then((data: { dots?: { x: number; ref?: string }[]; items?: { key: string; x: number; hidden: boolean }[] }) => {
-				const shown = data.items ? data.items.filter((item) => !item.hidden).map((item) => ({ x: item.x, ref: refFromHillKey(item.key) })) : (data.dots ?? []);
-				return new Map(shown.filter((dot) => dot.ref).map((dot) => [sameRef(dot.ref!), Math.round(dot.x)]));
+			.then((data: { dots?: { x: number; ref?: string }[]; items?: { key: string; x: number; hidden: boolean; href?: string }[] }) => {
+				const items = (data.items ?? []).map((item) => ({ ...item, ref: refFromHillKey(item.key) })).filter((item) => item.ref);
+				const shown = data.items ? items.filter((item) => !item.hidden) : (data.dots ?? []);
+				return {
+					places: new Map(shown.filter((dot) => dot.ref).map((dot) => [sameRef(dot.ref!), Math.round(dot.x)])),
+					edits: new Map(items.filter((item) => item.href).map((item) => [sameRef(item.ref), item.href!]))
+				};
 			})
-			.catch(() => new Map());
-		asked.set(key, places);
+			.catch(() => ({ places: new Map(), edits: new Map() }));
+		asked.set(key, hill);
 	}
-	return places;
+	return hill;
 }
 
 /** A line's note: a draft's "WIP", with how far along when the hill shows it; a published post's date, relative to `now`. */
