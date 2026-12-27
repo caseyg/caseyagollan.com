@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test, expect } from 'bun:test';
 import { rollupIndexPosts, type Post } from '../src/lib/posts-types';
 import { entryFacets, entryTypes, facetLabels, facetMenu, facetsHref, matchesFacets, parseFacets, type FacetEntry } from '../src/lib/posts-filter';
@@ -76,4 +77,10 @@ test('series get a group of their own ahead of the other tags', () => {
 	expect(tagGroups.filter(([value]) => value === 'tag:maps')).toHaveLength(1);
 	expect(tagGroups.find(([value]) => value === 'tag:indieweb')?.[1]).toBe('Tag');
 	expect(tagGroups.some(([value]) => value === 'tag:gone')).toBe(false);
+});
+
+test('the page behind /posts/filter draws the photo grid it is given for photos alone', () => {
+	const page = readFileSync('src/routes/posts/+page.svelte', 'utf8');
+	expect(page).toContain('<PhotoGrid posts={data.photos}');
+	expect(page).toContain("width={data.photos ? 'full' : 'reading'}");
 });
