@@ -1,14 +1,17 @@
 <script lang="ts">
-	import type { OutlineLine } from '$lib/tag-outline';
+	import { sameRef, type OutlineLine } from '$lib/tag-outline';
 
 	interface Props {
 		/** The tag's outline in reading order, each line's children after it one level deeper. */
 		lines: OutlineLine[];
 		/** Names the list for assistive technology. */
 		label?: string;
+		/** The page being read, marked where it sits in the outline. */
+		current?: string;
 	}
 
-	let { lines, label = 'Outline' }: Props = $props();
+	let { lines, label = 'Outline', current }: Props = $props();
+	const here = (line: OutlineLine) => !!current && !!line.href && sameRef(line.href) === sameRef(current);
 
 	type Branch = OutlineLine & { children: Branch[] };
 	const branches = $derived.by(() => {
@@ -32,7 +35,7 @@
 	<ol class={top ? 'tag-series' : 'tag-series-branch'} aria-label={top ? label : undefined}>
 		{#each items as line (line.ref)}
 			<li class:draft={line.draft}>
-				{#if line.href && !line.draft}<a href={line.href}>{line.title}</a>{:else}<span>{line.title}<span class="visually-hidden"> (draft)</span></span>{/if}
+				{#if here(line)}<span class="current" aria-current="page">{line.title}</span>{:else if line.href && !line.draft}<a href={line.href}>{line.title}</a>{:else}<span>{line.title}<span class="visually-hidden"> (draft)</span></span>{/if}
 				{#if line.children.length}{@render list(line.children, false)}{/if}
 			</li>
 		{/each}
@@ -95,5 +98,9 @@
 
 	.draft > span {
 		color: var(--text-muted);
+	}
+
+	.current {
+		font-weight: var(--fw-semibold);
 	}
 </style>

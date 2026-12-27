@@ -1,11 +1,12 @@
 <script lang="ts">
 	import type { PageData } from './$types';
+	import { onMount } from 'svelte';
 	import Nav from '$lib/components/Nav.svelte';
 	import Webmentions from '$lib/components/Webmentions.svelte';
 	import HCard from '$lib/components/HCard.svelte';
 	import { fediverseHandle } from '$lib/identity';
 	import { jsonLdScript, postJsonLd } from '$lib/json-ld';
-	import { PostsLayout, DateArchiveHeader, PostMeta, PostTitle, PostContent, PostMedia, PostDetails, NoteCard, RespondBar, PostHistory, SeriesNav } from '$lib/components/posts';
+	import { PostsLayout, DateArchiveHeader, PostMeta, PostTitle, PostContent, PostMedia, PostDetails, NoteCard, RespondBar, PostHistory, SeriesNav, SeriesSidebar } from '$lib/components/posts';
 
 	import { getPostAction } from '$lib/utils/post-details';
 	import { renderContentSync } from '$lib/utils/renderContent';
@@ -17,6 +18,22 @@
 	import { COMPOSER_KINDS, isComposerKind } from '$lib/composer-kinds';
 
 	let { data }: { data: PageData } = $props();
+
+	// Series navigation layouts to compare in previews (`?series=sidebar` or `?series=both`): the
+	// whole outline beside the post on wide screens, instead of or as well as the lines above and after it.
+	let seriesLayout = $state<'ends' | 'sidebar' | 'both'>('ends');
+	let wide = $state(false);
+	onMount(() => {
+		const asked = new URLSearchParams(location.search).get('series');
+		if (asked === 'sidebar' || asked === 'both') seriesLayout = asked;
+		const query = matchMedia('(min-width: 1100px)');
+		wide = query.matches;
+		const change = () => (wide = query.matches);
+		query.addEventListener('change', change);
+		return () => query.removeEventListener('change', change);
+	});
+	const sidebar = $derived(data.series.length > 0 && seriesLayout !== 'ends' && wide);
+	const ends = $derived(data.series.length > 0 && !(sidebar && seriesLayout === 'sidebar'));
 	const creator = fediverseHandle();
 	// An article's Standard.site document on the site's AT Protocol repository, named before it is written.
 	const atDocument = $derived(isStandardDocument(data.post) ? documentUri(data.post) : undefined);
@@ -58,11 +75,15 @@
 
 <Nav currentPage="posts" />
 
-<PostsLayout>
+{#snippet seriesAside()}<SeriesSidebar series={data.series} current={permalink} />{/snippet}
+
+<PostsLayout aside={sidebar ? seriesAside : undefined} asideLabel="Series">
 	<DateArchiveHeader year={data.year} month={data.month} day={data.day} parent />
 
 	<article class="{data.post.microformatType ?? 'h-entry'} post" {...disclosure && { 'ai-disclosure': disclosure.value }} {...named}>
 		<HCard variant="author" />
+
+		{#if ends}<SeriesNav series={data.series} size="mini" />{/if}
 
 		<PostMedia photos={lead.above} lead />
 		{#each lead.within as picture (picture.url)}<data class="u-featured" value={picture.url}></data>{/each}
@@ -96,7 +117,7 @@
 			{/snippet}
 		</PostHistory>
 
-		{#if data.series.length}<SeriesNav series={data.series} />{/if}
+		{#if ends}<SeriesNav series={data.series} />{/if}
 
 		<RespondBar url="https://caseyagollan.com{permalink}" title={data.post.title} syndication={data.post.syndication} />
 
