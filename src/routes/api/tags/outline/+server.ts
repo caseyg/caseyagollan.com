@@ -49,8 +49,10 @@ export const GET: RequestHandler = async ({ request, url, platform }) => {
 	const entries = outlineFor(outlines, tag, tagSpeller(TAG_TREE));
 	const posts = await getAllPosts();
 	const { composer, content } = await allDrafts(env);
-	const { lines, candidates } = ownerOutline(tag, entries, posts, composer, content, tagsWithPages(posts));
-	return Response.json({ csrf: session.csrf, canSave: !!config, lines, candidates }, { headers: PRIVATE });
+	const series = outlines.map((outline) => outline.tag);
+	const tags = new Set([...tagsWithPages(posts), ...TAG_TREE.tags.map((one) => tagKey(one.name)), ...series.map(tagKey)]);
+	const { lines, candidates, others } = ownerOutline(tag, entries, posts, composer, content, tags, series);
+	return Response.json({ csrf: session.csrf, canSave: !!config, lines, candidates, others }, { headers: PRIVATE });
 };
 
 /**

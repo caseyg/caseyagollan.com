@@ -135,3 +135,33 @@ describe('a series hill', () => {
 		expect(seriesHillItems(items, entries).map((item) => [item.key, item.hidden])).toEqual([['p:/2026/12/01/two/', false], ['c:one', false]]);
 	});
 });
+
+describe('related lines', () => {
+	const outline: TagOutline[] = [
+		{
+			tag: 'Essays',
+			entries: [
+				{ ref: '/a/', title: 'A', depth: 0 },
+				{ ref: '/r/', title: 'Elsewhere', depth: 0, related: true },
+				{ ref: 'draft:x', title: 'X', depth: 0, related: true },
+				{ ref: '/b/', title: 'B', depth: 0 }
+			]
+		}
+	];
+
+	test('are written with a "related" link title and read back', () => {
+		const file = tagOutlinesFile(outline);
+		expect(file).toContain('- [Elsewhere](/r/ "related")');
+		expect(parseTagOutlinesFile(file)).toEqual(outline);
+	});
+
+	test('stay out of the count, previous and next, and the series hill', () => {
+		const lines = outlineLines(outline[0].entries, (ref) => (ref === 'draft:x' ? undefined : { title: ref.slice(1, 2).toUpperCase(), href: ref }));
+		expect(lines[1].related).toBe(true);
+		const place = seriesPlace('Essays', lines, '/b/')!;
+		expect([place.place, place.count, place.previous?.href]).toEqual([2, 2, '/a/']);
+		expect(seriesPlace('Essays', lines, '/r/')).toBeUndefined();
+		expect(seriesHillItems([{ key: 'c:x' }], outline[0].entries)).toEqual([]);
+		expect(outlinesHold(outline, 'draft:x')).toBe(false);
+	});
+});
