@@ -5,7 +5,8 @@ import {
 	$createTextNode, $getRoot, $getSelection, $isRangeSelection, $setSelection, COMMAND_PRIORITY_HIGH, CONTROLLED_TEXT_INSERTION_COMMAND, COPY_COMMAND, createEditor, CUT_COMMAND,
 	DELETE_CHARACTER_COMMAND, HISTORY_MERGE_TAG, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_DOWN_COMMAND, PASTE_COMMAND, TextNode, type LexicalEditor
 } from 'lexical';
-import type { OutlineCandidate, OutlineLine } from '../tag-outline';
+import { sameRef, type OutlineCandidate, type OutlineLine } from '../tag-outline';
+import { tagKey } from '../tag-tree';
 import { $createLine, $drawSeries, $fillLine, $isLine, $isLink, $lineOf, $lines, $linkOf, $row, $rowLine, $selected, $settleLine, LineNode, OUTLINER_NODES } from './nodes';
 import { carried, exactly, HEADING, headingAt, indented, isHeading, levelOf, linkedLine, lineWords, nested, rowsFromText, rowsToText, stepSpot, withDrafts, type Headings, type Range, type Spot } from './rows';
 
@@ -145,13 +146,40 @@ function $headingOver(line: LineNode): LineNode | null {
 	return null;
 }
 
-/** Puts a new series after the last, its name to be typed. */
-export function $newSeries() {
+/** Puts a new series after the last, its name to be typed, with these lines under it. */
+export function $newSeries(lines: readonly OutlineLine[] = []) {
 	const last = $lines().at(-1);
 	const line = last && !last.getTextContentSize() ? last : $createLine();
 	if (!line.is(last ?? null)) $getRoot().append(line);
 	line.setDepth(HEADING);
+	$getRoot().append(...lines.map($rowLine));
 	line.select();
+}
+
+/** The series the document names, lower case. With `typing`, not a name of words alone that the cursor is still on. */
+export function $namedSeries(typing: boolean): string[] {
+	const at = $cursorLine();
+	return $lines().flatMap((line) => {
+		if (!isHeading(line.getDepth()) || (typing && at?.is(line) && !$linkOf(line))) return [];
+		return tagKey(line.getTextContent().replace(/^#/, '').trim()) || [];
+	});
+}
+
+/** Puts the lines each of these series holds already first under its name, leaving out those that are there. */
+export function $bringIn(series: readonly string[], held: (tag: string) => readonly OutlineLine[]) {
+	for (const line of $lines()) {
+		const key = isHeading(line.getDepth()) ? tagKey(line.getTextContent().replace(/^#/, '').trim()) : '';
+		if (!key || !series.includes(key)) continue;
+		const lines = held(key);
+		// What stands under the name already gives way to the same line in its place.
+		for (let below = line.getNextSibling(); $isLine(below) && !isHeading(below.getDepth()); ) {
+			const next = below.getNextSibling();
+			const ref = $row(below).ref;
+			if (ref && lines.some((one) => sameRef(one.ref) === sameRef(ref))) below.remove();
+			below = next;
+		}
+		for (const row of [...lines].reverse()) line.insertAfter($rowLine(row), false);
+	}
 }
 
 /** Enter: a new line under this one. An empty line steps out instead, until it is at the top; there, at the end of a series, it starts the next. */
