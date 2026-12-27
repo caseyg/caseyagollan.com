@@ -83,6 +83,11 @@ describe('converting posts', () => {
 		expect(post).toMatchObject({ folder: 'audio', audio: '5.mp3', html: '<p>Song</p>' });
 	});
 
+	test('footnote links name the ids the site renders, links to nowhere in the post go', () => {
+		expect(dropBrokenLinks('<p>a<a href="#fn:1" id="fnref:1">1</a> <a href="#gone">b</a></p><p id="fn:1">note <a href="#fnref:1">↩</a></p>'))
+			.toBe('<p>a<a href="#user-content-fn:1" id="fnref:1">1</a> b</p><p id="fn:1">note <a href="#user-content-fnref:1">↩</a></p>');
+	});
+
 	test('links whose address cannot be read keep their words only', () => {
 		expect(dropBrokenLinks('<p><a href="http://">x</a> <a href="https://ok.org/">y</a> <a href="/z/">z</a> <a href=”evil.com”>e</a> <img src="http://"><img src=""></p>')).toBe('<p>x <a href="https://ok.org/">y</a> <a href="/z/">z</a> e </p>');
 	});

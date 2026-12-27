@@ -314,6 +314,11 @@ export function dropBrokenLinks(html: string): string {
 		if (!/^https?:/i.test(value)) return true;
 		try { return !new URL(value).hostname; } catch { return true; }
 	};
+	// The site's sanitizer renames every id to `user-content-<id>` (and leaves links alone), so a
+	// link to a place in the post (a footnote) has to name the new id; one to a place that isn't there goes.
+	const ids = new Set([...html.matchAll(/\b(?:id|name)="([^"]+)"/gi)].map(m => m[1]));
+	html = html.replace(/<a\b([^>]*?)\bhref="#([^"]*)"([^>]*)>([\s\S]*?)<\/a>/gi, (whole, before, target, after, words) =>
+		ids.has(target) ? `<a${before}href="#user-content-${target}"${after}>${words}</a>` : target ? words : whole);
 	// An address may be in double or single quotes or none (Tumblr kept `href=”evil.com”` with curly quotes).
 	const value = (...quoted: (string | undefined)[]) => quoted.find(one => one !== undefined) ?? '';
 	return html
