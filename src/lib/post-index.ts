@@ -166,6 +166,15 @@ export function groupBySeries(items: readonly IndexItem[], series: readonly Draf
 	return { groups, rest: items.filter((item) => !placed.has(item.key)).map((item) => ({ key: item.key, item })) };
 }
 
+/** The series once `from` is added to `into`, now `as`: one line stands for both, where `into` was, else where `from` was. `from` stays when it couldn't be deleted (`kept`). */
+export function combineInSeries(series: readonly DraftSeries[], { into, from, as, kept }: { into: IndexItem; from: IndexItem; as: IndexItem; kept?: boolean }): DraftSeries[] {
+	const is = (ref: string, item: IndexItem) => sameRef(ref).toLowerCase() === itemRef(item);
+	return series.map((one) => {
+		const there = one.refs.some((ref) => is(ref, into));
+		return { ...one, refs: one.refs.flatMap((ref) => is(ref, into) ? [draftRef(as.draftId!)] : is(ref, from) && !kept ? (there ? [] : [draftRef(as.draftId!)]) : [ref]) };
+	});
+}
+
 /** How many items of each type, most first. */
 export function kindCounts(items: readonly IndexItem[]): [string, number][] {
 	const counts = new Map<string, number>();

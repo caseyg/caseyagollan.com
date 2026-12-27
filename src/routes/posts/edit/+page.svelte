@@ -6,7 +6,7 @@
 	import { POSTS_CRUMB } from '$lib/components/posts/trail';
 	import { CombineDrafts, DraftActions, DraftMenu } from '$lib/components/posts';
 	import { Notice, PageHeader } from '$lib/components/ui';
-	import { mergeDrafts, type DraftSeries, type IndexItem } from '$lib/post-index';
+	import { combineInSeries, mergeDrafts, type DraftSeries, type IndexItem } from '$lib/post-index';
 	import { watchDrafts } from '$lib/drafts-events';
 	import { invalidateAll } from '$app/navigation';
 
@@ -51,6 +51,7 @@
 	/** Two drafts are one now: it stands where the draft dropped on did. The hub's word of both changes follows. */
 	function combined(item: IndexItem, into: IndexItem, from: IndexItem, kept: boolean) {
 		orderError = kept ? `“${from.title}” was added but couldn’t be deleted.` : '';
+		series = combineInSeries(series, { into, from, as: item, kept });
 		drafts = drafts.flatMap((one) => one.key === into.key ? [{ ...item, position: one.position }] : one.key === from.key && !kept ? [] : [one]);
 	}
 
