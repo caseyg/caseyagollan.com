@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { inSeries } from '$lib/tag-outline';
 	import type { Snippet } from 'svelte';
 	import type { LayoutData } from './$types';
 	import { page } from '$app/state';
@@ -117,7 +118,7 @@
 
 			<RespondBar url="https://caseyagollan.com{permalink}" title={data.post.title} syndication={data.post.syndication} />
 
-			<Webmentions url={permalink} previous={[...(data.post.previousUrls ?? []), ...data.series.map((one) => one.here)]} syndication={data.post.syndication} />
+			<Webmentions url={permalink} previous={[...(data.post.previousUrls ?? []), ...data.series.map((one) => inSeries(permalink, one.tag))]} syndication={data.post.syndication} />
 		</article>
 	{/key}
 </PostsLayout>

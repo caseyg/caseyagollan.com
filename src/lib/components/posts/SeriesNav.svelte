@@ -24,10 +24,11 @@
 	A post's place in a series (a tag's outline): which series, where in it, and the published posts
 	on either side. At the end it is a zone of its own; at the top, one quiet line. Read inside a series
 	it is that one alone, its name going to the series' page, with the others to switch to; at the post's
-	own address it is all of them, each name opening the post inside that series.
+	own address it is all of them, each name opening the post inside that series. An only series has no
+	address inside it, so its name goes to its page.
 -->
 {#snippet name(one: SeriesPlace)}
-	{#if one === chosen}<a href={one.href}>#{one.tag}</a>{:else}<a href={one.here} data-sveltekit-noscroll>#{one.tag}</a>{/if}
+	{#if one === chosen || series.length === 1}<a href={one.href}>#{one.tag}</a>{:else}<a href={one.here} data-sveltekit-noscroll>#{one.tag}</a>{/if}
 	<span class="place">{one.place} of {one.count}</span>
 {/snippet}
 {#snippet leave()}

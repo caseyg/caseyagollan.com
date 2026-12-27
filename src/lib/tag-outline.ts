@@ -35,6 +35,8 @@ export interface OutlineLine {
 	related?: boolean;
 	/** A published post's date. */
 	published?: string;
+	/** In more than one series, so it has an address inside each. */
+	shared?: boolean;
 }
 
 /** Something the owner can put on a tag's outline: a post, a tag under it, or a draft carrying the tag. */
@@ -179,7 +181,7 @@ export function replaceRef(outlines: TagOutline[], from: string, to: string, tit
  * Lines to draw: a page the site has links with its own title (`pages`, by `sameRef`); a draft
  * shows its working title; a page the site no longer has is left out, its lines moving up.
  */
-export function outlineLines(entries: OutlineEntry[], pages: (ref: string) => { title: string; href: string; published?: string } | undefined): OutlineLine[] {
+export function outlineLines(entries: OutlineEntry[], pages: (ref: string) => { title: string; href: string; published?: string; shared?: boolean } | undefined): OutlineLine[] {
 	let kept = entries;
 	for (let index = kept.length - 1; index >= 0; index--) {
 		const entry = kept[index];
@@ -190,7 +192,7 @@ export function outlineLines(entries: OutlineEntry[], pages: (ref: string) => { 
 		if (isDraftRef(entry.ref)) return { ref: entry.ref, title: entry.title || 'Untitled', depth: entry.depth, draft: true, ...related };
 		const page = pages(entry.ref);
 		// A post marked draft in the content repository has an address but no page yet.
-		return page ? { ref: entry.ref, title: page.title || entry.title, href: page.href, depth: entry.depth, ...(page.published ? { published: page.published } : {}), ...related } : { ref: entry.ref, title: entry.title, depth: entry.depth, draft: true, ...related };
+		return page ? { ref: entry.ref, title: page.title || entry.title, href: page.href, depth: entry.depth, ...(page.published ? { published: page.published } : {}), ...(page.shared ? { shared: true } : {}), ...related } : { ref: entry.ref, title: entry.title, depth: entry.depth, draft: true, ...related };
 	});
 }
 
@@ -204,7 +206,7 @@ export interface SeriesPlace {
 	count: number;
 	previous?: { title: string; href: string };
 	next?: { title: string; href: string };
-	/** The post's address inside this series. */
+	/** The post's address inside this series; its own when it is in no other. */
 	here: string;
 	/** The whole outline, for showing the series beside the post. */
 	lines: OutlineLine[];
@@ -213,9 +215,22 @@ export interface SeriesPlace {
 /** A post's address inside a series, its permalink with `in/` the series: the same post, browsed in that company. */
 export const inSeries = (href: string, tag: string) => `${href.replace(/\/$/, '')}/in/${encodeURIComponent(tagKey(tag))}/`;
 
-/** Where a line of a series leads: a published post inside the series, a tag or related line to its own page. */
+/** The posts and drafts on more than one tag's outline, by `sameRef`: only these are read inside a series. A related line doesn't make a post part of one. */
+export function sharedRefs(outlines: TagOutline[], spell: (name: string) => string = (name) => name): Set<string> {
+	const tags = new Map<string, Set<string>>();
+	for (const outline of outlines) {
+		for (const entry of outline.entries) {
+			if (entry.related) continue;
+			const ref = sameRef(entry.ref);
+			tags.set(ref, (tags.get(ref) ?? new Set()).add(tagKey(spell(outline.tag))));
+		}
+	}
+	return new Set([...tags].filter(([, held]) => held.size > 1).map(([ref]) => ref));
+}
+
+/** Where a line of a series leads: a published post that is in other series too, inside this one; anything else, to its own page. */
 export function seriesHref(line: OutlineLine, tag?: string): string | undefined {
-	return line.href && tag && !line.draft && !line.related && !line.href.startsWith('/tags/') ? inSeries(line.href, tag) : line.href;
+	return line.href && tag && line.shared && !line.draft && !line.related && !line.href.startsWith('/tags/') ? inSeries(line.href, tag) : line.href;
 }
 
 /**
@@ -226,14 +241,14 @@ export function seriesPlace(tag: string, lines: OutlineLine[], path: string): Se
 	const posts = lines.filter((line) => line.href && !line.draft && !line.related && !line.href.startsWith('/tags/'));
 	const at = posts.findIndex((line) => sameRef(line.ref) === sameRef(path) || sameRef(line.href!) === sameRef(path));
 	if (at < 0) return undefined;
-	const link = (line: OutlineLine | undefined) => (line ? { title: line.title, href: inSeries(line.href!, tag) } : undefined);
+	const link = (line: OutlineLine | undefined) => (line ? { title: line.title, href: seriesHref(line, tag)! } : undefined);
 	const pieces = lines.filter((line) => !line.related && !line.ref.startsWith('/tags/'));
 	return {
 		tag,
 		href: `/tags/${tagKey(tag)}/`,
 		place: pieces.indexOf(posts[at]) + 1,
 		count: pieces.length,
-		here: inSeries(posts[at].href!, tag),
+		here: seriesHref(posts[at], tag)!,
 		...(posts[at - 1] ? { previous: link(posts[at - 1]) } : {}),
 		...(posts[at + 1] ? { next: link(posts[at + 1]) } : {}),
 		lines

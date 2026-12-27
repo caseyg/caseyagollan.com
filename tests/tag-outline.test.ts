@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { cleanOutline, inSeries, seriesHref, hideDraft, seriesHillItems, showOutlinedDrafts, progressWords, seriesPlace, seriesProgress, outlineFor, outlineLines, outlineRef, outlinesHold, refFromHillKey, removeEntry, replaceRef, showDraft, withOutline, type TagOutline } from '../src/lib/tag-outline';
+import { cleanOutline, inSeries, seriesHref, sharedRefs, hideDraft, seriesHillItems, showOutlinedDrafts, progressWords, seriesPlace, seriesProgress, outlineFor, outlineLines, outlineRef, outlinesHold, refFromHillKey, removeEntry, replaceRef, showDraft, withOutline, type TagOutline } from '../src/lib/tag-outline';
 import { parseTagOutlinesFile, readTagOutlinesFile, tagOutlinesFile } from '../src/lib/tag-outline-file';
 import { seriesLineNote } from '../src/lib/series-hill';
 
@@ -107,7 +107,7 @@ describe('outline rules', () => {
 
 describe('series places', () => {
 	const lines = [
-		{ ref: '/a/', title: 'A', href: '/a/', depth: 0 },
+		{ ref: '/a/', title: 'A', href: '/a/', depth: 0, shared: true },
 		{ ref: 'draft:b', title: 'B', depth: 1, draft: true },
 		{ ref: '/tags/x/', title: '#x', href: '/tags/x/', depth: 0 },
 		{ ref: '/c/', title: 'C', href: '/c/', depth: 1 },
@@ -115,8 +115,8 @@ describe('series places', () => {
 	];
 
 	test('previous and next skip drafts and tag pages; the place counts drafts', () => {
-		expect(seriesPlace('Essays', lines, '/c')).toEqual({ tag: 'Essays', href: '/tags/essays/', place: 3, count: 4, previous: { title: 'A', href: '/a/in/essays/' }, next: { title: 'D', href: '/d/in/essays/' }, here: '/c/in/essays/', lines });
-		expect(seriesPlace('Essays', lines, '/a/')).toMatchObject({ place: 1, next: { href: '/c/in/essays/' } });
+		expect(seriesPlace('Essays', lines, '/c')).toEqual({ tag: 'Essays', href: '/tags/essays/', place: 3, count: 4, previous: { title: 'A', href: '/a/in/essays/' }, next: { title: 'D', href: '/d/' }, here: '/c/', lines });
+		expect(seriesPlace('Essays', lines, '/a/')).toMatchObject({ place: 1, here: '/a/in/essays/', next: { href: '/c/' } });
 		expect(seriesPlace('Essays', lines, '/a/')?.previous).toBeUndefined();
 		expect(seriesPlace('Essays', lines, '/elsewhere/')).toBeUndefined();
 	});
@@ -127,13 +127,29 @@ describe('addresses inside a series', () => {
 		expect(inSeries('/2026/12/26/slug/', 'E-ink')).toBe('/2026/12/26/slug/in/e-ink/');
 		expect(inSeries('/2026/12/26/slug', 'comm technology')).toBe('/2026/12/26/slug/in/comm%20technology/');
 	});
-	test('only published posts are read inside the series', () => {
-		const post = { ref: '/a/', title: 'A', href: '/a/', depth: 0 };
+	test('only published posts in more than one series are read inside one', () => {
+		const post = { ref: '/a/', title: 'A', href: '/a/', depth: 0, shared: true };
+		expect(seriesHref({ ...post, shared: undefined }, 'Essays')).toBe('/a/');
 		expect(seriesHref(post, 'Essays')).toBe('/a/in/essays/');
 		expect(seriesHref(post)).toBe('/a/');
 		expect(seriesHref({ ...post, related: true }, 'Essays')).toBe('/a/');
 		expect(seriesHref({ ref: '/tags/x/', title: '#x', href: '/tags/x/', depth: 0 }, 'Essays')).toBe('/tags/x/');
 		expect(seriesHref({ ref: 'draft:b', title: 'B', depth: 0, draft: true }, 'Essays')).toBeUndefined();
+	});
+});
+
+describe('posts in more than one series', () => {
+	const entry = (ref: string, related?: boolean) => ({ ref, title: ref, depth: 0, ...(related ? { related } : {}) });
+	test('are those on two tags’ outlines, however they are spelled; related lines don’t count', () => {
+		const outlines = [
+			{ tag: 'E-ink', entries: [entry('/a/'), entry('/b/'), entry('/c/')] },
+			{ tag: 'Technology', entries: [entry('/a'), entry('/b/', true)] },
+			{ tag: 'eink', entries: [entry('/c/')] }
+		];
+		expect([...sharedRefs(outlines, (name) => (name === 'eink' ? 'E-ink' : name))]).toEqual(['/a']);
+	});
+	test('are marked on the lines drawn', () => {
+		expect(outlineLines([entry('/a/')], () => ({ title: 'A', href: '/a/', shared: true }))[0].shared).toBe(true);
 	});
 });
 
@@ -176,7 +192,7 @@ describe('related lines', () => {
 		const lines = outlineLines(outline[0].entries, (ref) => (ref === 'draft:x' ? undefined : { title: ref.slice(1, 2).toUpperCase(), href: ref }));
 		expect(lines[1].related).toBe(true);
 		const place = seriesPlace('Essays', lines, '/b/')!;
-		expect([place.place, place.count, place.previous?.href]).toEqual([2, 2, '/a/in/essays/']);
+		expect([place.place, place.count, place.previous?.href]).toEqual([2, 2, '/a/']);
 		expect(seriesPlace('Essays', lines, '/r/')).toBeUndefined();
 		expect(seriesHillItems([{ key: 'c:x' }], outline[0].entries)).toEqual([]);
 		expect(outlinesHold(outline, 'draft:x')).toBe(false);

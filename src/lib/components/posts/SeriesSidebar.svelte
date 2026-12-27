@@ -29,7 +29,7 @@
 	<nav class="series-sidebar" aria-label="Series #{open.tag}">
 		<p class="kind">Series</p>
 		<div class="where">
-			{#if chosen}<a href={open.href}>#{open.tag}</a>{:else}<a href={open.here} data-sveltekit-noscroll>#{open.tag}</a>{/if}
+			<a href={open.href}>#{open.tag}</a>
 			<SeriesDots lines={open.lines} tag={open.tag} {current} />
 			<span class="place">{open.place} of {open.count}</span>
 			{#if chosen}<a class="leave" href={current} title="Leave series" data-sveltekit-noscroll><Icon name="close" size={13} /><span class="visually-hidden">Leave series #{open.tag}</span></a>{/if}
