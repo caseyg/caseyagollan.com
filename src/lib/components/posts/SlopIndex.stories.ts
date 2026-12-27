@@ -14,7 +14,11 @@ const meta = {
 			post('2026-12-17', 'How I am writing/why I am posting', 'none'),
 			post('2026-12-06', 'Stealing fonts from AI labs', 'some', 'Claude Opus 5.5', 'GPT-5.5'),
 			post('2026-11-14', 'Notes from a meeting, cleaned up by two models with a title that runs on', 'mostly', 'Gemini 3 Pro'),
-			post('2025-11-30', '2025-11-29 Changelog', 'slop')
+			post('2025-11-30', '2025-11-29 Changelog', 'slop'),
+			post('2025-10-12', 'Stupid question', 'some', 'Claude'),
+			post('2022-11-23', 'A reply from before', 'pre'),
+			post('2012-07-08', 'Idea for a blog post:', 'slop', 'Markov'),
+			post('2012-07-02', 'Looming, lurking', 'pre')
 		]
 	}
 } satisfies Meta<typeof SlopIndex>;
