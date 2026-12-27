@@ -41,6 +41,8 @@
 	 */
 	"workers_dev": true,
 	"triggers": { "crons": ["*/5 * * * *"] },
+	/** The import scan (pesos/importer.ts) reads three small state objects for every post, so the default of 10,000 runs out near 3,300 posts. */
+	"limits": { "subrequests": 100000 },
 	"vars": {
 		"AUTH_ENABLED": "true",
 		"AUTH_ORIGIN": "https://caseyagollan.com/",
