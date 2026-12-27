@@ -5,15 +5,18 @@ import { getPostPermalink, POST_TYPE_PLURALS } from '../../../posts-types';
 import { parsePost } from '../../parse-post';
 import { DeliveryError, publicUrl, safePublicFetch, type PublicFetcher } from '../public-fetch';
 import { enrichSocialSnapshots } from '../social-snapshots';
-import { socialImageStore, socialVideoStore, archivePhotoProperties, archiveLinkPreviewProperties } from '../social-media';
+import { archivePicture, socialImageStore, socialVideoStore, archivePhotoProperties, archiveLinkPreviewProperties } from '../social-media';
 import { publishingConfig, type PublishingEnvironment } from '../config';
 import { mastodonCredentials } from '../mastodon-oauth';
+import { localTimestamp } from './timestamp';
+import { arenaOAuthConfig, arenaToken, noteRefused } from '../arena-oauth';
+import { arenaChanges, arenaFile, type ArenaPost, type ArenaState } from './arena';
 import { mastodonPage, blueskyPage, blueskyPublic, blueskySyndicationUrls, type Activity, type GetJson, type Page } from './providers';
 
 export type PesosEnvironment = PublishingEnvironment;
 interface IndexEntry { path: string; sha: string; properties: Properties; permalink: string }
 interface FeedState { pending: string[]; seen: string[] }
-interface State { feeds: Record<string,FeedState> }
+interface State { feeds: Record<string,FeedState>; arena?: ArenaState }
 class UpstreamError extends Error {
  constructor(readonly status: number) { super(`PESOS upstream status ${status}`); }
 }
@@ -57,11 +60,6 @@ export function alreadyRepresented(activity: Activity, keys: Set<string>, actors
  if (activity.kind !== 'post' && keys.has(identity('post',activity.target ?? activity.url,actors))) return true;
  return keys.has(`source:${activity.id}`) || keys.has(identity(activity.kind,activity.target ?? activity.url,actors)) || keys.has(identity(activity.kind,activity.url,actors));
 }
-function localTimestamp(value: string, timeZone: string): string {
- const parts = new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZoneName:'longOffset'}).formatToParts(new Date(value));
- const get = (key: string) => parts.find(p=>p.type === key)?.value ?? '';
- return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}:${get('second')}${get('timeZoneName').replace('GMT','') || '+00:00'}`;
-}
 export async function activityDocument(activity: Activity, timeZone: string, occupied: Iterable<string> = []): Promise<{path:string;content:string}> {
  const date = localTimestamp(activity.published,timeZone);
  const folder = activity.kind === 'like' ? 'likes' : activity.kind === 'repost' ? 'reposts' : activity.properties['in-reply-to'] ? 'replies' : activity.properties.photo ? 'photos' : activity.properties.video ? 'videos' : 'notes';
@@ -85,6 +83,9 @@ export async function activityDocument(activity: Activity, timeZone: string, occ
  for(let n=2;used.has(`${prefix}-${slug}.md`);n++) slug = `${base}-${n}`;
  return {path:`${folder}/${date.slice(0,10)}-${slug}.md`,content:createDocument(properties)};
 }
+
+/** Files the Are.na import writes in one run. */
+const ARENA_FILES = 20;
 
 /** Bound concurrent reads and finish in-flight work before releasing the scan lease. */
 async function mapReads<T,R>(items: T[], read: (item:T)=>Promise<R>): Promise<R[]> {
@@ -149,24 +150,37 @@ export async function processPesos(env: PesosEnvironment, dependencies: Dependen
   const folders = new Set(Object.values(POST_TYPE_PLURALS));
   const files = tree.tree.filter((f:any)=>f.type === 'blob' && folders.has(f.path.split('/')[0]) && /^[^/]+\/[^/]+\.md$/.test(f.path));
   if (files.length > 20000) throw new Error('Content index exceeds safety limit');
+  const readBlob = async (sha: string): Promise<string> => {
+   const blob = (await request(`${repo}/git/blobs/${sha}`,githubHeaders)).data;
+   if (blob.encoding !== 'base64' || typeof blob.content !== 'string' || blob.size > 1024*1024) throw new Error('Invalid content blob');
+   return new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(blob.content.replace(/\s/g,'')),c=>c.charCodeAt(0)));
+  };
   progress('content_index');
+  // A read per post took most of a run's seven minutes, so what every post says is also kept in a few files
+  // by the first letter of its blob hash. A post's own file holds what a run cut short had already read.
+  const shardKey = (shard:string) => `private/pesos/index-shards/${shard}.json`;
+  const shards = [...new Set<string>(files.map((file:{sha:string})=>file.sha[0]))];
+  const kept = new Map<string,Record<string,IndexEntry>>(await mapReads(shards,async shard => {
+   const saved = await bucket.get(shardKey(shard));
+   return [shard,saved ? await saved.json<Record<string,IndexEntry>>() : {}] as const;
+  }));
+  const stale = new Set<string>();
   const entries: IndexEntry[] = await mapReads(files,async (file: {path:string;sha:string}) => {
    const key = `private/pesos/index/${file.sha}.json`;
-   const cached = await bucket.get(key);
+   const sharded = kept.get(file.sha[0])?.[file.sha];
+   if (!sharded) stale.add(file.sha[0]);
+   const cached = sharded ? undefined : await bucket.get(key);
    let entry: IndexEntry;
-   if (cached) {
-    const cachedEntry = await cached.json<IndexEntry>();
+   if (sharded || cached) {
+    const cachedEntry = sharded ?? await cached!.json<IndexEntry>();
     entry = {...cachedEntry,path:file.path,sha:file.sha};
     const name = file.path.split('/')[1];
     entry.permalink = new URL(getPostPermalink({date:strings(entry.properties.published)[0] ?? '',slug:name.replace(/\.md$/,'').replace(/^\d{4}-\d{2}-\d{2}-/,'')}),config.me).href;
     // Blob hashes survive renames; refresh cached locations from the current tree.
-    if(cachedEntry.path !== entry.path || cachedEntry.permalink !== entry.permalink) await bucket.put(key,JSON.stringify(entry));
+    if(cached && (cachedEntry.path !== entry.path || cachedEntry.permalink !== entry.permalink)) await bucket.put(key,JSON.stringify(entry));
    }
    else {
-    const blob = (await request(`${repo}/git/blobs/${file.sha}`,githubHeaders)).data;
-    if (blob.encoding !== 'base64' || typeof blob.content !== 'string' || blob.size > 1024*1024) throw new Error('Invalid content blob');
-    const bytes = Uint8Array.from(atob(blob.content.replace(/\s/g,'')),c=>c.charCodeAt(0));
-    const content = new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+    const content = await readBlob(file.sha);
     const [folder,name] = file.path.split('/');
     const post = parsePost(content,folder,name);
     entry = {path:file.path,sha:file.sha,properties:readDocument(content).properties,permalink:new URL(getPostPermalink(post),config.me).href};
@@ -176,6 +190,9 @@ export async function processPesos(env: PesosEnvironment, dependencies: Dependen
    if (indexed % 200 === 0) diagnostic('pesos_progress');
    return entry;
   });
+  // Rewritten whole, so posts that changed or went away drop out.
+  for (const shard of stale) await bucket.put(shardKey(shard),JSON.stringify(Object.fromEntries(entries.filter(entry=>entry.sha[0] === shard).map(entry=>[entry.sha,entry]))));
+  kept.clear();
   progress('bluesky_handles');
   const actors: Record<string,string> = {};
   const handles = new Set<string>();
@@ -258,8 +275,9 @@ export async function processPesos(env: PesosEnvironment, dependencies: Dependen
     console.warn(JSON.stringify({event:'pesos_provider_failed',feed:'mastodon:identity'}));
    }
   }
+  const arenaSince = env.PESOS_ARENA_SINCE?.trim();
   if (blue) for (const kind of ['post','like','repost'] as const) feeds.push({name:`bluesky:${kind}`,page:cursor=>blueskyPage(request,publicUrl(blue.service).origin,actors[blue.identifier.toLowerCase()],kind,cursor)});
-  if (!feeds.length) throw new Error('No PESOS providers configured');
+  if (!feeds.length && !arenaSince) throw new Error('No PESOS providers configured');
   const setBlueskySyndicationUrl = blueskySyndicationUrls(request);
   const additions: {path:string;content:string}[] = [];
   const updates = new Map<string,{path:string;content:string}>();
@@ -291,9 +309,7 @@ export async function processPesos(env: PesosEnvironment, dependencies: Dependen
       const staged = additions.find(file=>file.path === match.path);
       let content = staged?.content ?? updates.get(match.path)?.content;
       if (content === undefined) {
-       const blob = (await request(`${repo}/git/blobs/${match.sha}`,githubHeaders)).data;
-       if (blob.encoding !== 'base64' || typeof blob.content !== 'string' || blob.size > 1024*1024) throw new Error('Invalid content blob');
-       content = new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(blob.content.replace(/\s/g,'')),c=>c.charCodeAt(0)));
+       content = await readBlob(match.sha);
       }
       content = updateDocument(content,{add:{'pesos-source':[activity.id],syndication:[activity.url]}});
       if (staged) staged.content = content;
@@ -327,6 +343,37 @@ export async function processPesos(env: PesosEnvironment, dependencies: Dependen
     diagnostic('pesos_feed_failed',error);
     result.failedFeeds++;
     console.warn(JSON.stringify({event:'pesos_provider_failed',feed:feed.name}));
+   }
+  }
+  if (arenaSince) {
+   progress('arena');
+   try {
+    const posts = new Map<string,ArenaPost>();
+    for (const entry of entries) for (const id of strings(entry.properties['pesos-source'])) if (id.startsWith('arena:')) posts.set(id,entry);
+    const options = {posts,occupied:[...entries,...additions].map(file=>file.path),timeZone:config.timeZone,origin:config.me,since:arenaSince};
+    const oauth = arenaOAuthConfig(config.me,config.state,env.ARENA_CLIENT_ID);
+    const token = await arenaToken(oauth);
+    const {plan,state:read} = await arenaChanges(request,options,state.arena,token,now()).catch(async error => {
+     if (!token || !(error instanceof UpstreamError) || error.status !== 401) throw error;
+     // Are.na no longer takes the token: read as a guest, and let /account ask for a new connection.
+     await noteRefused(oauth!,now());
+     return arenaChanges(request,options,state.arena,undefined,now());
+    });
+    const store = dependencies.dryRun ? undefined : archivePicture(socialImageStore(config.mediaBucket,config.me,config.mediaBaseUrl),dependencies.fetcher);
+    const create = plan.create.slice(0,ARENA_FILES), update = plan.update.slice(0,ARENA_FILES-create.length);
+    const files = [];
+    for (const post of create) files.push(await arenaFile(post,store));
+    const edits = [];
+    for (const change of update) edits.push({path:change.path,content:updateDocument(updates.get(change.path)?.content ?? await readBlob(entries.find(entry=>entry.path === change.path)!.sha),{replace:change.replace})});
+    additions.push(...files);
+    for (const file of edits) updates.set(file.path,file);
+    result.merged += edits.length;
+    // What didn't fit is worked out again next time, from the same channels.
+    if (create.length + update.length === plan.create.length + plan.update.length) { state.arena = read; result.feeds++; }
+   } catch (error) {
+    diagnostic('pesos_feed_failed',error);
+    result.failedFeeds++;
+    console.warn(JSON.stringify({event:'pesos_provider_failed',feed:'arena'}));
    }
   }
   progress('content_commit');
