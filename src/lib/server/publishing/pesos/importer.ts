@@ -84,6 +84,11 @@ export async function activityDocument(activity: Activity, timeZone: string, occ
  return {path:`${folder}/${date.slice(0,10)}-${slug}.md`,content:createDocument(properties)};
 }
 
+/** Posts a social feed adds in one run: a few as they happen, more while it catches up on its past. */
+const FEED_FILES = 2, CATCH_UP_FILES = 10;
+/** Mark a file as history (`post.archive`): nothing is ever sent for it. */
+const asArchive = (content: string) => content.replace(/^---\n/,'---\n_pesosArchive: true\n');
+
 /** Files the Are.na import writes in one run. */
 const ARENA_FILES = 20;
 
@@ -210,6 +215,9 @@ export async function processPesos(env: PesosEnvironment, dependencies: Dependen
   }
   progress('mastodon_aliases');
   let mastodonAliasesReady = true;
+  const ownMastodon = config.syndication?.mastodon ? publicUrl(config.syndication.mastodon.instance).host : undefined;
+  // Servers that didn't answer in this run. Their posts keep their own address, and are asked about again next run.
+  const silent = new Set<string>();
   try {
   // Mastodon local URLs for federated posts carry a different status ID from
   // the author's canonical URL. Resolve those aliases before comparing likes/reposts.
@@ -217,7 +225,7 @@ export async function processPesos(env: PesosEnvironment, dependencies: Dependen
    let parsed: URL;
    try { parsed = publicUrl(url); } catch { continue; }
    const match = parsed.pathname.match(/^\/(?:@[^/]+\/|users\/[^/]+\/statuses\/|web\/statuses\/)(\d+)\/?$/);
-   if (!match) continue;
+   if (!match || silent.has(parsed.host)) continue;
    const alias = parsed.origin + parsed.pathname.replace(/\/$/,'');
    const key = `private/pesos/aliases/${await digest(alias)}.json`;
    const cached = await bucket.get(key);
@@ -228,9 +236,14 @@ export async function processPesos(env: PesosEnvironment, dependencies: Dependen
     actors[alias] = canonical;
     await bucket.put(key,JSON.stringify({url:canonical}));
    } catch (error) {
-    // A deleted original cannot appear in a current activity feed. Other errors
-    // must retry rather than assume two different URLs represent different posts.
-    if (!(error instanceof UpstreamError) || ![404,410].includes(error.status)) throw error;
+    // A deleted original cannot appear in a current activity feed.
+    if (error instanceof UpstreamError && [404,410].includes(error.status)) continue;
+    // Casey's own server is where a post has a second, local address: without its answer
+    // two addresses may be one post, so its feeds wait. Any other server only confirms
+    // its own post's address, so one that is down must not hold up everything else.
+    if (parsed.host === ownMastodon) throw error;
+    silent.add(parsed.host);
+    diagnostic('pesos_alias_skipped',error);
    }
   }
   } catch (error) {
@@ -281,24 +294,29 @@ export async function processPesos(env: PesosEnvironment, dependencies: Dependen
   const setBlueskySyndicationUrl = blueskySyndicationUrls(request);
   const additions: {path:string;content:string}[] = [];
   const updates = new Map<string,{path:string;content:string}>();
+  let live = 0;
   for (const feed of feeds) {
    progress(feed.name);
    try {
    let full = false;
    let feedImports = 0;
-   const checkpoint = state.feeds[feed.name] ?? {pending:[],seen:[]};
+   const known = state.feeds[feed.name];
+   const checkpoint = known ?? {pending:[],seen:[]};
    const seen = new Set(checkpoint.seen);
    const pending = [...checkpoint.pending];
    // Check the newest page every run, while draining durable older page cursors.
    const cursors: (string|undefined)[] = [undefined,...(pending.length ? [pending.shift()!] : [])];
    for (const cursor of cursors) {
+    // A feed read for the first time, and the pages behind its newest, are the past: they get
+    // their pages on the site, but no Webmentions or social copies.
+    const past = !known || cursor !== undefined;
     const page = await feed.page(cursor);
     const fresh = page.ids.some(id=>!seen.has(id));
     for (const activity of page.activities) {
      if (seen.has(activity.id)) continue;
      if (alreadyRepresented(activity,keys,actors)) { result.skipped++; seen.add(activity.id); continue; }
      // Give every feed capacity during a large historical backfill.
-     if (feedImports >= 2 || additions.length + updates.size >= 12) { full = true; break; }
+     if (feedImports >= (past ? CATCH_UP_FILES : FEED_FILES) || (!past && live >= 12)) { full = true; break; }
      if (activity.service === 'bluesky' && activity.kind === 'post') {
       const uri = activity.kind === 'post' ? activity.id : activity.target!.replace(/^https:\/\/bsky.app\/profile\/([^/]+)\/post\/(.+)$/, 'at://$1/app.bsky.feed.post/$2');
       if (!await blueskyPublic(request,uri)) { result.skipped++; seen.add(activity.id); continue; }
@@ -317,7 +335,7 @@ export async function processPesos(env: PesosEnvironment, dependencies: Dependen
       keys.add(`source:${activity.id}`);
       keys.add(identity('post',activity.url,actors));
       seen.add(activity.id);
-      feedImports++; result.merged++;
+      feedImports++; result.merged++; if (!past) live++;
       continue;
      }
      if(activity.kind==='post'&&!dependencies.dryRun)activity.properties=await archivePhotoProperties(activity.properties,socialImageStore(config.mediaBucket,config.me,config.mediaBaseUrl),dependencies.fetcher);
@@ -325,8 +343,9 @@ export async function processPesos(env: PesosEnvironment, dependencies: Dependen
      if(activity.kind==='post')activity.properties=await archiveLinkPreviewProperties(activity.properties,dependencies.dryRun?undefined:socialImageStore(config.mediaBucket,config.me,config.mediaBaseUrl),dependencies.fetcher);
      let file = await activityDocument(activity,config.timeZone,[...entries,...additions].map(file=>file.path));
      if (activity.kind !== 'post' || activity.properties['in-reply-to']?.length || activity.properties['quotation-of']?.length) file.content = await enrichSocialSnapshots(file.content,fetcher,{storeImage:dependencies.dryRun ? undefined : socialImageStore(config.mediaBucket,config.me,config.mediaBaseUrl),storeVideo:dependencies.dryRun ? undefined : socialVideoStore(config.mediaBucket,config.me,config.mediaBaseUrl),timeoutMs:10_000,mastodonInstance:mastodonAccount?.instance});
+     if (past) file.content = asArchive(file.content);
      additions.push(file);
-     feedImports++;
+     feedImports++; if (!past) live++;
      keys.add(`source:${activity.id}`);
      keys.add(identity(activity.kind,activity.target ?? activity.url,actors));
      seen.add(activity.id);

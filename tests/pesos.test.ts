@@ -308,7 +308,8 @@ test('a large post backfill leaves capacity for new activity in other feeds',asy
   return h.fetcher(input,init);
  }) as typeof fetch;
  const result=await processPesos(h.env,{fetcher});
- expect(result.imported).toBe(3);
+ // Ten of the past from the long feed, and the newest of the other one.
+ expect(result.imported).toBe(11);
  const additions=h.writes[0].variables.input.fileChanges.additions;
  expect(additions.some((a:any)=>atob(a.contents).includes('New Bluesky post'))).toBe(true);
 });
@@ -416,14 +417,14 @@ test('scan diagnostics identify failing stage and HTTP status without logging se
  } finally {info.mockRestore();errors.mockRestore();}
 });
 
-test('a historical Mastodon alias outage preserves its checkpoints and still imports a new Bluesky like',async()=>{
- const h=harness({existing:'---\ndate: 2020-01-01\nlike-of: [https://tilde.zone/@someone/123]\n---\n'});
+test('an alias outage at Casey’s own Mastodon server preserves its checkpoints and still imports a new Bluesky like',async()=>{
+ const h=harness({existing:'---\ndate: 2020-01-01\nlike-of: [https://social.coop/@someone@tilde.zone/123]\n---\n'});
  h.env.PUBLISHING_BLUESKY_IDENTIFIER='caseyagollan.com';
  const checkpoint={pending:['older'],seen:['mastodon:post:old']};
  h.files.set('private/pesos/state.json',{etag:'old',value:JSON.stringify({feeds:{'mastodon:post':checkpoint}})});
  const fetcher=(async(input:string|URL|Request,init?:RequestInit)=>{
   const u=String(input);
-  if(u.includes('tilde.zone/api/v1/statuses/')) return new Response(null,{status:525});
+  if(u.includes('social.coop/api/v1/statuses/')) return new Response(null,{status:525});
   if(u.includes('verify_credentials')) throw new Error('Mastodon must remain paused until aliases resolve');
   if(u.includes('resolveHandle')) return Response.json({did});
   if(u.includes('listRecords')) return Response.json({records:new URL(u).searchParams.get('collection') === 'app.bsky.feed.like' ? [{uri:activity.id,value:{createdAt:activity.published,subject:{uri:`at://${did}/app.bsky.feed.post/abc123`}}}] : []});
@@ -439,6 +440,41 @@ test('a historical Mastodon alias outage preserves its checkpoints and still imp
  const state=JSON.parse(h.files.get('private/pesos/state.json')!.value);
  expect(state.feeds['mastodon:post']).toEqual(checkpoint);
  expect(state.feeds['bluesky:like'].seen).toContain(activity.id);
+});
+
+test('a post at another server that won’t load is skipped, asked about once a run, and tried again next run',async()=>{
+ const h=harness({existing:'---\ndate: 2020-01-01\nlike-of: [https://tilde.zone/@someone/456, https://tilde.zone/@someone/789]\n---\n'});
+ let asked=0,down=true;
+ const fetcher=(async(input:string|URL|Request,init?:RequestInit)=>{
+  const u=String(input);
+  if(u.includes('tilde.zone/api/v1/statuses/')) {asked++;return down ? new Response(null,{status:525}) : Response.json({...mastodon,url:`https://tilde.zone/@someone/${u.split('/').pop()}`});}
+  return h.fetcher(input,init);
+ }) as typeof fetch;
+ const result=await processPesos(h.env,{fetcher});
+ expect(result.imported).toBe(1);expect(result.failedFeeds).toBe(0);expect(asked).toBe(1);
+ down=false;
+ await processPesos(h.env,{fetcher});
+ expect(asked).toBe(3);
+ await processPesos(h.env,{fetcher});
+ expect(asked).toBe(3);
+});
+
+test('a feed’s first read and its older pages are kept as history, and what comes later is not',async()=>{
+ const h=harness();
+ const status=(id:string)=>({...mastodon,id,url:mastodon.url.replace(/\d+$/,id),content:`<p>Post ${id}</p>`,media_attachments:[]});
+ let newest=[status('300')];
+ const fetcher=(async(input:string|URL|Request,init?:RequestInit)=>{
+  const u=String(input);
+  if(u.includes('/accounts/1/statuses')) return u.includes('max_id=') ? Response.json([status('200')]) : Response.json(newest,{headers:{link:'<https://social.coop/api/v1/accounts/1/statuses?max_id=300>; rel="next"'}});
+  return h.fetcher(input,init);
+ }) as typeof fetch;
+ await processPesos(h.env,{fetcher});
+ newest=[status('400'),...newest];
+ await processPesos(h.env,{fetcher});
+ const files=h.writes.flatMap(write=>write.variables.input.fileChanges.additions).map((file:{contents:string})=>atob(file.contents));
+ const archived=(id:string)=>files.find((file:string)=>file.includes(`mastodon:post:${id}`))!.includes('_pesosArchive: true');
+ expect(files).toHaveLength(3);
+ expect(archived('300')).toBe(true);expect(archived('200')).toBe(true);expect(archived('400')).toBe(false);
 });
 
 test('content and receipt reads use bounded concurrency while preserving imports',async()=>{
