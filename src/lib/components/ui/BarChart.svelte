@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ticksThatFit } from '$lib/chart-ticks';
 	import ChartTip, { roomAbove } from './ChartTip.svelte';
 
 	interface Bucket {
@@ -51,7 +52,9 @@
 		return { top, lines: Array.from({ length: Math.round(top / step) }, (_, i) => (i + 1) * step) };
 	}
 	const axis = $derived(scale(Math.max(0, ...buckets.map(total))));
-	const ticks = $derived(buckets.map((bucket, index) => ({ index, tick: bucket.tick })).filter(({ tick }) => tick));
+	/** The width of the row of ticks, once measured. */
+	let room = $state(0);
+	const ticks = $derived(ticksThatFit(buckets.map((bucket, index) => ({ index, tick: bucket.tick })).filter(({ tick }) => tick), room));
 	const count = (value: number) => value.toLocaleString('en-US');
 
 	// The bar being read: under the pointer, or reached with the arrow keys.
@@ -158,10 +161,10 @@
 			</div>
 		{/if}
 	</div>
-	<div class="ticks" aria-hidden="true">
+	<div class="ticks" aria-hidden="true" bind:clientWidth={room}>
 		{#each ticks as { index, tick } (index)}<span style:left="{(100 * index) / Math.max(1, buckets.length)}%">{tick}</span>{/each}
 	</div>
-	<table class="visually-hidden">
+	<div class="visually-hidden"><table>
 		<caption>{title}</caption>
 		<thead>
 			<tr><th scope="col"></th>{#each series.length ? series.map(({ name }) => name) : [title] as name (name)}<th scope="col">{name}</th>{/each}</tr>
@@ -171,7 +174,7 @@
 				{#if total(bucket)}<tr><th scope="row">{#if bucket.href}<a href={bucket.href}>{bucket.label}</a>{:else}{bucket.label}{/if}</th>{#each bucket.values as value, at (at)}<td>{count(value)}</td>{/each}</tr>{/if}
 			{/each}
 		</tbody>
-	</table>
+	</table></div>
 </figure>
 
 <style>
@@ -189,7 +192,8 @@
 		align-items: baseline;
 		justify-content: space-between;
 		gap: var(--space-1) var(--space-4);
-		margin-bottom: var(--space-3);
+		/* Room for the top figure of the scale, which sits above the plot's top line. */
+		margin-bottom: calc(var(--space-3) + 1.25em);
 	}
 
 	.title {

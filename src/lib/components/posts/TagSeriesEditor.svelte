@@ -1,8 +1,7 @@
 <script lang="ts">
-	import ActionMenu, { type ActionItem } from '../ui/ActionMenu.svelte';
 	import Button from '../ui/Button.svelte';
 	import Icon from '../ui/Icon.svelte';
-	import InlineForm from '../ui/InlineForm.svelte';
+	import Notice from '../ui/Notice.svelte';
 	import SearchPick, { type SearchPickItem } from '../ui/SearchPick.svelte';
 	import SortableTree, { type TreeReorderRow } from '../ui/SortableTree.svelte';
 	import { MAX_OUTLINE_DEPTH, removeEntry, sameRef, type OutlineCandidate, type OutlineLine } from '$lib/tag-outline';
@@ -24,23 +23,44 @@
 	let { lines, candidates = [], others = [], label = 'Outline', onlines, oncreate }: Props = $props();
 
 	const KINDS = { draft: ['Drafts', 'drafts'], series: ['Series', 'list-ordered'], tag: ['Tags', 'hash'], post: ['Posts', 'article'] } as const;
-	const found = $derived.by<SearchPickItem[]>(() => {
-		const on = new Set(lines.map((line) => sameRef(line.ref)));
-		return others
-			.filter((one) => !on.has(sameRef(one.ref)))
-			.map((one) => {
-				const [group, icon] = KINDS[one.kind ?? (one.draft ? 'draft' : 'post')];
-				return { value: one.ref, label: one.title || 'Untitled', icon, group };
-			});
-	});
+	const kindOf = (one: OutlineCandidate) => one.kind ?? (one.draft ? 'draft' : one.ref.startsWith('/tags/') ? 'tag' : 'post');
+	const item = (one: OutlineCandidate): SearchPickItem => {
+		const [group, icon] = KINDS[kindOf(one)];
+		return { value: one.ref, label: one.title || 'Untitled', icon, group };
+	};
 
-	function relate(ref: string) {
-		const one = others.find((candidate) => candidate.ref === ref);
+	// Lines taken off stay offered, so a removal can be put back.
+	let removed = $state<OutlineCandidate[]>([]);
+	const rows = $derived(lines.map((line) => ({ key: line.ref, depth: line.depth })));
+	const byRef = $derived(new Map(lines.map((line) => [line.ref, line])));
+	/** What carries the tag and isn't on the outline: listed before anything is typed, and added as a line of the outline. */
+	const offered = $derived.by(() => {
+		const on = new Set(lines.map((line) => sameRef(line.ref)));
+		const seen = new Set<string>();
+		return [...removed, ...candidates].filter((one) => {
+			const key = sameRef(one.ref);
+			if (on.has(key) || seen.has(key)) return false;
+			seen.add(key);
+			return true;
+		});
+	});
+	/** Everything that can be found by typing: what carries the tag first, then anything else, which is added as related. */
+	const findable = $derived.by(() => {
+		const on = new Set(lines.map((line) => sameRef(line.ref)));
+		const seen = new Set(offered.map((one) => sameRef(one.ref)));
+		return [...offered, ...others.filter((one) => !on.has(sameRef(one.ref)) && !seen.has(sameRef(one.ref)) && seen.add(sameRef(one.ref)))];
+	});
+	const idle = $derived(offered.map(item));
+	const found = $derived(findable.map(item));
+
+	function add(ref: string) {
+		const one = findable.find((candidate) => candidate.ref === ref);
 		if (!one || lines.some((line) => sameRef(line.ref) === sameRef(ref))) return;
-		onlines?.([...lines, { ref: one.ref, title: one.title, depth: 0, related: true, ...(one.href ? { href: one.href } : {}), ...(one.draft ? { draft: true } : {}) }]);
+		const own = offered.some((candidate) => candidate.ref === ref);
+		removed = removed.filter((candidate) => candidate.ref !== ref);
+		onlines?.([...lines, { ref: one.ref, title: one.title, depth: 0, ...(own ? {} : { related: true }), ...(one.href ? { href: one.href } : {}), ...(one.draft ? { draft: true } : {}) }]);
 	}
 
-	let fresh = $state('');
 	let creating = $state(false);
 	let failure = $state('');
 	async function create(title: string) {
@@ -53,32 +73,8 @@
 			failure = made;
 			return;
 		}
-		fresh = '';
 		onlines?.([...lines, { ref: made.ref, title: made.title, depth: 0, ...(made.href ? { href: made.href } : {}), draft: true }]);
 	}
-
-	// Lines taken off stay offered, so a removal can be put back.
-	let removed = $state<OutlineCandidate[]>([]);
-	const rows = $derived(lines.map((line) => ({ key: line.ref, depth: line.depth })));
-	const byRef = $derived(new Map(lines.map((line) => [line.ref, line])));
-	const offered = $derived.by(() => {
-		const on = new Set(lines.map((line) => sameRef(line.ref)));
-		const seen = new Set<string>();
-		return [...removed, ...candidates].filter((one) => {
-			const key = sameRef(one.ref);
-			if (on.has(key) || seen.has(key)) return false;
-			seen.add(key);
-			return true;
-		});
-	});
-	const items = $derived<ActionItem[]>(
-		offered.map((one) => ({
-			value: one.ref,
-			label: one.title || 'Untitled',
-			icon: one.draft ? 'drafts' : one.ref.startsWith('/tags/') ? 'hash' : 'article',
-			group: one.draft ? 'Drafts' : one.ref.startsWith('/tags/') ? 'Tags' : 'Posts'
-		}))
-	);
 
 	// A press on a row's button is the button's, not the start of a drag (the tree listens on the row itself).
 	function ownPress(element: HTMLElement) {
@@ -95,11 +91,13 @@
 		onlines?.(next.flatMap((row) => (byRef.has(row.key) ? [{ ...byRef.get(row.key)!, depth: row.depth }] : [])));
 	}
 
-	function add(ref: string) {
-		const one = offered.find((candidate) => candidate.ref === ref);
-		if (!one) return;
-		removed = removed.filter((candidate) => candidate.ref !== ref);
-		onlines?.([...lines, { ref: one.ref, title: one.title, depth: 0, ...(one.href ? { href: one.href } : {}), ...(one.draft ? { draft: true } : {}) }]);
+	/** A line is part of the outline, or only related to it: linked beside it, out of its count and its order of reading. */
+	function relate(ref: string) {
+		onlines?.(lines.map((line) => {
+			if (line.ref !== ref) return line;
+			const { related, ...rest } = line;
+			return related ? rest : { ...rest, related: true };
+		}));
 	}
 
 	function remove(ref: string) {
@@ -112,33 +110,32 @@
 	}
 </script>
 
-<!-- A tag's outline for the owner: drag lines up, down and sideways to order and nest them, take them off, add drafts and posts carrying the tag. -->
+<!-- A tag's outline for the owner: drag lines up, down and sideways to order and nest them, mark them related, take them off; one field adds what carries the tag, finds anything else, and starts a draft. -->
 <div class="tag-series-editor">
 	{#if lines.length}
 		<SortableTree {label} {rows} maxDepth={MAX_OUTLINE_DEPTH} onrows={arrange}>
 			{#snippet row(key)}
 				{@const line = byRef.get(key)}
 				<span class="handle" data-drag-handle aria-hidden="true"><Icon name="grip" size={16} /></span>
-				{#if line?.related}<span class="kind" title="Related"><Icon name="link" size={14} /></span>{:else if line?.draft}<span class="kind" title="Draft"><Icon name="drafts" size={14} /></span>{/if}
+				{#if line?.draft}<span class="kind" title="Draft"><Icon name="drafts" size={14} /></span>{/if}
 				{#if line?.href}<a class="title" class:draft={line.draft} href={line.href}>{line.title}</a>{:else}<span class="title" class:draft={line?.draft}>{line?.title}</span>{/if}
-				<span class="remove" {@attach ownPress}><Button variant="icon" size="sm" icon="close" label="Take off the outline" onclick={() => remove(key)} /></span>
+				<span class="buttons" {@attach ownPress}>
+					<Button variant="icon" size="sm" icon="link" label="Related" pressed={!!line?.related} onclick={() => relate(key)} />
+					<Button variant="icon" size="sm" icon="close" label="Take off the outline" onclick={() => remove(key)} />
+				</span>
 			{/snippet}
 		</SortableTree>
 	{/if}
-	{#if oncreate}
-		<InlineForm label="New draft" name="title" hideLabel placeholder="New draft" buttonLabel="Add" busyLabel="Adding…" busy={creating} error={failure} bind:value={fresh} onsubmit={(title) => create(title)} />
+	{#if found.length || oncreate}
+		<SearchPick label="Add to outline" placeholder={creating ? 'Adding…' : 'Add to outline…'} icon="plus" items={found} {idle} limit={6} create={oncreate ? 'New draft' : undefined} createIcon="drafts" onpick={add} oncreate={create} />
 	{/if}
-	{#if items.length || found.length}
-		<div class="add">
-			{#if items.length}<ActionMenu label="Add" icon="plus" {items} onaction={add} />{/if}
-			{#if found.length}<div class="relate"><SearchPick label="Add related" placeholder="Add related…" items={found} icon="link" onpick={relate} /></div>{/if}
-		</div>
-	{/if}
+	{#if failure}<Notice tone="error">{failure}</Notice>{/if}
 </div>
 
 <style>
 	.tag-series-editor {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-2);
 		max-width: var(--measure);
 	}
@@ -174,19 +171,8 @@
 		color: var(--text-muted);
 	}
 
-	.remove {
+	.buttons {
 		display: inline-flex;
-	}
-
-	.add {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-2);
-	}
-
-	.relate {
-		flex: 1;
-		min-width: min(16rem, 100%);
+		flex: none;
 	}
 </style>

@@ -24,11 +24,20 @@
 		/** At most this many results, the closest first. */
 		limit?: number;
 		icon?: IconName;
+		/** Listed before anything is typed, such as the likeliest choices. Nothing by default. */
+		idle?: SearchPickItem[];
+		/** Offers what was typed as something new, last in the list: its line's words, such as “New draft”. */
+		create?: string;
+		createIcon?: IconName;
 		/** One was chosen; the field empties for the next search. */
 		onpick?: (value: string) => void;
+		/** What was typed was chosen as something new. */
+		oncreate?: (text: string) => void;
 	}
 
-	let { label, items, placeholder, limit = 30, icon = 'search', onpick }: Props = $props();
+	let { label, items, placeholder, limit = 30, icon = 'search', idle = [], create, createIcon = 'plus', onpick, oncreate }: Props = $props();
+	/** The value of the line that offers what was typed as new; no item's own. */
+	const NEW = '\u0000new';
 	let query = $state('');
 	// Nothing stays chosen: each choice is handed on and the field is ready for the next.
 	const none: string[] = [];
@@ -36,16 +45,18 @@
 	// Every word typed must appear; titles that start with the text come first.
 	const shown = $derived.by(() => {
 		const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-		if (!words.length) return [];
+		if (!words.length) return idle.slice(0, limit);
 		const found = items.filter((item) => words.every((word) => item.label.toLowerCase().includes(word)));
-		const start = words.join(' ');
-		return [...found.filter((item) => item.label.toLowerCase().startsWith(start)), ...found.filter((item) => !item.label.toLowerCase().startsWith(start))].slice(0, limit);
+		// A tag is found by its name, whatever mark it is written with.
+		const starts = (item: SearchPickItem) => item.label.toLowerCase().replace(/^#/, '').startsWith(words.join(' ').replace(/^#/, ''));
+		return [...found.filter(starts), ...found.filter((item) => !starts(item))].slice(0, limit);
 	});
 	const groups = $derived.by(() => {
 		const byName = new Map<string, SearchPickItem[]>();
 		for (const item of shown) byName.set(item.group ?? '', [...(byName.get(item.group ?? '') ?? []), item]);
 		return [...byName.entries()];
 	});
+	const fresh = $derived(create ? query.replace(/\s+/g, ' ').trim() : '');
 </script>
 
 <Combobox
@@ -56,7 +67,8 @@
 	bind:query
 	onValueChange={(next: string[]) => {
 		const picked = next[next.length - 1];
-		if (picked) onpick?.(picked);
+		if (picked === NEW) oncreate?.(fresh);
+		else if (picked) onpick?.(picked);
 	}}
 >
 	<div class="search-pick">
@@ -76,6 +88,11 @@
 					{/each}
 				</ComboboxGroup>
 			{/each}
+			{#if fresh}
+				<ComboboxItem class="choice-menu-item" value={NEW} label={fresh}>
+					<Icon name={createIcon} size={14} /><span class="search-pick-label">{create} “{fresh}”</span>
+				</ComboboxItem>
+			{/if}
 		</ComboboxList>
 	</ComboboxContent>
 </Combobox>

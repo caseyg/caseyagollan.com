@@ -101,6 +101,8 @@
 
 	:global(.sortable-tree) {
 		display: grid;
+		/* A row's long words shorten inside it; they never widen the tree past its place. */
+		grid-template-columns: minmax(0, 1fr);
 		gap: 1px;
 	}
 
