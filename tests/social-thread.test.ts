@@ -40,3 +40,10 @@ test('a syndicated thread shows one mark per network, linking its first post', a
 	const shown = firstPerNetwork(['https://bsky.app/profile/a/post/1', 'https://bsky.app/profile/a/post/2', 'https://social.coop/@a/1', 'https://social.coop/@a/2'].map(url => socialSource(url)));
 	expect(shown.map(s => [s.label, !!s.hidden])).toEqual([['🦋', false], ['🦋', true], ['🐘', false], ['🐘', true]]);
 });
+
+test("Are.na copies carry its logo, and a block and its channel both show", async () => {
+	const { firstPerNetwork, socialSource } = await import('../src/lib/social-card');
+	const shown = firstPerNetwork(['https://www.are.na/block/1', 'https://are.na/casey-gollan/a-channel'].map(url => socialSource(url)));
+	expect(shown.map(s => [s.logo, s.title, !!s.hidden])).toEqual([['arena', 'View on Are.na', false], ['arena', 'View on Are.na', false]]);
+	expect(socialSource('https://notare.na/x').logo).toBeUndefined();
+});

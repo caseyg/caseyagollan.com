@@ -1,7 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { Avatar, Chip } from '$lib/components/ui';
-	import { firstPerNetwork, type SocialCardAuthor, type SocialCardSource } from '$lib/social-card';
+	import type { SocialCardAuthor, SocialCardSource } from '$lib/social-card';
+	import SourceLinks from './SourceLinks.svelte';
 	import { formatAbsoluteDate, formatShortRelativeDate } from '$lib/utils/formatDate';
 
 	/**
@@ -13,7 +14,7 @@
 		/** When it was posted; links to `url`. */
 		date?: string;
 		url?: string;
-		/** Outbound copies of this post (🦋, 🐘), kept small at the end of the meta line. */
+		/** Outbound copies of this post (🦋, 🐘, Are.na), kept small at the end of the meta line. */
 		sources?: SocialCardSource[];
 		/** The owner's edit link for the site's own posts. */
 		editHref?: string;
@@ -61,10 +62,7 @@
 			</span>
 			{#if sources.length || editHref || actions}
 				<span class="links">
-					{#each firstPerNetwork(sources) as source (source.url)}
-						{#if source.hidden}<a class={source.className} href={source.url} hidden aria-hidden="true" tabindex="-1">{source.title}</a>
-						{:else}<Chip href={source.url} size="sm" class={source.className} title={source.title} aria-label={source.title} target="_blank" rel="noopener">{source.label}</Chip>{/if}
-					{/each}
+					<SourceLinks {sources} />
 					{@render actions?.()}
 					{#if editHref}<Chip href={editHref} size="sm" class="edit-post" rel="nofollow" title="Edit this post" aria-label="Edit this post">✏️</Chip>{/if}
 				</span>
