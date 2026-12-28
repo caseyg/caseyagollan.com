@@ -7,6 +7,7 @@
 	import { Button } from '$lib/components/ui';
 	import PostContent from './PostContent.svelte';
 	import PostMedia from './PostMedia.svelte';
+	import BookmarkVideo from './BookmarkVideo.svelte';
 	import type { Post } from '$lib/posts-types';
 	import { getPostPermalink, postAnchors } from '$lib/posts-types';
 	import { getPostAction } from '$lib/utils/post-details';
@@ -88,6 +89,7 @@
 		<NoteCard {post} thumbs={compact} counts={beside} />
 	{:else}
 		<PostMedia photos={post.photo} videos={post.video} audio={post.audio} thumb={compact} />
+		{#if !compact}<BookmarkVideo {post} />{/if}
 		<PostContent content={post.content} format={post.contentFormat} stated={post.properties?.['ai-attribution']} sizes={post.imageSizes} />
 	{/if}
 </article>

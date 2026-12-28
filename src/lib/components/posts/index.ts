@@ -16,6 +16,7 @@ export { default as PostTitle } from './PostTitle.svelte';
 export { default as PostDetails } from './PostDetails.svelte';
 export { default as NoteCard } from './NoteCard.svelte';
 export { default as BookmarkTitle } from './BookmarkTitle.svelte';
+export { default as BookmarkVideo } from './BookmarkVideo.svelte';
 export { default as SocialCard } from './SocialCard.svelte';
 export { default as SocialPost } from './SocialPost.svelte';
 export { default as SavedSocialPost } from './SavedSocialPost.svelte';

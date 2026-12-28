@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { embeddedVideo, embeddedVideos } from '../src/lib/embedded-video';
+import { bookmarkedVideo, embeddedVideo, embeddedVideos } from '../src/lib/embedded-video';
 import { renderContent } from '../src/lib/utils/renderContent';
 
 const copy = 'https://files.caseyagollan.com/publishing/videos/vimeo-47460788.mp4';
@@ -36,4 +36,12 @@ describe('the site’s own copy in a post', () => {
 test('players pasted in with http:// or // show, from https://', () => {
 	expect(renderContent('<iframe src="http://www.youtube.com/embed/dQw4w9WgXcQ?rel=0"></iframe><iframe src="//player.vimeo.com/video/1234"></iframe>', 'html')).toBe('<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0"></iframe><iframe src="https://player.vimeo.com/video/1234"></iframe>');
 	expect(renderContent('<iframe src="http://www.youtube.com.evil.test/embed/dQw4w9WgXcQ"></iframe>', 'html')).toBe('');
+});
+
+test('a bookmark is of a video, unless its words already show it', () => {
+	const bookmarkOf = 'https://www.youtube.com/watch?v=CiVDzTT4CbE';
+	expect(bookmarkedVideo({ type: 'bookmark', bookmarkOf, content: 'Nina Simone' })).toEqual({ site: 'youtube', id: 'CiVDzTT4CbE' });
+	expect(bookmarkedVideo({ type: 'bookmark', bookmarkOf, content: 'https://youtu.be/CiVDzTT4CbE' })).toBeUndefined();
+	expect(bookmarkedVideo({ type: 'bookmark', bookmarkOf: 'https://example.com/' })).toBeUndefined();
+	expect(bookmarkedVideo({ type: 'note', bookmarkOf })).toBeUndefined();
 });
