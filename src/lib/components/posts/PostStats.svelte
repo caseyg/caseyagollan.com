@@ -1,10 +1,11 @@
 <script lang="ts">
-	import { BarChart, BarList, Heading, StatTable } from '$lib/components/ui';
+	import { BarChart, BarList, Fold, FoldIndex, Heading, StatTable } from '$lib/components/ui';
 	import { EMPTY_PEOPLE, isHandle, type PeopleMap } from '$lib/people';
 	import { siteSearch } from '$lib/page-commands.svelte';
 	import { peopleStats } from '$lib/people-stats';
 	import { postStats, type ActivityRow, type StatsData, type WritingRow } from '$lib/post-stats';
 	import ActivityTable from './ActivityTable.svelte';
+	import { spanStats, statYears, yearOutline, type OutlineRow } from '$lib/year-stats';
 	import YearStats from './YearStats.svelte';
 
 	interface Props {
@@ -34,6 +35,40 @@
 	const persons = $derived(peopleStats(data, people, now).people);
 	const bars = (rows: WritingRow[]) => rows.slice(0, WRITING).map(({ label, href, icon, date, words }) => ({ label, href, icon, note: date, value: words }));
 	const figure = (value: number) => value.toLocaleString('en-US');
+	const plural = (n: number, one: string) => `${figure(n)} ${one}${n === 1 ? '' : 's'}`;
+	/** The sections unfolded, where they fold: on a narrow page. */
+	const open = $state<Record<string, boolean>>({});
+	/** The year in hand as rows, as the year section tells it; before it has, the newest year's. */
+	let told = $state<{ label: string; rows: OutlineRow[] } | undefined>();
+	const yearly = $derived.by(() => {
+		if (told) return told;
+		const year = statYears(data)[0];
+		if (year === undefined) return { label: '', rows: [] };
+		const newest = spanStats(data, year, year, now);
+		return { label: newest.label, rows: yearOutline(newest, data.entries.some((entry) => entry.k?.length)) };
+	});
+	/** Every section of the page as a row with its headline figure: the year in hand, then all time. */
+	const lead = $derived({
+		'stats-figures': stats.rows[0]?.values.at(-1) ? `${stats.rows[0].values.at(-1)} posts` : undefined,
+		'stats-charts': stats.months.length ? plural(stats.months.length, 'month') : undefined,
+		'stats-types': stats.types.length ? figure(stats.types.length) : undefined,
+		'stats-tags': figure(stats.tags.length),
+		'stats-recent': stats.recent[0] ? new Date(`${stats.recent[0].date.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : undefined,
+		'stats-longest': stats.longest[0] ? plural(stats.longest[0].words, 'word') : undefined,
+		'stats-saved': figure(stats.saved.reduce((sum, row) => sum + (row.count ?? 0), 0)),
+		'stats-people': figure(persons.length)
+	} as Record<string, string | undefined>);
+	const index = $derived([
+		...yearly.rows.map((row, at) => ({ ...row, ...(at === 0 ? { group: yearly.label } : {}) })),
+		...(yearly.rows.length ? [{ id: 'years', title: 'Years', figure: plural(statYears(data).length, 'year'), group: 'All time' }] : []),
+		{ id: 'stats-figures', title: 'Stats' },
+		{ id: 'stats-charts', title: 'Charts' },
+		{ id: 'stats-types', title: 'Types' },
+		...(stats.tags.length ? [{ id: 'stats-tags', title: 'Tags' }] : []),
+		...(stats.recent.length ? [{ id: 'stats-recent', title: 'Latest' }, { id: 'stats-longest', title: 'Longest' }] : []),
+		...(stats.saved.length ? [{ id: 'stats-saved', title: 'Likes and reposts' }] : []),
+		...(persons.length ? [{ id: 'stats-people', title: 'People' }] : [])
+	].map((row) => ({ ...row, figure: row.figure ?? lead[row.id] })));
 	const ownRows = $derived(
 		unpublished
 			? [
@@ -45,125 +80,114 @@
 	);
 </script>
 
-<!-- Casey's own posts as numbers: figures over three spans of time, months as bars, kinds, tags and words. Likes and reposts of other people's posts are in the charts and counted apart at the foot. -->
+<!--
+	Casey's own posts as numbers, a section at a time: the year in hand read several ways, then all
+	time (figures over three spans, months as bars, kinds, tags and words), with likes and reposts of
+	other people's posts counted apart at the foot. On a narrow page each section folds to a row with
+	its headline figure; on a wide one the rows are an index at the side and every section is open.
+-->
 <div class="post-stats">
-	<div class="lead">
-		<section aria-labelledby="stats-figures">
-			<Heading id="stats-figures">Stats</Heading>
-			<StatTable label="Stats" columns={stats.columns} rows={stats.rows} />
-			{#if ownRows.length}
-				<div class="own"><StatTable label="Unpublished" rows={ownRows} /></div>
-			{/if}
-		</section>
-		<section aria-labelledby="stats-charts">
-			<Heading id="stats-charts">Charts</Heading>
-			<div class="charts">
-				<BarChart title="Posts a month" series={stats.series} buckets={stats.months} />
-				<BarChart title="Words a month" series={stats.wordSeries} buckets={stats.wordMonths} />
+	<FoldIndex label="Sections" items={index} />
+	<div class="sections">
+		<YearStats {data} {now} address onoutline={(outline) => (told = outline)} />
+		<div class="all">
+			<Heading id="all-time">All time</Heading>
+			<div class="folds">
+				<Fold id="stats-figures" title="Stats" figure={lead['stats-figures']} level={3} bind:open={open['stats-figures']}>
+					<StatTable label="Stats" columns={stats.columns} rows={stats.rows} />
+					{#if ownRows.length}<StatTable label="Unpublished" rows={ownRows} />{/if}
+				</Fold>
+				<Fold id="stats-charts" title="Charts" figure={lead['stats-charts']} level={3} bind:open={open['stats-charts']}>
+					<BarChart title="Posts a month" series={stats.series} buckets={stats.months} />
+					<BarChart title="Words a month" series={stats.wordSeries} buckets={stats.wordMonths} />
+				</Fold>
+				<Fold id="stats-types" title="Types" figure={lead['stats-types']} level={3} bind:open={open['stats-types']}>
+					<ActivityTable label="Type" rows={stats.types} />
+				</Fold>
+				{#if stats.tags.length}
+					<Fold id="stats-tags" title="Tags" figure={lead['stats-tags']} level={3} bind:open={open['stats-tags']}>
+						<ActivityTable label="Tag" rows={stats.tags.slice(0, PEOPLE)} />
+					</Fold>
+				{/if}
+				{#if stats.recent.length}
+					<Fold id="stats-recent" title="Latest" figure={lead['stats-recent']} level={3} bind:open={open['stats-recent']}>
+						<BarList label="Latest posts by words" unit="words" rows={bars(stats.recent)} />
+					</Fold>
+					<Fold id="stats-longest" title="Longest" figure={lead['stats-longest']} level={3} bind:open={open['stats-longest']}>
+						<BarList label="Longest posts by words" unit="words" rows={bars(stats.longest)} />
+					</Fold>
+				{/if}
+				<!-- Other people's posts brought back to the site, apart from Casey's own above. -->
+				{#if stats.saved.length}
+					<Fold id="stats-saved" title="Likes and reposts" figure={lead['stats-saved']} level={3} bind:open={open['stats-saved']}>
+						<ActivityTable label="Type" rows={stats.saved} />
+					</Fold>
+				{/if}
+				{#if persons.length}
+					<Fold id="stats-people" title="People" figure={lead['stats-people']} level={3} bind:open={open['stats-people']}>
+						<ActivityTable label="Person" rows={persons.slice(0, PEOPLE)} external onpick={findPerson} />
+						{#if peopleHref}<a class="more" href={peopleHref}>All people</a>{/if}
+					</Fold>
+				{/if}
 			</div>
-		</section>
-	</div>
-	<div class="tables">
-		<section aria-labelledby="stats-types">
-			<Heading id="stats-types">Types</Heading>
-			<ActivityTable label="Type" rows={stats.types} />
-		</section>
-		{#if stats.tags.length}
-			<section aria-labelledby="stats-tags">
-				<Heading id="stats-tags">Tags</Heading>
-				<ActivityTable label="Tag" rows={stats.tags.slice(0, PEOPLE)} />
-			</section>
-		{/if}
-		{#if stats.recent.length}
-			<section aria-labelledby="stats-recent">
-				<Heading id="stats-recent">Latest</Heading>
-				<BarList label="Latest posts by words" unit="words" rows={bars(stats.recent)} />
-			</section>
-			<section aria-labelledby="stats-longest">
-				<Heading id="stats-longest">Longest</Heading>
-				<BarList label="Longest posts by words" unit="words" rows={bars(stats.longest)} />
-			</section>
-		{/if}
-	</div>
-	<!-- One year at a time, read several ways. -->
-	<YearStats {data} {now} address />
-	<!-- Other people's posts brought back to the site, apart from Casey's own above. -->
-	{#if stats.saved.length || persons.length}
-		<div class="tables others">
-			{#if stats.saved.length}
-				<section aria-labelledby="stats-saved">
-					<Heading id="stats-saved">Likes and reposts</Heading>
-					<ActivityTable label="Type" rows={stats.saved} />
-				</section>
-			{/if}
-			{#if persons.length}
-				<section aria-labelledby="stats-people">
-					<Heading id="stats-people">{#if peopleHref}<a class="more" href={peopleHref}>People</a>{:else}People{/if}</Heading>
-					<ActivityTable label="Person" rows={persons.slice(0, PEOPLE)} external onpick={findPerson} />
-				</section>
-			{/if}
 		</div>
-	{/if}
+	</div>
 </div>
 
 <style>
 	.post-stats {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-7);
 	}
 
-	.lead,
-	.tables {
+	/* The rows at the side, and every section open beside them, scrolling past. */
+	@media (min-width: 64rem) {
+		.post-stats {
+			grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr);
+			align-items: start;
+		}
+	}
+
+	.sections,
+	.all {
 		display: grid;
-		gap: var(--space-7) var(--space-7);
-	}
-
-	.tables {
-		grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
-	}
-
-	.others {
-		padding-top: var(--space-6);
-		border-top: 1px solid var(--border);
-	}
-
-	section {
+		grid-template-columns: minmax(0, 1fr);
 		min-width: 0;
 	}
 
-	section > :global(.heading) {
-		margin-bottom: var(--space-4);
+	.sections {
+		gap: var(--space-7);
+	}
+
+	.all {
+		gap: var(--space-5);
+	}
+
+	.all > :global(.heading) {
+		scroll-margin-top: calc(var(--nav-lane) + var(--space-4));
+	}
+
+	.folds {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		border-bottom: 1px solid var(--border);
+	}
+
+	@media (min-width: 64rem) {
+		.folds {
+			border-bottom: 0;
+		}
 	}
 
 	.more {
-		color: inherit;
-		text-decoration: none;
+		justify-self: start;
+		color: var(--text-secondary);
+		font-size: var(--fs-sm);
 	}
 
 	.more::after {
 		content: ' →';
 		color: var(--text-muted);
-	}
-
-	.more:hover {
-		text-decoration: underline;
-		text-underline-offset: var(--underline-offset);
-	}
-
-	.charts {
-		display: grid;
-		gap: var(--space-6);
-	}
-
-	.own {
-		margin-top: var(--space-5);
-		padding-top: var(--space-4);
-		border-top: 1px solid var(--border);
-	}
-
-	@media (min-width: 1000px) {
-		.lead {
-			grid-template-columns: minmax(20rem, 24rem) minmax(0, 1fr);
-		}
 	}
 </style>

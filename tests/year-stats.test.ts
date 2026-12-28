@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { withoutPeople, type StatEntry, type StatsData } from '../src/lib/post-stats';
 import { statsData } from '../src/lib/server/post-stats';
 import { yearWords } from '../src/lib/server/year-words';
-import { spanInAddress, spanStats, statYears, wordsOfYears, yearAddress, yearInAddress, yearsOverview, yearStats } from '../src/lib/year-stats';
+import { spanInAddress, spanStats, statYears, wordsOfYears, yearAddress, yearInAddress, yearOutline, yearsOverview, yearStats } from '../src/lib/year-stats';
 import type { Post } from '../src/lib/posts-types';
 
 const NOW = new Date(2026, 11, 5);
@@ -116,6 +116,21 @@ describe('year stats', () => {
 			{ label: 'other.net', href: 'https://other.net', value: 1 }
 		]);
 		expect(yearStats(withoutPeople(data(list)), 2026, NOW).sites).toEqual([]);
+	});
+});
+
+describe('year outline', () => {
+	test('a row for every section, each with its headline figure', () => {
+		const stats = yearStats(data([entry('2026-01-01', 'note'), entry('2026-01-02', 'note'), entry('2026-01-03', 'note'), entry('2025-01-02', 'note')]), 2026, NOW);
+		expect(stats.posts).toBe(3);
+		const rows = yearOutline(stats);
+		expect(rows.map((row) => row.id)).toEqual(['year-days', 'year-hours', 'year-words', 'year-voice', 'year-questions', 'year-whose', 'year-from', 'year-lengths', 'year-compare', 'year-pictures', 'year-biggest']);
+		const figure = (id: string) => rows.find((row) => row.id === id)?.figure;
+		expect(figure('year-days')).toBe('3 days');
+		expect(rows.find((row) => row.id === 'year-compare')).toMatchObject({ title: 'Against 2025', figure: '3× the posts' });
+		// A section with nothing in it keeps its row, without a figure.
+		expect(figure('year-pictures')).toBeUndefined();
+		expect(yearOutline(stats, true).at(-1)).toMatchObject({ id: 'year-sites', title: 'Sites linked' });
 	});
 });
 
