@@ -20,6 +20,13 @@ test('figure fields are escaped when written', () => {
 	expect(parseFigure(html)).toEqual({ src: '/a.png?x=1&y=2', alt: 'A "quoted" <b>', caption: '', align: 'full' });
 });
 
+test('a picture’s size is read and written back, whole pixels both ways or not at all', () => {
+	const html = '<figure><img src="/a.png" alt="A" width="1600" height="900"><figcaption>Seen</figcaption></figure>';
+	expect(parseFigure(html)).toEqual({ src: '/a.png', alt: 'A', caption: 'Seen', align: 'full', width: 1600, height: 900 });
+	expect(serializeFigure(parseFigure(html)!)).toBe(html);
+	for (const size of ['width="50%" height="10"', 'height="10"', 'width="0" height="10"']) expect(parseFigure(`<figure><img src="/a.png" alt="" ${size}></figure>`)).toBeNull();
+});
+
 test('figures the editor cannot write back stay as source', () => {
 	for (const source of [
 		'<figure class="wide"><img src="/a.png" alt=""></figure>',

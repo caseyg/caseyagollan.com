@@ -12,6 +12,7 @@ export type { Choice } from './ChoiceMenu.svelte';
 export { default as Chip } from './Chip.svelte';
 export { default as ConfirmDialog } from './ConfirmDialog.svelte';
 export { default as ContextArea } from './ContextArea.svelte';
+export { default as CropDialog } from './CropDialog.svelte';
 export { default as ContextMenu } from './ContextMenu.svelte';
 export type { ContextMenuItem } from './ContextMenu.svelte';
 export { default as Corner } from './Corner.svelte';

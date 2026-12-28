@@ -1,6 +1,6 @@
 import {
 	$getSelection, $isElementNode, $isParagraphNode, $isRangeSelection, $isTextNode, $parseSerializedNode, $getRoot, $createTextNode,
-	createEditor, type EditorState, type LexicalNode, type RangeSelection, type SerializedLexicalNode
+	createEditor, type EditorState, type LexicalNode, type NodeKey, type RangeSelection, type SerializedLexicalNode
 } from 'lexical';
 import type { ElementTransformer, TextFormatTransformer, Transformer } from '@lexical/markdown';
 import {
@@ -9,7 +9,8 @@ import {
 	ITALIC_STAR, ITALIC_UNDERSCORE, BOLD_STAR, BOLD_UNDERSCORE,
 	convertFromMarkdownString, convertToMarkdownString
 } from 'svelte-lexical';
-import { FIGURE, IMAGE, FigureNode } from '$lib/components/editor/figure-node';
+import type { Figure } from '$lib/markdown-figure';
+import { $isFigureNode, FIGURE, IMAGE, FigureNode } from '$lib/components/editor/figure-node';
 import { $readAiBlocks, AI, AiNode, joinAiRuns } from '$lib/components/editor/ai-node';
 import { QuoteBlockNode, quoteBlock } from '$lib/components/editor/quote-node';
 import { renderContent } from '$lib/utils/renderContent';
@@ -82,14 +83,92 @@ export function $restorePlace(place: TextPlace): void {
 	top.selectEnd();
 }
 
+/** Markdown read into blocks, away from the editor that will show them. */
+function readBlocks(markdown: string, list: Transformer[], tidy?: () => void): SerializedLexicalNode[] {
+	const editor = createEditor({ nodes, onError: error => { throw error; } });
+	editor.update(() => { importMarkdown(markdown, list); tidy?.(); }, { discrete: true });
+	return editor.getEditorState().toJSON().root.children;
+}
+
+type Written = SerializedLexicalNode & { children?: Written[]; source?: string; figure?: Figure; text?: string };
+const $written = (node: LexicalNode): Written => ({ ...node.exportJSON(), ...($isElementNode(node) ? { children: node.getChildren().map($written) } : {}) });
+/** Set by the editor as it draws or types, and no part of what a block says. */
+const PASSING = new Set(['direction', 'textFormat', 'textStyle', 'version']);
+const wordsOf = (block: Written): string => block.text ?? (block.children ?? []).map(wordsOf).join('');
+/** What a block says, the same for two blocks that would be drawn the same. */
+const saysOf = (block: Written, markdown?: string) => markdown ?? JSON.stringify(block, (key, value) => (PASSING.has(key) ? undefined : value));
+
+/** The longest run of pairs, in order, of things the two lists share. */
+function pairs(before: string[], after: string[]): [number, number][] {
+	let start = 0;
+	while (start < before.length && start < after.length && before[start] === after[start]) start++;
+	let end = 0;
+	while (end < before.length - start && end < after.length - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end++;
+	const a = before.slice(start, before.length - end), b = after.slice(start, after.length - end);
+	const longest = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1));
+	for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) longest[i][j] = a[i] === b[j] ? longest[i + 1][j + 1] + 1 : Math.max(longest[i + 1][j], longest[i][j + 1]);
+	const found: [number, number][] = Array.from({ length: start }, (_, index) => [index, index]);
+	for (let i = 0, j = 0; i < a.length && j < b.length;) {
+		if (a[i] === b[j]) found.push([start + i++, start + j++]);
+		else if (longest[i + 1][j] >= longest[i][j + 1]) i++;
+		else j++;
+	}
+	for (let index = end; index > 0; index--) found.push([before.length - index, after.length - index]);
+	return found;
+}
+
 /**
- * Shows Markdown that changed elsewhere (another device writing the same draft) in place of
- * the editor's, with the caret kept in the words it was in. Run inside `editor.update`.
+ * Shows Markdown that changed elsewhere (another device writing the same draft) in place of the
+ * editor's. Only the blocks that differ are changed: the rest stay the very ones on the page, so
+ * their pictures aren't loaded again and nothing around them moves. The caret stays in the words
+ * it was in. Answers the blocks that are new. Run inside `editor.update`.
  */
-export function $replaceMarkdown(markdown: string, list: Transformer[], keepCaret: boolean): void {
-	const place = keepCaret ? $textPlace() : null;
-	importMarkdown(markdown, list);
-	if (place) $restorePlace(place);
+export function $replaceMarkdown(markdown: string, list: Transformer[], keepCaret: boolean): NodeKey[] {
+	const root = $getRoot(), old = root.getChildren(), place = keepCaret ? $textPlace() : null;
+	const fresh = readBlocks(markdown, list) as Written[];
+	// A picture on its way up is written as a line of its own, which reads back as words.
+	const uploads = new Set(old.flatMap(node => ($isFigureNode(node) && node.isPending() ? [node.toMarkdown()] : [])));
+	// Which of the old blocks each new one is.
+	const matched = new Map(pairs(
+		old.map(node => saysOf($written(node), $isFigureNode(node) ? node.toMarkdown() : undefined)),
+		fresh.map(block => saysOf(block, block.source ?? (uploads.has(wordsOf(block)) ? wordsOf(block) : undefined)))
+	).map(([before, after]) => [after, before]));
+	const same = matched.size;
+	// Between those, a picture that is still there but captioned or placed differently is changed where it is.
+	for (let j = 0, i = 0; j < fresh.length; j++) {
+		if (matched.has(j)) { i = matched.get(j)! + 1; continue; }
+		const { figure } = fresh[j];
+		if (!figure) continue;
+		const next = [...matched].filter(([at]) => at > j).reduce((least, [, at]) => Math.min(least, at), old.length);
+		const at = old.findIndex((node, index) => index >= i && index < next && $isFigureNode(node) && !node.isPending() && node.getFigure().src === figure.src);
+		if (at < 0) continue;
+		($parseSerializedNode(fresh[j]) as FigureNode).copyTo(old[at] as FigureNode);
+		matched.set(j, at);
+		i = at + 1;
+	}
+	const kept = new Set([...matched.values()].map(index => old[index].getKey()));
+	const added: NodeKey[] = [];
+	let last: LexicalNode | null = null;
+	for (const [index, block] of fresh.entries()) {
+		let node: LexicalNode;
+		if (matched.has(index)) node = old[matched.get(index)!];
+		else {
+			node = $parseSerializedNode(block);
+			if (last) last.insertAfter(node, false);
+			else root.splice(0, 0, [node]);
+			added.push(node.getKey());
+		}
+		last = node;
+	}
+	const caretIn = place && old[place.block]?.getKey();
+	for (const node of old) {
+		if (kept.has(node.getKey())) continue;
+		// A line just begun, with nothing in it yet, is written nowhere: it stays for what comes.
+		if (same && $isParagraphNode(node) && node.isEmpty()) { kept.add(node.getKey()); continue; }
+		node.remove(true);
+	}
+	if (place && !(caretIn && kept.has(caretIn))) $restorePlace(place);
+	return added;
 }
 
 const escape = (value: string) => value.replace(/[*_~]/g, '\\$&');
@@ -258,9 +337,7 @@ export function hasFormatting(html: string): boolean {
 
 /** Markdown as the editor's blocks. Blank lines between list items don't split the list. */
 export function markdownBlocks(markdown: string, list: Transformer[] = transformersFor(markdown)): SerializedLexicalNode[] {
-	const editor = createEditor({ nodes, onError: error => { throw error; } });
-	editor.update(() => {
-		importMarkdown(markdown.trim(), list);
+	return readBlocks(markdown.trim(), list, () => {
 		for (const node of $getRoot().getChildren()) {
 			const before = node.getPreviousSibling();
 			if (node instanceof ListNode && before instanceof ListNode && before.getListType() === node.getListType()) {
@@ -268,8 +345,7 @@ export function markdownBlocks(markdown: string, list: Transformer[] = transform
 				node.remove();
 			}
 		}
-	}, { discrete: true });
-	return editor.getEditorState().toJSON().root.children;
+	});
 }
 
 /**

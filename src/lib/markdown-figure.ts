@@ -16,6 +16,9 @@ export interface Figure {
 	/** Caption HTML: text with links, emphasis and code. Empty for none. */
 	caption: string;
 	align: FigureAlign;
+	/** The picture's size in pixels, where it is known, so its room is there before it loads. */
+	width?: number;
+	height?: number;
 }
 
 const FIGURE = /^<figure(?:\s+class="([^"]*)")?\s*>\s*<img\s+([^>]*?)\s*\/?>\s*(?:<figcaption>([\s\S]*?)<\/figcaption>\s*)?<\/figure>$/;
@@ -41,18 +44,21 @@ export function parseFigure(html: string): Figure | null {
 	if (!ATTRIBUTES.test(attributes)) return null;
 	const image: Record<string, string> = {};
 	for (const [, name, value] of attributes.matchAll(/([a-z-]+)="([^"]*)"/g)) image[name] = decode(value);
-	// Only src and alt: anything more is kept as source so it is not lost.
-	if (!image.src || Object.keys(image).some(name => name !== 'src' && name !== 'alt')) return null;
+	// Only src, alt and a size in whole pixels: anything more is kept as source so it is not lost.
+	if (!image.src || Object.keys(image).some(name => !['src', 'alt', 'width', 'height'].includes(name))) return null;
+	const sized = image.width !== undefined || image.height !== undefined;
+	if (sized && ![image.width, image.height].every(value => /^[1-9]\d{0,5}$/.test(value ?? ''))) return null;
 	// A caption holding block HTML or another figure is beyond what the editor writes back.
 	if (/<\/?(figure|img|p|div|figcaption)\b/i.test(caption)) return null;
 
-	return { src: image.src, alt: image.alt ?? '', caption: caption.trim(), align };
+	return { src: image.src, alt: image.alt ?? '', caption: caption.trim(), align, ...(sized ? { width: Number(image.width), height: Number(image.height) } : {}) };
 }
 
 export function serializeFigure(figure: Figure): string {
 	const className = CLASS_FOR[figure.align];
 	const caption = figure.caption.trim();
-	return `<figure${className ? ` class="${className}"` : ''}><img src="${encode(figure.src)}" alt="${encode(figure.alt)}">${caption ? `<figcaption>${caption}</figcaption>` : ''}</figure>`;
+	const size = figure.width && figure.height ? ` width="${figure.width}" height="${figure.height}"` : '';
+	return `<figure${className ? ` class="${className}"` : ''}><img src="${encode(figure.src)}" alt="${encode(figure.alt)}"${size}>${caption ? `<figcaption>${caption}</figcaption>` : ''}</figure>`;
 }
 
 const ALLOWED = new Set(['A', 'EM', 'I', 'STRONG', 'B', 'CODE', 'BR']);

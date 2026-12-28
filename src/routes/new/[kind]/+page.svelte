@@ -31,7 +31,10 @@
 	import { SHARED_COPY_FIELD, copiesFromFields, copyField, copyNetworks, copyTextFromHtml } from '$lib/social-copies';
 	import PostOptions from '$lib/components/composer/PostOptions.svelte';
 	import VideoPosts from '$lib/components/composer/VideoPosts.svelte';
-	import { postVideos } from '$lib/video-post';
+	import { isRunning, postVideos, type VideoPostStatus } from '$lib/video-post';
+	import type { Awaiting } from '$lib/components/editor/awaited-pictures';
+	import PictureCropper from '$lib/components/editor/PictureCropper.svelte';
+	import { canCrop } from '$lib/picture-crop';
 	import ComposerHistory from '$lib/components/composer/ComposerHistory.svelte';
 	import { VERSION_HISTORY, historyShown, type PostVersion } from '$lib/post-history';
 	import { Notice, Page, PageHeader, CheckboxGroup, TagsField, ToggleChip } from '$lib/components/ui';
@@ -123,6 +126,13 @@
 	// Pictures on their way into the text.
 	let placing = $state(0);
 	let richEditor = $state<{ insertFiles: (files: File[]) => void; replace: (markdown: string) => void }>();
+	// What the job turning a video into this post is about to put in the text, whose room the editor holds.
+	let videoStatus = $state.raw<VideoPostStatus>();
+	const awaiting = $derived.by((): Awaiting | undefined => {
+		if (!isRunning(videoStatus) || !videoStatus || !('pictures' in videoStatus) || !videoStatus.pictures) return undefined;
+		return { video: videoStatus.video, ...videoStatus.pictures, writing: videoStatus.state === 'words' };
+	});
+	let cropper = $state<PictureCropper>();
 	let sourceField = $state<{ insertFiles: (files: File[]) => unknown; replace: (text: string, move: (offset: number) => number) => void }>();
 	// Save draft, done without leaving the page.
 	let saving = $state<'no' | 'saving' | 'saved'>('no');
@@ -592,7 +602,7 @@
 			{#if draft}<ComposerHistory source={{ draft: draft.id }} bind:open={showHistory} bind:viewing={viewingOld} onrestore={restoreVersion} timeZone={data.timeZone} />{/if}
 			{#if hasContent}
 				{#if rich && Editor}
-					<div class="rich" hidden={viewingOld}><Editor bind:this={richEditor} bind:value={content} bind:attribution label="Content" bare upload={inText && hasPhotos ? send : undefined} attach={kind === 'photo' && hasPhotos ? files => void upload(files, 'photo') : undefined} bind:uploading={placing} onerror={message => { uploadError = message; }} bind:mainImage={() => (kind === 'article' ? featured : undefined), src => { featured = src ?? ''; }} /></div>
+					<div class="rich" hidden={viewingOld}><Editor bind:this={richEditor} bind:value={content} bind:attribution label="Content" bare upload={inText && hasPhotos ? send : undefined} attach={kind === 'photo' && hasPhotos ? files => void upload(files, 'photo') : undefined} bind:uploading={placing} {awaiting} onerror={message => { uploadError = message; }} bind:mainImage={() => (kind === 'article' ? featured : undefined), src => { featured = src ?? ''; }} /></div>
 				{/if}
 				<div hidden={rich || viewingOld}>
 					<MarkdownSource bind:this={sourceField} links={format === 'markdown'} bind:value={content} label="Content" placeholder={PLACEHOLDERS[kind]} rows={kind === 'article' ? 12 : 4} mono={format !== 'text'} long={kind === 'article'} upload={inText && hasPhotos ? send : undefined} attach={kind === 'photo' && hasPhotos ? files => void upload(files, 'photo') : undefined} bind:uploading={placing} onerror={message => { uploadError = message; }} />
@@ -606,6 +616,7 @@
 							<img src={photo.url} alt={photo.alt} />
 							<input type="hidden" name="photo" value={photo.url} />
 							<input class="alt" name="photo-alt" bind:value={photo.alt} placeholder="Alt text" aria-label="Alt text for photo {index + 1}" autocomplete="off" />
+							{#if canCrop(photo.url)}<button class="crop" type="button" aria-label="Crop photo {index + 1}" onclick={() => cropper?.crop(photo.url, src => { photo.url = src; })}><Icon name="crop" size={14} /></button>{/if}
 							<button class="remove" type="button" aria-label="Remove photo {index + 1}" onclick={() => photos.splice(index, 1)}><Icon name="close" size={14} /></button>
 						</li>
 					{/each}
@@ -626,7 +637,8 @@
 					{/each}
 				</ul>
 			{/if}
-			{#if data.signedIn && filmed.length}<VideoPosts videos={filmed} markdown={content} draft={isHubDraft(draft?.id) ? draft?.id : undefined} csrf={data.csrf} ready={openLive} disabled={submitting || saving === 'saving' || uploading + placing > 0} />{/if}
+			{#if data.signedIn && filmed.length}<VideoPosts videos={filmed} markdown={content} draft={isHubDraft(draft?.id) ? draft?.id : undefined} csrf={data.csrf} ready={openLive} onstatus={status => { videoStatus = status; }} disabled={submitting || saving === 'saving' || uploading + placing > 0} />{/if}
+			{#if photos.length}<PictureCropper bind:this={cropper} upload={send} />{/if}
 			{#if uploading}<p class="hint" aria-live="polite">Uploading…</p>{/if}
 			{#if uploadError}<Notice tone="error">{uploadError}</Notice>{/if}
 			{#if kind === 'photo' && !photos.length}<p class="hint">Add photos with the image button below.</p>{/if}
@@ -752,7 +764,8 @@
 	.attachments li { position: relative; display: flex; flex-direction: column; overflow: hidden; border-radius: var(--radius-sm); background: var(--surface-sunken); }
 	.attachments img, .attachments video { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
 	.alt { box-sizing: border-box; width: 100%; padding: var(--space-1) var(--space-2); border: 0; border-top: 1px solid var(--border-subtle); background: transparent; font-size: var(--fs-xs); outline: none; }
-	.remove { position: absolute; top: var(--space-1); right: var(--space-1); display: flex; padding: var(--space-1); border: 0; border-radius: 999px; background: rgb(0 0 0 / 0.6); color: white; cursor: pointer; }
+	.crop, .remove { position: absolute; top: var(--space-1); right: var(--space-1); display: flex; padding: var(--space-1); border: 0; border-radius: 999px; background: rgb(0 0 0 / 0.6); color: white; cursor: pointer; }
+	.crop { right: auto; left: var(--space-1); }
 
 	.hint { margin: var(--space-1) 0; color: var(--text-muted); font-size: var(--fs-sm); line-height: var(--lh-normal); }
 	.footer { margin-top: var(--space-4); font-size: var(--fs-xs); }

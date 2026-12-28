@@ -1,3 +1,5 @@
+import { parseVideoSize, type ImageSize } from '../../image-size';
+
 /** What the server reads of a video file itself: its `moov` box, which says how long it is and what tracks it has. */
 
 /** The largest `moov` box read: a long video's index of frames runs to a few megabytes. */
@@ -27,8 +29,8 @@ function* boxes(bytes: Uint8Array, type: string): Generator<number> {
 	for (let at = bytes.indexOf(first); at >= 4 && at + 4 <= bytes.length; at = bytes.indexOf(first, at + 1)) if (ascii(bytes, at, 4) === type) yield at + 4;
 }
 
-/** A video's length in seconds and whether it has a track of sound, from its `moov` box. */
-export function videoFacts(moov: Uint8Array): { duration: number; sound: boolean } | undefined {
+/** A video's length in seconds, whether it has a track of sound, and the size it is shown at, from its `moov` box. */
+export function videoFacts(moov: Uint8Array): { duration: number; sound: boolean; size?: ImageSize } | undefined {
 	const view = new DataView(moov.buffer, moov.byteOffset, moov.byteLength);
 	for (const at of boxes(moov, 'mvhd')) {
 		const long = moov[at] === 1;
@@ -38,7 +40,8 @@ export function videoFacts(moov: Uint8Array): { duration: number; sound: boolean
 		if (!scale || !length) return undefined;
 		// A track's handler box names what it carries, after its version and a second type.
 		const sound = [...boxes(moov, 'hdlr')].some((handler) => ascii(moov, handler + 8, 4) === 'soun');
-		return { duration: length / scale, sound };
+		const size = parseVideoSize(moov);
+		return { duration: length / scale, sound, ...(size ? { size } : {}) };
 	}
 	return undefined;
 }

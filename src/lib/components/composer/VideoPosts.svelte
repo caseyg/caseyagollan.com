@@ -16,9 +16,11 @@
 		disabled?: boolean;
 		/** How far a job has got, given instead of asked for, as in Storybook. */
 		status?: VideoPostStatus;
+		/** Told how far a job has got each time that is asked, and nothing once there is none. */
+		onstatus?: (status: VideoPostStatus | undefined) => void;
 	}
 
-	let { videos, markdown, draft, csrf, ready, disabled = false, status: given }: Props = $props();
+	let { videos, markdown, draft, csrf, ready, disabled = false, status: given, onstatus }: Props = $props();
 
 	const EVERY = 3000;
 	let asked = $state<VideoPostStatus>();
@@ -28,6 +30,8 @@
 	let finished = $state<string[]>([]);
 	const status = $derived(given ?? asked);
 	const busy = $derived(!!starting || isRunning(status));
+
+	$effect(() => { onstatus?.(status); });
 
 	async function ask(init?: { body: object }): Promise<void> {
 		const response = init
