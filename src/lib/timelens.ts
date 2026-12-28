@@ -24,6 +24,22 @@ export function parseTimelens(vtt: string): TimelensFrame[] {
 	});
 }
 
+const reading = new Map<string, Promise<TimelensFrame[]>>();
+
+/** A video's frames, fetched once however many ask. A failed read is asked for again by the next. */
+export function timelensFrames(id: string): Promise<TimelensFrame[]> {
+	let frames = reading.get(id);
+	if (!frames) {
+		frames = fetch(timelensFile(id, '.vtt')).then(async (response) => {
+			if (!response.ok) throw new Error(String(response.status));
+			return parseTimelens(await response.text());
+		});
+		reading.set(id, frames);
+		frames.catch(() => reading.delete(id));
+	}
+	return frames;
+}
+
 /** The frame showing at a moment; past the end, the last one. */
 export function frameAt(frames: TimelensFrame[], time: number): TimelensFrame | undefined {
 	return frames.find((frame) => time < frame.to) ?? frames.at(-1);

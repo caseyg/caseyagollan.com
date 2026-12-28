@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { clockTime, frameAt, parseTimelens, timelensFile, type TimelensFrame } from '$lib/timelens';
+	import { clockTime, frameAt, timelensFrames, type TimelensFrame } from '$lib/timelens';
 
 	interface Props {
 		/** Names the video's files in /timelens/. */
@@ -34,9 +34,7 @@
 		if (asked === id) return;
 		const wanted = (asked = id);
 		try {
-			const response = await fetch(timelensFile(wanted, '.vtt'));
-			if (!response.ok) throw new Error(String(response.status));
-			const read = parseTimelens(await response.text());
+			const read = await timelensFrames(wanted);
 			if (wanted !== id) return;
 			frames = read;
 			onframes?.(read.at(-1)?.to ?? 0);

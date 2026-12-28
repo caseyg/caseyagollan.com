@@ -77,6 +77,7 @@
 				fill
 				photo={{ url: one.src ?? '', alt: one.alt, width: one.width, height: one.height }}
 				video={one.video}
+				timeline={one.timeline}
 				href={one.href}
 				dateKey={one.date}
 				count={one.count}
