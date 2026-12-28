@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { BarChart, BarList, Blank, CellGrid, CompareBars, Fold, Heading, LineList, StatTable, WordCloud } from '$lib/components/ui';
+	import { BarChart, BarList, Blank, CellGrid, CompareBars, Heading, LineList, StatTable, WordCloud } from '$lib/components/ui';
 	import YearScrubber from './YearScrubber.svelte';
 	import { tick } from 'svelte';
 	import { replaceState } from '$app/navigation';
@@ -71,7 +71,7 @@
 	// under the navigation and stays there from year to year, so the page doesn't jump about.
 	const holder = placeHolder(
 		() => section,
-		'#year-in-hand, .layers .title',
+		'#year-in-hand, .layers > section > :first-child',
 		() => (section ? parseFloat(getComputedStyle(section).scrollMarginTop) || 0 : 0)
 	);
 	$effect(() => () => holder.release());
@@ -86,17 +86,10 @@
 	/** Whether the data names linked sites at all: only the owner's does, and only then is there a place for them. */
 	const sited = $derived(data.entries.some((entry) => entry.k?.length));
 	const words = $derived(stats.words);
-	const outline = $derived(yearOutline(stats, sited));
-	/** Each section's headline figure, shown on its row while it is folded. */
-	const lead = $derived(Object.fromEntries(outline.map((row) => [row.id, row.figure])));
-	$effect(() => onoutline?.({ label: span, rows: outline }));
-	/** The sections unfolded, where they fold: on a narrow page. */
-	const open = $state<Record<string, boolean>>({ 'year-days': true });
+	$effect(() => onoutline?.({ label: span, rows: yearOutline(stats, sited) }));
 	const EMOJI = 8;
 	const QUESTIONS = 12;
 	const figure = (n: number) => n.toLocaleString('en-US');
-	const plural = (n: number, one: string) => `${figure(n)} ${one}${n === 1 ? '' : 's'}`;
-	const against = $derived(stats.compare?.then ?? (first < year ? `${2 * first - year - 1}–${first - 1}` : year - 1));
 </script>
 
 <!--
@@ -110,21 +103,26 @@
 	words only. Likes and reposts count only in the comparison, on rows of their own.
 -->
 {#if years.length}
-<section class="year-stats" aria-labelledby="year-in-hand" bind:this={section}>
-	<header class="hand">
-		<Heading id="year-in-hand" size="display">{span}</Heading>
-		<p class="sum">{plural(stats.posts, 'post')} · {plural(stats.wordCount, 'word')}</p>
-	</header>
+<section class="year-stats" aria-labelledby="year-stats-heading" bind:this={section}>
+	<Heading id="year-stats-heading">Years</Heading>
+	<div class="overview">
+		<CellGrid label="Posts each week of every year" rows={overview.rows} unit="posts" picked={overview.rows.flatMap((row, at) => (row.year >= first && row.year <= year ? [at] : []))} onpick={(row) => pick(overview.rows[row].year)} />
+		<StatTable label="All the years" rows={overview.figures} />
+	</div>
+	<Heading id="year-in-hand" level={3}>{span}</Heading>
 	<div class="layers">
-		<Fold id="year-days" title="Days" figure={lead['year-days']} level={3} bind:open={open['year-days']}>
+		<section aria-labelledby="year-days">
+			<Heading id="year-days" level={3} size="subtitle">Days</Heading>
 			<CellGrid label="Posts each day of {span}, with the word of each month" rows={stats.days.rows} unit="posts" wordHref={searchFor} onword={find} />
 			<StatTable label="Days of {span}" rows={stats.days.figures} />
-		</Fold>
-		<Fold id="year-hours" title="Hours" figure={lead['year-hours']} level={3} bind:open={open['year-hours']}>
+		</section>
+		<section aria-labelledby="year-hours">
+			<Heading id="year-hours" level={3} size="subtitle">Hours</Heading>
 			<CellGrid label="Posts by hour of the week in {span}" rows={stats.hours.rows} ticks={stats.hours.ticks} unit="posts" />
 			{#if stats.hours.figures.length}<StatTable label="Hours of {span}" rows={stats.hours.figures} />{/if}
-		</Fold>
-		<Fold id="year-words" title="Words of {span}" figure={lead['year-words']} level={3} bind:open={open['year-words']}>
+		</section>
+		<section aria-labelledby="year-words">
+			<Heading id="year-words" level={3} size="subtitle">Words of {span}</Heading>
 			{#if stats.words?.top.length}
 				<WordCloud label="Words that were {span}'s more than any other year's" words={(stats.words?.top ?? []).map(([text, count]) => ({ text, count, href: searchFor(text) }))} onpick={find} />
 				<StatTable
@@ -139,48 +137,53 @@
 					] : []}
 				/>
 			{:else}<Blank label="No words of {span}" />{/if}
-		</Fold>
-		<Fold id="year-voice" title="Voice" figure={lead['year-voice']} level={3} bind:open={open['year-voice']}>
+		</section>
+		<section aria-labelledby="year-voice">
+			<Heading id="year-voice" level={3} size="subtitle">Voice</Heading>
 			{#if stats.voice.length}<StatTable label="Habits of the writing in {span}" rows={stats.voice} wordHref={searchFor} onword={find} />{:else}<Blank label="No habits of writing in {span}" />{/if}
-		</Fold>
-		<Fold id="year-questions" title="Questions" figure={lead['year-questions']} level={3} bind:open={open['year-questions']}>
+		</section>
+		<section aria-labelledby="year-questions">
+			<Heading id="year-questions" level={3} size="subtitle">Questions</Heading>
 			{#if stats.words?.questions.length}<LineList label="Questions asked in {span}" lines={(stats.words?.questions ?? []).slice(0, QUESTIONS).map(([text, href]) => ({ text, href }))} />{:else}<Blank label="No questions in {span}" />{/if}
-		</Fold>
-		<Fold id="year-whose" title="Whose words" figure={lead['year-whose']} level={3} bind:open={open['year-whose']}>
+		</section>
+		<section aria-labelledby="year-whose">
+			<Heading id="year-whose" level={3} size="subtitle">Whose words</Heading>
 			{#if stats.whose}<StatTable label="Whose words the posts of {span} are" columns={['Words', '']} rows={stats.whose ?? []} />{:else}<Blank label="No words by anyone else in {span}" />{/if}
-		</Fold>
-		<Fold id="year-from" title="First posted on" figure={lead['year-from']} level={3} bind:open={open['year-from']}>
+		</section>
+		<section aria-labelledby="year-from">
+			<Heading id="year-from" level={3} size="subtitle">First posted on</Heading>
 			{#if stats.first.length > 1}<BarList label="Where the posts of {span} were first posted" unit="posts" rows={stats.first} onpick={(row) => findTag(stats.first[row]?.tag)} />{:else}<Blank label="Posts of {span} were first posted in one place" />{/if}
-		</Fold>
-		<Fold id="year-lengths" title="Lengths" figure={lead['year-lengths']} level={3} bind:open={open['year-lengths']}>
+		</section>
+		<section aria-labelledby="year-lengths">
+			<Heading id="year-lengths" level={3} size="subtitle">Lengths</Heading>
 			<BarChart title="Posts by words" buckets={stats.lengths.buckets} />
 			{#if stats.lengths.figures.length}<StatTable label="Lengths in {span}" rows={stats.lengths.figures} />{/if}
-		</Fold>
-		<Fold id="year-compare" title="Against {against}{stats.compare?.through ? `, to ${stats.compare.through}` : ''}" figure={lead['year-compare']} level={3} bind:open={open['year-compare']}>
+		</section>
+		<section aria-labelledby="year-compare">
+			<Heading id="year-compare" level={3} size="subtitle">Against {stats.compare?.then ?? (first < year ? `${2 * first - year - 1}–${first - 1}` : year - 1)}{#if stats.compare?.through}<span class="through">, to {stats.compare?.through}</span>{/if}</Heading>
 			{#if stats.compare}<CompareBars label="{span} against {stats.compare?.then}" nowLabel={span} thenLabel={String(stats.compare?.then)} rows={(stats.compare?.rows ?? []).map((row) => ({ ...row, href: `/${year}/` }))} onpick={(row) => findKind(stats.compare?.rows[row]?.types)} />{:else}<Blank label="Nothing to set {span} against" />{/if}
-		</Fold>
-		<Fold id="year-pictures" title="Pictures" figure={lead['year-pictures']} level={3} bind:open={open['year-pictures']}>
+		</section>
+		<section aria-labelledby="year-pictures">
+			<Heading id="year-pictures" level={3} size="subtitle">Pictures</Heading>
 			{#if stats.pictures}
 				{#if stats.pictures?.seen.length}<WordCloud label="What the pictures of {span} show, by their descriptions" words={(stats.pictures?.seen ?? []).map(([text, count]) => ({ text, count, href: searchFor(text) }))} onpick={find} />{/if}
 				<CellGrid label="Pictures of {span} in order, filled where described" rows={stats.pictures?.rows ?? []} />
 				<StatTable label="Pictures of {span}" rows={stats.pictures?.figures ?? []} />
 			{:else}<Blank label="No pictures in {span}" />{/if}
-		</Fold>
-		<Fold id="year-biggest" title="Busiest day" figure={lead['year-biggest']} level={3} bind:open={open['year-biggest']}>
+		</section>
+		<section aria-labelledby="year-biggest">
+			<Heading id="year-biggest" level={3} size="subtitle">Busiest day{#if stats.biggest}: <a href={stats.biggest?.href}>{stats.biggest?.label}</a>{/if}</Heading>
 			{#if stats.biggest}
-				<StatTable label="The busiest day of {span}" rows={[{ label: stats.biggest?.label ?? '', href: stats.biggest?.href, values: [plural(stats.biggest?.count ?? 0, 'post')] }]} />
+				<StatTable label="The busiest day of {span}" rows={[{ label: 'Posts', values: [figure(stats.biggest?.count ?? 0)] }]} />
 				<BarList label="Posts of {stats.biggest?.label} by words" unit="words" rows={stats.biggest?.rows ?? []} />
 			{:else}<Blank label="No busiest day in {span}" />{/if}
-		</Fold>
+		</section>
 		{#if sited}
-			<Fold id="year-sites" title="Sites linked" figure={lead['year-sites']} level={3} bind:open={open['year-sites']}>
+			<section aria-labelledby="year-sites">
+				<Heading id="year-sites" level={3} size="subtitle">Sites linked</Heading>
 				{#if stats.sites.length}<BarList label="Sites linked most in {span}" unit="posts" rows={stats.sites} onpick={(row) => find(stats.sites[row]?.label ?? '')} />{:else}<Blank label="No sites linked in {span}" />{/if}
-			</Fold>
+			</section>
 		{/if}
-		<Fold id="years" title="Years" figure={plural(years.length, 'year')} level={3} bind:open={open.years}>
-			<CellGrid label="Posts each week of every year" rows={overview.rows} unit="posts" picked={overview.rows.flatMap((row, at) => (row.year >= first && row.year <= year ? [at] : []))} onpick={(row) => pick(overview.rows[row].year)} />
-			<StatTable label="All the years" rows={overview.figures} />
-		</Fold>
 	</div>
 	{#if stops.length > 1}
 		<!-- Stays at the foot of the window for as long as the section is on screen. -->
@@ -197,18 +200,23 @@
 		overflow-anchor: none;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: var(--space-5);
+		gap: var(--space-6);
+		padding-top: var(--space-6);
+		border-top: 1px solid var(--border);
 	}
 
-	.hand {
+	/* Every year at once beside what they add up to; the figures go under on a narrow page. */
+	.overview {
 		display: grid;
-		gap: var(--space-2);
+		grid-template-columns: minmax(0, 44rem) minmax(14rem, 20rem);
+		align-items: start;
+		gap: var(--space-5) var(--space-7);
 	}
 
-	.sum {
-		margin: 0;
-		color: var(--text-secondary);
-		font-variant-numeric: tabular-nums;
+	@media (max-width: 60rem) {
+		.overview {
+			grid-template-columns: minmax(0, 1fr);
+		}
 	}
 
 	/* Floats at the foot of the window while any of the section shows, and rests at the section's end. */
@@ -228,13 +236,28 @@
 
 	.layers {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		border-bottom: 1px solid var(--border);
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+		gap: var(--space-7);
 	}
 
-	@media (min-width: 64rem) {
-		.layers {
-			border-bottom: 0;
-		}
+	.layers :global(.heading[id]) {
+		/* Clear of the pinned navigation when the index goes to one. */
+		scroll-margin-top: calc(var(--nav-lane) + var(--space-4));
+	}
+
+	.layers > section {
+		display: grid;
+		align-content: start;
+		gap: var(--space-4);
+		min-width: 0;
+	}
+
+	.through {
+		color: var(--text-muted);
+		font-weight: var(--fw-regular);
+	}
+
+	.layers a {
+		color: inherit;
 	}
 </style>

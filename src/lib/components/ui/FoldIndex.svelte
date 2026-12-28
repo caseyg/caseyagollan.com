@@ -1,6 +1,6 @@
 <script lang="ts">
 	interface Item {
-		/** The `id` of the `Fold` it goes to. */
+		/** The `id` of the section's heading, which it goes to. */
 		id: string;
 		title: string;
 		/** The section's headline figure. */
@@ -48,10 +48,9 @@
 </script>
 
 <!--
-	The rows of a page of `Fold` sections, as an index beside them on a wide page: each row is a
-	section's title and headline figure and goes to it, and the one being read stands out. It stays
-	in view while the sections scroll past. A narrow page has no room for it and the sections fold
-	to these same rows themselves.
+	A long page's sections as an index beside them on a wide page: each row is a section's title and
+	its headline figure and goes to it, and the one being read stands out. It stays in view while the
+	sections scroll past. A narrow page has no room for it, and it isn't drawn there.
 -->
 <nav class="fold-index" aria-label={label}>
 	<ol>
