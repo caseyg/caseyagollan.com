@@ -39,8 +39,14 @@
 {/if}
 
 <style>
+	/* The editor's text keeps its spaces, which would otherwise add a line between the player and its strip. */
 	.embed-block {
 		position: relative;
+		white-space: normal;
+	}
+
+	/* The room a picture has. It sits alone in its block, where the text's last-child rule would take that away. */
+	:global(.md-embed) > .embed-block {
 		margin: 1.5em 0;
 	}
 
