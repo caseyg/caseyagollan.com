@@ -1,4 +1,6 @@
 import type { GalleryItem, MediaKind } from '../media-gallery';
+import COPIES from '../data/video-copies.json';
+import { embeddedVideo, isOwnVideo, playerAddress, videoKey, type EmbeddedVideo, type VideoCopy } from '../embedded-video';
 import { fediverseHandle, SITE_IDENTITY } from '../identity';
 import { isVideoAddress } from '../markdown-figure';
 import { altInText, featuredMedia } from '../post-lead';
@@ -18,7 +20,7 @@ const built = new WeakMap<Post[], Record<MediaKind, GalleryItem[]>>();
 
 /**
  * Every picture and every video in the posts, newest post first and in the order each post shows them:
- * attached to the post, featured, or in its words (YouTube players included), then those in the posts it
+ * attached to the post, featured, or in its words (YouTube players included, and the site's own copy of a video where it keeps one), then those in the posts it
  * likes, reposts, answers or quotes. A picture seen twice is listed once, at its newest. Left out are
  * link cards' pictures and avatars, which picture a link or a person, and anything behind a content warning.
  */
@@ -36,7 +38,10 @@ export function mediaGalleries(posts: Post[]): Record<MediaKind, GalleryItem[]> 
 	for (const post of posts) {
 		const place = { href: getPostPermalink(post), date: post.date.slice(0, 10) };
 		const own = authored(post) || undefined;
-		const size = (url: string) => post.imageSizes?.[url];
+		const size = (url: string) => {
+			const known = post.imageSizes?.[url];
+			return known && { width: known.width, height: known.height };
+		};
 		for (const { url, alt, width, height } of post.video ?? []) add('videos', { video: url, alt, width, height, ...place, own });
 		const words = contentMedia(post.content).map((url) => ({ url, alt: altInText(post.content, url), ...size(url) }));
 		for (const { url, alt, width, height } of [...featuredMedia(post), ...(post.photo ?? []), ...words]) {
@@ -45,7 +50,11 @@ export function mediaGalleries(posts: Post[]): Record<MediaKind, GalleryItem[]> 
 			if (isVideoAddress(url)) add('videos', { video: url, ...sized });
 			else add('images', { src: url, ...sized });
 		}
-		for (const id of youtubeEmbeds(post)) add('videos', { src: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, video: true, alt: 'YouTube video', width: 480, height: 360, by: 'YouTube', ...place });
+		for (const film of players(post)) {
+			const kept = (COPIES as Record<string, VideoCopy>)[videoKey(film)];
+			if (kept) add('videos', { video: kept.src, alt: kept.title, ...size(playerAddress(film)), ...place, ...(isOwnVideo(kept) ? { own } : { by: kept.author }) });
+			else if (film.site === 'youtube') add('videos', { src: `https://i.ytimg.com/vi/${film.id}/hqdefault.jpg`, video: true, alt: 'YouTube video', width: 480, height: 360, by: 'YouTube', ...place });
+		}
 		for (const snapshot of post.socialSnapshots ?? []) addSnapshot(snapshot, place, add);
 	}
 	built.set(posts, galleries);
@@ -63,8 +72,8 @@ function addSnapshot(snapshot: SocialSnapshot, place: { href: string; date: stri
 	if (snapshot.quote) addSnapshot(snapshot.quote, place, add);
 }
 
-/** The YouTube players a post's words are drawn with: a bare address, never a link with words of its own. */
-function youtubeEmbeds(post: Post): string[] {
-	if (!/youtu\.?be/i.test(post.content)) return [];
-	return [...renderContent(post.content, post.contentFormat).matchAll(/youtube\.com\/embed\/([\w-]{11})/g)].map((match) => match[1]);
+/** The YouTube and Vimeo players a post's words are drawn with: a bare address or an embed, never a link with words of its own. */
+function players(post: Post): EmbeddedVideo[] {
+	if (!/youtu\.?be|vimeo/i.test(post.content)) return [];
+	return [...renderContent(post.content, post.contentFormat).matchAll(/<iframe[^>]*? src="([^"]+)"/g)].flatMap(([, src]) => embeddedVideo(src) ?? []);
 }

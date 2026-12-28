@@ -13,6 +13,8 @@
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import COPIES from '../src/lib/data/video-copies.json';
+import type { VideoCopy } from '../src/lib/embedded-video';
 import { imageSize, thumbnailCount, timelensVtt, videoAddresses, GRID_COLUMNS } from './lib/timelens';
 
 const OUT = 'static/timelens';
@@ -59,6 +61,8 @@ if (import.meta.main) {
 	await mkdir(OUT, { recursive: true });
 	const addresses = new Set<string>();
 	for await (const path of new Bun.Glob('content/*/*.md').scan('.')) for (const url of videoAddresses(await readFile(path, 'utf8'))) addresses.add(url);
+	// The site's own copies of YouTube and Vimeo videos are played in posts that only name the original.
+	for (const { src } of Object.values(COPIES as Record<string, VideoCopy>)) addresses.add(src);
 	const before: Record<string, string> = JSON.parse(await readFile(MANIFEST, 'utf8').catch(() => '{}'));
 	if (process.argv.includes('--check')) {
 		const current = [...addresses].every((url) => before[url]) && Object.keys(before).every((url) => addresses.has(url));
