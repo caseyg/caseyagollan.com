@@ -29,6 +29,8 @@ export const Default: Story = {};
 export const OnePassage: Story = { args: { page: found(intro, 'anthropic') } };
 /** The best five, and a button for the rest. */
 export const ManyPassages: Story = { args: { page: found(Array.from({ length: 12 }, () => intro).join(' '), 'anthropic') } };
+/** Its passages were all showing when search was last open. */
+export const Unfolded: Story = { args: { ...ManyPassages.args, unfolded: true } };
 export const WithPicture: Story = { args: { page: found(sections, 'anthropic', { meta: { title: 'Stealing fonts from AI labs', type: 'article', date: '2026-12-06', image: '/author-avatar.webp', image_alt: 'Casey' } }) } };
 /** Are.na's pages are on another site. */
 export const Elsewhere: Story = { args: { page: found('A block about Anthropic.', 'anthropic', { url: 'https://www.are.na/block/1', meta: { title: 'A block', type: 'arena', date: '2026-01-02', author: 'Casey Gollan' } }) } };

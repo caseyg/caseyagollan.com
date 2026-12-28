@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { onMount, mount, unmount } from 'svelte';
+	import { onMount, mount, unmount, type ComponentProps } from 'svelte';
 	import SearchResult from './SearchResult.svelte';
 	import type { FoundPage } from '$lib/search-passages';
 	import '@pagefind/component-ui/css';
 	import { updateFilterDisplay } from '$lib/search-filter-display';
+	import { lastSearch, rememberSearch, type SearchMemory } from '$lib/search-memory';
 	import { SEARCH_QUERY_PARAM } from '$lib/opensearch';
 	import { replaceState } from '$app/navigation';
 
@@ -24,11 +25,11 @@
 		// Pagefind owns the list of results; each one is the site's own component, taken down with its element.
 		if (!customElements.get('search-result')) {
 			customElements.define('search-result', class extends HTMLElement {
-				page?: FoundPage;
+				props?: ResultProps;
 				component?: ReturnType<typeof mount>;
 				connectedCallback() {
-					if (this.component || !this.page) return;
-					this.component = mount(SearchResult, { target: this, props: { page: this.page } });
+					if (this.component || !this.props) return;
+					this.component = mount(SearchResult, { target: this, props: this.props });
 				}
 				disconnectedCallback() {
 					if (this.component) void unmount(this.component);
@@ -48,15 +49,36 @@
 		const idle = linked ? 0 : window.requestIdleCallback ? window.requestIdleCallback(load, { timeout: 4000 }) : window.setTimeout(load, 2000);
 		root.addEventListener('pointerdown', load, { once: true, capture: true });
 		root.addEventListener('focusin', load, { once: true });
-		const slash = (event: KeyboardEvent) => { if (event.key === '/') load(); };
+		// A press on the button or / before they are here opens search once they are.
+		const early = () => { if (!customElements.get('pagefind-modal')) void openWith(); };
+		const slash = (event: KeyboardEvent) => {
+			if (event.key !== '/') return;
+			load();
+			const target = event.target instanceof HTMLElement ? event.target : null;
+			if (event.metaKey || event.ctrlKey || event.altKey || target?.isContentEditable || target?.matches('input, textarea, select')) return;
+			early();
+		};
+		const press = (event: MouseEvent) => { if (event.target instanceof Element && event.target.closest('.pf-trigger-btn')) early(); };
+		root.addEventListener('click', press);
 		document.addEventListener('keydown', slash, { capture: true });
 		// Pagefind moves its modal outside the navigation markup.
 		document.addEventListener('click', handleResultClick);
 		document.addEventListener('click', keepOpenForNewTab, true);
+		// Search closes on a press, Escape or the page's end; each is caught before it does, while the results still have a place.
+		const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') remember(); };
+		document.addEventListener('click', remember, true);
+		document.addEventListener('keydown', escape, true);
+		document.addEventListener('cancel', remember, true);
+		window.addEventListener('pagehide', remember);
 		return () => {
 			if (window.cancelIdleCallback) window.cancelIdleCallback(idle); else window.clearTimeout(idle);
 			document.removeEventListener('keydown', slash, { capture: true });
 			document.removeEventListener('click', keepOpenForNewTab, true);
+			document.removeEventListener('click', remember, true);
+			document.removeEventListener('keydown', escape, true);
+			document.removeEventListener('cancel', remember, true);
+			window.removeEventListener('pagehide', remember);
+			settle();
 			filterObserver.disconnect();
 			triggerObserver.disconnect();
 			document.removeEventListener('click', handleResultClick);
@@ -67,16 +89,19 @@
 
 	let pagefind: Promise<unknown> | undefined;
 	/** Loads Pagefind's components, once. */
-	const loadPagefind = () => (pagefind ??= import('@pagefind/component-ui').then(() => customElements.whenDefined('pagefind-modal')).then(() => { shapeSearches(); drawResults(); }));
+	const loadPagefind = () => (pagefind ??= import('@pagefind/component-ui').then(() => customElements.whenDefined('pagefind-modal')).then(() => { shapeSearches(); drawResults(); reopenLast(); }));
 
+	type ResultProps = ComponentProps<typeof SearchResult>;
+	/** Results showing all their passages, of the search in hand. */
+	const unfolded = new Set<string>();
 	/** Pagefind keeps one copy of a page and changes it with every search, so a result gets its own. */
 	function drawResults() {
-		const results = root.ownerDocument.querySelector('pagefind-results') as (HTMLElement & { resultTemplate: ((page: FoundPage) => Element) | null }) | null;
+		const results = resultList();
 		if (!results) return;
 		results.resultTemplate = (page) => {
 			const item = document.createElement('li');
-			const result = document.createElement('search-result') as HTMLElement & { page?: FoundPage };
-			result.page = { ...page };
+			const result = document.createElement('search-result') as HTMLElement & { props?: ResultProps };
+			result.props = { page: { ...page }, unfolded: unfolded.has(page.url), onunfold: () => unfolded.add(page.url) };
 			item.appendChild(result);
 			return item;
 		};
@@ -86,6 +111,8 @@
 	interface SearchInstance {
 		/** Whether a search with no words lists every page its filters allow. */
 		faceted: boolean;
+		searchFilters: Record<string, string[]>;
+		__searchID__: number;
 		triggerSearchWithFilters(term: string, filters: Filters): void;
 		__search__(term: string, filters: Filters): Promise<void>;
 	}
@@ -104,31 +131,131 @@
 		const found = instance();
 		if (!found) return;
 		const search = found.__search__.bind(found);
-		found.__search__ = (term, filters) => {
+		let last: string | undefined;
+		found.__search__ = async (term, filters) => {
+			if (term !== last && term !== returning?.query) unfolded.clear();
+			last = term;
 			found.faceted = Object.values(filters ?? {}).some((values) => !Array.isArray(values) || values.length > 0);
-			return search(term, Object.fromEntries(Object.entries(filters ?? {}).map(([name, values]) => [name, ONE_EACH.includes(name) && Array.isArray(values) && values.length > 1 ? { any: values } : values])));
+			// Once its index is in, Pagefind runs a first search for nothing, which forgot words given before then. A count above zero skips it.
+			found.__searchID__ ||= 1;
+			await search(term, Object.fromEntries(Object.entries(filters ?? {}).map(([name, values]) => [name, ONE_EACH.includes(name) && Array.isArray(values) && values.length > 1 ? { any: values } : values])));
+			if (returning && term === returning.query) void goBack(returning);
 		};
 	}
 
+	interface Modal extends HTMLElement { open(): void; close(): void; isOpen: boolean }
+	interface ResultList extends HTMLElement {
+		resultTemplate: ((page: FoundPage) => Element) | null;
+		results: { result: unknown; load(): Promise<void> }[];
+	}
+	const modalElement = () => document.querySelector<Modal>('pagefind-modal');
+	const resultList = () => document.querySelector<ResultList>('pagefind-results');
+	const field = () => document.querySelector<HTMLInputElement>('pagefind-modal pagefind-input input');
+	/** The part of the overlay that scrolls. */
+	const scroller = () => document.querySelector<HTMLElement>('pagefind-modal .pf-modal-body');
+
+	/** Types `query` and ticks `filters`. */
+	function searchFor(query: string, filters?: Record<string, string[]>) {
+		const input = field();
+		if (!input) return;
+		input.value = query;
+		const found = instance();
+		if (!filters || !found) return void input.dispatchEvent(new Event('input', { bubbles: true }));
+		found.triggerSearchWithFilters(query, filters);
+	}
+
+	/** Set while search is opened on words of its own, not on the last search. */
+	let asked = false;
 	/**
 	 * Opens search, with `query` already typed, as the command palette does. `filters` ticks those
 	 * values in the filter pane too, such as `{ Year: ['2018'] }`, and opens their groups.
 	 */
 	export async function openWith(query = '', filters?: Record<string, string[]>) {
 		await loadPagefind();
-		const modal = document.querySelector('pagefind-modal') as (HTMLElement & { open(): void }) | null;
+		const modal = modalElement();
 		if (!modal?.open) return;
+		asked = !!query || !!filters;
 		modal.open();
-		if (!query && !filters) return;
-		requestAnimationFrame(() => {
-			const input = modal.querySelector<HTMLInputElement>('pagefind-input input');
-			if (!input) return;
-			input.value = query;
-			const found = instance();
-			if (!filters || !found) return void input.dispatchEvent(new Event('input', { bubbles: true }));
-			filterPane.setAttribute('open', [...new Set([...(filterPane.getAttribute('open') ?? '').split(',').filter(Boolean), ...Object.keys(filters)])].join(','));
-			found.triggerSearchWithFilters(query, filters);
+		if (filters) filterPane.setAttribute('open', [...new Set([...(filterPane.getAttribute('open') ?? '').split(',').filter(Boolean), ...Object.keys(filters)])].join(','));
+		if (asked) requestAnimationFrame(() => searchFor(query, filters));
+		asked = false;
+	}
+
+	/** Keeps the open search and its place in the results for the next time search opens in this tab. */
+	function remember() {
+		// Still on the way back to the last place: that is the one to keep.
+		if (returning || !modalElement()?.isOpen) return;
+		const input = field();
+		const body = scroller();
+		if (!input || !body) return;
+		const top = body.getBoundingClientRect().top;
+		const first = [...(resultList()?.querySelectorAll<HTMLElement>('[data-pf-result-index]') ?? [])].find((item) => item.getBoundingClientRect().bottom > top);
+		rememberSearch({
+			query: input.value,
+			filters: instance()?.searchFilters ?? {},
+			index: Number(first?.dataset.pfResultIndex ?? 0),
+			offset: first ? first.getBoundingClientRect().top - top : 0,
+			unfolded: [...unfolded]
 		});
+	}
+
+	/** The search being brought back, until its place is reached or the reader does something else. */
+	let returning: SearchMemory | undefined;
+	const TAKING_OVER = ['wheel', 'touchstart', 'pointerdown', 'keydown', 'input'] as const;
+	function settle() {
+		returning = undefined;
+		scroller()?.style.removeProperty('visibility');
+		for (const type of TAKING_OVER) document.removeEventListener(type, settle, true);
+	}
+
+	/** However search is opened, it opens on the last search, unless it was asked for words. */
+	function reopenLast() {
+		const modal = modalElement();
+		if (!modal?.open) return;
+		const open = modal.open.bind(modal);
+		modal.open = () => {
+			if (modal.isOpen) return;
+			open();
+			const last = asked ? undefined : lastSearch();
+			if (!last) return;
+			settle();
+			returning = last;
+			for (const type of TAKING_OVER) document.addEventListener(type, settle, true);
+			// After Pagefind has put the cursor in the field.
+			requestAnimationFrame(() => {
+				if (returning !== last) return;
+				const input = field();
+				// Closed and opened on one page, the results are still there.
+				if (input?.value === last.query && resultList()?.results.length) void goBack(last);
+				else {
+					for (const url of last.unfolded) unfolded.add(url);
+					searchFor(last.query, last.filters);
+				}
+				// Typing starts a new search.
+				input?.select();
+			});
+		};
+	}
+
+	const frame = () => new Promise((done) => requestAnimationFrame(done));
+	/** Scrolls to where the results were, once those above are drawn: until then they have no height to go by. */
+	async function goBack(to: SearchMemory) {
+		const list = resultList();
+		const body = scroller();
+		if (!list || !body || !list.results.length) return settle();
+		const above = list.results.slice(0, to.index + 1);
+		if (to.index || to.offset < 0) body.style.visibility = 'hidden';
+		for (const result of above) void result.load();
+		const start = performance.now();
+		while (returning === to && above.some((result) => !result.result) && performance.now() - start < 3000) await frame();
+		// Pictures and fonts can still move things for a moment.
+		for (let i = 0; i < 20 && returning === to; i++) {
+			const item = list.querySelector(`[data-pf-result-index="${above.length - 1}"]`);
+			if (item) body.scrollTop += item.getBoundingClientRect().top - body.getBoundingClientRect().top - to.offset;
+			body.style.removeProperty('visibility');
+			await frame();
+		}
+		if (returning === to) settle();
 	}
 
 	/**

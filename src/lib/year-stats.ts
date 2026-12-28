@@ -48,6 +48,9 @@ export interface YearStats {
 	label: string;
 	/** Whether the year is still going: the figures run to today. */
 	partial: boolean;
+	/** Casey's own posts in it, and the words of them. */
+	posts: number;
+	wordCount: number;
 	days: { rows: GridRow[]; figures: StatRow[] };
 	hours: { rows: GridRow[]; ticks: { at: number; label: string }[]; figures: StatRow[] };
 	lengths: { buckets: ChartBucket[]; figures: StatRow[] };
@@ -460,6 +463,8 @@ export function spanStats(data: StatsData, first: number, year: number, now: Dat
 		from: first,
 		label,
 		partial,
+		posts: own.length,
+		wordCount: total,
 		days: { rows: days, figures: dayFigures },
 		hours: { rows: hours, ticks: [0, 6, 12, 18].map((at) => ({ at, label: at === 0 ? '12a' : at === 12 ? '12p' : at < 12 ? `${at}a` : `${at - 12}p` })), figures: hourFigures },
 		lengths,
@@ -472,4 +477,43 @@ export function spanStats(data: StatsData, first: number, year: number, now: Dat
 		pictures,
 		sites
 	};
+}
+
+/** A section of the page as one row: where it is, its name, and the one figure that says the most. */
+export interface OutlineRow {
+	id: string;
+	title: string;
+	figure?: string;
+}
+
+/**
+ * The readings of a year (or span) as rows, each with its headline figure, for the rows the
+ * sections fold to and the index beside them. `sited` adds the sites linked, which only the
+ * owner's data names.
+ */
+export function yearOutline(stats: YearStats, sited = false): OutlineRow[] {
+	const of = (rows: StatRow[] | undefined, label: string) => rows?.find((row) => row.label === label)?.values[0];
+	const number = (n: number) => n.toLocaleString('en-US');
+	const posted = of(stats.days.figures, 'Days with a post')?.split(' ')[0];
+	const asked = of(stats.voice, 'Questions asked');
+	const total = stats.first.reduce((sum, row) => sum + row.value, 0);
+	const most = [...stats.first].sort((a, b) => b.value - a.value)[0];
+	const a = of(stats.lengths.figures, 'Words a post');
+	const posts = stats.compare?.rows.find((row) => row.label === 'Posts');
+	const change = posts?.then ? (posts.now >= 2 * posts.then ? `${(posts.now / posts.then).toFixed(1).replace(/\.0$/, '')}× the posts` : `${posts.now >= posts.then ? '+' : '−'}${Math.round((100 * Math.abs(posts.now - posts.then)) / posts.then)}% posts`) : undefined;
+	const pictures = of(stats.pictures?.figures, 'Pictures');
+	return [
+		{ id: 'year-days', title: 'Days', figure: posted ? `${posted} days` : undefined },
+		{ id: 'year-hours', title: 'Hours', figure: of(stats.hours.figures, 'Busiest hour') },
+		{ id: 'year-words', title: 'Words', figure: stats.words?.top[0]?.[0] },
+		{ id: 'year-voice', title: 'Voice', figure: asked ? `${asked} questions` : stats.voice[0]?.values[0] },
+		{ id: 'year-questions', title: 'Questions', figure: stats.words?.questions.length ? number(stats.words.questions.length) : undefined },
+		{ id: 'year-whose', title: 'Whose words', figure: stats.whose?.[0]?.values[1] ? `${stats.whose[0].values[1]} Casey` : undefined },
+		{ id: 'year-from', title: 'First posted on', figure: most && total ? `${most.label} ${Math.round((100 * most.value) / total)}%` : undefined },
+		{ id: 'year-lengths', title: 'Lengths', figure: a ? `${a} words a post` : undefined },
+		{ id: 'year-compare', title: `Against ${stats.compare?.then ?? (stats.from < stats.year ? `${2 * stats.from - stats.year - 1}–${stats.from - 1}` : stats.year - 1)}`, figure: change },
+		{ id: 'year-pictures', title: 'Pictures', figure: pictures },
+		{ id: 'year-biggest', title: 'Busiest day', figure: stats.biggest ? `${number(stats.biggest.count)} posts` : undefined },
+		...(sited ? [{ id: 'year-sites', title: 'Sites linked', figure: stats.sites.length ? number(stats.sites.length) : undefined }] : [])
+	];
 }
