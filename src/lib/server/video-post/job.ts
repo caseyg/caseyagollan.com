@@ -5,9 +5,10 @@
  * needs from outside comes through `VideoTools`; `store.ts` runs the steps and keeps the state.
  */
 import { parseImageSize, type ImageSize } from '../../image-size';
-import { serializeFigure } from '../../markdown-figure';
+import { serializeFigure, type FigureAlign } from '../../markdown-figure';
 import { clock, momentAddress, opening, type AwaitedPictures, type VideoPostStatus } from '../../video-post';
-import { addBlock, changesSince, findLine, isGone, openDraft, videoPlace, type Doc, type Place } from './draft';
+import { besideAlign, DIVIDER, type PostLayout } from '../../video-layout';
+import { addBlock, addBlockBefore, changesSince, dividerAfter, findLine, isGone, openDraft, removeBlock, videoPlace, type Doc, type Place } from './draft';
 import { paragraphs, plainMarkdown, settleWindow, WINDOW, withoutRepeat, type Segment } from './transcript';
 
 export interface Picture { data: Uint8Array<ArrayBuffer>; type: string }
@@ -45,12 +46,16 @@ interface Moment {
 	words?: Place;
 	/** Where its picture is. */
 	figure?: Place;
+	/** Where the divider after it is, when pictures go beside the words. */
+	divider?: Place;
 	picture: 'waiting' | 'added' | 'left out' | 'failed';
 	tries: number;
 }
 
 export interface VideoPostState {
 	video: string;
+	/** How the pictures are set; under their paragraphs unless said. */
+	layout?: PostLayout;
 	state: 'running' | 'done' | 'stopped' | 'failed';
 	message?: string;
 	duration?: number;
@@ -71,7 +76,7 @@ export interface VideoPostState {
 	writing?: boolean;
 }
 
-export const newState = (video: string): VideoPostState => ({ video, state: 'running', heard: 0, rest: [], moments: [], tries: 0 });
+export const newState = (video: string, layout: PostLayout = 'stacked'): VideoPostState => ({ video, layout, state: 'running', heard: 0, rest: [], moments: [], tries: 0 });
 
 /** Takes up a job that stopped, where it was. */
 export function resume(state: VideoPostState): void {
@@ -94,7 +99,7 @@ const listening = (state: VideoPostState) => state.duration === undefined || (!!
 function awaited(state: VideoPostState): { pictures?: AwaitedPictures } {
 	if (!state.size) return {};
 	const list = state.moments.map(({ at, said, picture }) => ({ at, after: opening(said), state: picture === 'waiting' || picture === 'added' ? picture : 'none' as const }));
-	return { pictures: { shape: state.size, list } };
+	return { pictures: { shape: state.size, list, ...(state.layout === 'beside' ? { beside: true } : {}) } };
 }
 
 export function statusOf(state: VideoPostState): VideoPostStatus {
@@ -107,11 +112,11 @@ export function statusOf(state: VideoPostState): VideoPostStatus {
 }
 
 /** The Markdown of a moment's picture: a figure whose caption is marked as the model's and ends with a link to the moment. */
-export function figureMarkdown(video: string, at: number, address: string, description: Pick<Description, 'alt' | 'caption'>, author: string, size?: ImageSize): string {
+export function figureMarkdown(video: string, at: number, address: string, description: Pick<Description, 'alt' | 'caption'>, author: string, size?: ImageSize, align: FigureAlign = 'full'): string {
 	const text = description.caption.replace(/\s+/g, ' ').trim().replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 	const link = `<a href="${momentAddress(video, at)}">${clock(at)}</a>`;
 	const alt = description.alt.replace(/\s+/g, ' ').trim();
-	return serializeFigure({ src: address, alt, align: 'full', caption: `${text ? `<ai by="${author}">${text}</ai> ` : ''}${link}`, ...size });
+	return serializeFigure({ src: address, alt, align, caption: `${text ? `<ai by="${author}">${text}</ai> ` : ''}${link}`, ...size });
 }
 
 /** What is to be done next: go straight on, wait a little after something failed, or nothing. */
@@ -217,6 +222,11 @@ async function listen(state: VideoPostState, tools: VideoTools, save: () => Prom
 				if (there) moment.words = there;
 				else ({ doc, place: moment.words } = addBlock(doc, text, after, tools.now()));
 				after = moment.words;
+				if (state.layout !== 'beside') continue;
+				const divider = there && dividerAfter(doc, there);
+				if (divider) moment.divider = divider;
+				else ({ doc, place: moment.divider } = addBlock(doc, DIVIDER, after, tools.now()));
+				after = moment.divider;
 			}
 			return doc;
 		});
@@ -228,10 +238,10 @@ async function listen(state: VideoPostState, tools: VideoTools, save: () => Prom
 	if (all && !state.moments.length) state.moments = silentMoments(duration);
 }
 
-/** The block a moment's own follows: the picture or paragraph of the moment before it, or the video. */
+/** The block a moment's own follows: the last one of the moment before it, or the video. */
 function placeBefore(state: VideoPostState, index: number): Place | undefined {
 	for (let at = index - 1; at >= 0; at--) {
-		const place = state.moments[at].figure ?? state.moments[at].words;
+		const place = state.moments[at].divider ?? state.moments[at].figure ?? state.moments[at].words;
 		if (place) return place;
 	}
 	return state.head;
@@ -261,21 +271,36 @@ async function illustrate(state: VideoPostState, tools: VideoTools, save: () => 
 async function addPicture(state: VideoPostState, tools: VideoTools, save: () => Promise<void>, moment: Moment, picture: Picture) {
 	const previous = state.last && { picture: await tools.kept(state.last.address), caption: state.last.caption };
 	const description = await tools.describe(picture, moment.said, previous);
-	if (previous && description.same) { moment.picture = 'left out'; return; }
-	const address = await tools.keep(picture);
-	const figure = figureMarkdown(state.video, moment.at, address, description, tools.author, parseImageSize(picture.data));
+	if (previous && description.same) {
+		if (await joinBefore(state, tools, save, moment)) moment.picture = 'left out';
+		return;
+	}
+	const address = await tools.keep(picture), size = parseImageSize(picture.data);
+	// With nothing said there are no words to sit beside.
+	const beside = state.layout === 'beside' && !!moment.words;
+	const figure = figureMarkdown(state.video, moment.at, address, description, tools.author, size, beside ? besideAlign(size ?? state.size) : 'full');
 	let added = true;
 	const written = await write(state, tools, save, (doc) => {
 		// Its link tells a picture that went in before the answer was lost, whichever was written since.
 		const there = findLine(doc, `<a href="${momentAddress(state.video, moment.at)}">`);
 		if (there) { moment.figure = there; return doc; }
 		// A paragraph deleted since it was written takes its picture with it.
-		if (moment.words && isGone(doc, moment.words)) { added = false; return doc; }
-		const put = addBlock(doc, figure, moment.words ?? placeBefore(state, state.moments.indexOf(moment)), tools.now());
+		if (moment.words && isGone(doc, moment.words)) { added = false; return moment.divider ? removeBlock(doc, moment.divider, DIVIDER, tools.now()) : doc; }
+		const put = beside ? addBlockBefore(doc, figure, moment.words!, tools.now()) : addBlock(doc, figure, moment.words ?? placeBefore(state, state.moments.indexOf(moment)), tools.now());
 		moment.figure = put.place;
 		return put.doc;
 	});
 	if (!written) return;
 	moment.picture = added ? 'added' : 'left out';
 	if (added) state.last = { address, caption: description.caption };
+}
+
+/** Words shown with the picture before them go beside it too: the divider between them is taken out. */
+async function joinBefore(state: VideoPostState, tools: VideoTools, save: () => Promise<void>, moment: Moment): Promise<boolean> {
+	const before = state.moments[state.moments.indexOf(moment) - 1];
+	if (!moment.words || !before?.divider || !['added', 'left out'].includes(before.picture)) return true;
+	const { divider } = before;
+	if (!await write(state, tools, save, (doc) => removeBlock(doc, divider, DIVIDER, tools.now()))) return false;
+	before.divider = undefined;
+	return true;
 }

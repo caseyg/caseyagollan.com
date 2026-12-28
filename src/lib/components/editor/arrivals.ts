@@ -2,6 +2,7 @@ import { flushSync } from 'svelte';
 import { $getRoot, $isParagraphNode, SKIP_DOM_SELECTION_TAG, SKIP_SCROLL_INTO_VIEW_TAG, type LexicalEditor, type NodeKey } from 'lexical';
 import type { Transformer } from '@lexical/markdown';
 import { $replaceMarkdown } from '$lib/markdown-editor';
+import { besideAlign } from '$lib/video-layout';
 import { heldRooms, type Awaiting, type Held } from './awaited-pictures';
 import { $isFigureNode } from './figure-node';
 import { WordReveal } from './word-reveal';
@@ -53,11 +54,25 @@ export class Arrivals {
 		const next = heldRooms(blocks, this.awaiting, this.held);
 		for (const key of new Set([...this.held.keys(), ...next.keys()])) {
 			const element = this.editor.getElementByKey(key), shape = this.awaiting?.shape;
+			// With nothing said the room is under the last picture, whichever way the words are set.
+			const beside = next.has(key) && !!this.awaiting?.beside && !blocks.find(block => block.key === key)?.figure;
 			element?.classList.toggle('awaits-picture', next.has(key));
+			element?.classList.toggle('beside', beside);
+			element?.classList.toggle('narrow', beside && besideAlign(shape) === 'narrow');
 			if (next.has(key) && shape) element?.style.setProperty('--awaited-shape', `${shape.width} / ${shape.height}`);
 			else element?.style.removeProperty('--awaited-shape');
 		}
 		this.held = next;
+	}
+
+	/** Where a block is on the screen: for a paragraph with its picture's room beside or above its words, where the words are. */
+	private boxOf(element: Element): DOMRect {
+		if (this.awaiting?.beside && element.matches('p') && element.textContent) {
+			const words = document.createRange();
+			words.selectNodeContents(element);
+			return words.getBoundingClientRect();
+		}
+		return element.getBoundingClientRect();
 	}
 
 	/** Makes a change to the page's blocks with what is on the screen kept still, and the rest sliding to where it goes. */
@@ -66,7 +81,7 @@ export class Arrivals {
 		if (!root) { change(); return; }
 		const page = document.documentElement, height = window.innerHeight;
 		const top = root.closest('.markdown-editor')?.querySelector('.toolbar')?.getBoundingClientRect().bottom ?? 0;
-		const before = new Map([...root.children].map(element => [element, element.getBoundingClientRect()]));
+		const before = new Map([...root.children].map(element => [element, this.boxOf(element)]));
 		const caret = document.activeElement === root ? window.getSelection()?.anchorNode : null;
 		const seen = [...before].filter(([, box]) => box.bottom > Math.max(0, top) && box.top < height).map(([element]) => element);
 		const reading = [...seen.filter(element => caret && element.contains(caret)), ...seen];
@@ -77,13 +92,13 @@ export class Arrivals {
 		for (const element of root.children) this.slides.get(element)?.cancel();
 		const still = reading.find(element => element.isConnected);
 		if (still) {
-			const moved = still.getBoundingClientRect().top - before.get(still)!.top;
+			const moved = this.boxOf(still).top - before.get(still)!.top;
 			if (Math.abs(moved) >= 1) window.scrollBy({ top: moved, behavior: 'instant' });
 		}
 		requestAnimationFrame(() => requestAnimationFrame(() => page.style.removeProperty('overflow-anchor')));
 		if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 		const shown = (box: DOMRect | undefined) => !!box && box.bottom > 0 && box.top < height;
-		for (const [element, box] of [...root.children].map(element => [element, element.getBoundingClientRect()] as const)) {
+		for (const [element, box] of [...root.children].map(element => [element, this.boxOf(element)] as const)) {
 			const was = before.get(element);
 			if (!shown(box) && !shown(was)) continue;
 			const by = was ? was.top - box.top : 0;

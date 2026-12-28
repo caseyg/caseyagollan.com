@@ -221,9 +221,13 @@
 		const title = titleField();
 		if (title && version.title !== undefined) { title.value = version.title; titled = titleOf(formEntries('composer')); }
 		if (version.format) format = version.format;
-		if (rich && richEditor) { content = version.content; richEditor.replace(version.content); }
-		else if (sourceField) sourceField.replace(version.content, () => 0);
-		else content = version.content;
+		rewrite(version.content);
+	}
+	/** Changes the whole text at once, kept and synced as if typed. */
+	function rewrite(text: string) {
+		if (rich && richEditor) { content = text; richEditor.replace(text); }
+		else if (sourceField) sourceField.replace(text, () => 0);
+		else content = text;
 		keep.touch();
 		live?.touch();
 	}
@@ -637,7 +641,7 @@
 					{/each}
 				</ul>
 			{/if}
-			{#if data.signedIn && filmed.length}<VideoPosts videos={filmed} markdown={content} draft={isHubDraft(draft?.id) ? draft?.id : undefined} csrf={data.csrf} ready={openLive} onstatus={status => { videoStatus = status; }} disabled={submitting || saving === 'saving' || uploading + placing > 0} />{/if}
+			{#if data.signedIn && filmed.length}<VideoPosts videos={filmed} markdown={content} draft={isHubDraft(draft?.id) ? draft?.id : undefined} csrf={data.csrf} ready={openLive} onstatus={status => { videoStatus = status; }} onarrange={rewrite} disabled={submitting || saving === 'saving' || uploading + placing > 0} />{/if}
 			{#if photos.length}<PictureCropper bind:this={cropper} upload={send} />{/if}
 			{#if uploading}<p class="hint" aria-live="polite">Uploading…</p>{/if}
 			{#if uploadError}<Notice tone="error">{uploadError}</Notice>{/if}

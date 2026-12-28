@@ -6,6 +6,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { PublishingEnvironment } from '../publishing/config';
 import type { VideoPostStatus } from '../../video-post';
+import type { PostLayout } from '../../video-layout';
 import type { VideoPostState } from './job';
 
 export interface VideoPostEnv extends PublishingEnvironment {
@@ -36,12 +37,12 @@ export class VideoPostJob extends DurableObject<VideoPostEnv> {
 	}
 
 	/** Starts on a video, or carries on with one that stopped. A job under way on another video of the draft is left to finish. */
-	async start(draft: string, video: string): Promise<VideoPostStatus> {
+	async start(draft: string, video: string, layout?: PostLayout): Promise<VideoPostStatus> {
 		const { newState, resume, statusOf } = await this.code();
 		const state = this.job?.state;
 		if (state?.state !== 'running') {
 			if (state?.video === video && state.state !== 'done') resume(state);
-			else this.job = { draft, state: newState(video) };
+			else this.job = { draft, state: newState(video, layout) };
 			await this.save();
 			await this.ctx.storage.setAlarm(Date.now());
 		}
