@@ -50,7 +50,13 @@ function normalizeClobberPrefixes(node: Root | Element): void {
  for (const child of node.children) if (child.type === 'element') normalizeClobberPrefixes(child);
 }
 
+/** A YouTube or Vimeo player pasted in as older posts have it, `http://` or `//`, gets its `https://` address, the only one browsers and `trustedFrame` take. */
+function secureFrame(src: unknown): unknown {
+ return typeof src === 'string' ? src.replace(/^(?:http:)?\/\/(?:www\.)?(?=(?:youtube(?:-nocookie)?\.com|player\.vimeo\.com)\/)/i, (start) => 'https://' + (/www\.$/i.test(start) ? 'www.' : '')) : src;
+}
+
 function restrictFrames(node: Root | Element): void {
+ for (const child of node.children) if (child.type === 'element' && child.tagName === 'iframe') child.properties.src = secureFrame(child.properties.src) as string;
  node.children = node.children.filter((child) => child.type !== 'element' || child.tagName !== 'iframe' || trustedFrame(child.properties.src));
  for (const child of node.children) {
   if (child.type === 'element') restrictFrames(child);

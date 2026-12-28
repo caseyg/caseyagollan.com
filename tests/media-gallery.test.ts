@@ -57,6 +57,15 @@ test('videos with a timelens keep its name, and are the ones that can be shown b
 	expect(galleryPlan(videos).strips.map(({ timeline }) => timeline)).toEqual(['aa', 'bb', 'cc']);
 });
 
+test('a player on another site is shown by its timelens once it has one', () => {
+	const imageSizes = { 'https://www.youtube.com/embed/LSHZ_b05W7o': { timeline: 'yy' }, 'https://player.vimeo.com/video/123': { timeline: 'vv' } };
+	const { videos } = mediaGalleries([post({ content: 'https://youtu.be/LSHZ_b05W7o\n\nhttps://vimeo.com/123\n\nhttps://vimeo.com/456', imageSizes })]);
+	expect(videos.map(({ src, timeline, by }) => [src, timeline, by])).toEqual([
+		['https://i.ytimg.com/vi/LSHZ_b05W7o/hqdefault.jpg', 'yy', 'YouTube'],
+		['/timelens/vv.jpg', 'vv', 'Vimeo']
+	]);
+});
+
 test('the view of a wall is kept in its address, beside whatever else is there', () => {
 	expect(withView('/posts/videos', 'timelens')).toBe('/posts/videos?view=timelens');
 	expect(withView('/posts/filter?types=videos&years=2024,2025', 'timelens')).toBe('/posts/filter?types=videos&years=2024,2025&view=timelens');
