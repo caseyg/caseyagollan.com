@@ -1,14 +1,14 @@
-import { entryFacets, matchesFacets, normalizeFacets, PAGE_SIZE, type FacetEntry, type Facets } from '$lib/posts-filter';
+import { GALLERY_PAGE } from '$lib/media-gallery';
+import { entryFacets, matchesFacets, normalizeFacets, PAGE_SIZE, wallOf, type FacetEntry, type Facets } from '$lib/posts-filter';
 import type { Post } from '$lib/posts-types';
 
 export { PAGE_SIZE };
-/** Photos alone show as a gallery, a bigger page since tiles are small. */
-export const PHOTO_PAGE_SIZE = 60;
 /** A tag, type or year with more posts than this opens on a first page; the filtered feed holds the older ones. */
 export const LONG_LIST = 100;
 
 export function pageSize(facets: Facets): number {
-	return facets.types.length === 1 && facets.types[0] === 'photo' ? PHOTO_PAGE_SIZE : PAGE_SIZE;
+	// Photos or videos alone show as a wall, a bigger page since tiles are small.
+	return wallOf(facets) ? GALLERY_PAGE : PAGE_SIZE;
 }
 
 const read = new WeakMap<Post[], FacetEntry[]>();

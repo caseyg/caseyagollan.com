@@ -7,6 +7,26 @@ export type MediaKind = (typeof MEDIA_KINDS)[number];
 export const MEDIA_LABELS: Record<MediaKind, string> = { images: 'All images', videos: 'All videos' };
 export const MEDIA_ICONS: Record<MediaKind, string> = { images: '🖼️', videos: '🎞️' };
 
+/** The kinds of post that show as a wall of tiles when they are alone, by the names their addresses have. */
+export const WALLS = { photos: 'photo', videos: 'video' } as const;
+export type WallName = keyof typeof WALLS;
+export type WallType = (typeof WALLS)[WallName];
+export const isWallName = (value: string): value is WallName => Object.hasOwn(WALLS, value);
+export const wallName = (type: WallType): WallName => (type === 'photo' ? 'photos' : 'videos');
+
+/** How a wall of videos shows them: by a picture of each, or by the timelenses of those that have one. */
+export type GalleryView = 'thumbnails' | 'timelens';
+export const galleryView = (params: URLSearchParams): GalleryView => (params.get('view') === 'timelens' ? 'timelens' : 'thumbnails');
+
+/** An address on this site with the view kept in it (`?view=timelens`); thumbnails need no saying. */
+export function withView(href: string, view: GalleryView): string {
+	const [path, query] = href.split('?');
+	const params = new URLSearchParams(query);
+	if (view === 'timelens') params.set('view', view);
+	else params.delete('view');
+	return `${path}${params.size ? `?${params.toString().replaceAll('%2C', ',')}` : ''}`;
+}
+
 /** One picture or video, as little of it as its tile needs. */
 export interface GalleryItem {
 	/** The picture, or a video's still when `video` is set; a video with no saved still has none. */
@@ -14,6 +34,8 @@ export interface GalleryItem {
 	/** The film itself, drawn by its first frame when there is no still. True when only the still was saved. */
 	video?: string | true;
 	alt?: string;
+	/** Names a video's Timelens files. */
+	timeline?: string;
 	width?: number;
 	height?: number;
 	/** The post it is in. */
@@ -50,6 +72,8 @@ export interface GalleryPlan {
 	shapes: number[];
 	/** Every month with something in it, as `YYYY-MM`, newest first, and its first tile. */
 	months: [month: string, first: number][];
+	/** The videos that have a timelens. */
+	strips: GalleryItem[];
 }
 
 export function galleryPlan(items: GalleryItem[]): GalleryPlan {
@@ -58,8 +82,11 @@ export function galleryPlan(items: GalleryItem[]): GalleryPlan {
 		const month = item.date.slice(0, 7);
 		if (months.at(-1)?.[0] !== month) months.push([month, i]);
 	});
-	return { shapes: items.map(({ width, height }) => (width && height ? Math.round((height / width) * 1000) / 1000 : 1)), months };
+	return { shapes: items.map(({ width, height }) => (width && height ? Math.round((height / width) * 1000) / 1000 : 1)), months, strips: items.filter((item) => item.timeline) };
 }
+
+/** Whether a wall gets a scrubber: enough of it, over more than a month, to be worth jumping about in. */
+export const scrubs = ({ shapes, months }: Pick<GalleryPlan, 'shapes' | 'months'>): boolean => months.length > 1 && shapes.length > 30;
 
 /** Where a page of a gallery's tiles is fetched as the wall is scrolled to it. */
 export const tilesPath = (kind: MediaKind, own: boolean, page: number): string => `/posts/${kind}/page.json?${new URLSearchParams({ ...(own ? { by: 'casey' } : {}), page: String(page) })}`;

@@ -37,12 +37,12 @@ export function mediaGalleries(posts: Post[]): Record<MediaKind, GalleryItem[]> 
 		const place = { href: getPostPermalink(post), date: post.date.slice(0, 10) };
 		const own = authored(post) || undefined;
 		const size = (url: string) => post.imageSizes?.[url];
-		for (const { url, alt, width, height } of post.video ?? []) add('videos', { video: url, alt, width, height, ...place, own });
+		for (const { url, alt, width, height, timeline } of post.video ?? []) add('videos', { video: url, alt, width, height, timeline, ...place, own });
 		const words = contentMedia(post.content).map((url) => ({ url, alt: altInText(post.content, url), ...size(url) }));
 		for (const { url, alt, width, height } of [...featuredMedia(post), ...(post.photo ?? []), ...words]) {
 			if (isAudioAddress(url)) continue;
 			const sized = { alt, width: width ?? size(url)?.width, height: height ?? size(url)?.height, ...place, own };
-			if (isVideoAddress(url)) add('videos', { video: url, ...sized });
+			if (isVideoAddress(url)) add('videos', { video: url, timeline: size(url)?.timeline, ...sized });
 			else add('images', { src: url, ...sized });
 		}
 		for (const id of youtubeEmbeds(post)) add('videos', { src: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, video: true, alt: 'YouTube video', width: 480, height: 360, by: 'YouTube', ...place });
@@ -58,7 +58,7 @@ function addSnapshot(snapshot: SocialSnapshot, place: { href: string; date: stri
 		const by = snapshot.author.name || snapshot.author.handle;
 		for (const { src, alt, width, height } of snapshot.images) add('images', { src, alt, width, height, by, ...place });
 		const film = snapshot.video;
-		if (film) add('videos', { src: film.poster, video: film.src ?? true, alt: film.alt, width: film.width, height: film.height, by, ...place });
+		if (film) add('videos', { src: film.poster, video: film.src ?? true, alt: film.alt, width: film.width, height: film.height, timeline: film.timeline, by, ...place });
 	}
 	if (snapshot.quote) addSnapshot(snapshot.quote, place, add);
 }

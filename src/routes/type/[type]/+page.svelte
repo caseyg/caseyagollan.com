@@ -3,9 +3,9 @@
 	import type { PageData, Snapshot } from './$types';
 	import type { ListPlace } from '$lib/components/ui';
 	import { tileLoader } from '$lib/gallery-tiles';
-	import { photoTilesPath } from '$lib/posts-filter';
+	import { wallTilesPath } from '$lib/posts-filter';
 	import Nav from '$lib/components/Nav.svelte';
-	import { PostStream, MediaWall, MediaBar, ArchiveHeader, PostsLayout, FeedMenu, ListPagination } from '$lib/components/posts';
+	import { PostStream, MediaGallery, ArchiveHeader, PostsLayout, FeedMenu, ListPagination } from '$lib/components/posts';
 
 	let { data }: { data: PageData } = $props();
 
@@ -34,14 +34,14 @@
 
 <Nav currentPage="posts" />
 
-<PostsLayout width={data.photos ? 'full' : 'reading'}>
+<PostsLayout width={data.wall ? 'full' : 'reading'}>
 	<ArchiveHeader title={capitalizeFirst(data.typePlural)} icon={data.typeIcon} count={data.totalPosts}>
 		{#snippet pinned()}<FeedMenu feeds={data.feeds.feeds} scope={data.typePlural} />{/snippet}
 	</ArchiveHeader>
 
-	{#if data.type === 'photo' || data.type === 'video'}<MediaBar current={data.type} />{/if}
-	{#if data.photos}
-		<MediaWall {...data.photos} load={tileLoader((page) => photoTilesPath({ types: ['photo'] }, page))} label="Photos" />
+	{#if data.wall}
+		{@const { type, ...wall } = data.wall}
+		{#key type}<MediaGallery current={type} {...wall} load={tileLoader((page) => wallTilesPath(type, {}, page))} label={capitalizeFirst(data.typePlural)} />{/key}
 	{:else}
 		{#key data.type}<PostStream bind:this={stream} posts={data.postsByDay.flatMap(([, posts]) => posts)} facets={data.pages?.facets} showType={false} />{/key}
 	{/if}

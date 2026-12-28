@@ -11,7 +11,7 @@
 		href: string;
 		/** The post's date as `YYYY-MM-DD`, shown on hover and focus. */
 		dateKey: string;
-		/** How many photos the post has; more than one shows a count. */
+		/** How many photos or videos the post has; more than one shows a count. */
 		count?: number;
 		/** Whose it is, when it isn't Casey's; shown beside the date. */
 		by?: string;
@@ -46,7 +46,7 @@
 	{/if}
 	{#if video}<span class="play"><Icon name="play" /></span>{/if}
 	{#if count > 1}
-		<span class="count" aria-label="{count} photos">{count}</span>
+		<span class="count" aria-label="{count} {video ? 'videos' : 'photos'}">{count}</span>
 	{/if}
 	<span class="date">{dateKey}{#if by}&ensp;{by}{/if}</span>
 </a>
