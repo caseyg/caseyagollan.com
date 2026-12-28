@@ -1,6 +1,6 @@
 import type { GalleryItem, MediaKind } from '../media-gallery';
 import COPIES from '../data/video-copies.json';
-import { embeddedVideo, isOwnVideo, playerAddress, videoKey, type EmbeddedVideo, type VideoCopy } from '../embedded-video';
+import { bookmarkedVideo, embeddedVideo, isOwnVideo, playerAddress, videoKey, type EmbeddedVideo, type VideoCopy } from '../embedded-video';
 import { fediverseHandle, SITE_IDENTITY } from '../identity';
 import { isVideoAddress } from '../markdown-figure';
 import { altInText, featuredMedia } from '../post-lead';
@@ -51,7 +51,9 @@ export function mediaGalleries(posts: Post[]): Record<MediaKind, GalleryItem[]> 
 			if (isVideoAddress(url)) add('videos', { video: url, timeline: size(url)?.timeline, ...sized });
 			else add('images', { src: url, ...sized });
 		}
-		for (const film of players(post)) {
+		// A bookmarked video is shown, and so listed, once it has a timelens.
+		const bookmarked = bookmarkedVideo(post);
+		for (const film of [...players(post), ...(bookmarked && size(playerAddress(bookmarked))?.timeline ? [bookmarked] : [])]) {
 			const kept = (COPIES as Record<string, VideoCopy>)[videoKey(film)];
 			if (kept) add('videos', { video: kept.src, alt: kept.title, ...size(playerAddress(film)), ...place, ...(isOwnVideo(kept) ? { own } : { by: kept.author }) });
 			else {

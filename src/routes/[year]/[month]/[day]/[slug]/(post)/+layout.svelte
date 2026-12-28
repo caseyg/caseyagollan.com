@@ -9,7 +9,7 @@
 	import { fediverseHandle } from '$lib/identity';
 	import { jsonLdScript, postJsonLd } from '$lib/json-ld';
 	import { videoMoments } from '$lib/video-moments';
-	import { PostsLayout, DateArchiveHeader, PostMeta, PostTitle, PostContent, PostMedia, PostDetails, NoteCard, RespondBar, PostHistory, SeriesNav, SeriesSidebar } from '$lib/components/posts';
+	import { PostsLayout, DateArchiveHeader, PostMeta, PostTitle, PostContent, PostMedia, BookmarkVideo, PostDetails, NoteCard, RespondBar, PostHistory, SeriesNav, SeriesSidebar } from '$lib/components/posts';
 
 	import { getPostAction } from '$lib/utils/post-details';
 	import { renderContentSync } from '$lib/utils/renderContent';
@@ -109,6 +109,7 @@
 						<NoteCard post={shown} />
 					{:else}
 						<PostMedia photos={lead.above.length || lead.within.length ? undefined : data.post.photo} videos={data.post.video} audio={data.post.audio} />
+						<BookmarkVideo post={data.post} />
 						<PostDetails post={data.post} />
 						{#if shown.summary}<p class="p-summary">{shown.summary}</p>{/if}
 

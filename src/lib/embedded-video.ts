@@ -46,6 +46,12 @@ export function embeddedVideos(text: string | undefined): EmbeddedVideo[] {
 	return [...found.values()];
 }
 
+/** The video a bookmark is of, unless the bookmark's own words name it too, and so show it themselves. */
+export function bookmarkedVideo(post: { type?: string; bookmarkOf?: string; content?: string }): EmbeddedVideo | undefined {
+	const video = post.type === 'bookmark' && post.bookmarkOf ? embeddedVideo(post.bookmarkOf) : undefined;
+	return video && !embeddedVideos(post.content).some((named) => videoKey(named) === videoKey(video)) ? video : undefined;
+}
+
 /** Casey's own accounts. Copies of anyone else's are archived but not served. */
 const OWN_ACCOUNTS = new Set(['https://vimeo.com/caseyagollan']);
 export const isOwnVideo = ({ authorUrl }: Pick<VideoCopy, 'authorUrl'>) => OWN_ACCOUNTS.has(authorUrl);

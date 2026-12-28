@@ -66,6 +66,11 @@ test('a player on another site is shown by its timelens once it has one', () => 
 	]);
 });
 
+test('a bookmarked video is listed once it has a timelens', () => {
+	const bookmark = (id: string, timeline?: string) => post({ type: 'bookmark', slug: id, bookmarkOf: `https://www.youtube.com/watch?v=${id}`, imageSizes: timeline ? { [`https://www.youtube.com/embed/${id}`]: { timeline } } : undefined });
+	expect(mediaGalleries([bookmark('LSHZ_b05W7o', 'yy'), bookmark('Dnto-zSKGko')]).videos.map(({ src, timeline }) => [src, timeline])).toEqual([['https://i.ytimg.com/vi/LSHZ_b05W7o/hqdefault.jpg', 'yy']]);
+});
+
 test('the view of a wall is kept in its address, beside whatever else is there', () => {
 	expect(withView('/posts/videos', 'timelens')).toBe('/posts/videos?view=timelens');
 	expect(withView('/posts/filter?types=videos&years=2024,2025', 'timelens')).toBe('/posts/filter?types=videos&years=2024,2025&view=timelens');

@@ -6,7 +6,7 @@
  *
  * Writes static/timelens/<id>.jpg, <id>-01.jpg and <id>.vtt, and src/lib/data/timelens.json (address to
  * id), which `measureMedia` reads. A video that has its files is left alone, and files of videos no post
- * holds any more are deleted. A YouTube or Vimeo player in a post gets a timeline too, listed under the
+ * holds any more are deleted. A YouTube or Vimeo player in a post, or a bookmark of a video there, gets a timeline too, listed under the
  * player's address and made from the archived copy in .video-copies/ (`utils/copy-videos.ts`), which stays
  * private; where there is no copy, as in the workflow, it is passed over and `--check` doesn't miss it. Run by the content sync workflow after new posts, or by hand:
  * `bun run timelens`. Needs ffmpeg and ffprobe, but not with `--check`, which makes nothing and fails
@@ -16,7 +16,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import COPIES from '../src/lib/data/video-copies.json';
-import { playerAddress, type VideoCopy } from '../src/lib/embedded-video';
+import { bookmarkedVideo, playerAddress, type VideoCopy } from '../src/lib/embedded-video';
 import { createPostReader } from '../src/lib/server/build-posts';
 import { players } from '../src/lib/server/media-gallery';
 import { imageSize, thumbnailCount, timelensVtt, videoAddresses, GRID_COLUMNS } from './lib/timelens';
@@ -73,7 +73,7 @@ if (import.meta.main) {
 		files[`/${path}`] = await readFile(path, 'utf8');
 		for (const url of videoAddresses(files[`/${path}`])) addresses.add(url);
 	}
-	for (const post of await createPostReader(files, false)()) for (const video of players(post)) embeds.set(playerAddress(video), `.video-copies/${video.site}-${video.id}.mp4`);
+	for (const post of await createPostReader(files, false)()) for (const video of [...players(post), bookmarkedVideo(post) ?? []].flat()) embeds.set(playerAddress(video), `.video-copies/${video.site}-${video.id}.mp4`);
 	// The site's own copies of YouTube and Vimeo videos are played in posts that only name the original.
 	for (const { src } of Object.values(COPIES as Record<string, VideoCopy>)) addresses.add(src);
 	const before: Record<string, string> = JSON.parse(await readFile(MANIFEST, 'utf8').catch(() => '{}'));
