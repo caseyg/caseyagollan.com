@@ -266,13 +266,54 @@
 		animation: awaits-picture 1.4s ease-in-out infinite alternate;
 	}
 
+	/*
+	 * Beside its paragraph, where and as wide as the picture will be (`figure.align-right` in Prose):
+	 * on a phone above the words. A caption in the narrow column runs to about three lines.
+	 */
+	.markdown-editor :global(.awaits-picture.beside) {
+		margin-bottom: 1em;
+		padding-bottom: 0;
+	}
+
+	.markdown-editor :global(.awaits-picture.beside::after) {
+		content: none;
+	}
+
+	.markdown-editor :global(.awaits-picture.beside::before) {
+		content: '';
+		float: right;
+		clear: right;
+		width: min(45%, 24rem);
+		aspect-ratio: var(--awaited-shape);
+		margin: 0.35em 0 calc(1.25em + var(--space-2) + 3 * var(--fs-sm) * var(--lh-snug)) var(--space-6);
+		background: var(--border);
+		animation: awaits-picture 1.4s ease-in-out infinite alternate;
+	}
+
+	.markdown-editor :global(.awaits-picture.beside.narrow::before) {
+		width: min(36%, 15rem);
+	}
+
+	@media (max-width: 640px) {
+		.markdown-editor :global(.awaits-picture.beside::before) {
+			display: block;
+			float: none;
+			width: auto;
+			margin: 1.5em 0 calc(1.5em + var(--space-2) + 2 * var(--fs-sm) * var(--lh-snug));
+		}
+
+		.markdown-editor :global(.awaits-picture.beside.narrow::before) {
+			width: 60%;
+		}
+	}
+
 	@keyframes -global-awaits-picture {
 		from { opacity: 0.35; }
 		to { opacity: 0.9; }
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.markdown-editor :global(.awaits-picture::after) { animation: none; opacity: 0.6; }
+		.markdown-editor :global(.awaits-picture:is(::before, ::after)) { animation: none; opacity: 0.6; }
 	}
 
 	.markdown-editor {

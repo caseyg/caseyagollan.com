@@ -38,6 +38,13 @@ describe('the room held for a picture on its way', () => {
 		expect(heldRooms([...text, picture('p', 99)], awaiting([list[0]], true), held(['b', null]))).toEqual(held(['a', 10.4]));
 	});
 
+	test('beside its paragraph, a picture already there is the block before it', () => {
+		const beside = { ...awaiting([], true), beside: true };
+		expect(heldRooms([video, picture('p', 99), words('a', 'One.'), words('b', 'Two.')], beside, held(['a', null], ['b', null]))).toEqual(held(['b', null]));
+		// The video isn't its picture.
+		expect(heldRooms([video, words('a', 'One.')], beside, held(['a', null]))).toEqual(held(['a', null]));
+	});
+
 	test('two paragraphs that begin alike each have their own', () => {
 		const twice = list.map(one => ({ ...one, after: 'So' }));
 		expect(heldRooms([words('a', 'So here.'), words('b', 'So there.')], awaiting(twice), held())).toEqual(held(['a', 10.4], ['b', 30]));

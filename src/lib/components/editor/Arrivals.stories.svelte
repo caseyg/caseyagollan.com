@@ -8,6 +8,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { Button } from '$lib/components/ui';
+	import type { ImageSize } from '$lib/image-size';
 	import type { AwaitedPicture } from '$lib/video-post';
 	import type { Awaiting } from './awaited-pictures';
 
@@ -17,9 +18,10 @@
 		'What I wanted instead was to see the whole year at once. Each of these little marks is one post, and the taller ones are the ones with pictures in them.',
 		'And then when you press on one it opens in place, so you never lose where you were. That is really the whole idea, and I think it could work for the other pages too.'
 	];
-	const drawing = (hue: number) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect width="1600" height="900" fill="hsl(${hue} 30% 80%)"/><circle cx="800" cy="450" r="260" fill="hsl(${hue} 40% 60%)"/></svg>`)}`;
+	const SHAPES = { wide: { width: 1600, height: 900 }, tall: { width: 900, height: 1600 } };
+	const drawing = (hue: number, { width, height }: ImageSize) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="hsl(${hue} 30% 80%)"/><circle cx="${width / 2}" cy="${height / 2}" r="260" fill="hsl(${hue} 40% 60%)"/></svg>`)}`;
 	const at = (index: number) => 10 + index * 20;
-	const figure = (index: number) => `<figure><img src="${drawing(index * 90)}" alt="A drawing" width="1600" height="900"><figcaption>${['The page as a list', '', 'One post opened in place'][index]} <a href="${VIDEO}#t=${at(index)}">0:${at(index)}</a></figcaption></figure>`;
+	const figure = (index: number, shape: ImageSize) => `<figure><img src="${drawing(index * 90, shape)}" alt="A drawing" width="${shape.width}" height="${shape.height}"><figcaption>${['The page as a list', '', 'One post opened in place'][index]} <a href="${VIDEO}#t=${at(index)}">0:${at(index)}</a></figcaption></figure>`;
 
 	let editor = $state<MarkdownEditor>();
 	let value = $state('');
@@ -29,11 +31,17 @@
 	onDestroy(stop);
 
 	/** What the job would send, a few seconds apart: words, more words, then each picture, the second of which is left out. */
-	function play() {
+	function play(shape: ImageSize, beside = false) {
 		stop();
-		const said = (count: number, pictures: number[] = []) => SAID.slice(0, count).flatMap((words, index) => [words, ...(pictures.includes(index) ? [figure(index)] : [])]).join('\n\n');
+		const said = (count: number, pictures: number[] = []) => SAID.slice(0, count).flatMap((words, index) => {
+			const shown = pictures.includes(index) ? [figure(index, shape)] : [];
+			if (!beside) return [words, ...shown];
+			// The second paragraph joins the first once its picture is left out.
+			const joined = index === 0 && pictures.length > 1;
+			return [...shown.map(one => one.replace('<figure>', `<figure class="align-right${shape.height > shape.width ? ' narrow' : ''}">`)), words, ...(joined ? [] : ['---'])];
+		}).join('\n\n');
 		const list = (states: AwaitedPicture['state'][]) => states.map((state, index) => ({ at: at(index), after: SAID[index].slice(0, 80), state }));
-		const tell = (writing: boolean, states: AwaitedPicture['state'][]) => { awaiting = { video: VIDEO, shape: { width: 1600, height: 900 }, writing, list: list(states) }; };
+		const tell = (writing: boolean, states: AwaitedPicture['state'][]) => { awaiting = { video: VIDEO, shape, beside, writing, list: list(states) }; };
 		const show = (text: string) => editor?.replace(text);
 		awaiting = undefined;
 		show('');
@@ -56,7 +64,15 @@
 -->
 <Story asChild name="From a video">
 	<div style="max-width: 40rem">
-		<p><Button onclick={play}>Play</Button></p>
+		<p><Button onclick={() => play(SHAPES.wide)}>Play</Button></p>
+		<MarkdownEditor bind:this={editor} bind:value label="Content" bare {awaiting} />
+	</div>
+</Story>
+
+<!-- The same with each picture beside its paragraph and a divider after the pair, from a video taller than wide. -->
+<Story asChild name="Side by side">
+	<div style="max-width: 40rem">
+		<p><Button onclick={() => play(SHAPES.tall, true)}>Play</Button></p>
 		<MarkdownEditor bind:this={editor} bind:value label="Content" bare {awaiting} />
 	</div>
 </Story>

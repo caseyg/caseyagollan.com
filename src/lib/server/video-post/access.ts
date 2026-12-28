@@ -1,11 +1,12 @@
 /** How the site's pages and endpoints reach a draft's video job. */
+import type { PostLayout } from '../../video-layout';
 import type { VideoPostStatus } from '../../video-post';
 import type { PublishingEnvironment } from '../publishing/config';
 import { hubConfig } from '../publishing/drafts-hub-config';
 
 export interface VideoPostBackend {
 	status(): Promise<VideoPostStatus | null>;
-	start(draft: string, video: string): Promise<VideoPostStatus>;
+	start(draft: string, video: string, layout?: PostLayout): Promise<VideoPostStatus>;
 	stop(): Promise<VideoPostStatus | null>;
 }
 

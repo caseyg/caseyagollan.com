@@ -6,6 +6,7 @@ import { readMoov, videoFacts } from '../src/lib/server/video-post/file';
 import { figureMarkdown, newState, resume, statusOf, step, VideoProblem, type Description, type VideoPostState, type VideoTools } from '../src/lib/server/video-post/job';
 import { heardSegments, readDescription } from '../src/lib/server/video-post/tools';
 import { paragraphs, plainMarkdown, sentences, settleWindow, withoutRepeat, type Segment } from '../src/lib/server/video-post/transcript';
+import { arrangePost, postLayout, type PostLayout } from '../src/lib/video-layout';
 import { clock, hasMoments, parseMoment, postVideos } from '../src/lib/video-post';
 import { roundTrips } from '../src/lib/markdown-editor';
 import { renderContentSync } from '../src/lib/utils/renderContent';
@@ -18,7 +19,7 @@ const picture = (n: number) => `https://files.caseyagollan.com/publishing/2026/1
 /** A sentence of `count` words that says which it is. */
 const sentence = (name: string, count = 40) => `${name} ${Array.from({ length: count - 1 }, () => 'word').join(' ')}.`;
 
-async function setup(body: string, options: { duration?: number; sound?: boolean; said?: Segment[]; same?: number[]; trouble?: (what: string, n: number) => void } = {}) {
+async function setup(body: string, options: { layout?: PostLayout; duration?: number; sound?: boolean; said?: Segment[]; same?: number[]; trouble?: (what: string, n: number) => void } = {}) {
 	const { duration = 100, sound = true, said = [] } = options;
 	const hub = fakeHub();
 	const client = hubClient({ url: 'https://drafts.example/', fetch: hub.fetch, token: async () => 'site-token' });
@@ -41,7 +42,7 @@ async function setup(body: string, options: { duration?: number; sound?: boolean
 		read: async () => { count('read'); return client.document(ID); },
 		merge: async changes => { const merged = await client.merge(ID, changes); count('merge'); return merged; }
 	};
-	const state = newState(VIDEO);
+	const state = newState(VIDEO, options.layout);
 	const text2 = async () => String((await hub.room(ID)).doc.body);
 	/** Keeps going until the job is over, through a copy each time as storage would make. */
 	const run = async (from: VideoPostState = state, each?: (state: VideoPostState) => Promise<void> | void) => {
@@ -194,6 +195,58 @@ describe('a video turned into a post', () => {
 		});
 		expect(seen[0]).toEqual([]);
 		expect(seen).toContainEqual(['waiting', 'waiting', 'waiting']);
+	});
+
+	const SIDE = (blocks: string[]) => blocks.map(block => block.match(/^(One|Three|Five|<figure[^>]*>|!|---|Mine)/)?.[1]);
+	const RIGHT = '<figure class="align-right">';
+
+	test('pictures go beside their paragraphs, with a divider after each pair', async () => {
+		const { run, body } = await setup(`![](${VIDEO})\n\nMine.`, { said: TALK, layout: 'beside' });
+		await run(undefined, now => { const status = statusOf(now); if ('pictures' in status) expect(status.pictures?.beside).toBe(true); });
+		expect(SIDE((await body()).split('\n\n'))).toEqual(['!', RIGHT, 'One', '---', RIGHT, 'Three', '---', RIGHT, 'Five', '---', 'Mine']);
+	});
+
+	test('beside its words, a picture left out leaves them with the one before, and lost answers write nothing twice', async () => {
+		const { run, body } = await setup(`![](${VIDEO})`, { said: TALK, layout: 'beside', same: [61], trouble: (what, n) => { if (what === 'merge' && (n === 1 || n === 3 || n === 5)) throw new Error('Lost the answer'); } });
+		expect((await run()).state).toBe('done');
+		expect(SIDE((await body()).split('\n\n'))).toEqual(['!', RIGHT, 'One', 'Three', '---', RIGHT, 'Five', '---']);
+	});
+
+	test('beside its words, a deleted paragraph takes its picture and divider with it', async () => {
+		const { run, body, hub } = await setup(`![](${VIDEO})`, { said: TALK, layout: 'beside' });
+		let cut = false;
+		await run(undefined, async now => {
+			if (cut || statusOf(now).state !== 'pictures') return;
+			cut = true;
+			const room = await hub.room(ID), text = String(room.doc.body), paragraph = text.split('\n\n').find(one => one.startsWith('Three'))!;
+			const next = Automerge.change(Automerge.clone(room.doc), doc => { Automerge.splice(doc as never, ['body'], text.indexOf(paragraph), paragraph.length + 2); });
+			await hubClient({ url: 'https://drafts.example/', fetch: hub.fetch, token: async () => 'site-token' }).merge(ID, Automerge.saveSince(next, Automerge.getHeads(room.doc)));
+		});
+		expect(SIDE((await body()).split('\n\n'))).toEqual(['!', RIGHT, 'One', '---', RIGHT, 'Five', '---']);
+	});
+
+	test('a finished post goes from one layout to the other and back', async () => {
+		const { run, body } = await setup(`![](${VIDEO})`, { said: TALK, same: [61] });
+		await run();
+		const stacked = await body();
+		expect(postLayout(stacked, VIDEO)).toBe('stacked');
+		const beside = arrangePost(`Mine.\n\n${stacked}`, VIDEO, 'beside', () => ({ width: 1080, height: 2340 }));
+		expect(SIDE(beside.split('\n\n'))).toEqual(['Mine', '!', '<figure class="align-right narrow">', 'One', 'Three', '---', '<figure class="align-right narrow">', 'Five', '---']);
+		expect(postLayout(beside, VIDEO)).toBe('beside');
+		expect(arrangePost(beside, VIDEO, 'beside')).toBe(beside);
+		expect(arrangePost(beside, VIDEO, 'stacked')).toBe(`Mine.\n\n${stacked}`);
+		expect(roundTrips(beside)).toBe(true);
+	});
+
+	test('changing the layout leaves everything else in the post alone', () => {
+		const figure = `<figure><img src="${picture(1)}" alt="A"><figcaption><a href="${VIDEO}#t=9">0:09</a></figcaption></figure>`;
+		const mine = '<figure class="align-right"><img src="/mine.webp" alt="Mine"></figure>';
+		const post = `Before.\n\n${mine}\n\nWords.\n\n---\n\nOne.\n\n${figure}\n\n## After\n\n- A\n- B\n`;
+		const beside = arrangePost(post, VIDEO, 'beside');
+		expect(beside).toBe(`Before.\n\n${mine}\n\nWords.\n\n---\n\n${figure.replace('<figure>', RIGHT)}\n\nOne.\n\n## After\n\n- A\n- B\n`);
+		expect(arrangePost(beside, VIDEO, 'stacked')).toBe(post);
+		// A video with nothing said in it has pictures alone.
+		expect(postLayout(`![](${VIDEO})\n\n${figure}\n\n${figure}`, VIDEO)).toBeUndefined();
 	});
 
 	test('a write that went through before it failed is not made twice', async () => {

@@ -1,6 +1,8 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
-	import { Button, ProgressBar, Row, RowList } from '$lib/components/ui';
+	import { onMount, untrack } from 'svelte';
+	import { Button, ProgressBar, Row, RowList, SegmentedPill } from '$lib/components/ui';
+	import { mediaSize } from '$lib/media-sizes';
+	import { arrangePost, postLayout, rememberedLayout, rememberLayout, type PostLayout } from '$lib/video-layout';
 	import { clock, hasMoments, isRunning, type PostVideo, type VideoPostStatus } from '$lib/video-post';
 
 	interface Props {
@@ -13,6 +15,8 @@
 		csrf: string;
 		/** Saves the post as a draft open live, and answers its id, or nothing when it couldn't. */
 		ready: () => Promise<string | undefined>;
+		/** Given the post with a video's pictures set another way. */
+		onarrange?: (markdown: string) => void;
 		disabled?: boolean;
 		/** How far a job has got, given instead of asked for, as in Storybook. */
 		status?: VideoPostStatus;
@@ -20,7 +24,7 @@
 		onstatus?: (status: VideoPostStatus | undefined) => void;
 	}
 
-	let { videos, markdown, draft, csrf, ready, disabled = false, status: given, onstatus }: Props = $props();
+	let { videos, markdown, draft, csrf, ready, disabled = false, status: given, onstatus, onarrange }: Props = $props();
 
 	const EVERY = 3000;
 	let asked = $state<VideoPostStatus>();
@@ -28,6 +32,10 @@
 	let error = $state('');
 	/** Videos finished while this page was open, whose words may still be on their way here. */
 	let finished = $state<string[]>([]);
+	/** How the next post's pictures are set. */
+	let chosen = $state<PostLayout>('stacked');
+	onMount(() => { chosen = rememberedLayout(); });
+	const LAYOUTS = [{ value: 'stacked', label: 'Stacked' }, { value: 'beside', label: 'Side by side' }];
 	const status = $derived(given ?? asked);
 	const busy = $derived(!!starting || isRunning(status));
 
@@ -60,7 +68,7 @@
 		starting = video;
 		try {
 			const id = await ready();
-			if (id) await ask({ body: { draft: id, video } });
+			if (id) await ask({ body: { draft: id, video, layout: chosen } });
 		} catch (cause) { error = cause instanceof Error ? cause.message : 'The video could not be turned into a post.'; }
 		finally { starting = ''; }
 	}
@@ -69,8 +77,15 @@
 		catch (cause) { error = cause instanceof Error ? cause.message : 'It could not be stopped.'; }
 	}
 
-	interface Line extends PostVideo { title: string; detail?: string; /** What its button says; without one the job is under way. */ offer?: string; /** How far along, where that is known. */ value?: number }
-	/** What each video's row says and offers; nothing for one already turned into a post. */
+	/** Picks a layout: for the post to be made, or for the one already made from this video. */
+	function lay(video: string, made: boolean, layout: PostLayout) {
+		chosen = layout;
+		rememberLayout(layout);
+		if (made) onarrange?.(arrangePost(markdown, video, layout, mediaSize));
+	}
+
+	interface Line extends PostVideo { title: string; detail?: string; /** What its button says; without one the job is under way. */ offer?: string; /** How far along, where that is known. */ value?: number; /** The post is made: how its pictures are set, which can still be changed. */ made?: PostLayout }
+	/** What each video's row says and offers; for one already turned into a post, only how its pictures are set. */
 	const rows = $derived(videos.flatMap((video, index): Line[] => {
 		const title = video.name || (videos.length > 1 ? `Video ${index + 1}` : 'Video');
 		const now = status?.video === video.url ? status : undefined;
@@ -79,24 +94,36 @@
 		if (now?.state === 'pictures') return [{ ...video, title, detail: `Captioning pictures, ${now.done} of ${now.of}`, value: now.done / Math.max(1, now.of) }];
 		if (now?.state === 'failed') return [{ ...video, title, detail: error || now.message, offer: 'Try again' }];
 		if (now?.state === 'stopped') return [{ ...video, title, detail: error || 'Stopped', offer: 'Carry on' }];
-		if (hasMoments(markdown, video.url) || finished.includes(video.url)) return [];
+		if (hasMoments(markdown, video.url) || finished.includes(video.url)) {
+			const made = onarrange && postLayout(markdown, video.url);
+			return made ? [{ ...video, title, made }] : [];
+		}
 		return [{ ...video, title, detail: error || undefined, offer: 'Turn into a post' }];
 	}));
 </script>
 
 <!--
 	Under a post being written that holds an uploaded video: a button that has the video's words and
-	captioned pictures written into the draft, and how far that has got.
+	captioned pictures written into the draft, how far that has got, and whether each picture goes
+	under its paragraph or beside it, before and after.
 -->
+{#snippet layouts(video: string, made: boolean, value: PostLayout)}
+	<SegmentedPill size="sm" label="Pictures" segments={LAYOUTS} {value} onValueChange={(layout) => lay(video, made, layout as PostLayout)} />
+{/snippet}
+
 {#if rows.length}
 	<RowList label="Videos in this post">
 		{#each rows as row (row.url)}
 			<Row title={row.title} detail={row.detail}>
 				{#snippet action()}
-					{#if row.offer}<Button icon="sparkle" disabled={disabled || busy} onclick={() => start(row.url)}>{row.offer}</Button>
+					{#if row.made}{@render layouts(row.url, true, row.made)}
+					{:else if row.offer}<Button icon="sparkle" disabled={disabled || busy} onclick={() => start(row.url)}>{row.offer}</Button>
 					{:else if starting !== row.url}<Button variant="quiet" onclick={stop}>Stop</Button>{/if}
 				{/snippet}
-				{#snippet below()}{#if !row.offer}<ProgressBar label="Turning the video into a post" value={row.value} />{/if}{/snippet}
+				{#snippet below()}
+					{#if row.offer === 'Turn into a post'}{@render layouts(row.url, false, chosen)}
+					{:else if !row.offer && !row.made}<ProgressBar label="Turning the video into a post" value={row.value} />{/if}
+				{/snippet}
 			</Row>
 		{/each}
 	</RowList>
