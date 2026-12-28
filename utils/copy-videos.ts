@@ -15,7 +15,7 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { unstable_readConfig } from 'wrangler';
-import { embeddedVideos, isOwnVideo, videoKey, watchAddress, type EmbeddedVideo, type VideoCopy } from '../src/lib/embedded-video';
+import { embeddedVideos, isOwnVideo, playerAddress, videoKey, watchAddress, type EmbeddedVideo, type VideoCopy } from '../src/lib/embedded-video';
 
 const DIR = '.video-copies';
 const MANIFEST = 'src/lib/data/video-copies.json';
@@ -24,6 +24,9 @@ const FORMAT = ['-S', 'vcodec:h264,res:1080,acodec:aac', '--merge-output-format'
 
 const copies: Record<string, VideoCopy> = JSON.parse(await readFile(MANIFEST, 'utf8'));
 const fileName = (video: EmbeddedVideo) => `${video.site}-${video.id}`;
+
+/** Vimeo's own pages want a login; its player, asked for by the site that embeds it, doesn't. */
+const source = (video: EmbeddedVideo) => (video.site === 'vimeo' ? ['--referer', 'https://caseyagollan.com/', playerAddress(video)] : [watchAddress(video)]);
 
 async function about(video: EmbeddedVideo): Promise<Omit<VideoCopy, 'src'> | number> {
 	const address = encodeURIComponent(watchAddress(video));
@@ -42,7 +45,7 @@ async function fetchVideos(list: boolean): Promise<void> {
 		const known = await about(video);
 		if (list) console.log([key, typeof known === 'number' ? `gone (${known})` : `${known.author}: ${known.title}`, copies[key] ? 'copied' : ''].join('\t'));
 		if (list || typeof known === 'number' || !isOwnVideo(known)) continue;
-		const child = Bun.spawn(['yt-dlp', '--no-playlist', ...FORMAT, '-o', `${DIR}/${fileName(video)}.%(ext)s`, watchAddress(video)], { stdout: 'inherit', stderr: 'inherit' });
+		const child = Bun.spawn(['yt-dlp', '--ignore-config', '--no-playlist', ...FORMAT, '-o', `${DIR}/${fileName(video)}.%(ext)s`, ...source(video)], { stdout: 'inherit', stderr: 'inherit' });
 		if ((await child.exited) !== 0) {
 			// Tried again next time; the post keeps the original player until then.
 			console.log(`[copy-videos] left out ${key}`);
