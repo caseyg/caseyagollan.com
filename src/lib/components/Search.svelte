@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, mount, unmount } from 'svelte';
-	import PostMeta from './posts/PostMeta.svelte';
+	import SearchResult from './SearchResult.svelte';
+	import type { FoundPage } from '$lib/search-passages';
 	import '@pagefind/component-ui/css';
 	import { updateFilterDisplay } from '$lib/search-filter-display';
 	import { SEARCH_QUERY_PARAM } from '$lib/opensearch';
@@ -20,19 +21,14 @@
 		sizeClose();
 		// Keep the mobile pane compact while preserving the same visible filter groups.
 		filterPane.setAttribute('open', window.matchMedia('(max-width: 640px)').matches ? '' : 'Type');
-		// Pagefind owns result DOM; mount the site's real metadata component into each result.
-		if (!customElements.get('search-result-meta')) {
-			customElements.define('search-result-meta', class extends HTMLElement {
+		// Pagefind owns the list of results; each one is the site's own component, taken down with its element.
+		if (!customElements.get('search-result')) {
+			customElements.define('search-result', class extends HTMLElement {
+				page?: FoundPage;
 				component?: ReturnType<typeof mount>;
 				connectedCallback() {
-					if (this.component) return;
-					this.component = mount(PostMeta, { target: this, props: {
-						type: this.getAttribute('type') ?? '',
-						date: this.getAttribute('date') ?? '',
-						year: this.getAttribute('year') ?? '',
-						permalink: this.getAttribute('permalink') ?? '',
-						showInteractions: false
-					} });
+					if (this.component || !this.page) return;
+					this.component = mount(SearchResult, { target: this, props: { page: this.page } });
 				}
 				disconnectedCallback() {
 					if (this.component) void unmount(this.component);
@@ -71,7 +67,20 @@
 
 	let pagefind: Promise<unknown> | undefined;
 	/** Loads Pagefind's components, once. */
-	const loadPagefind = () => (pagefind ??= import('@pagefind/component-ui').then(() => customElements.whenDefined('pagefind-modal')).then(anyOfTicked));
+	const loadPagefind = () => (pagefind ??= import('@pagefind/component-ui').then(() => customElements.whenDefined('pagefind-modal')).then(() => { anyOfTicked(); drawResults(); }));
+
+	/** Pagefind keeps one copy of a page and changes it with every search, so a result gets its own. */
+	function drawResults() {
+		const results = root.ownerDocument.querySelector('pagefind-results') as (HTMLElement & { resultTemplate: ((page: FoundPage) => Element) | null }) | null;
+		if (!results) return;
+		results.resultTemplate = (page) => {
+			const item = document.createElement('li');
+			const result = document.createElement('search-result') as HTMLElement & { page?: FoundPage };
+			result.page = { ...page };
+			item.appendChild(result);
+			return item;
+		};
+	}
 
 	type Filters = Record<string, string[] | { any: string[] }>;
 	interface SearchInstance {
@@ -138,26 +147,13 @@
 
 	function handleResultClick(event: MouseEvent) {
 		if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-		const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('.search-result a') : null;
+		const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('search-result a') : null;
 		if (!link || link.target || link.hasAttribute('download')) return;
 		if (!onResultClick?.(new URL(link.href))) return;
 		event.preventDefault();
 		const modal = link.closest('pagefind-modal') as (HTMLElement & { close(): void }) | null;
 		modal?.close();
 	}
-
-
-	const resultTemplate = `<script type="text/pagefind-template">
-		<li class="search-result" id="{{ aria.result_id }}">
-			{{#if meta.image}}<img class="search-thumbnail" src="{{ meta.image | resolveUrl(url) | safeUrl }}" alt="{{ meta.image_alt }}" loading="lazy" decoding="async">{{/if}}
-			<div class="search-result-text">
-			<search-result-meta class="search-meta" type="{{ meta.type }}" date="{{ meta.date }}" year="{{ meta.year }}" permalink="{{ url | safeUrl }}"></search-result-meta>
-			<a class="search-title" data-sveltekit-reload href="{{ url | safeUrl }}" id="{{ aria.title_id }}">{{ meta.title }}</a>
-			{{#if meta.author}}<div class="search-author">{{ meta.author }}</div>{{/if}}
-			<p id="{{ aria.excerpt_id }}">{{+ excerpt +}}</p>
-			</div>
-		</li>
-	<\/script>`;
 </script>
 
 <div class="site-search" bind:this={root}>
@@ -183,7 +179,7 @@
 				</aside>
 				<div class="search-content">
 					<pagefind-summary></pagefind-summary>
-					<pagefind-results hide-sub-results>{@html resultTemplate}</pagefind-results>
+					<pagefind-results></pagefind-results>
 				</div>
 			</div>
 		</pagefind-modal-body>
@@ -307,19 +303,6 @@
 	.site-search :global(.pf-filter-checkbox:has(input:checked)) { color: white !important; }
 	.site-search :global(.pf-filter-checkbox-count) { margin-left: auto !important; padding-left: 8px !important; font-variant-numeric: tabular-nums; opacity: .65; }
 	.site-search :global(.pf-summary) { margin: 0 0 var(--space-2) !important; color: var(--text-muted) !important; font-size: var(--fs-sm) !important; }
-	.site-search :global(.search-result) { color: white; font-family: var(--pf-font); font-weight: 400; padding: var(--space-5) 0; border-top: 1px solid var(--border-subtle); list-style: none; overflow-wrap: break-word; }
-	.site-search :global(.search-result) { display: flex; gap: 20px; align-items: flex-start; }
-	.site-search :global(.search-result-text) { flex: 1; min-width: 0; }
-	.site-search :global(.search-thumbnail) { width: 88px; max-height: 120px; object-fit: contain; object-position: top; flex-shrink: 0; border-radius: var(--radius-sm); }
-	.site-search :global(.search-meta) { display: block; margin-bottom: var(--space-1); }
-
-	.site-search :global(.search-title) { display: block; color: var(--text-primary); font-size: var(--fs-lg); font-weight: var(--fw-semibold); line-height: var(--lh-snug); text-decoration: none; }
-	/* Wiki pages live on another site. */
-	.site-search :global(.search-title[href^="http"])::after { content: ' ↗'; color: var(--text-secondary); font-weight: var(--fw-regular); }
-	.site-search :global(.search-title:hover) { text-decoration: underline; text-underline-offset: .15em; }
-	.site-search :global(.search-author) { margin-top: var(--space-2); color: var(--text-muted); font-size: var(--fs-xs); line-height: 1.5; overflow-wrap: anywhere; }
-	.site-search :global(.search-result p) { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--fs-base); line-height: var(--lh-relaxed, 1.6); margin: var(--space-2) 0 0; color: var(--text-secondary); }
-	.site-search :global(.search-result mark) { background: transparent; color: white; font-weight: 600; text-decoration: underline; text-underline-offset: .15em; text-decoration-color: rgb(255 255 255 / 45%); }
 	@media (max-width: 640px) {
 		.site-search :global(dialog.pf-modal) { border: 0 !important; border-radius: 0 !important; }
 		/* Full screen, the overlay keeps the top bar's row: its close button sits exactly where the search button was. */
@@ -334,8 +317,5 @@
 		.site-search :global(.pf-filter-options) { max-height: 132px !important; }
 		.site-search :global(.pf-filter-checkbox) { min-height: 40px !important; }
 		.search-content { padding: var(--space-4) 0; }
-		.site-search :global(.search-result) { gap: 14px; }
-		.site-search :global(.search-thumbnail) { width: 60px; max-height: 84px; }
-		.site-search :global(.search-result) { padding: var(--space-4) 0; }
 	}
 </style>

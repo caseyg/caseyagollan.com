@@ -12,6 +12,7 @@ import * as pagefind from 'pagefind';
 import { parsePost, isPublicPost, PLURAL_TO_SINGULAR } from '../src/lib/server/parse-post';
 import { getPostPermalink } from '../src/lib/posts-types';
 import { searchDocument, postSearchContent, postSearchTitle, postSearchImage, escapeSearchHtml as escape } from './search-document';
+import { accountsIn, blueskyHandles, namedAddresses } from './social-addresses';
 import { withSourceTags } from '../src/lib/source-tag';
 import { bookTags, bookAuthors, postAuthors, uniqueLabels, yearFilter } from './search-filters';
 
@@ -30,16 +31,23 @@ let count = 0;
 const arenaPosts = new Map<string, Post>();
 /** The same documents as plain text for `search_site` (`/mcp`), which runs in the Worker where Pagefind can't. */
 const agentDocuments: AgentSearchDocument[] = [];
+/** Whose the Bluesky accounts are that posts link to by id. */
+let handles = new Map<string, string>();
 async function add(url: string, title: string, type: string, metadata: Record<string, unknown>, html: string, filters: Record<string, string[]> = {}) {
+	html = namedAddresses(html, handles);
 	assertSuccess(await index!.addHTMLFile({ url, content: searchDocument(title, type, metadata, html, filters) }));
 	agentDocuments.push(agentSearchDocument(url, title, type, metadata, html));
 	count++;
 }
 try {
+	const files: { folder: string; file: string; text: string }[] = [];
 	for await (const path of new Glob('*/*.md').scan('content')) {
 		const [folder, file] = path.split('/');
-		if (!Object.hasOwn(PLURAL_TO_SINGULAR, folder)) continue;
-		const post = parsePost(await readFile(`content/${path}`, 'utf8'), folder, file);
+		if (Object.hasOwn(PLURAL_TO_SINGULAR, folder)) files.push({ folder, file, text: await readFile(`content/${path}`, 'utf8') });
+	}
+	handles = await blueskyHandles(files.flatMap(({ text }) => accountsIn(text)));
+	for (const { folder, file, text } of files) {
+		const post = parsePost(text, folder, file);
 		if (!isPublicPost(post)) continue;
 		const source = arenaImport(post);
 		if (source) {

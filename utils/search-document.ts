@@ -4,6 +4,7 @@ import type { Root, Element } from 'hast';
 import type { Post } from '../src/lib/posts-types';
 import { renderPostDetails } from '../src/lib/utils/post-details';
 import { renderContentSync } from '../src/lib/utils/renderContent';
+import { headingIds } from '../src/lib/search-passages';
 import { uniqueLabels } from './search-filters';
 
 export const escapeSearchHtml = (value: unknown): string => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -68,5 +69,5 @@ export function searchDocument(title: string, type: string, metadata: Record<str
  const escape = escapeSearchHtml;
  const filterHtml = Object.entries({Type: [type], ...filters}).flatMap(([key, values]) => uniqueLabels(values).map(value => `<span data-pagefind-filter="${escape(key)}">${escape(value)}</span>`)).join(' ');
  const meta = Object.entries({title, type, ...metadata}).map(([key, value]) => `<span data-pagefind-meta="${escape(key)}">${escape(value)}</span>`).join(' ');
- return `<html lang="en"><body><div data-pagefind-ignore>${meta} ${filterHtml}</div><article data-pagefind-body>${content}</article></body></html>`;
+ return `<html lang="en"><body><div data-pagefind-ignore>${meta} ${filterHtml}</div><article data-pagefind-body>${headingIds(content)}</article></body></html>`;
 }
