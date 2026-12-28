@@ -16,7 +16,7 @@ function link(url: string, label: string, classes = ''): string {
  return `<a class="${classes}" href="${escape(url)}">${escape(label)}</a>`;
 }
 /** Recognizable public handles remain useful when an original was deleted. */
-function replyUsername(value: string): string {
+export function replyUsername(value: string): string {
  try {
   const url = new URL(value);
   const blue = url.hostname === 'bsky.app' && url.pathname.match(/^\/profile\/([^/]+)\/post\/[^/]+\/?$/);
