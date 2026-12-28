@@ -6,6 +6,7 @@
 	import { $getSelection as getSelection, $insertNodes as insertNodes, $setSelection as setSelection, type BaseSelection } from 'lexical';
 	import { $createFigureNode as createFigureNode } from '$lib/components/editor/figure-node';
 	import FigurePlugin from '$lib/components/editor/FigurePlugin.svelte';
+	import EmbedPlugin from '$lib/components/editor/EmbedPlugin.svelte';
 	import ImagePlugin from '$lib/components/editor/ImagePlugin.svelte';
 	import type { Upload } from '$lib/inline-image';
 	import MarkdownPastePlugin from '$lib/components/editor/MarkdownPastePlugin.svelte';
@@ -228,6 +229,7 @@
 		<LinkPlugin />
 		<HorizontalRulePlugin />
 		<FigurePlugin />
+		<EmbedPlugin />
 		<QuotePlugin />
 		<AiPlugin />
 		<PasteAuthorPlugin stated={!!attribution} onmark={takeMark} />

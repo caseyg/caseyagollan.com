@@ -327,6 +327,7 @@
 	/* A player pasted in at a fixed size, as older posts have, keeps to the text's width on a phone. */
 	.prose :global(iframe) {
 		max-width: 100%;
+		border: 0;
 	}
 
 	.prose :global(iframe:is([src*='youtube'], [src*='vimeo'])) {
