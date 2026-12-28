@@ -19,4 +19,9 @@
 	.bookmark-video {
 		margin: var(--space-3) 0;
 	}
+
+	/* The room above is this component's, not the one words leave around a player. */
+	.bookmark-video :global(.prose .embed-video) {
+		margin-top: 0;
+	}
 </style>
