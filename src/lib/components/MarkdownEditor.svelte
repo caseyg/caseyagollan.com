@@ -27,6 +27,7 @@
 		type EditorState, type LexicalEditor
 	} from 'svelte-lexical';
 	import { Arrivals } from '$lib/components/editor/arrivals';
+	import type { Streaming } from './editor/StreamedWords.svelte';
 	import type { Awaiting } from '$lib/components/editor/awaited-pictures';
 	import { setCrop } from '$lib/components/editor/crop';
 	import PictureCropper from '$lib/components/editor/PictureCropper.svelte';
@@ -61,11 +62,13 @@
 		uploading?: number;
 		/** Called with what went wrong with an upload, and with nothing when the next one starts. */
 		onerror?: (message: string) => void;
-		/** The pictures being made for this text from a video: each has its room held, and new paragraphs write themselves out. */
+		/** The pictures being made for this text from a video: each has its room held. */
 		awaiting?: Awaiting;
+		/** Words still being written that will come into this text, shown where they go. */
+		streaming?: Streaming;
 	}
 
-	let { value = $bindable(''), label, bare = false, mainImage = $bindable(), attribution = $bindable(), upload, attach, uploading = $bindable(0), onerror, awaiting }: Props = $props();
+	let { value = $bindable(''), label, bare = false, mainImage = $bindable(), attribution = $bindable(), upload, attach, uploading = $bindable(0), onerror, awaiting, streaming }: Props = $props();
 
 	let images: ImagePlugin | undefined = $state();
 	/** Puts pictures into the text where the cursor is. */
@@ -75,9 +78,11 @@
 		arrivals()?.replace(markdown, transformers);
 	}
 	let arriving: Arrivals | undefined;
+	// Only a text that is being written from elsewhere needs what draws it.
+	let StreamedWords = $state.raw<typeof import('./editor/StreamedWords.svelte').default>();
+	$effect(() => { if (awaiting || streaming) void import('./editor/StreamedWords.svelte').then(module => { StreamedWords = module.default; }); });
 	const arrivals = () => (arriving ??= composer && new Arrivals(composer.getEditor()));
 	$effect(() => { arrivals()?.expect(awaiting); });
-	onDestroy(() => arriving?.stop());
 
 	let cropper: PictureCropper | undefined = $state();
 	if (untrack(() => upload)) setCrop((src, put) => cropper?.crop(src, put));
@@ -223,6 +228,7 @@
 		<Prose class="surface">
 			<ContentEditable className="md-editable" ariaLabel={label} ariaMultiline={true} />
 		</Prose>
+		{#if streaming && StreamedWords}<StreamedWords {streaming} text={value} shape={awaiting?.shape} beside={awaiting?.beside} roomOf={at => arrivals()?.roomOf(at)} />{/if}
 		<RichTextPlugin />
 		<HistoryPlugin />
 		<ListPlugin />
@@ -242,18 +248,13 @@
 </div>
 
 <style>
-	/* The words of a new paragraph that haven't been written out yet (`WordReveal`): their room is there. */
-	:global(::highlight(unwritten)) {
-		color: transparent;
-	}
-
 	/*
 	 * A picture on its way (`Arrivals`): its room under the paragraph it illustrates, at its own
 	 * shape, with a line for its caption. It is drawn on the paragraph and is no part of the text.
 	 */
 	.markdown-editor :global(.awaits-picture) {
 		margin-bottom: 1.5em;
-		padding-bottom: calc(var(--space-2) + var(--fs-sm) * var(--lh-snug));
+		padding-bottom: max(var(--space-2) + var(--fs-sm) * var(--lh-snug), var(--caption-height, 0px));
 	}
 
 	.markdown-editor :global(.awaits-picture::after) {
@@ -285,7 +286,7 @@
 		clear: right;
 		width: min(45%, 24rem);
 		aspect-ratio: var(--awaited-shape);
-		margin: 0.35em 0 calc(1.25em + var(--space-2) + 3 * var(--fs-sm) * var(--lh-snug)) var(--space-6);
+		margin: 0.35em 0 calc(1.25em + max(var(--space-2) + 3 * var(--fs-sm) * var(--lh-snug), var(--caption-height, 0px))) var(--space-6);
 		background: var(--border);
 		animation: awaits-picture 1.4s ease-in-out infinite alternate;
 	}
@@ -299,7 +300,7 @@
 			display: block;
 			float: none;
 			width: auto;
-			margin: 1.5em 0 calc(1.5em + var(--space-2) + 2 * var(--fs-sm) * var(--lh-snug));
+			margin: 1.5em 0 calc(1.5em + max(var(--space-2) + 2 * var(--fs-sm) * var(--lh-snug), var(--caption-height, 0px)));
 		}
 
 		.markdown-editor :global(.awaits-picture.beside.narrow::before) {
@@ -317,6 +318,7 @@
 	}
 
 	.markdown-editor {
+		position: relative;
 		border: 1px solid var(--border-strong);
 		border-radius: var(--radius-sm);
 		background: var(--surface-sunken);
@@ -395,6 +397,21 @@
 		padding: 0.5rem 0.65rem;
 		outline: 0;
 		font-size: inherit;
+	}
+
+	/* Words still being heard follow the text, which then gives up the empty room at its end. */
+	.markdown-editor:has(:global(.heard)) :global(.md-editable) {
+		min-height: 0;
+		padding-bottom: 0;
+	}
+
+	.markdown-editor:has(:global(.heard)) {
+		min-height: 20rem;
+	}
+
+	/* The empty line a new paragraph would take the place of. */
+	.markdown-editor:has(:global(.heard)) :global(.md-editable > p:last-child:has(> br:only-child)) {
+		position: absolute;
 	}
 
 	/* A picture held over the text: the editor shows it will take it. */

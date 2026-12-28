@@ -4,7 +4,8 @@ import { hubClient, type DraftDoc } from '../src/lib/server/publishing/drafts-hu
 import { uploadKey } from '../src/lib/server/publishing/media';
 import { readMoov, videoFacts } from '../src/lib/server/video-post/file';
 import { figureMarkdown, newState, resume, statusOf, step, VideoProblem, type Description, type VideoPostState, type VideoTools } from '../src/lib/server/video-post/job';
-import { heardSegments, readDescription } from '../src/lib/server/video-post/tools';
+import { Followers } from '../src/lib/server/video-post/followers';
+import { captionSoFar, heardSegments, readDescription, videoTools } from '../src/lib/server/video-post/tools';
 import { paragraphs, plainMarkdown, sentences, settleWindow, withoutRepeat, type Segment } from '../src/lib/server/video-post/transcript';
 import { arrangePost, postLayout, type PostLayout } from '../src/lib/video-layout';
 import { clock, hasMoments, parseMoment, postVideos } from '../src/lib/video-post';
@@ -38,7 +39,7 @@ async function setup(body: string, options: { layout?: PostLayout; duration?: nu
 		frame: async at => { count('frame'); frames.push(Math.round(at)); return { data: new Uint8Array([Math.round(at)]), type: 'image/webp' }; },
 		keep: async () => picture(count('keep')),
 		kept: async () => ({ data: new Uint8Array([1]), type: 'image/webp' }),
-		describe: async (shown, _said, before): Promise<Description> => { count('describe'); previous.push(before?.caption); return { same: !!options.same?.includes(shown.data[0]), alt: `Alt at ${shown.data[0]}`, caption: `Caption at ${shown.data[0]}` }; },
+		describe: async (shown, _said, before, writing): Promise<Description> => { count('describe'); writing?.(`Caption`); previous.push(before?.caption); return { same: !!options.same?.includes(shown.data[0]), alt: `Alt at ${shown.data[0]}`, caption: `Caption at ${shown.data[0]}` }; },
 		read: async () => { count('read'); return client.document(ID); },
 		merge: async changes => { const merged = await client.merge(ID, changes); count('merge'); return merged; }
 	};
@@ -308,9 +309,29 @@ describe('the pieces it is made of', () => {
 	});
 
 	test('an answer without a description is an error', () => {
-		expect(readDescription('```json\n{"same": false, "alt": "A page", "caption": ""}\n```')).toEqual({ same: false, alt: 'A page', caption: '' });
+		expect(readDescription('same: no\ncaption:\nalt: A page')).toEqual({ same: false, alt: 'A page', caption: '' });
 		expect(() => readDescription('I can’t see it')).toThrow();
 		expect(() => readDescription(undefined)).toThrow();
+	});
+
+	test('a caption is told as it is written, and none for a picture like the last', async () => {
+		expect(captionSoFar('same: no\ncap')).toBe('');
+		expect(captionSoFar('same: no\ncaption: A page of')).toBe('A page of');
+		expect(captionSoFar('same: yes\ncaption: A page of')).toBe('');
+		const pieces = ['same: no\ncap', 'tion: A page', ' of links\nalt: Links', ' on a page'];
+		const stream = new ReadableStream<Uint8Array>({ start(controller) { for (const content of pieces) controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`)); controller.enqueue(new TextEncoder().encode('data: [DONE]\n\n')); controller.close(); } });
+		const told: string[] = [];
+		const tools = videoTools({ publishing: { me: 'https://caseyagollan.com/', mediaBaseUrl: 'https://files.caseyagollan.com/' }, ai: { run: async () => stream }, hub: { url: 'https://drafts.example/', token: async () => '' }, draft: 'd', video: VIDEO } as never);
+		expect(await tools.describe({ data: new Uint8Array([1]), type: 'image/webp' } as never, 'Links', undefined, (caption) => told.push(caption))).toEqual({ same: false, caption: 'A page of links', alt: 'Links on a page' });
+		expect(told).toEqual(['A page', 'A page of links']);
+	});
+
+	test('a page that follows a job is sent each piece of news until it is over', async () => {
+		const followers = new Followers(), stream = followers.join({ status: null });
+		followers.tell({ caption: { at: 3, text: 'A page', by: 'A model' } });
+		followers.close();
+		followers.tell({ status: null });
+		expect((await new Response(stream).text()).trim().split('\n').map((line) => JSON.parse(line))).toEqual([{ status: null }, { caption: { at: 3, text: 'A page', by: 'A model' } }]);
 	});
 
 	test('moments are clocks and media fragments', () => {

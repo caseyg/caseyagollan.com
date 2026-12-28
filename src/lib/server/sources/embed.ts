@@ -217,6 +217,26 @@ export async function gathered(stream: ReadableStream<Uint8Array>): Promise<unkn
 	return { answer: typeof whole === 'string' ? whole : answer, usage, metrics };
 }
 
+/** The words of an answer that comes as a stream of events, each piece as it arrives. */
+export async function* streamed(stream: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+	const reader = stream.getReader(), decoder = new TextDecoder();
+	const words = (line: string) => {
+		const event = line.startsWith('data:') ? line.slice(5).trim() : '';
+		if (!event || event === '[DONE]') return '';
+		try { return pieceIn(JSON.parse(event)) ?? ''; } catch { return ''; }
+	};
+	let rest = '';
+	try {
+		for (;;) {
+			const { done, value } = await reader.read();
+			const lines = (rest + (done ? decoder.decode() : decoder.decode(value, { stream: true }))).split(/\r?\n/);
+			rest = done ? '' : lines.pop()!;
+			for (const line of lines) { const piece = words(line); if (piece) yield piece; }
+			if (done) return;
+		}
+	} finally { reader.releaseLock(); }
+}
+
 /** One call to the vision model about one picture; answers what it said and the tokens it counted. */
 async function ask(env: EmbedEnv, input: Record<string, unknown>): Promise<{ said: string; input: number; output: number }> {
 	const sent = await env.AI!.run(env.SOURCES_READ_MODEL || READ_MODEL, { ...input, stream: false } as never);

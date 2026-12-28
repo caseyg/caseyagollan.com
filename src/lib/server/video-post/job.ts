@@ -6,7 +6,7 @@
  */
 import { parseImageSize, type ImageSize } from '../../image-size';
 import { serializeFigure, type FigureAlign } from '../../markdown-figure';
-import { clock, momentAddress, opening, type AwaitedPictures, type VideoPostStatus } from '../../video-post';
+import { clock, momentAddress, opening, type AwaitedCaption, type AwaitedPictures, type VideoPostStatus } from '../../video-post';
 import { besideAlign, DIVIDER, type PostLayout } from '../../video-layout';
 import { addBlock, addBlockBefore, changesSince, dividerAfter, findLine, isGone, openDraft, removeBlock, videoPlace, type Doc, type Place } from './draft';
 import { paragraphs, plainMarkdown, settleWindow, WINDOW, withoutRepeat, type Segment } from './transcript';
@@ -25,7 +25,8 @@ export interface VideoTools {
 	keep(picture: Picture): Promise<string>;
 	/** A picture stored before. */
 	kept(address: string): Promise<Picture>;
-	describe(picture: Picture, said: string, previous?: { picture: Picture; caption: string }): Promise<Description>;
+	/** Tells `writing` the caption so far, as the model writes it. */
+	describe(picture: Picture, said: string, previous?: { picture: Picture; caption: string }, writing?: (caption: string) => void): Promise<Description>;
 	/** The model that writes the captions, as an authorship mark names it. */
 	author: string;
 	/** The draft's document, or null once it is deleted. */
@@ -107,7 +108,10 @@ export function statusOf(state: VideoPostState): VideoPostStatus {
 	if (state.state === 'failed') return { video, state: 'failed', message: state.message ?? 'The video could not be read.' };
 	if (state.state !== 'running') return { video, state: state.state };
 	if (state.duration === undefined) return { video, state: 'starting' };
-	if (listening(state)) return { video, state: 'words', done: state.heard, of: state.duration, ...awaited(state) };
+	if (listening(state)) {
+		const heard = plainMarkdown(state.rest.map((one) => one.text).join(' '));
+		return { video, state: 'words', done: state.heard, of: state.duration, ...(heard ? { heard } : {}), ...awaited(state) };
+	}
 	return { video, state: 'pictures', done: state.moments.filter((one) => one.picture !== 'waiting').length, of: state.moments.length, ...awaited(state) };
 }
 
@@ -128,14 +132,15 @@ const reasonOf = (cause: unknown) => (cause instanceof Error ? cause.message.sli
 /**
  * Does the next piece of work. `save` is called before each write to the draft and at the end, so
  * a step cut short is done again from where it was. Failures are tried again a few times.
+ * `captioning` is told each caption as the model writes it.
  */
-export async function step(state: VideoPostState, tools: VideoTools, save: () => Promise<void>): Promise<Next> {
+export async function step(state: VideoPostState, tools: VideoTools, save: () => Promise<void>, captioning?: (caption: AwaitedCaption) => void): Promise<Next> {
 	if (!running(state)) return 'over';
 	let next: Next = 'on';
 	try {
 		if (state.duration === undefined) await begin(state, tools);
 		else if (listening(state)) await listen(state, tools, save);
-		else if (state.moments.some((one) => one.picture === 'waiting')) next = await illustrate(state, tools, save);
+		else if (state.moments.some((one) => one.picture === 'waiting')) next = await illustrate(state, tools, save, captioning);
 		else finish(state);
 		state.tries = 0;
 	} catch (cause) {
@@ -247,7 +252,7 @@ function placeBefore(state: VideoPostState, index: number): Place | undefined {
 	return state.head;
 }
 
-async function illustrate(state: VideoPostState, tools: VideoTools, save: () => Promise<void>): Promise<Next> {
+async function illustrate(state: VideoPostState, tools: VideoTools, save: () => Promise<void>, captioning?: (caption: AwaitedCaption) => void): Promise<Next> {
 	const waiting = state.moments.filter((one) => one.picture === 'waiting').slice(0, AT_ONCE);
 	// Taken together, since each one reads the whole video; described in order, since each is compared with the one before.
 	const frames = await Promise.allSettled(waiting.map((one) => tools.frame(one.at)));
@@ -257,7 +262,7 @@ async function illustrate(state: VideoPostState, tools: VideoTools, save: () => 
 		try {
 			const frame = frames[index];
 			if (frame.status === 'rejected') throw frame.reason;
-			await addPicture(state, tools, save, moment, frame.value);
+			await addPicture(state, tools, save, moment, frame.value, captioning);
 		} catch (cause) {
 			next = 'wait';
 			if (++moment.tries >= TRIES) moment.picture = 'failed';
@@ -268,9 +273,9 @@ async function illustrate(state: VideoPostState, tools: VideoTools, save: () => 
 	return next;
 }
 
-async function addPicture(state: VideoPostState, tools: VideoTools, save: () => Promise<void>, moment: Moment, picture: Picture) {
+async function addPicture(state: VideoPostState, tools: VideoTools, save: () => Promise<void>, moment: Moment, picture: Picture, captioning?: (caption: AwaitedCaption) => void) {
 	const previous = state.last && { picture: await tools.kept(state.last.address), caption: state.last.caption };
-	const description = await tools.describe(picture, moment.said, previous);
+	const description = await tools.describe(picture, moment.said, previous, (text) => captioning?.({ at: moment.at, text, by: tools.author }));
 	if (previous && description.same) {
 		if (await joinBefore(state, tools, save, moment)) moment.picture = 'left out';
 		return;

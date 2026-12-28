@@ -31,7 +31,7 @@
 	import { SHARED_COPY_FIELD, copiesFromFields, copyField, copyNetworks, copyTextFromHtml } from '$lib/social-copies';
 	import PostOptions from '$lib/components/composer/PostOptions.svelte';
 	import VideoPosts from '$lib/components/composer/VideoPosts.svelte';
-	import { isRunning, postVideos, type VideoPostStatus } from '$lib/video-post';
+	import { isRunning, postVideos, type VideoPostStatus, type AwaitedCaption } from '$lib/video-post';
 	import type { Awaiting } from '$lib/components/editor/awaited-pictures';
 	import PictureCropper from '$lib/components/editor/PictureCropper.svelte';
 	import { canCrop } from '$lib/picture-crop';
@@ -132,6 +132,8 @@
 		if (!isRunning(videoStatus) || !videoStatus || !('pictures' in videoStatus) || !videoStatus.pictures) return undefined;
 		return { video: videoStatus.video, ...videoStatus.pictures, writing: videoStatus.state === 'words' };
 	});
+	let videoCaption = $state.raw<AwaitedCaption>();
+	const streaming = $derived(awaiting ? { caption: videoCaption, heard: videoStatus?.state === 'words' ? videoStatus.heard : undefined } : undefined);
 	let cropper = $state<PictureCropper>();
 	let sourceField = $state<{ insertFiles: (files: File[]) => unknown; replace: (text: string, move: (offset: number) => number) => void }>();
 	// Save draft, done without leaving the page.
@@ -606,7 +608,7 @@
 			{#if draft}<ComposerHistory source={{ draft: draft.id }} bind:open={showHistory} bind:viewing={viewingOld} onrestore={restoreVersion} timeZone={data.timeZone} />{/if}
 			{#if hasContent}
 				{#if rich && Editor}
-					<div class="rich" hidden={viewingOld}><Editor bind:this={richEditor} bind:value={content} bind:attribution label="Content" bare upload={inText && hasPhotos ? send : undefined} attach={kind === 'photo' && hasPhotos ? files => void upload(files, 'photo') : undefined} bind:uploading={placing} {awaiting} onerror={message => { uploadError = message; }} bind:mainImage={() => (kind === 'article' ? featured : undefined), src => { featured = src ?? ''; }} /></div>
+					<div class="rich" hidden={viewingOld}><Editor bind:this={richEditor} bind:value={content} bind:attribution label="Content" bare upload={inText && hasPhotos ? send : undefined} attach={kind === 'photo' && hasPhotos ? files => void upload(files, 'photo') : undefined} bind:uploading={placing} {awaiting} {streaming} onerror={message => { uploadError = message; }} bind:mainImage={() => (kind === 'article' ? featured : undefined), src => { featured = src ?? ''; }} /></div>
 				{/if}
 				<div hidden={rich || viewingOld}>
 					<MarkdownSource bind:this={sourceField} links={format === 'markdown'} bind:value={content} label="Content" placeholder={PLACEHOLDERS[kind]} rows={kind === 'article' ? 12 : 4} mono={format !== 'text'} long={kind === 'article'} upload={inText && hasPhotos ? send : undefined} attach={kind === 'photo' && hasPhotos ? files => void upload(files, 'photo') : undefined} bind:uploading={placing} onerror={message => { uploadError = message; }} />
@@ -641,7 +643,7 @@
 					{/each}
 				</ul>
 			{/if}
-			{#if data.signedIn && filmed.length}<VideoPosts videos={filmed} markdown={content} draft={isHubDraft(draft?.id) ? draft?.id : undefined} csrf={data.csrf} ready={openLive} onstatus={status => { videoStatus = status; }} onarrange={rewrite} disabled={submitting || saving === 'saving' || uploading + placing > 0} />{/if}
+			{#if data.signedIn && filmed.length}<VideoPosts videos={filmed} markdown={content} draft={isHubDraft(draft?.id) ? draft?.id : undefined} csrf={data.csrf} ready={openLive} onstatus={status => { videoStatus = status; }} oncaption={caption => { videoCaption = caption; }} onarrange={rewrite} disabled={submitting || saving === 'saving' || uploading + placing > 0} />{/if}
 			{#if photos.length}<PictureCropper bind:this={cropper} upload={send} />{/if}
 			{#if uploading}<p class="hint" aria-live="polite">Uploading…</p>{/if}
 			{#if uploadError}<Notice tone="error">{uploadError}</Notice>{/if}

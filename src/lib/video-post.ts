@@ -27,11 +27,14 @@ const OPENING = 80;
 /** How a paragraph begins, which is how the editor finds it. */
 export const opening = (text: string) => text.replace(/\s+/g, ' ').trim().slice(0, OPENING);
 
+/** A caption a model is writing: its words so far, for the picture of a moment. */
+export interface AwaitedCaption { at: number; text: string; /** The model, as an authorship mark names it. */ by: string }
+
 /** How far the job has got, as the composer is told. */
 export type VideoPostStatus = { video: string } & (
 	| { state: 'starting' }
 	/** Writing down what is said, in seconds of the video. */
-	| { state: 'words'; done: number; of: number; pictures?: AwaitedPictures }
+	| { state: 'words'; done: number; of: number; /** Heard, but not a whole paragraph yet. */ heard?: string; pictures?: AwaitedPictures }
 	/** Adding captioned pictures, by count. */
 	| { state: 'pictures'; done: number; of: number; pictures?: AwaitedPictures }
 	| { state: 'done' }
@@ -39,6 +42,9 @@ export type VideoPostStatus = { video: string } & (
 	/** Stopped by itself; asking again carries on from where it was. */
 	| { state: 'failed'; message: string }
 );
+
+/** What a page that watches a job is sent, a line of JSON each: how far it is, or a caption as it is being written. */
+export type VideoPostNews = { status: VideoPostStatus | null } | { caption: AwaitedCaption };
 
 export const isRunning = (status: VideoPostStatus | undefined) => !!status && ['starting', 'words', 'pictures'].includes(status.state);
 
