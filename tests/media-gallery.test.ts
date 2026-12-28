@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { galleryPlan, mediaHref, tilesPath } from '../src/lib/media-gallery';
+import { galleryPlan, galleryView, mediaHref, tilesPath, withView } from '../src/lib/media-gallery';
 import type { Post } from '../src/lib/posts-types';
 import { mediaGalleries } from '../src/lib/server/media-gallery';
 import type { SocialSnapshot } from '../src/lib/social-snapshots';
@@ -46,6 +46,33 @@ test('videos are those attached, in the words, saved with a liked post, and YouT
 	]);
 });
 
+test('videos with a timelens keep its name, and are the ones that can be shown by it', () => {
+	const posts = [
+		post({ type: 'video', video: [{ url: 'https://f.test/v.mp4', timeline: 'aa' }] }),
+		post({ type: 'article', content: '![Film](https://f.test/w.mov)', imageSizes: { 'https://f.test/w.mov': { timeline: 'bb' } } }),
+		post({ type: 'like', socialSnapshots: [snapshot({ video: { src: 'https://f.test/s.mp4', alt: '', timeline: 'cc' } }), snapshot({ video: { poster: 'https://f.test/p.jpg', alt: '' } })] })
+	];
+	const { videos } = mediaGalleries(posts);
+	expect(videos.map(({ timeline }) => timeline)).toEqual(['aa', 'bb', 'cc', undefined]);
+	expect(galleryPlan(videos).strips.map(({ timeline }) => timeline)).toEqual(['aa', 'bb', 'cc']);
+});
+
+test('a player on another site is shown by its timelens once it has one', () => {
+	const imageSizes = { 'https://www.youtube.com/embed/LSHZ_b05W7o': { timeline: 'yy' }, 'https://player.vimeo.com/video/123': { timeline: 'vv' } };
+	const { videos } = mediaGalleries([post({ content: 'https://youtu.be/LSHZ_b05W7o\n\nhttps://vimeo.com/123\n\nhttps://vimeo.com/456', imageSizes })]);
+	expect(videos.map(({ src, timeline, by }) => [src, timeline, by])).toEqual([
+		['https://i.ytimg.com/vi/LSHZ_b05W7o/hqdefault.jpg', 'yy', 'YouTube'],
+		['/timelens/vv.jpg', 'vv', 'Vimeo']
+	]);
+});
+
+test('the view of a wall is kept in its address, beside whatever else is there', () => {
+	expect(withView('/posts/videos', 'timelens')).toBe('/posts/videos?view=timelens');
+	expect(withView('/posts/filter?types=videos&years=2024,2025', 'timelens')).toBe('/posts/filter?types=videos&years=2024,2025&view=timelens');
+	expect(withView('/posts/videos?by=casey&view=timelens', 'thumbnails')).toBe('/posts/videos?by=casey');
+	expect([galleryView(new URLSearchParams('view=timelens')), galleryView(new URLSearchParams('view=odd'))]).toEqual(['timelens', 'thumbnails']);
+});
+
 test('each page of a gallery has one address', () => {
 	expect(mediaHref('images')).toBe('/posts/images');
 	expect(mediaHref('videos', true, 3)).toBe('/posts/videos?by=casey&page=3');
@@ -55,9 +82,10 @@ test('a gallery is planned from its shapes and the first tile of each month', ()
 	const item = (date: string, width?: number, height?: number) => ({ src: 'https://f.test/a.jpg', href: '/', date, width, height });
 	expect(galleryPlan([item('2026-02-03', 400, 300), item('2026-02-01'), item('2025-12-31', 100, 1000)])).toEqual({
 		shapes: [0.75, 1, 10],
-		months: [['2026-02', 0], ['2025-12', 2]]
+		months: [['2026-02', 0], ['2025-12', 2]],
+		strips: []
 	});
-	expect(galleryPlan([])).toEqual({ shapes: [], months: [] });
+	expect(galleryPlan([])).toEqual({ shapes: [], months: [], strips: [] });
 	expect(tilesPath('images', true, 2)).toBe('/posts/images/page.json?by=casey&page=2');
 	expect(tilesPath('videos', false, 5)).toBe('/posts/videos/page.json?page=5');
 });

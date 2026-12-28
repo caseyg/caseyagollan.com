@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { test, expect } from 'bun:test';
 import { rollupIndexPosts, type Post } from '../src/lib/posts-types';
-import { entryFacets, entryOwn, entryTypes, facetLabels, facetMenu, facetsHref, matchesFacets, parseFacets, type FacetEntry } from '../src/lib/posts-filter';
+import { entryFacets, entryOwn, entryTypes, facetLabels, facetMenu, facetsHref, matchesFacets, parseFacets, type FacetEntry, wallOf, wallTilesPath, type PostType } from '../src/lib/posts-filter';
 
 const target = 'https://bsky.app/profile/did:plc:author/post/123';
 const like: Post = { type: 'like', date: '2025-07-11T00:49:35-04:00', slug: '123', content: '', filePath: 'likes/123.md', properties: { 'like-of': [target] } };
@@ -80,10 +80,12 @@ test('series get a group of their own ahead of the other tags', () => {
 	expect(tagGroups.some(([value]) => value === 'tag:gone')).toBe(false);
 });
 
-test('the page behind /posts/filter draws the wall of photos it is given for photos alone', () => {
+test('the page behind /posts/filter draws the wall it is given for photos or videos alone', () => {
 	const page = readFileSync('src/routes/posts/+page.svelte', 'utf8');
-	expect(page).toContain('<MediaWall {...data.photos}');
-	expect(page).toContain("width={data.photos ? 'full' : 'reading'}");
+	expect(page).toContain('<MediaGallery current={type}');
+	expect(page).toContain("width={data.wall ? 'full' : 'reading'}");
+	expect([['photo'], ['video'], ['note'], ['photo', 'video'], []].map((types) => wallOf({ types: types as PostType[] }))).toEqual(['photo', 'video', undefined, undefined, undefined]);
+	expect(wallTilesPath('video', { years: ['2024'] }, 2)).toBe('/posts/filter/videos.json?types=videos&years=2024&page=2');
 });
 
 test('"by Casey" keeps what Casey wrote and drops likes and plain reposts', () => {

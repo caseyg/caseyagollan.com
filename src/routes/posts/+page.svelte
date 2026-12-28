@@ -2,15 +2,16 @@
 	import { tick } from 'svelte';
 	import type { PageData, Snapshot } from './$types';
 	import Nav from '$lib/components/Nav.svelte';
-	import { DraftHillLive, FeedMenu, FeedScope, MediaBar, MediaWall, PostsBrowse, PostsLayout, PostStream } from '$lib/components/posts';
+	import { DraftHillLive, FeedMenu, FeedScope, MediaGallery, PostsBrowse, PostsLayout, PostStream } from '$lib/components/posts';
 	import { PageHeader, Pagination, type ListPlace } from '$lib/components/ui';
 	import { postsCrumb } from '$lib/components/posts/trail';
-	import { facetsHref, PAGE_SIZE, photoTilesPath } from '$lib/posts-filter';
+	import { facetsHref, PAGE_SIZE, wallTilesPath } from '$lib/posts-filter';
 	import { tileLoader } from '$lib/gallery-tiles';
-	import type { PhotoWall } from '$lib/server/photo-wall';
+	import type { GalleryView, WallType } from '$lib/media-gallery';
+	import type { PostWall } from '$lib/server/post-wall';
 
-	// /posts/filter draws this page too, and adds `photos` when only photos are chosen.
-	let { data }: { data: PageData & { photos?: PhotoWall; tagHome?: string } } = $props();
+	// /posts/filter draws this page too, and adds `wall` when only photos or only videos are chosen.
+	let { data }: { data: PageData & { wall?: PostWall & { type: WallType; view: GalleryView }; tagHome?: string } } = $props();
 
 	// Coming back from a post, or reloading, finds the same post in the same place.
 	let stream = $state<PostStream>();
@@ -46,7 +47,7 @@
 
 {#snippet pages()}<Pagination label="Posts pagination" page={data.page} totalPages={data.totalPages} href={pageHref} />{/snippet}
 
-<PostsLayout width={data.photos ? 'full' : 'reading'}>
+<PostsLayout width={data.wall ? 'full' : 'reading'}>
 	<PageHeader
 		trail={[{ ...postsCrumb(filtered ? undefined : 'all', badge), current: true }]}
 		title={filtered ? shownLabel : 'Posts'}
@@ -57,15 +58,15 @@
 	<!-- The feed's own bar: the drafts on their hill, and beside their heading whose posts the feed shows. -->
 	<div class="feed-head">
 		{#if top}<div class="hill"><DraftHillLive collapsible /></div>{/if}
-		{#if !data.photos}<div class="scope"><FeedScope facets={data.facets} href={data.tagHome ? (own) => (own ? (data.facets.own ? tagTop! : facetsHref({ ...data.facets, own: true })) : data.tagHome!) : undefined} /></div>{/if}
+		{#if !data.wall}<div class="scope"><FeedScope facets={data.facets} href={data.tagHome ? (own) => (own ? (data.facets.own ? tagTop! : facetsHref({ ...data.facets, own: true })) : data.tagHome!) : undefined} /></div>{/if}
 	</div>
 	{#if data.totalPosts === 0}
 		<p class="empty">No posts match these filters.</p>
 	{/if}
-	{#if data.photos}<MediaBar current="photo" />{/if}
-	{#if data.photos}
+	{#if data.wall}
+		{@const { type, view, ...wall } = data.wall}
 		{#key facetsHref(data.facets, data.page)}
-			<MediaWall {...data.photos} page={data.page} load={tileLoader((page) => photoTilesPath(data.facets, page))} label={shownLabel} />
+			<MediaGallery current={type} {view} {...wall} page={data.page} load={tileLoader((page) => wallTilesPath(type, data.facets, page))} label={shownLabel} />
 		{/key}
 	{:else}
 		{#key facetsHref(data.facets, data.page)}

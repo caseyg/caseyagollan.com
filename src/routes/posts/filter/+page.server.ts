@@ -1,11 +1,11 @@
 import { error, redirect } from '@sveltejs/kit';
-import type { GalleryItem } from '$lib/media-gallery';
+import { galleryView, withView, type GalleryItem } from '$lib/media-gallery';
 import type { Post } from '$lib/posts';
-import { facetLabels, facetMenu, facetsHref, matchesFacets, parseFacets } from '$lib/posts-filter';
+import { facetLabels, facetMenu, facetsHref, matchesFacets, parseFacets, wallOf } from '$lib/posts-filter';
 import { feedSource, readEntries } from '$lib/server/feed-source';
 import { indexFacetEntries, type FeedIndex } from '$lib/server/posts-feed';
 import { pageSize } from '$lib/server/list-pages';
-import { isPhotoWall, photosShown, photoWall } from '$lib/server/photo-wall';
+import { postWall, wallShown } from '$lib/server/post-wall';
 import { pageNumber, postsByDayArray } from '$lib/server/posts-page';
 import type { PageServerLoad } from './$types';
 import { TAG_TREE } from '$lib/data/tag-tree';
@@ -29,7 +29,9 @@ export const load: PageServerLoad = async ({ url, platform }) => {
 	const pageParam = url.searchParams.get('page') ?? '1';
 
 	// Each view has one URL: nothing chosen is the static feed, a lone year or tag is its own page.
-	const canonical = facetsHref(facets, /^[1-9]\d*$/.test(pageParam) ? Number(pageParam) : 1);
+	const type = wallOf(facets);
+	const view = type === 'video' ? galleryView(url.searchParams) : 'thumbnails';
+	const canonical = withView(facetsHref(facets, /^[1-9]\d*$/.test(pageParam) ? Number(pageParam) : 1), view);
 	const target = new URL(canonical, url);
 	if (target.pathname !== url.pathname || target.searchParams.toString() !== url.searchParams.toString()) {
 		redirect(307, canonical);
@@ -40,17 +42,16 @@ export const load: PageServerLoad = async ({ url, platform }) => {
 	entries.forEach((entry, i) => {
 		if (matchesFacets(entry, facets)) matches.push(i);
 	});
-	// Photos alone show as the same gallery as /type/photos.
-	const photosOnly = isPhotoWall(facets);
 	const size = pageSize(facets);
 	const totalPages = Math.max(1, Math.ceil(matches.length / size));
 	const page = pageNumber(pageParam, totalPages);
 	const onPage = matches.slice((page - 1) * size, page * size);
 
 	let posts: Post[] = [];
-	let photos: GalleryItem[] = [];
+	// Photos or videos alone show as the same wall as /type/photos and /type/videos.
+	let tiles: GalleryItem[] = [];
 	try {
-		if (photosOnly) photos = await photosShown(platform, url.origin, facets);
+		if (type) tiles = await wallShown(platform, url.origin, type, facets);
 		else posts = await readEntries(source, index.chunkSize, onPage);
 	} catch (cause) {
 		console.error('Could not read feed data', cause);
@@ -64,8 +65,8 @@ export const load: PageServerLoad = async ({ url, platform }) => {
 	return {
 		tagHome,
 		postsByDay: postsByDayArray(posts),
-		photos: photosOnly ? photoWall(photos, page) : undefined,
-		totalPosts: photosOnly ? photos.length : matches.length,
+		wall: type && { type, view, ...postWall(tiles, page) },
+		totalPosts: type ? tiles.length : matches.length,
 		page,
 		totalPages,
 		// Rendered on request, so its menu is built here rather than in the browser.

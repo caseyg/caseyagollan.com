@@ -6,6 +6,7 @@ import { isVideoAddress } from '../markdown-figure';
 import { altInText, featuredMedia } from '../post-lead';
 import { authored } from '../post-stats';
 import { getPostPermalink, type Post } from '../posts-types';
+import { timelensFile } from '../timelens';
 import type { SocialSnapshot } from '../social-snapshots';
 import { renderContent } from '../utils/renderContent';
 import { contentMedia } from './build-posts';
@@ -40,20 +41,25 @@ export function mediaGalleries(posts: Post[]): Record<MediaKind, GalleryItem[]> 
 		const own = authored(post) || undefined;
 		const size = (url: string) => {
 			const known = post.imageSizes?.[url];
-			return known && { width: known.width, height: known.height };
+			return known && { width: known.width, height: known.height, timeline: known.timeline };
 		};
-		for (const { url, alt, width, height } of post.video ?? []) add('videos', { video: url, alt, width, height, ...place, own });
+		for (const { url, alt, width, height, timeline } of post.video ?? []) add('videos', { video: url, alt, width, height, timeline, ...place, own });
 		const words = contentMedia(post.content).map((url) => ({ url, alt: altInText(post.content, url), ...size(url) }));
 		for (const { url, alt, width, height } of [...featuredMedia(post), ...(post.photo ?? []), ...words]) {
 			if (isAudioAddress(url)) continue;
 			const sized = { alt, width: width ?? size(url)?.width, height: height ?? size(url)?.height, ...place, own };
-			if (isVideoAddress(url)) add('videos', { video: url, ...sized });
+			if (isVideoAddress(url)) add('videos', { video: url, timeline: size(url)?.timeline, ...sized });
 			else add('images', { src: url, ...sized });
 		}
 		for (const film of players(post)) {
 			const kept = (COPIES as Record<string, VideoCopy>)[videoKey(film)];
 			if (kept) add('videos', { video: kept.src, alt: kept.title, ...size(playerAddress(film)), ...place, ...(isOwnVideo(kept) ? { own } : { by: kept.author }) });
-			else if (film.site === 'youtube') add('videos', { src: `https://i.ytimg.com/vi/${film.id}/hqdefault.jpg`, video: true, alt: 'YouTube video', width: 480, height: 360, by: 'YouTube', ...place });
+			else {
+				// Vimeo's stills can't be had by a video's address, so its strip stands in for one.
+				const timeline = size(playerAddress(film))?.timeline;
+				if (film.site === 'youtube') add('videos', { src: `https://i.ytimg.com/vi/${film.id}/hqdefault.jpg`, video: true, alt: 'YouTube video', width: 480, height: 360, timeline, by: 'YouTube', ...place });
+				else if (timeline) add('videos', { src: timelensFile(timeline, '.jpg'), video: true, alt: 'Vimeo video', width: 480, height: 270, timeline, by: 'Vimeo', ...place });
+			}
 		}
 		for (const snapshot of post.socialSnapshots ?? []) addSnapshot(snapshot, place, add);
 	}
@@ -67,7 +73,7 @@ function addSnapshot(snapshot: SocialSnapshot, place: { href: string; date: stri
 		const by = snapshot.author.name || snapshot.author.handle;
 		for (const { src, alt, width, height } of snapshot.images) add('images', { src, alt, width, height, by, ...place });
 		const film = snapshot.video;
-		if (film) add('videos', { src: film.poster, video: film.src ?? true, alt: film.alt, width: film.width, height: film.height, by, ...place });
+		if (film) add('videos', { src: film.poster, video: film.src ?? true, alt: film.alt, width: film.width, height: film.height, timeline: film.timeline, by, ...place });
 	}
 	if (snapshot.quote) addSnapshot(snapshot.quote, place, add);
 }
