@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
+import { GALLERY_PAGE } from '../src/lib/media-gallery';
 import type { Post } from '../src/lib/posts-types';
-import { firstPage, listScope, PAGE_SIZE, PHOTO_PAGE_SIZE } from '../src/lib/server/list-pages';
+import { firstPage, listScope, PAGE_SIZE } from '../src/lib/server/list-pages';
 
 const post = (n: number, more: Partial<Post> = {}) => ({ slug: `p${n}`, type: 'note', date: `2026-01-01T00:${String(n % 60).padStart(2, '0')}:00Z`, content: 'Words', category: ['Mastodon'], ...more }) as Post;
 
@@ -20,7 +21,7 @@ test('a long list opens on the first page the filtered feed would cut', () => {
 test('photos alone get the gallery’s bigger page', () => {
 	const photos = Array.from({ length: 130 }, (_, n) => post(n, { type: 'photo' }));
 	const { posts, pages } = firstPage(photos, photos, { types: ['photo'] });
-	expect(posts).toHaveLength(PHOTO_PAGE_SIZE);
+	expect(posts).toHaveLength(GALLERY_PAGE);
 	expect(pages?.totalPages).toBe(3);
 });
 

@@ -1,10 +1,10 @@
 import { getAllPosts, getPostsByType, POST_TYPES, POST_TYPE_PLURALS } from '$lib/posts';
 import { getFeedEntries } from '$lib/server/posts-feed';
 import { firstPage } from '$lib/server/list-pages';
-import { photoEntries, photoWall } from '$lib/server/photo-wall';
+import { postWall, wallEntries } from '$lib/server/post-wall';
 import { postsByDayArray } from '$lib/server/posts-page';
 import { error } from '@sveltejs/kit';
-import { type Facets, TYPE_ICONS, type PostType } from '$lib/posts-filter';
+import { type Facets, TYPE_ICONS, wallOf, type PostType } from '$lib/posts-filter';
 import type { PageServerLoad } from './$types';
 import { typeFeeds, type ScopedFeeds } from '$lib/feeds';
 
@@ -28,9 +28,10 @@ export const load: PageServerLoad = async ({ params }) => {
 
 	const { posts: shown, pages } = firstPage(posts, await getFeedEntries(), { types: [singularType as PostType] });
 
-	// Photos are a wall of tiles, which needs only each post's first photo, date and address.
-	const wall = singularType === 'photo' ? photoEntries(await getFeedEntries()).map(({ at: _, ...item }) => item) : undefined;
-	const photos = wall && photoWall(wall);
+	// Photos and videos are a wall of tiles, which needs only each post's first one, date and address.
+	const wallType = wallOf({ types: [singularType as PostType] });
+	const tiles = wallType && wallEntries(await getFeedEntries(), wallType).map(({ at: _, ...item }) => item);
+	const wall = wallType && tiles && { type: wallType, ...postWall(tiles) };
 
 	return {
 		postsMenuSelection: { types: [singularType as PostType] } as Partial<Facets>,
@@ -38,9 +39,9 @@ export const load: PageServerLoad = async ({ params }) => {
 		typeIcon: TYPE_ICONS[singularType as keyof typeof TYPE_ICONS] || '📌',
 		typePlural: POST_TYPE_PLURALS[singularType],
 		feeds: { title: capitalize(POST_TYPE_PLURALS[singularType]), feeds: typeFeeds(POST_TYPE_PLURALS[singularType]) } satisfies ScopedFeeds,
-		postsByDay: photos ? [] : postsByDayArray(shown),
-		photos,
+		postsByDay: wall ? [] : postsByDayArray(shown),
+		wall,
 		pages,
-		totalPosts: wall?.length ?? posts.length
+		totalPosts: tiles?.length ?? posts.length
 	};
 };

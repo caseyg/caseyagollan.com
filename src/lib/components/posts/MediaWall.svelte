@@ -4,10 +4,10 @@
 	import { DateScrubber, VirtualMasonry } from '$lib/components/ui';
 	import type { Wall } from '$lib/masonry';
 	import { Scrubbing } from '$lib/scrubbing.svelte';
-	import { GALLERY_PAGE, type GalleryItem, type GalleryPlan } from '$lib/media-gallery';
+	import { GALLERY_PAGE, scrubs, type GalleryItem, type GalleryPlan } from '$lib/media-gallery';
 	import PhotoTile from './PhotoTile.svelte';
 
-	interface Props extends GalleryPlan {
+	interface Props extends Omit<GalleryPlan, 'strips'> {
 		/** The page of tiles that came with the wall, and which it is. */
 		items: GalleryItem[];
 		page?: number;
@@ -69,33 +69,22 @@
 	with a `DateScrubber` down the right edge. Only the tiles near the window exist, and what is in them is
 	fetched when the wall is scrolled to them.
 -->
-<div class:scrubbed={months.length > 1}>
-	<VirtualMasonry {shapes} {label} start={[from, from + items.length]} {onlayout} {ondraw}>
-		{#snippet item(i)}
-			{@const one = !scrubbing.rushing || (i >= kept[0] && i < kept[1]) ? find(i) : undefined}
-			{#if one}
-				<PhotoTile
-					fill
-					photo={{ url: one.src ?? '', alt: one.alt, width: one.width, height: one.height }}
-					video={one.video}
-					href={one.href}
-					dateKey={one.date}
-					count={one.count}
-					by={one.by}
-				/>
-			{/if}
-		{/snippet}
-	</VirtualMasonry>
-</div>
-{#if months.length > 1}
+<VirtualMasonry {shapes} {label} start={[from, from + items.length]} {onlayout} {ondraw}>
+	{#snippet item(i)}
+		{@const one = !scrubbing.rushing || (i >= kept[0] && i < kept[1]) ? find(i) : undefined}
+		{#if one}
+			<PhotoTile
+				fill
+				photo={{ url: one.src ?? '', alt: one.alt, width: one.width, height: one.height }}
+				video={one.video}
+				href={one.href}
+				dateKey={one.date}
+				count={one.count}
+				by={one.by}
+			/>
+		{/if}
+	{/snippet}
+</VirtualMasonry>
+{#if scrubs({ shapes, months })}
 	<DateScrubber months={months.map(([month]) => month)} place={scrubbing.place} onscrub={scrubbing.scrub} bind:held={scrubbing.held} />
 {/if}
-
-<style>
-	/* Room for the years, where they are always shown. */
-	@media (hover: hover) and (pointer: fine) and (min-width: 900px) {
-		.scrubbed {
-			padding-inline-end: var(--space-6);
-		}
-	}
-</style>

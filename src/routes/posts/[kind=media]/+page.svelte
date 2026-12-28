@@ -2,7 +2,7 @@
 	import { tick } from 'svelte';
 	import type { PageData, Snapshot } from './$types';
 	import Nav from '$lib/components/Nav.svelte';
-	import { MediaBar, MediaWall, PostsLayout } from '$lib/components/posts';
+	import { MediaGallery, PostsLayout } from '$lib/components/posts';
 	import { PageHeader, Pagination } from '$lib/components/ui';
 	import { lensCrumb, postsCrumb } from '$lib/components/posts/trail';
 	import { tileLoader } from '$lib/gallery-tiles';
@@ -39,9 +39,8 @@
 
 <PostsLayout width="full">
 	<PageHeader trail={[postsCrumb(data.kind), lensCrumb(data.kind, { count: data.total, countOf: data.kind })]} title={data.title} />
-	<MediaBar current={data.kind} own={data.own} />
 	{#key `${data.kind} ${data.own}`}
-		<MediaWall shapes={data.shapes} months={data.months} items={data.items} page={data.page} {load} label={title} />
+		<MediaGallery current={data.kind} own={data.own} view={data.view} shapes={data.shapes} months={data.months} strips={data.strips} items={data.items} page={data.page} {load} label={title} />
 	{/key}
 	<noscript>
 		<Pagination label="{data.title} pagination" page={data.page} totalPages={data.totalPages} href={(page) => mediaHref(data.kind, data.own, page)} />

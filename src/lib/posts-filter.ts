@@ -1,6 +1,7 @@
 // Client-safe helpers for the facets of the Posts menu: post type, tag and year.
 import type { MenuOption } from './components/ui/SelectMenu.svelte';
 import { lensOptions } from './lenses';
+import { wallName, type WallType } from './media-gallery';
 import { authored } from './post-stats';
 import { POST_TYPE_EMOJI, POST_TYPES, POST_TYPE_PLURALS, type Post } from './posts-types';
 
@@ -111,8 +112,14 @@ export function facetsHref(selection: Partial<Facets>, page = 1): string {
 	return `${FILTER_PATH}?${params.toString().replaceAll('%2C', ',')}`;
 }
 
-/** Where a page of a wall of photos' tiles is fetched. */
-export const photoTilesPath = (selection: Partial<Facets>, page: number): string => facetsHref(selection, page).replace(FILTER_PATH, `${FILTER_PATH}/photos.json`);
+/** Which wall of tiles a selection shows as: photos alone, or videos alone. */
+export function wallOf({ types }: Partial<Facets>): WallType | undefined {
+	const [type] = types ?? [];
+	return types?.length === 1 && (type === 'photo' || type === 'video') ? type : undefined;
+}
+
+/** Where a page of a wall's tiles is fetched. */
+export const wallTilesPath = (type: WallType, selection: Partial<Facets>, page: number): string => facetsHref({ ...selection, types: [type] }, page).replace(FILTER_PATH, `${FILTER_PATH}/${wallName(type)}.json`);
 
 /** Whether an entry is shown. `skip` leaves one facet out, to count what its other choices would add. */
 export function matchesFacets(entry: FacetEntry, facets: Facets, skip?: keyof Facets): boolean {

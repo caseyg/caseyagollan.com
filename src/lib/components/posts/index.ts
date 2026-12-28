@@ -50,6 +50,8 @@ export { default as ActivityTable } from './ActivityTable.svelte';
 export { default as PostStats } from './PostStats.svelte';
 export { default as PostStatsLive } from './PostStatsLive.svelte';
 export { default as MediaWall } from './MediaWall.svelte';
+export { default as MediaGallery } from './MediaGallery.svelte';
+export { default as TimelensStack } from './TimelensStack.svelte';
 export { default as YearScrubber } from './YearScrubber.svelte';
 export { default as YearStats } from './YearStats.svelte';
 export { default as PostIndex } from './PostIndex.svelte';
