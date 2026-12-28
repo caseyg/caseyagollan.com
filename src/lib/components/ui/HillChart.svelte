@@ -14,7 +14,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { bindDrag, dragThreshold } from '@ui-sdk/core';
-	import { MESS_H, MESS_LABELS, MESS_W, messPath, messPoint, messStage, nearestPlace, stackLevels } from '$lib/draft-hill';
+	import { MESS_H, MESS_LABELS, MESS_W, messPath, messPoint, messStage, nearestPlace, pileDots } from '$lib/draft-hill';
 
 	interface Props {
 		dots: HillChartDot[];
@@ -38,6 +38,8 @@
 
 	const uid = $props.id();
 	let plot: HTMLElement | undefined = $state();
+	/** The plot's width in pixels, a phone's until it is measured. */
+	let width = $state(0);
 	let dragging = $state<{ key: string; x: number } | null>(null);
 	/** The dot whose label a tap brought up, where there is no hover. */
 	let shown = $state<string | null>(null);
@@ -46,8 +48,8 @@
 
 	const placed = $derived.by(() => {
 		const xs = dots.map((dot) => (dragging?.key === dot.key ? dragging.x : dot.x));
-		const levels = stackLevels(xs);
-		return dots.map((dot, index) => ({ ...dot, x: xs[index], level: levels[index], at: messPoint(xs[index]) }));
+		const spots = pileDots(xs, width || 320);
+		return dots.map((dot, index) => ({ ...dot, x: xs[index], ...spots[index], at: messPoint(xs[index]) }));
 	});
 
 	// The scribble in its box, stretched to the plot (which keeps the box's shape), so a dot at its place sits on the line.
@@ -101,7 +103,7 @@
 	are; the plot keeps the scribble's shape at any width.
 -->
 <figure class="hill" class:compact class:editable data-labels={labels ?? (editable ? 'always' : 'hover')} aria-label={label}>
-	<div class="plot" bind:this={plot}>
+	<div class="plot" bind:this={plot} bind:clientWidth={width}>
 		<svg viewBox="0 0 {MESS_W} {MESS_H}" preserveAspectRatio="none" aria-hidden="true">
 			<path class="curve" d={path} />
 		</svg>
@@ -111,11 +113,13 @@
 					class="place"
 					class:end={dot.at.x > MESS_W * 0.55}
 					class:current={dot.current}
+					class:crowded={dot.crowded}
 					class:dragging={dragging?.key === dot.key}
 					class:shown={shown === dot.key}
 					style:--x="{(dot.at.x / MESS_W) * 100}%"
 					style:--y="{(dot.at.y / MESS_H) * 100}%"
 					style:--level={dot.level}
+					style:--column={dot.at.x > MESS_W * 0.55 ? -dot.column : dot.column}
 				>
 					{#if editable}
 						<a
@@ -189,8 +193,9 @@
 
 	.place {
 		position: absolute;
-		left: var(--x);
-		top: calc(var(--y) - var(--level) * (var(--dot) + 3px));
+		--pitch: calc(var(--dot) + 3px);
+		left: calc(var(--x) + var(--column) * var(--pitch));
+		top: calc(var(--y) - var(--level) * var(--pitch));
 		display: flex;
 		align-items: center;
 		width: 0;
@@ -223,6 +228,12 @@
 		inset: calc(var(--dot) * -0.9) auto auto calc(var(--dot) * -1.4);
 		width: calc(var(--dot) * 2.8);
 		height: calc(var(--dot) * 1.8);
+	}
+	/* In a pile with dots on every side, each keeps to its own square. */
+	.crowded .dot::after {
+		inset: calc(var(--pitch) / -2) auto auto calc(var(--pitch) / -2);
+		width: var(--pitch);
+		height: var(--pitch);
 	}
 	.editable .dot { cursor: grab; }
 	.dragging .dot, .current.dragging .dot { cursor: grabbing; scale: 1.5; }
@@ -262,15 +273,21 @@
 	.place.end .dot { margin-inline-start: 0; margin-inline-end: calc(var(--dot) / -2); }
 	.place.end .label { margin-inline: 0 var(--space-1); }
 
-	[data-labels='hover'] .label {
-		background: var(--surface-sunken);
+	[data-labels='hover'] .label,
+	.crowded:not(.current, .dragging) .label {
+		/* Solid, so dots and lines behind don't show through the words. */
+		background: linear-gradient(var(--surface-sunken), var(--surface-sunken)) var(--bg-primary);
 		color: var(--text-primary);
 		opacity: 0;
 		transition: opacity var(--duration) var(--ease-out);
 	}
 	[data-labels='hover'] .place:hover .label,
 	[data-labels='hover'] .place:focus-within .label,
-	[data-labels='hover'] .place.shown .label { opacity: 1; }
+	[data-labels='hover'] .place.shown .label,
+	.crowded:not(.current, .dragging):hover .label,
+	.crowded:not(.current, .dragging):focus-within .label { opacity: 1; }
+	/* A pile's labels would run over its other dots: they show for one dot at a time, and never take its neighbours' presses. */
+	.crowded .label { pointer-events: none; }
 
 	.sides {
 		display: grid;

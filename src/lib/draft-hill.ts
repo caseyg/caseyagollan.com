@@ -232,19 +232,48 @@ export function stepOrder(keys: string[], id: string, by: -1 | 1): string[] {
 	return next;
 }
 
+/** A dot's place in a pile: rows up from its spot on the line, columns along from it, and whether the pile it is in has more than one column. */
+export interface PileSpot {
+	level: number;
+	column: number;
+	crowded: boolean;
+}
+
 /**
- * How many earlier dots already sit where each dot is, so dots at one place stack upward
- * instead of covering each other. `near` is how close, in the hill's units, counts as one place.
+ * Where each dot is drawn when several share a place, on a plot this many pixels wide. They stack
+ * upward instead of covering each other, only as far as the room over that place (`headroom` is
+ * what the chart keeps above the plot); after that the stack goes on in columns beside it, toward
+ * the middle, so any number of dots stays inside the chart. `near` is how close, in the hill's
+ * units, counts as one place; `pitch` is the pixels from one dot to the next, `dot` a dot's size.
  */
-export function stackLevels(xs: number[], near = 4): number[] {
-	const levels: number[] = [];
-	xs.forEach((x, index) => {
-		const taken = new Set(xs.slice(0, index).flatMap((other, at) => (Math.abs(other - x) < near ? [levels[at]] : [])));
-		let level = 0;
-		while (taken.has(level)) level++;
-		levels.push(level);
+export function pileDots(xs: number[], width: number, { near = 4, pitch = 17, dot = 14, headroom = 28 } = {}): PileSpot[] {
+	const scale = width / MESS_W;
+	const taken: { x: number; y: number }[] = [];
+	const spots: PileSpot[] = [];
+	xs.forEach((place, index) => {
+		const at = messPoint(place);
+		const rows = Math.max(1, 1 + Math.floor((at.y * scale + headroom - dot / 2) / pitch));
+		const toward = at.x > MESS_W * 0.55 ? -1 : 1;
+		const columns = Math.max(1, Math.floor((toward > 0 ? MESS_W - at.x : at.x) * scale / pitch));
+		const stacked = new Set(xs.slice(0, index).flatMap((other, i) => (Math.abs(other - place) < near && spots[i].column === 0 ? [spots[i].level] : [])));
+		const point = (level: number, column: number) => ({ x: at.x * scale + toward * column * pitch, y: at.y * scale - level * pitch });
+		const free = (level: number, column: number) => {
+			if (column === 0 && stacked.has(level)) return false;
+			const { x, y } = point(level, column);
+			return taken.every((other) => Math.hypot(other.x - x, other.y - y) >= dot);
+		};
+		let spot = { level: 0, column: 0 };
+		search: for (let column = 0; column < columns; column++) {
+			for (let level = 0; level < rows; level++) {
+				if (!free(level, column)) continue;
+				spot = { level, column };
+				break search;
+			}
+		}
+		taken.push(point(spot.level, spot.column));
+		spots.push({ ...spot, crowded: false });
 	});
-	return levels;
+	return spots.map((spot, index) => ({ ...spot, crowded: spots.some((other, i) => other.column > 0 && (i === index || Math.abs(xs[i] - xs[index]) < near)) }));
 }
 
 /** Stand-in drafts for trying the owner's controls where sign-in is off (`?owner=demo`). */

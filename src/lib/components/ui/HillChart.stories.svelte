@@ -17,6 +17,11 @@
 		{ key: 'd', label: 'A draft with a very long title that has to be cut short somewhere', x: 50 },
 		{ key: 'e', label: 'Nearly out the door', x: 100 }
 	];
+	const pile: HillChartDot[] = [
+		...Array.from({ length: 24 }, (_, index) => ({ key: `new-${index}`, label: `Idea ${index + 1}, not placed yet`, x: 0, href: `#new-${index}` })),
+		...start,
+		...Array.from({ length: 9 }, (_, index) => ({ key: `out-${index}`, label: `Nearly sent ${index + 1}`, x: 100, href: `#out-${index}` }))
+	];
 	const lost: HillChartDot[] = [
 		{ key: 'a', label: 'Started', x: 4 },
 		{ key: 'b', label: 'Lost', x: 30 },
@@ -46,6 +51,11 @@
 
 <!-- Dots at one place stack upward; long labels are cut; labels past the middle read back toward it. -->
 <Story name="Stacked and long" args={{ dots: stacked, label: 'Drafts', editable: true }} />
+
+<!-- More dots at one place than fit above it: the stack goes on in columns toward the middle, inside the chart, with a label for one dot at a time. -->
+<Story name="A pile at each end" args={{ dots: pile, label: 'Drafts in progress' }} />
+<Story name="A pile at each end, editable" args={{ dots: pile, label: 'Drafts', editable: true }} />
+<Story name="A pile, phone" args={{ dots: pile, label: 'Drafts in progress' }} globals={{ viewport: { value: 'mobile1' } }} />
 
 <!-- Less height, for a panel. -->
 <Story name="Compact" args={{ dots: start, label: 'Drafts', editable: true, compact: true }} />

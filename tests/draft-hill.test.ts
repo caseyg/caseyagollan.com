@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { applyHillAction, clampX, MESS_H, MESS_W, mergeDrafts, messPoint, messStage, messTrack, nearestPlace, parseHillAction, parseItems, publicDots, stackLevels, stepOrder, type HillItem } from '../src/lib/draft-hill';
+import { applyHillAction, clampX, MESS_H, MESS_W, mergeDrafts, messPoint, messStage, messTrack, nearestPlace, parseHillAction, parseItems, pileDots, publicDots, stepOrder, type HillItem } from '../src/lib/draft-hill';
 import { composerHillDraft, contentHillDraft, dropHillDraft, readHill, refreshHill } from '../src/lib/server/draft-hill';
 import { GET, POST } from '../src/routes/api/drafts/hill/+server';
 
@@ -83,7 +83,26 @@ describe('draft hill', () => {
 	});
 
 	test('dots at one place stack', () => {
-		expect(stackLevels([0, 0, 1, 50, 0])).toEqual([0, 1, 2, 0, 3]);
+		expect(pileDots([0, 0, 1, 50, 0], 768).map((spot) => spot.level)).toEqual([0, 1, 2, 0, 3]);
+	});
+
+	test('a pile too tall for the chart goes on in columns, inside it and with no dot on another', () => {
+		for (const width of [240, 320, 768]) {
+			for (const place of [0, 40, 100]) {
+				const xs = Array(24).fill(place);
+				const at = messPoint(place);
+				const drawn = pileDots(xs, width).map(({ level, column, crowded }) => {
+					expect(crowded).toBe(true);
+					return { x: (at.x / MESS_W) * width + (at.x > MESS_W * 0.55 ? -1 : 1) * column * 17, y: (at.y / MESS_W) * width - level * 17 };
+				});
+				for (const [i, { x, y }] of drawn.entries()) {
+					expect(y).toBeGreaterThanOrEqual(7 - 28);
+					expect(x).toBeGreaterThanOrEqual(0);
+					expect(x).toBeLessThanOrEqual(width);
+					for (const other of drawn.slice(0, i)) expect(Math.hypot(other.x - x, other.y - y)).toBeGreaterThanOrEqual(14);
+				}
+			}
+		}
 	});
 
 	test('visitors get places and titles only, and nothing of hidden drafts', () => {
