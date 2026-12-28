@@ -20,5 +20,5 @@ export const SizeKnown: Story = { args: { photo: { url: '/sisu.gif', alt: 'Sisu,
 export const VideoWithStill: Story = { args: { video: true, photo: { url: '/sisu.gif', alt: 'Sisu, moving', width: 1000, height: 563 } } };
 /** From a post Casey liked or shared: whose it is shows beside the date on hover. */
 export const SomeoneElses: Story = { args: { by: 'A person with quite a long display name' } };
-/** A video with a timelens: moving the cursor across the tile goes through the film. */
+/** A video with a timelens: moving the cursor or dragging a finger across the tile goes through the film. */
 export const VideoWithTimelens: Story = { args: { video: true, timeline: 'dfa2dd6bf3c2c7ff', photo: { url: '/sisu.gif', alt: 'Sisu, moving', width: 1000, height: 563 } } };
