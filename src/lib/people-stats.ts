@@ -106,7 +106,7 @@ export function peopleStats(data: StatsData, map: PeopleMap, now: Date = new Dat
 	type Tallied = { count: number; ago: number; months: number[]; marks: (StripMark | undefined)[] };
 	const tally = <K extends string>(keys: (entry: Entry) => K, list: Entry[] = entries) => tallyMonths(list, (entry) => [keys(entry)], first, span, say);
 	const order = (a: ActivityRow, b: ActivityRow) => b.count - a.count || a.ago - b.ago || a.label.localeCompare(b.label);
-	const memberRow = (member: string, row: Tallied): ActivityRow => ({ label: labels.get(member)?.label ?? member, href: labels.get(member)?.href ?? (isHandle(member) ? undefined : `https://${member}`), ...row });
+	const memberRow = (member: string, row: Tallied): ActivityRow => ({ id: member, label: labels.get(member)?.label ?? member, href: labels.get(member)?.href ?? (isHandle(member) ? undefined : `https://${member}`), ...row });
 
 	const byMember = tally((entry) => entry.member, tied);
 	const people = [...tally((entry) => entry.who)]

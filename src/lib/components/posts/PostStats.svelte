@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { BarChart, BarList, Heading, StatTable } from '$lib/components/ui';
-	import { EMPTY_PEOPLE, type PeopleMap } from '$lib/people';
+	import { EMPTY_PEOPLE, isHandle, type PeopleMap } from '$lib/people';
+	import { siteSearch } from '$lib/page-commands.svelte';
 	import { peopleStats } from '$lib/people-stats';
-	import { postStats, type StatsData, type WritingRow } from '$lib/post-stats';
+	import { postStats, type ActivityRow, type StatsData, type WritingRow } from '$lib/post-stats';
 	import ActivityTable from './ActivityTable.svelte';
 	import YearStats from './YearStats.svelte';
 
@@ -24,6 +25,12 @@
 	const PEOPLE = 12;
 	const WRITING = 10;
 	const stats = $derived(postStats(data, now));
+	/** A person opens the site's search on the posts by their accounts; a site with no account, on its name. */
+	function findPerson(row: ActivityRow) {
+		const members = (row.parts?.length ? row.parts : [row]).map((each) => each.id ?? each.label);
+		const handles = members.filter(isHandle);
+		siteSearch.ask = handles.length ? { query: '', filters: { Author: handles } } : { query: members[0] ?? row.label };
+	}
 	const persons = $derived(peopleStats(data, people, now).people);
 	const bars = (rows: WritingRow[]) => rows.slice(0, WRITING).map(({ label, href, icon, date, words }) => ({ label, href, icon, note: date, value: words }));
 	const figure = (value: number) => value.toLocaleString('en-US');
@@ -92,7 +99,7 @@
 			{#if persons.length}
 				<section aria-labelledby="stats-people">
 					<Heading id="stats-people">{#if peopleHref}<a class="more" href={peopleHref}>People</a>{:else}People{/if}</Heading>
-					<ActivityTable label="Person" rows={persons.slice(0, PEOPLE)} external />
+					<ActivityTable label="Person" rows={persons.slice(0, PEOPLE)} external onpick={findPerson} />
 				</section>
 			{/if}
 		</div>

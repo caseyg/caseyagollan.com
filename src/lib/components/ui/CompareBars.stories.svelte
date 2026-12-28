@@ -16,6 +16,7 @@
 
 <!-- Measures set against an earlier stretch: right of the line for more, left for less, by how many times. -->
 <Story name="Against last year" args={{ label: 'This year against last', nowLabel: '2026', thenLabel: '2025', rows }} />
+<Story name="Rows that go somewhere" args={{ label: 'This year against last', nowLabel: '2026', thenLabel: '2025', rows: rows.map((row) => ({ ...row, href: '#2026' })), onpick: (row: number) => console.log(row) }} />
 <Story name="Nothing before" args={{ label: 'This year against last', nowLabel: '2026', thenLabel: '2025', rows: rows.map((row) => ({ ...row, then: 0 })) }} />
 <Story asChild name="Phone width">
 	<div style="width:20rem"><CompareBars label="This year against last" nowLabel="2026" thenLabel="2025" {rows} /></div>

@@ -15,9 +15,17 @@
 		rows: Row[];
 		/** What is counted, said after each figure for assistive technology: "words". */
 		unit?: string;
+		/** Takes a plain press on a row that has an `href`, by its place, in place of following it. */
+		onpick?: (row: number) => void;
 	}
 
-	let { label, rows, unit = '' }: Props = $props();
+	let { label, rows, unit = '', onpick }: Props = $props();
+
+	function press(event: MouseEvent, row: number) {
+		if (!onpick || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+		event.preventDefault();
+		onpick(row);
+	}
 
 	const most = $derived(Math.max(1, ...rows.map((row) => row.value)));
 </script>
@@ -28,7 +36,7 @@
 		<li>
 			<span class="name">
 				{#if row.icon}<span class="icon" aria-hidden="true">{row.icon}</span>{/if}
-				{#if row.href}<a href={row.href}>{row.label}</a>{:else}<span>{row.label}</span>{/if}
+				{#if row.href}<a href={row.href} onclick={(event) => press(event, index)}>{row.label}</a>{:else}<span>{row.label}</span>{/if}
 				{#if row.note}<span class="note">{row.note}</span>{/if}
 			</span>
 			<span class="bar" aria-hidden="true"><span style:width="{(100 * row.value) / most}%"></span></span>

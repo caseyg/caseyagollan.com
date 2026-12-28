@@ -1,6 +1,8 @@
 <script lang="ts">
 	interface Row {
 		label: string;
+		/** Where the label goes, such as a list of what the row counts. */
+		href?: string;
 		/** The figure now. */
 		now: number;
 		/** The figure it is set against. */
@@ -14,9 +16,17 @@
 		nowLabel: string;
 		thenLabel: string;
 		rows: Row[];
+		/** Takes a plain press on a row that has an `href`, by its place, in place of following it. */
+		onpick?: (row: number) => void;
 	}
 
-	let { label, nowLabel, thenLabel, rows }: Props = $props();
+	let { label, nowLabel, thenLabel, rows, onpick }: Props = $props();
+
+	function press(event: MouseEvent, row: number) {
+		if (!onpick || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+		event.preventDefault();
+		onpick(row);
+	}
 
 	/** How far a bar reaches at most: eight times as much, or an eighth. */
 	const REACH = 3;
@@ -52,10 +62,10 @@
 		</tr>
 	</thead>
 	<tbody>
-		{#each rows as row (row.label)}
+		{#each rows as row, index (row.label)}
 			{@const by = reach(row)}
 			<tr>
-				<th scope="row">{row.label}</th>
+				<th scope="row">{#if row.href}<a href={row.href} onclick={(event) => press(event, index)}>{row.label}</a>{:else}{row.label}{/if}</th>
 				<td class="figure">{number(row.now)}</td>
 				<td class="figure then">{number(row.then)}</td>
 				<td class="track" aria-hidden="true">
@@ -140,5 +150,15 @@
 		color: var(--text-secondary);
 		font-size: var(--fs-xs);
 		text-align: end;
+	}
+
+	th a {
+		color: inherit;
+		text-decoration: none;
+	}
+
+	th a:hover {
+		text-decoration: underline;
+		text-underline-offset: var(--underline-offset);
 	}
 </style>

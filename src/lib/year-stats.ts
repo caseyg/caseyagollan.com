@@ -33,6 +33,8 @@ export interface GridRow {
 /** One measure of a year set against the same stretch of the year before. */
 export interface CompareRow {
 	label: string;
+	/** The types of post the row counts, as search names them; none where it counts posts of every type. */
+	types?: string[];
 	now: number;
 	then: number;
 }
@@ -52,7 +54,7 @@ export interface YearStats {
 	/** Against the year before, over the same stretch: undefined for the first year. */
 	compare?: { then: string; through?: string; rows: CompareRow[] };
 	/** Where the year's posts were first posted: this site, or a network they were brought back from. */
-	first: { label: string; value: number }[];
+	first: { label: string; value: number; /** The tag of the posts brought back from there, and its page. */ tag?: string; href?: string }[];
 	/** Whose words the year's are, where an AI wrote any: Casey's and an AI's. */
 	whose?: StatRow[];
 	words?: YearWords;
@@ -87,7 +89,8 @@ const iconOf = (entry: StatEntry) => POST_TYPE_EMOJI[(entry.q ? 'quotation' : en
 
 /** Posts made within this many minutes of the one before are one sitting. */
 const SITTING = 30;
-const FROM: [StatEntry['f'], string][] = [[undefined, 'This site'], ['b', 'Bluesky'], ['m', 'Mastodon'], ['t', 'Twitter']];
+/** Where a post was first posted, and the tag its import gave it (`src/lib/source-tag.ts`). */
+const FROM: [StatEntry['f'], string, string?][] = [[undefined, 'This site'], ['b', 'Bluesky', 'bluesky'], ['m', 'Mastodon', 'mastodon'], ['t', 'Twitter', 'twitter']];
 /** A cloud of what the pictures show needs this many words to say anything. */
 const SEEN_LEAST = 8;
 
@@ -373,18 +376,20 @@ export function spanStats(data: StatsData, first: number, year: number, now: Dat
 		];
 	};
 	const MEASURES = ['Posts', 'Days with a post', 'Words', 'With pictures', 'Replies', 'Quotes', 'Likes', 'Reposts'];
+	// A quote is a repost Casey added words to, or a post that quotes another, and search has no type for just those.
+	const KINDS: Record<string, string[]> = { 'With pictures': ['photo'], Replies: ['reply'], Quotes: ['repost', 'quotation'], Likes: ['like'], Reposts: ['repost'] };
 	const nowFigures = measure(all);
 	const thenFigures = measure(before);
 	const compare = before.length
 		? {
 				then: several ? `${first - years}–${first - 1}` : String(year - 1),
 				...(partial ? { through: shortDay(end) } : {}),
-				rows: MEASURES.map((label, index) => ({ label, now: nowFigures[index], then: thenFigures[index] })).filter(({ now, then }) => now || then)
+				rows: MEASURES.map((label, index) => ({ label, ...(KINDS[label] ? { types: KINDS[label] } : {}), now: nowFigures[index], then: thenFigures[index] })).filter(({ now, then }) => now || then)
 			}
 		: undefined;
 
 	// Where the posts were first posted.
-	const firstOn = FROM.map(([mark, label]) => ({ label, value: own.filter((entry) => entry.f === mark).length })).filter(({ value }) => value);
+	const firstOn = FROM.map(([mark, label, tag]) => ({ label, value: own.filter((entry) => entry.f === mark).length, ...(tag ? { tag, href: `/tags/${tag}/` } : {}) })).filter(({ value }) => value);
 
 	// Whose words: Casey's, and an AI's where it wrote any.
 	const total = own.reduce((sum, entry) => sum + entry.w, 0);
@@ -399,14 +404,14 @@ export function spanStats(data: StatsData, first: number, year: number, now: Dat
 
 	// The words and the habits of the writing, from the build.
 	const words = yearWords;
-	const list = (some: string[]): StatRow[] => (some.length ? [{ label: some.join(', '), indent: true, values: [''] }] : []);
+	const list = (some: string[]): StatRow[] => (some.length ? [{ label: some.join(', '), words: some, indent: true, values: [''] }] : []);
 	const voice: StatRow[] = yearWords
 		? [
-				...(yearWords.asked ? [{ label: 'Questions asked', values: [number(yearWords.asked)] }] : []),
-				...(yearWords.asides ? [{ label: 'Asides (in parentheses)', values: [number(yearWords.asides)] }] : []),
+				...(yearWords.asked ? [{ label: 'Questions asked', href: '/posts/questions/?by=casey', values: [number(yearWords.asked)] }] : []),
+				...(yearWords.asides ? [{ label: 'Asides (in parentheses)', href: '/posts/parentheticals/?by=casey', values: [number(yearWords.asides)] }] : []),
 				...(yearWords.doubled ? [{ label: 'Marks doubled?? or more!!', values: [number(yearWords.doubled)] }] : []),
 				...(yearWords.stretched[0] ? [{ label: 'Letters helllld', values: [number(yearWords.stretched[0])] }, ...list(yearWords.stretched[1])] : []),
-				...(yearWords.shouted[0] ? [{ label: 'Words in CAPITALS', values: [number(yearWords.shouted[0])] }, ...list(yearWords.shouted[1])] : [])
+				...(yearWords.shouted[0] ? [{ label: 'Words in CAPITALS', href: '/posts/allcaps/?by=casey', values: [number(yearWords.shouted[0])] }, ...list(yearWords.shouted[1])] : [])
 			]
 		: [];
 

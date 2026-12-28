@@ -1,6 +1,8 @@
 <script lang="ts">
 	interface Row {
 		label: string;
+		/** Where the label goes, such as the page that lists what the row counts. */
+		href?: string;
 		/** Words listed in place of the label, each one a link where `wordHref` is given. */
 		words?: string[];
 		/** One value per column, already worded ("1,204", "38%"). */
@@ -45,7 +47,7 @@
 	<tbody>
 		{#each rows as row (row.label)}
 			<tr class:indent={row.indent} class:gap={row.gap}>
-				<th scope="row">{#if row.words && wordHref}{#each row.words as word, at (word)}{at ? ', ' : ''}<a href={wordHref(word)} onclick={(event) => press(event, word)}>{word}</a>{/each}{:else}{row.label}{/if}</th>
+				<th scope="row">{#if row.words && wordHref}{#each row.words as word, at (word)}{at ? ', ' : ''}<a href={wordHref(word)} onclick={(event) => press(event, word)}>{word}</a>{/each}{:else if row.href}<a href={row.href}>{row.label}</a>{:else}{row.label}{/if}</th>
 				{#each row.values as value, index (index)}<td>{value}</td>{/each}
 			</tr>
 		{/each}

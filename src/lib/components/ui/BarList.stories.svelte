@@ -14,6 +14,7 @@
 <!-- Named things with one figure each, drawn as a bar too: the longest and latest posts on /posts/data/. -->
 <Story name="Posts by words" args={{ label: 'Longest posts by words', unit: 'words', rows }} />
 <Story name="Without notes or icons" args={{ label: 'Tags', rows: rows.map(({ label, value }) => ({ label, value })) }} />
+<Story name="Rows picked in place" args={{ label: 'Tags', rows: rows.map(({ label, value }) => ({ label, value, href: `#${label}` })), onpick: (row: number) => console.log(row) }} />
 <Story name="Empty" args={{ label: 'Longest posts by words', rows: [] }} />
 <Story asChild name="Narrow">
 	<div style="width:18rem"><BarList label="Longest posts by words" unit="words" {rows} /></div>

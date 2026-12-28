@@ -18,9 +18,17 @@
 		editor?: Snippet<[ActivityRow]>;
 		/** The `id` of the row whose name is being edited. */
 		editing?: string;
+		/** Takes a plain press on a row's name, in place of following its link; a row with parts then has its name to press and its count to open it. */
+		onpick?: (row: ActivityRow) => void;
 	}
 
-	let { label, rows, external = false, limit, tools, editor, editing }: Props = $props();
+	let { label, rows, external = false, limit, tools, editor, editing, onpick }: Props = $props();
+
+	function press(event: MouseEvent, row: ActivityRow) {
+		if (!onpick || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+		event.preventDefault();
+		onpick(row);
+	}
 
 	/** Rows opened to show their parts, by label. */
 	const open = new SvelteSet<string>();
@@ -64,15 +72,16 @@
 				{#if editor && editing !== undefined && row.id === editing}
 				<th scope="row" role="rowheader" class="editing">{@render editor(row)}</th>
 				{:else}
-				<th scope="row" role="rowheader" class:tooled={!!tools}>
+				<th scope="row" role="rowheader" class:tooled={!!tools} class:split={!!onpick && parts.length > 0}>
 					{#if row.icon}<span class="icon" aria-hidden="true">{row.icon}</span>{/if}
 					{#if parts.length}
-						<button type="button" class="opener" aria-expanded={opened} onclick={() => toggle(row.label)}>
-							<span class="name">{row.label}</span>
+						{#if onpick}<button type="button" class="pick" onclick={() => onpick(row)}>{row.label}</button>{/if}
+						<button type="button" class="opener" aria-expanded={opened} aria-label={onpick ? `${row.label}, ${parts.length} parts` : undefined} onclick={() => toggle(row.label)}>
+							{#if !onpick}<span class="name">{row.label}</span>{/if}
 							<span class="parts-count">{parts.length}</span>
 							<span class="mark" aria-hidden="true"><Icon name="chevron" size={12} /></span>
 						</button>
-					{:else if row.href}<a href={row.href} rel={external ? 'noopener' : undefined}>{row.label}</a>{:else}{row.label}{/if}
+					{:else if row.href}<a href={row.href} rel={external ? 'noopener' : undefined} onclick={(event) => press(event, row)}>{row.label}</a>{:else if onpick}<button type="button" class="pick" onclick={() => onpick(row)}>{row.label}</button>{:else}{row.label}{/if}
 					{#if tools}<span class="tools">{@render tools(row)}</span>{/if}
 				</th>
 				{/if}
@@ -82,7 +91,7 @@
 				{#each parts as part (part.label)}
 					<!-- svelte-ignore a11y_no_redundant_roles -->
 					<tr role="row" class="part">
-						<th scope="row" role="rowheader">{#if part.href}<a href={part.href} rel={external ? 'noopener' : undefined}>{part.label}</a>{:else}{part.label}{/if}</th>
+						<th scope="row" role="rowheader">{#if part.href}<a href={part.href} rel={external ? 'noopener' : undefined} onclick={(event) => press(event, part)}>{part.label}</a>{:else}{part.label}{/if}</th>
 						{@render figures(part)}
 					</tr>
 				{/each}
@@ -196,6 +205,37 @@
 		color: inherit;
 		font: inherit;
 		cursor: pointer;
+	}
+
+	/* A name to press and a count to open: the name gives way, the count always shows. */
+	tbody th.split {
+		display: flex;
+		align-items: center;
+	}
+
+	th.split > .opener {
+		flex: none;
+	}
+
+	.pick {
+		min-width: 0;
+		white-space: nowrap;
+		overflow: hidden;
+		margin-inline-end: var(--space-2);
+		padding: 0;
+		border: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-align: start;
+		text-overflow: ellipsis;
+		cursor: pointer;
+	}
+
+	.pick:hover {
+		color: var(--text-primary);
+		text-decoration: underline;
+		text-underline-offset: var(--underline-offset);
 	}
 
 	.opener:hover .name {
