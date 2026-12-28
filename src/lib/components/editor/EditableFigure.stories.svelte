@@ -31,7 +31,7 @@
 </Story>
 
 <Story asChild name="Selected">
-	<Prose><p>&nbsp;</p><EditableFigure figure={selected} selected onchange={changes => update(selected, changes)} />{@render text()}</Prose>
+	<Prose><p>&nbsp;</p><EditableFigure figure={selected} selected oncrop={() => {}} onchange={changes => update(selected, changes)} />{@render text()}</Prose>
 </Story>
 
 <Story asChild name="Full width without a caption">

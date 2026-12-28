@@ -5,6 +5,7 @@
 	import { isVideoAddress, sanitizeCaption, type Figure, type FigureAlign } from '$lib/markdown-figure';
 	import { captionMarkdown } from '$lib/caption-markdown';
 	import { pastedAddress } from '$lib/outline-edit';
+	import { mediaSize, rememberMediaSize } from '$lib/media-sizes';
 
 	interface Props {
 		figure: Figure;
@@ -25,19 +26,36 @@
 		main?: boolean;
 		/** Called to make it the main image, or to stop it being one. Leave out where a post has none to choose. */
 		onmain?: (main: boolean) => void;
+		/** Called to crop the picture. Leave out where it can't be. */
+		oncrop?: () => void;
 		/** Enter in the caption: called after it is left, to carry on writing below the picture. */
 		onenter?: () => void;
 		/** The picture is still on its way to the site: it shows faded under a turning ring, and has nothing to edit yet. */
 		uploading?: boolean;
 	}
 
-	let { figure, variant = 'figure', selected = false, onchange, onremove, onselect, main = false, onmain: chooseMain, onenter, uploading = false }: Props = $props();
+	let { figure, variant = 'figure', selected = false, onchange, onremove, onselect, main = false, onmain: chooseMain, oncrop, onenter, uploading = false }: Props = $props();
 
 	// A video plays in place with its controls once it is uploaded; while it uploads it is drawn still. It is never a main image.
 	const video = $derived(!!figure.video || isVideoAddress(figure.src));
 	const onmain = $derived(video ? undefined : chooseMain);
 	// Safari draws a video's first frame only once it is asked to start a moment in.
 	const still = $derived(/#/.test(figure.src) ? figure.src : `${figure.src}#t=0.001`);
+	// The room it takes, from the figure or from the last time this browser drew it, so what is under it stays put as it loads.
+	const size = $derived(figure.width && figure.height ? { width: figure.width, height: figure.height } : mediaSize(figure.src));
+	let loaded = $state<string>();
+	function drawn(element: HTMLImageElement | HTMLVideoElement) {
+		const done = () => {
+			const found = element instanceof HTMLImageElement ? { width: element.naturalWidth, height: element.naturalHeight } : { width: element.videoWidth, height: element.videoHeight };
+			if (!found.width) return;
+			rememberMediaSize(figure.src, found);
+			loaded = figure.src;
+		};
+		const event = element instanceof HTMLImageElement ? 'load' : 'loadedmetadata';
+		if (element instanceof HTMLImageElement ? element.complete : element.readyState > 0) done();
+		element.addEventListener(event, done);
+		return () => element.removeEventListener(event, done);
+	}
 	const kindLabel = $derived(video ? 'video' : 'image');
 
 	// A right-click, or a held finger, on the picture.
@@ -129,16 +147,16 @@
 		<div class="frame">
 			{#if video && !uploading}
 				<!-- A video plays in place with its own controls; a press on it also selects the figure (FigureBlock). -->
-				<div class="image playable">
+				<div class="image playable" class:loading={loaded !== figure.src}>
 					<!-- svelte-ignore a11y_media_has_caption: posts' videos carry no caption tracks; the figure's caption and alt text describe them. -->
-					<video src={still} aria-label={figure.alt || undefined} controls playsinline preload="metadata"></video>
+					<video src={still} aria-label={figure.alt || undefined} controls playsinline preload="metadata" {...size} {@attach drawn}></video>
 				</div>
 			{:else}
-				<button type="button" class="image" class:holdable={!!onmain} aria-label={variant === 'image' ? `Select ${kindLabel}` : 'Select figure'} onclick={() => onselect?.()} oncontextmenu={contextmenu} use:hold>
+				<button type="button" class="image" class:holdable={!!onmain} class:loading={loaded !== figure.src} aria-label={variant === 'image' ? `Select ${kindLabel}` : 'Select figure'} onclick={() => onselect?.()} oncontextmenu={contextmenu} use:hold>
 					{#if video}
-						<video src={still} aria-label={figure.alt || undefined} muted playsinline preload="metadata" tabindex="-1"></video>
+						<video src={still} aria-label={figure.alt || undefined} muted playsinline preload="metadata" tabindex="-1" {...size} {@attach drawn}></video>
 					{:else}
-						<img src={figure.src} alt={figure.alt} draggable={onmain ? false : undefined} />
+						<img src={figure.src} alt={figure.alt} draggable={onmain ? false : undefined} {...size} {@attach drawn} />
 					{/if}
 					{#if uploading}<Spinner over label="Uploading" />{/if}
 				</button>
@@ -147,6 +165,7 @@
 				<div class="controls" role="toolbar" aria-label={variant === 'image' ? (video ? 'Video' : 'Image') : 'Figure'}>
 					<SegmentedPill size="sm" label="Placement" {segments} value={figure.align} onValueChange={(align) => onchange?.({ align: align as FigureAlign })} />
 					{#if onmain}<Button size="sm" variant="quiet" aria-pressed={main} onclick={() => onmain?.(!main)}>Main image</Button>{/if}
+					{#if oncrop}<Button size="sm" variant="icon" icon="crop" label="Crop" onclick={() => oncrop()} />{/if}
 					<Button size="sm" variant="icon" icon="trash" label="Remove {kindLabel}" onclick={() => onremove?.()} />
 				</div>
 			{/if}
@@ -250,7 +269,13 @@
 	.image video {
 		display: block;
 		max-width: 100%;
+		height: auto;
 		margin: 0;
+	}
+
+	/* On its way, in the room it will take. */
+	.image.loading img[width] {
+		background: var(--surface-2);
 	}
 
 	.image video {

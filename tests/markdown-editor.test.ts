@@ -3,7 +3,7 @@ import { $createParagraphNode, $createRangeSelection, $createTextNode, $getRoot,
 import { $caretAt, $carriedOnRuns, $isAiNode, $selectPlaces, $selectedAi, $selectedPlaces, $setAi, $stepOutOfAi, $toggleAi, $typeIntoAi } from '../src/lib/components/editor/ai-node';
 import { $insertMarkdown, $pasteMarkdown, $replaceMarkdown, exportMarkdown, hasFormatting, importMarkdown, joinAiBlocks, joinEmphasisAroundLinks, keepSpelling, looksLikeMarkdown, nodes, roundTrips, transformersFor } from '../src/lib/markdown-editor';
 import { renderContent } from '../src/lib/utils/renderContent';
-import { $isFigureNode } from '../src/lib/components/editor/figure-node';
+import { $createUploadingFigureNode, $isFigureNode } from '../src/lib/components/editor/figure-node';
 import { $isQuoteBlockNode, $leaveQuoteOnEnter, $unquoteOnBackspace, $unquoteSelection } from '../src/lib/components/editor/quote-node';
 
 function load(markdown: string) {
@@ -392,6 +392,48 @@ describe('words changed elsewhere', () => {
 			expect(selection.anchor.getNode().getTextContent()).toBe('Two.');
 			expect(selection.anchor.offset).toBe(2);
 		});
+	});
+
+	const picture = (caption: string) => `<figure><img src="/a.png" alt="A"><figcaption>${caption}</figcaption></figure>`;
+	const change = (from: string, to: string) => {
+		const list = transformersFor('');
+		const { editor, write } = load(from);
+		const keys = () => editor.read(() => $getRoot().getChildrenKeys());
+		const before = keys();
+		let added: string[] = [];
+		editor.update(() => { added = $replaceMarkdown(to, list, false); }, { discrete: true });
+		return { editor, write, before, after: keys(), added };
+	};
+
+	test('leave every block that didn’t change as it is, and say which are new', () => {
+		const from = `One.\n\n${picture('First')}\n\n- A\n- B\n\nTwo.`;
+		const { write, before, after, added } = change(from, `Zero.\n\nOne.\n\n${picture('First')}\n\nNew.\n\n- A\n- B`);
+		expect(write()).toBe(`Zero.\n\nOne.\n\n${picture('First')}\n\nNew.\n\n- A\n- B`);
+		expect(after).toEqual([added[0], before[0], before[1], added[1], before[2]]);
+	});
+
+	test('caption a picture where it is, without drawing it again', () => {
+		const { write, before, after, added } = change(`${picture('First')}\n\nOne.`, `Zero.\n\n${picture('Second')}\n\nOne.`);
+		expect(write()).toBe(`Zero.\n\n${picture('Second')}\n\nOne.`);
+		expect(after).toEqual([added[0], ...before]);
+	});
+
+	test('keep a picture that is still uploading, and an empty line just begun', () => {
+		const list = transformersFor('');
+		const { editor } = load('One.');
+		const mark = '![Uploading a…]()';
+		editor.update(() => { $getRoot().append($createUploadingFigureNode({ src: 'blob:a', alt: 'a', caption: '', align: 'full' }, mark), $createParagraphNode()); }, { discrete: true });
+		const before = editor.read(() => $getRoot().getChildrenKeys());
+		editor.update(() => { $replaceMarkdown(`One.\n\n${mark}\n\nTwo.`, list, false); }, { discrete: true });
+		editor.read(() => {
+			expect($getRoot().getChildrenKeys().filter(key => before.includes(key))).toEqual(before);
+			expect($isFigureNode($getRoot().getChildAtIndex(1))).toBe(true);
+		});
+	});
+
+	test('can empty the text, and fill it again', () => {
+		expect(change('One.\n\nTwo.', '').write()).toBe('');
+		expect(change('', 'One.\n\nTwo.').write().trim()).toBe('One.\n\nTwo.');
 	});
 });
 

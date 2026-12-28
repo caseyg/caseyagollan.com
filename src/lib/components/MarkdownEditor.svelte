@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Toolbar, ToolbarButton, ToolbarGroup, ToolbarSeparator } from '@ui-sdk/svelte/toolbar';
 	import Icon, { type IconName } from '$lib/components/ui/Icon.svelte';
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { TOGGLE_LINK_COMMAND } from '@lexical/link';
 	import { $getSelection as getSelection, $insertNodes as insertNodes, $setSelection as setSelection, type BaseSelection } from 'lexical';
 	import { $createFigureNode as createFigureNode } from '$lib/components/editor/figure-node';
@@ -25,7 +25,11 @@
 		toggleBold, toggleItalic, toggleStrikethrough, formatParagraph, formatHeading, formatBulletList, formatNumberedList, formatQuote, formatCode, undo, redo,
 		type EditorState, type LexicalEditor
 	} from 'svelte-lexical';
-	import { $replaceMarkdown as replaceMarkdown, exportMarkdown, importMarkdown, keepSpelling, nodes, transformersFor } from '$lib/markdown-editor';
+	import { Arrivals } from '$lib/components/editor/arrivals';
+	import type { Awaiting } from '$lib/components/editor/awaited-pictures';
+	import { setCrop } from '$lib/components/editor/crop';
+	import PictureCropper from '$lib/components/editor/PictureCropper.svelte';
+	import { exportMarkdown, importMarkdown, keepSpelling, nodes, transformersFor } from '$lib/markdown-editor';
 	import { renderContentSync } from '$lib/utils/renderContent';
 	import { Prose } from '$lib/components/ui';
 
@@ -56,20 +60,26 @@
 		uploading?: number;
 		/** Called with what went wrong with an upload, and with nothing when the next one starts. */
 		onerror?: (message: string) => void;
+		/** The pictures being made for this text from a video: each has its room held, and new paragraphs write themselves out. */
+		awaiting?: Awaiting;
 	}
 
-	let { value = $bindable(''), label, bare = false, mainImage = $bindable(), attribution = $bindable(), upload, attach, uploading = $bindable(0), onerror }: Props = $props();
+	let { value = $bindable(''), label, bare = false, mainImage = $bindable(), attribution = $bindable(), upload, attach, uploading = $bindable(0), onerror, awaiting }: Props = $props();
 
 	let images: ImagePlugin | undefined = $state();
 	/** Puts pictures into the text where the cursor is. */
 	export function insertFiles(files: File[]) { images?.insertFiles(files); }
 	/** Shows words that changed elsewhere (another device writing the same draft), the caret kept in the words it was in. */
 	export function replace(markdown: string) {
-		run(editor => {
-			const focused = !!editor.getRootElement()?.contains(document.activeElement);
-			editor.update(() => replaceMarkdown(markdown, transformers, focused), { tag: 'live' });
-		});
+		arrivals()?.replace(markdown, transformers);
 	}
+	let arriving: Arrivals | undefined;
+	const arrivals = () => (arriving ??= composer && new Arrivals(composer.getEditor()));
+	$effect(() => { arrivals()?.expect(awaiting); });
+	onDestroy(() => arriving?.stop());
+
+	let cropper: PictureCropper | undefined = $state();
+	if (untrack(() => upload)) setCrop((src, put) => cropper?.crop(src, put));
 
 	// Figures are drawn by the editor, outside this component's markup, so they read this from context.
 	if (untrack(() => mainImage) !== undefined) setMainImage({ get src() { return mainImage ?? ''; }, set(src) { mainImage = src ?? ''; } });
@@ -226,9 +236,43 @@
 		<MarkdownShortcutPlugin {transformers} />
 		<OnChangePlugin {onChange} ignoreSelectionChange ignoreHistoryMergeTagChange />
 	</Composer>
+	{#if upload}<PictureCropper bind:this={cropper} {upload} />{/if}
 </div>
 
 <style>
+	/* The words of a new paragraph that haven't been written out yet (`WordReveal`): their room is there. */
+	:global(::highlight(unwritten)) {
+		color: transparent;
+	}
+
+	/*
+	 * A picture on its way (`Arrivals`): its room under the paragraph it illustrates, at its own
+	 * shape, with a line for its caption. It is drawn on the paragraph and is no part of the text.
+	 */
+	.markdown-editor :global(.awaits-picture) {
+		margin-bottom: 1.5em;
+		padding-bottom: calc(var(--space-2) + var(--fs-sm) * var(--lh-snug));
+	}
+
+	.markdown-editor :global(.awaits-picture::after) {
+		content: '';
+		display: block;
+		aspect-ratio: var(--awaited-shape);
+		margin-top: 1.5rem;
+		border-radius: var(--radius-sm);
+		background: var(--border);
+		animation: awaits-picture 1.4s ease-in-out infinite alternate;
+	}
+
+	@keyframes -global-awaits-picture {
+		from { opacity: 0.35; }
+		to { opacity: 0.9; }
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.markdown-editor :global(.awaits-picture::after) { animation: none; opacity: 0.6; }
+	}
+
 	.markdown-editor {
 		border: 1px solid var(--border-strong);
 		border-radius: var(--radius-sm);

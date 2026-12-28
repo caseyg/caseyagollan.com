@@ -29,7 +29,7 @@ async function setup(body: string, options: { duration?: number; sound?: boolean
 	const heard: [number, number][] = [], frames: number[] = [], previous: (string | undefined)[] = [];
 	const tools: VideoTools = {
 		author: 'DeepSeek V4.1 Flash', now: () => 1_766_800_000_000,
-		facts: async () => { count('facts'); return { duration, sound }; },
+		facts: async () => { count('facts'); return { duration, sound, size: { width: 1920, height: 1080 } }; },
 		hear: async (start, length) => {
 			count('hear'); heard.push([start, length]);
 			return said.filter(one => one.end > start && one.start < start + length).map(one => ({ start: Math.max(0, one.start - start), end: Math.min(one.end, start + length) - start, text: one.text }));
@@ -180,6 +180,20 @@ describe('a video turned into a post', () => {
 			expect([...(await body()).matchAll(/#t=(\d+)/g)].map(match => match[1])).toEqual(['7', '22', '37']);
 			expect(calls.hear ?? 0).toBe(sound ? 1 : 0);
 		}
+	});
+
+	test('while it works it says which pictures are to come, where, and in what shape', async () => {
+		const { run, state } = await setup(`![](${VIDEO})`, { said: TALK, same: [61] });
+		const seen: string[][] = [];
+		await run(state, now => {
+			const status = statusOf(now);
+			if (!('pictures' in status) || !status.pictures) return;
+			expect(status.pictures.shape).toEqual({ width: 1920, height: 1080 });
+			for (const { after } of status.pictures.list) { expect(after).toMatch(/^(One|Three|Five) word/); expect(after.length).toBeLessThanOrEqual(80); }
+			seen.push(status.pictures.list.map(one => one.state));
+		});
+		expect(seen[0]).toEqual([]);
+		expect(seen).toContainEqual(['waiting', 'waiting', 'waiting']);
 	});
 
 	test('a write that went through before it failed is not made twice', async () => {

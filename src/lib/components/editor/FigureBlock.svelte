@@ -6,7 +6,9 @@
 	import type { Figure } from '$lib/markdown-figure';
 	import EditableFigure from './EditableFigure.svelte';
 	import { $isFigureNode as isFigureNode, $lineBelow as lineBelow, type FigureKind } from './figure-node';
+	import { getCrop } from './crop';
 	import { getMainImage } from './main-image';
+	import { canCrop } from '$lib/picture-crop';
 	import { sameImage } from '$lib/post-lead';
 
 	/** The rich editor's view of a FigureNode: edits go back to the node, and from there to Markdown. */
@@ -15,6 +17,7 @@
 	const editor = getEditor();
 	const mainImage = getMainImage();
 	const main = $derived(sameImage(mainImage?.src, figure.src));
+	const openCrop = getCrop();
 	let selected = $state(false);
 
 	const withNode = (action: (node: import('./figure-node').FigureNode) => void) =>
@@ -30,6 +33,12 @@
 			setSelection(selection);
 		});
 	}
+
+	/** The cropped picture takes this one's place, words and all; as the post's main image too, if this was it. */
+	const crop = () => openCrop?.(figure.src, (src, size) => {
+		if (main) mainImage?.set(src);
+		withNode(node => node.setFigure({ src, ...size }));
+	});
 
 	function remove() {
 		withNode(node => {
@@ -67,4 +76,4 @@
 	});
 </script>
 
-<EditableFigure {figure} variant={kind} selected={selected && !uploading} {uploading} {main} onmain={mainImage && !uploading ? on => mainImage.set(on ? figure.src : undefined) : undefined} onremove={remove} onenter={() => { withNode(lineBelow); editor.focus(); }} onchange={changes => withNode(node => node.setFigure(changes))} />
+<EditableFigure {figure} variant={kind} selected={selected && !uploading} {uploading} {main} onmain={mainImage && !uploading ? on => mainImage.set(on ? figure.src : undefined) : undefined} oncrop={openCrop && !uploading && !figure.video && canCrop(figure.src) ? crop : undefined} onremove={remove} onenter={() => { withNode(lineBelow); editor.focus(); }} onchange={changes => withNode(node => node.setFigure(changes))} />

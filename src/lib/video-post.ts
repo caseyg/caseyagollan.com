@@ -3,15 +3,32 @@
  * both know. The job writes the video's words and captioned pictures into the open draft on the
  * drafts hub, and each picture's caption links to its moment in the video.
  */
+import type { ImageSize } from './image-size';
 import { isImageLine, parseImage } from './markdown-figure';
+
+/** A picture the job is to put under a paragraph, whose room the editor holds until it comes. */
+export interface AwaitedPicture {
+	/** The second of the video it is taken at, which its caption links to. */
+	at: number;
+	/** How the paragraph it goes under begins (`opening`); empty for a video with no words. */
+	after: string;
+	/** `none`: it was left out, or could not be made. */
+	state: 'waiting' | 'added' | 'none';
+}
+/** The pictures a post is getting, and the shape they all share: the video's. */
+export interface AwaitedPictures { shape: ImageSize; list: AwaitedPicture[] }
+
+const OPENING = 80;
+/** How a paragraph begins, which is how the editor finds it. */
+export const opening = (text: string) => text.replace(/\s+/g, ' ').trim().slice(0, OPENING);
 
 /** How far the job has got, as the composer is told. */
 export type VideoPostStatus = { video: string } & (
 	| { state: 'starting' }
 	/** Writing down what is said, in seconds of the video. */
-	| { state: 'words'; done: number; of: number }
+	| { state: 'words'; done: number; of: number; pictures?: AwaitedPictures }
 	/** Adding captioned pictures, by count. */
-	| { state: 'pictures'; done: number; of: number }
+	| { state: 'pictures'; done: number; of: number; pictures?: AwaitedPictures }
 	| { state: 'done' }
 	| { state: 'stopped' }
 	/** Stopped by itself; asking again carries on from where it was. */

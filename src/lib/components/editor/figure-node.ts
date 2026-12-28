@@ -55,6 +55,14 @@ export class FigureNode extends DecoratorNode<unknown> {
 		return writable;
 	}
 
+	/** Makes another node of the same picture say what this one does, so the picture on the page stays where it is. */
+	copyTo(node: FigureNode): void {
+		const writable = node.getWritable();
+		writable.__figure = this.__figure;
+		writable.__source = this.__source;
+		writable.__kind = this.__kind;
+	}
+
 	isPending(): boolean { return this.getLatest().__pending !== null; }
 
 	/** The upload answered: the picture is at `src` now, and is written as a Markdown image. */

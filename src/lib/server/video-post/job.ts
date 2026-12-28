@@ -4,8 +4,9 @@
  * and a link to its moment. Each piece goes into the draft as soon as it is ready. What a step
  * needs from outside comes through `VideoTools`; `store.ts` runs the steps and keeps the state.
  */
+import { parseImageSize, type ImageSize } from '../../image-size';
 import { serializeFigure } from '../../markdown-figure';
-import { clock, momentAddress, type VideoPostStatus } from '../../video-post';
+import { clock, momentAddress, opening, type AwaitedPictures, type VideoPostStatus } from '../../video-post';
 import { addBlock, changesSince, findLine, isGone, openDraft, videoPlace, type Doc, type Place } from './draft';
 import { paragraphs, plainMarkdown, settleWindow, WINDOW, withoutRepeat, type Segment } from './transcript';
 
@@ -13,8 +14,8 @@ export interface Picture { data: Uint8Array<ArrayBuffer>; type: string }
 export interface Description { /** Shows the same thing as the picture before it. */ same: boolean; alt: string; caption: string }
 
 export interface VideoTools {
-	/** How long the video is, in seconds, and whether it has sound. Throws `VideoProblem` when it can't be used. */
-	facts(): Promise<{ duration: number; sound: boolean }>;
+	/** How long the video is, in seconds, whether it has sound, and its size where the file says. Throws `VideoProblem` when it can't be used. */
+	facts(): Promise<{ duration: number; sound: boolean; size?: ImageSize }>;
 	/** What is said in a piece of the video, timed from the piece's start. */
 	hear(start: number, length: number): Promise<Segment[]>;
 	/** The picture on screen at a moment. */
@@ -54,6 +55,7 @@ export interface VideoPostState {
 	message?: string;
 	duration?: number;
 	sound?: boolean;
+	size?: ImageSize;
 	/** Where the video is in the draft's text, or the end of what was written before. */
 	head?: Place;
 	/** Up to which second the video has been listened to. */
@@ -88,21 +90,28 @@ const SILENT_MOST = 12;
 
 const listening = (state: VideoPostState) => state.duration === undefined || (!!state.sound && state.heard < state.duration);
 
+/** What the editor needs to hold each picture's room before it comes. */
+function awaited(state: VideoPostState): { pictures?: AwaitedPictures } {
+	if (!state.size) return {};
+	const list = state.moments.map(({ at, said, picture }) => ({ at, after: opening(said), state: picture === 'waiting' || picture === 'added' ? picture : 'none' as const }));
+	return { pictures: { shape: state.size, list } };
+}
+
 export function statusOf(state: VideoPostState): VideoPostStatus {
 	const { video } = state;
 	if (state.state === 'failed') return { video, state: 'failed', message: state.message ?? 'The video could not be read.' };
 	if (state.state !== 'running') return { video, state: state.state };
 	if (state.duration === undefined) return { video, state: 'starting' };
-	if (listening(state)) return { video, state: 'words', done: state.heard, of: state.duration };
-	return { video, state: 'pictures', done: state.moments.filter((one) => one.picture !== 'waiting').length, of: state.moments.length };
+	if (listening(state)) return { video, state: 'words', done: state.heard, of: state.duration, ...awaited(state) };
+	return { video, state: 'pictures', done: state.moments.filter((one) => one.picture !== 'waiting').length, of: state.moments.length, ...awaited(state) };
 }
 
 /** The Markdown of a moment's picture: a figure whose caption is marked as the model's and ends with a link to the moment. */
-export function figureMarkdown(video: string, at: number, address: string, description: Pick<Description, 'alt' | 'caption'>, author: string): string {
+export function figureMarkdown(video: string, at: number, address: string, description: Pick<Description, 'alt' | 'caption'>, author: string, size?: ImageSize): string {
 	const text = description.caption.replace(/\s+/g, ' ').trim().replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 	const link = `<a href="${momentAddress(video, at)}">${clock(at)}</a>`;
 	const alt = description.alt.replace(/\s+/g, ' ').trim();
-	return serializeFigure({ src: address, alt, align: 'full', caption: `${text ? `<ai by="${author}">${text}</ai> ` : ''}${link}` });
+	return serializeFigure({ src: address, alt, align: 'full', caption: `${text ? `<ai by="${author}">${text}</ai> ` : ''}${link}`, ...size });
 }
 
 /** What is to be done next: go straight on, wait a little after something failed, or nothing. */
@@ -173,12 +182,13 @@ async function opened(state: VideoPostState, tools: VideoTools): Promise<Doc | n
 }
 
 async function begin(state: VideoPostState, tools: VideoTools) {
-	const { duration, sound } = await tools.facts();
+	const { duration, sound, size } = await tools.facts();
 	const doc = await opened(state, tools);
 	if (!doc) return;
 	state.head = videoPlace(doc, state.video);
 	state.duration = duration;
 	state.sound = sound;
+	state.size = size;
 	if (!sound) state.moments = silentMoments(duration);
 }
 
@@ -253,7 +263,7 @@ async function addPicture(state: VideoPostState, tools: VideoTools, save: () => 
 	const description = await tools.describe(picture, moment.said, previous);
 	if (previous && description.same) { moment.picture = 'left out'; return; }
 	const address = await tools.keep(picture);
-	const figure = figureMarkdown(state.video, moment.at, address, description, tools.author);
+	const figure = figureMarkdown(state.video, moment.at, address, description, tools.author, parseImageSize(picture.data));
 	let added = true;
 	const written = await write(state, tools, save, (doc) => {
 		// Its link tells a picture that went in before the answer was lost, whichever was written since.

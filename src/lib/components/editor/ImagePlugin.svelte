@@ -8,6 +8,7 @@
 	} from 'lexical';
 	import { getEditor } from 'svelte-lexical';
 	import { altFromName, carriesFiles, imageFiles, isVideoFile, mediaFiles, uploadFailure, uploadingMark, type Upload } from '$lib/inline-image';
+	import { mediaSize, rememberMediaSize } from '$lib/media-sizes';
 	import { $createUploadingFigureNode as createUploadingFigureNode, $isFigureNode as isFigureNode } from './figure-node';
 
 	/**
@@ -72,6 +73,9 @@
 			uploading += waiting.length;
 			for (const { file, key, preview } of waiting) {
 				void send(file).then(src => {
+					// The picture on the site is the one shown here, so it keeps its room while it loads.
+					const size = mediaSize(preview);
+					if (size) rememberMediaSize(src, size);
 					editor.update(() => { const node = getNodeByKey(key); if (isFigureNode(node)) node.settle(src); });
 				}, cause => {
 					onerror?.(uploadFailure(file, cause));
