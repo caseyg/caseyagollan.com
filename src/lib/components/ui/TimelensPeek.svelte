@@ -20,6 +20,8 @@
 	/** Where the pointer is along the strip, 0 to 1, while a frame is shown for it. */
 	let pointed = $state<number>();
 	let wide = $state(0);
+	/** How far the pointer is above the strip's foot. A finger would cover a frame beside it, so for touch it is the strip's top. */
+	let raised = $state(0);
 
 	const duration = $derived(length || frames.at(-1)?.to || 0);
 	const frame = $derived(pointed === undefined ? undefined : frameAt(frames, pointed * duration));
@@ -48,6 +50,7 @@
 		void load();
 		const box = strip.getBoundingClientRect();
 		wide = box.width;
+		raised = event.pointerType === 'touch' ? box.height : Math.max(0, Math.min(box.height, box.bottom - event.clientY));
 		pointed = Math.max(0, Math.min(1, (event.clientX - box.left) / box.width));
 	}
 
@@ -56,7 +59,7 @@
 	}
 </script>
 
-<!-- Around a Timelens strip: pointing along it shows that moment's frame above it. -->
+<!-- Around a Timelens strip: pointing along it shows that moment's frame just above the pointer, which it follows both ways. -->
 <div
 	class="peek"
 	role="presentation"
@@ -70,7 +73,7 @@
 >
 	{@render children()}
 	{#if frame && pointed !== undefined}
-		<div class="frame" aria-hidden="true" style:width="{frame.width}px" style:height="{frame.height}px" style:left="{left}px" style:background-image="url('/timelens/{frame.file}')" style:background-position="{-frame.x}px {-frame.y}px">
+		<div class="frame" aria-hidden="true" style:width="{frame.width}px" style:height="{frame.height}px" style:left="{left}px" style:--raised="{raised}px" style:background-image="url('/timelens/{frame.file}')" style:background-position="{-frame.x}px {-frame.y}px">
 			<span class="time">{clockTime(pointed * duration)}</span>
 		</div>
 	{/if}
@@ -84,7 +87,7 @@
 
 	.frame {
 		position: absolute;
-		bottom: calc(100% + var(--space-2));
+		bottom: calc(var(--raised) + var(--space-2));
 		z-index: var(--z-sticky);
 		border-radius: var(--radius-sm);
 		background-color: #000;
