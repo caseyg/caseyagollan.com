@@ -3,7 +3,7 @@
 	import { Button, ProgressBar, Row, RowList, SegmentedPill } from '$lib/components/ui';
 	import { mediaSize } from '$lib/media-sizes';
 	import { arrangePost, postLayout, rememberedLayout, rememberLayout, type PostLayout } from '$lib/video-layout';
-	import { clock, hasMoments, isRunning, type PostVideo, type VideoPostStatus } from '$lib/video-post';
+	import { clock, hasMoments, isRunning, type AwaitedCaption, type PostVideo, type VideoPostNews, type VideoPostStatus } from '$lib/video-post';
 
 	interface Props {
 		/** The post's uploaded videos (`postVideos`). */
@@ -20,13 +20,16 @@
 		disabled?: boolean;
 		/** How far a job has got, given instead of asked for, as in Storybook. */
 		status?: VideoPostStatus;
-		/** Told how far a job has got each time that is asked, and nothing once there is none. */
+		/** Told how far a job has got each time that changes, and nothing once there is none. */
 		onstatus?: (status: VideoPostStatus | undefined) => void;
+		/** Told the caption being written, each time it is longer, and nothing once it is in the post. */
+		oncaption?: (caption: AwaitedCaption | undefined) => void;
 	}
 
-	let { videos, markdown, draft, csrf, ready, disabled = false, status: given, onstatus, onarrange }: Props = $props();
+	let { videos, markdown, draft, csrf, ready, disabled = false, status: given, onstatus, oncaption, onarrange }: Props = $props();
 
-	const EVERY = 3000;
+	/** Milliseconds before a job is asked about again after its news broke off. */
+	const AGAIN = 3000;
 	let asked = $state<VideoPostStatus>();
 	let starting = $state('');
 	let error = $state('');
@@ -37,7 +40,8 @@
 	onMount(() => { chosen = rememberedLayout(); });
 	const LAYOUTS = [{ value: 'stacked', label: 'Stacked' }, { value: 'beside', label: 'Side by side' }];
 	const status = $derived(given ?? asked);
-	const busy = $derived(!!starting || isRunning(status));
+	const running = $derived(isRunning(status));
+	const busy = $derived(!!starting || running);
 
 	$effect(() => { onstatus?.(status); });
 
@@ -47,8 +51,29 @@
 			: await fetch(`/api/drafts/video?draft=${encodeURIComponent(draft ?? '')}`, { cache: 'no-store' });
 		const answer = await response.json().catch(() => ({})) as { status?: VideoPostStatus | null; error?: string };
 		if (!response.ok) throw new Error(answer.error ?? 'The video could not be turned into a post.');
-		if (answer.status?.state === 'done' && isRunning(asked)) finished.push(answer.status.video);
-		asked = answer.status ?? undefined;
+		know(answer.status ?? undefined);
+	}
+	function know(next: VideoPostStatus | undefined) {
+		if (next?.state === 'done' && isRunning(asked)) finished.push(next.video);
+		asked = next;
+	}
+	/** Reads the job's news as it happens, until it is over. */
+	async function follow(signal: AbortSignal) {
+		const response = await fetch(`/api/drafts/video?draft=${encodeURIComponent(draft ?? '')}&follow`, { cache: 'no-store', signal });
+		if (!response.ok || !response.body) throw new Error('The job could not be followed.');
+		const reader = response.body.getReader(), decoder = new TextDecoder();
+		let rest = '';
+		for (;;) {
+			const { done, value } = await reader.read();
+			if (done) return;
+			const lines = (rest + decoder.decode(value, { stream: true })).split('\n');
+			rest = lines.pop()!;
+			for (const line of lines) {
+				const news = JSON.parse(line) as VideoPostNews;
+				if ('caption' in news) oncaption?.(news.caption);
+				else { know(news.status ?? undefined); oncaption?.(undefined); }
+			}
+		}
 	}
 
 	// The job goes on without this page, so a draft opened again takes up where it has got to.
@@ -58,9 +83,17 @@
 		untrack(() => { void ask().catch(() => {}); });
 	});
 	$effect(() => {
-		if (given || !isRunning(status)) return;
-		const timer = setInterval(() => { void ask().catch(() => { /* Asked again in a moment. */ }); }, EVERY);
-		return () => clearInterval(timer);
+		if (given || !running || !draft) return;
+		const stop = new AbortController();
+		let timer: ReturnType<typeof setTimeout>;
+		// The news breaks off when the site is deployed or the network is lost: taken up again from where the job is by then.
+		const go = () => void follow(stop.signal).catch(() => {}).then(() => {
+			if (stop.signal.aborted) return;
+			oncaption?.(undefined);
+			timer = setTimeout(go, AGAIN);
+		});
+		go();
+		return () => { stop.abort(); clearTimeout(timer); untrack(() => oncaption?.(undefined)); };
 	});
 
 	async function start(video: string) {

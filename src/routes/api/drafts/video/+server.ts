@@ -11,7 +11,8 @@ const refuse = (status: number, error: string) => Response.json({ error }, { sta
 
 /**
  * Turning a video in a draft into a post (`src/lib/server/video-post/`), for the signed-in owner.
- * `GET ?draft=` answers `{ status }`, how far the draft's job has got (null when it has none);
+ * `GET ?draft=` answers `{ status }`, how far the draft's job has got (null when it has none), and
+ * with `&follow` everything it does until it is over, a line of JSON each (`VideoPostNews`);
  * `POST { draft, video, layout }` (CSRF, `x-csrf-token`; `src/lib/video-layout.ts`) starts it or carries on; `POST { draft, stop: true }` stops it.
  */
 export const GET: RequestHandler = async ({ request, url, platform }) => {
@@ -21,6 +22,8 @@ export const GET: RequestHandler = async ({ request, url, platform }) => {
 	const draft = (url.searchParams.get('draft') ?? '').toUpperCase();
 	if (!env || !videoPostsEnabled(env)) return refuse(404, 'Videos can’t be turned into posts here.');
 	if (!HUB_DRAFT_ID.test(draft)) return refuse(400, 'That isn’t a draft on the drafts hub.');
+	// Unchanged on its way: held back to be compressed, it would arrive in lumps.
+	if (url.searchParams.has('follow')) return new Response(await videoPostJob(env, draft).follow(), { headers: { ...PRIVATE, 'cache-control': 'no-store, no-transform', 'content-type': 'application/x-ndjson' } });
 	return Response.json({ status: await videoPostJob(env, draft).status() }, { headers: PRIVATE });
 };
 

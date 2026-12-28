@@ -7,6 +7,7 @@ import { DurableObject } from 'cloudflare:workers';
 import type { PublishingEnvironment } from '../publishing/config';
 import type { VideoPostStatus } from '../../video-post';
 import type { PostLayout } from '../../video-layout';
+import { Followers } from './followers';
 import type { VideoPostState } from './job';
 
 export interface VideoPostEnv extends PublishingEnvironment {
@@ -30,10 +31,22 @@ export class VideoPostJob extends DurableObject<VideoPostEnv> {
 
 	/** Loaded when first needed: the job's code brings Automerge with it, which the Worker's start shouldn't wait for. */
 	private readonly code = () => import('./job');
-	private readonly save = async () => { if (this.job) await this.ctx.storage.put('job', this.job); };
+	private readonly followers = new Followers();
+	private readonly save = async () => {
+		if (!this.job) return;
+		await this.ctx.storage.put('job', this.job);
+		this.followers.tell({ status: await this.status() });
+	};
 
 	async status(): Promise<VideoPostStatus | null> {
 		return this.job ? (await this.code()).statusOf(this.job.state) : null;
+	}
+
+	/** How far the job is, and everything it does from then on, until it is over: a line of JSON each (`VideoPostNews`). */
+	async follow(): Promise<ReadableStream<Uint8Array>> {
+		const stream = this.followers.join({ status: await this.status() });
+		if (this.job?.state.state !== 'running') this.followers.close();
+		return stream;
 	}
 
 	/** Starts on a video, or carries on with one that stopped. A job under way on another video of the draft is left to finish. */
@@ -65,11 +78,13 @@ export class VideoPostJob extends DurableObject<VideoPostEnv> {
 			job.state.state = 'failed';
 			job.state.message = cause instanceof Error ? cause.message : undefined;
 			await this.save();
+			this.followers.close();
 			await this.ctx.storage.setAlarm(Date.now() + FORGET);
 			return;
 		}
-		const next = await step(job.state, tools, this.save);
+		const next = await step(job.state, tools, this.save, (caption) => this.followers.tell({ caption }));
 		if (next === 'over') console.log(JSON.stringify({ event: 'video_post_over', state: statusOf(job.state).state, seconds: Math.round(job.state.duration ?? 0), pictures: job.state.moments.filter((one) => one.picture === 'added').length }));
+		if (job.state.state !== 'running') this.followers.close();
 		// Asked to carry on while this step was ending: that alarm stands.
 		if (next === 'over' && job.state.state === 'running') return;
 		await this.ctx.storage.setAlarm(Date.now() + (next === 'on' ? 0 : next === 'wait' ? WAIT : FORGET));

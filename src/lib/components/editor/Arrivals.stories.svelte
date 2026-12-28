@@ -11,6 +11,7 @@
 	import type { ImageSize } from '$lib/image-size';
 	import type { AwaitedPicture } from '$lib/video-post';
 	import type { Awaiting } from './awaited-pictures';
+	import type { Streaming } from './StreamedWords.svelte';
 
 	const VIDEO = 'https://caseyagollan.com/story-clip.mp4';
 	const SAID = [
@@ -21,11 +22,13 @@
 	const SHAPES = { wide: { width: 1600, height: 900 }, tall: { width: 900, height: 1600 } };
 	const drawing = (hue: number, { width, height }: ImageSize) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="hsl(${hue} 30% 80%)"/><circle cx="${width / 2}" cy="${height / 2}" r="260" fill="hsl(${hue} 40% 60%)"/></svg>`)}`;
 	const at = (index: number) => 10 + index * 20;
-	const figure = (index: number, shape: ImageSize) => `<figure><img src="${drawing(index * 90, shape)}" alt="A drawing" width="${shape.width}" height="${shape.height}"><figcaption>${['The page as a list', '', 'One post opened in place'][index]} <a href="${VIDEO}#t=${at(index)}">0:${at(index)}</a></figcaption></figure>`;
+	const CAPTIONS = ['The page as a list', '', 'One post opened in place'];
+	const figure = (index: number, shape: ImageSize) => `<figure><img src="${drawing(index * 90, shape)}" alt="A drawing" width="${shape.width}" height="${shape.height}"><figcaption><ai by="DeepSeek V4.1 Flash">${CAPTIONS[index]}</ai> <a href="${VIDEO}#t=${at(index)}">0:${at(index)}</a></figcaption></figure>`;
 
 	let editor = $state<MarkdownEditor>();
 	let value = $state('');
 	let awaiting = $state.raw<Awaiting>();
+	let streaming = $state.raw<Streaming>();
 	let timers: ReturnType<typeof setTimeout>[] = [];
 	const stop = () => { timers.forEach(clearTimeout); timers = []; };
 	onDestroy(stop);
@@ -43,29 +46,35 @@
 		const list = (states: AwaitedPicture['state'][]) => states.map((state, index) => ({ at: at(index), after: SAID[index].slice(0, 80), state }));
 		const tell = (writing: boolean, states: AwaitedPicture['state'][]) => { awaiting = { video: VIDEO, shape, beside, writing, list: list(states) }; };
 		const show = (text: string) => editor?.replace(text);
-		awaiting = undefined;
+		/** A caption in pieces, as a model sends them. */
+		const write = (index: number) => [...CAPTIONS[index].matchAll(/\S+\s*/g)].forEach((piece, turn) => timers.push(setTimeout(() => {
+			streaming = { caption: { at: at(index), text: CAPTIONS[index].slice(0, piece.index + piece[0].length), by: 'DeepSeek V4.1 Flash' } };
+		}, turn * 90)));
+		awaiting = streaming = undefined;
 		show('');
 		const steps = [
 			() => tell(true, []),
-			() => show(said(1)),
-			() => show(said(3)),
+			() => { show(said(2)); streaming = { heard: SAID[2].slice(0, 75) }; },
+			() => { show(said(3)); streaming = undefined; },
 			() => tell(false, ['waiting', 'waiting', 'waiting']),
-			() => show(said(3, [0])),
+			() => write(0),
+			() => { show(said(3, [0])); streaming = undefined; },
 			() => tell(false, ['added', 'none', 'waiting']),
-			() => { show(said(3, [0, 2])); awaiting = undefined; }
+			() => write(2),
+			() => { show(said(3, [0, 2])); awaiting = streaming = undefined; }
 		];
-		timers = steps.map((step, index) => setTimeout(step, [100, 300, 3500, 8000, 8500, 10000, 11500][index]));
+		timers = steps.map((step, index) => setTimeout(step, [100, 300, 2500, 3500, 4000, 5500, 6500, 7000, 8500][index]));
 	}
 </script>
 
 <!--
-	A video's words and pictures coming into the text: paragraphs write themselves out, each with
-	its picture's room under it. What is already there never jumps, and a picture left out gives its room back.
+	A video's words and pictures coming into the text: what was heard is there at once, the paragraph still
+	being said too, each with its picture's room under it, where the caption shows as the model writes it. What is already there never jumps, and a picture left out gives its room back.
 -->
 <Story asChild name="From a video">
 	<div style="max-width: 40rem">
 		<p><Button onclick={() => play(SHAPES.wide)}>Play</Button></p>
-		<MarkdownEditor bind:this={editor} bind:value label="Content" bare {awaiting} />
+		<MarkdownEditor bind:this={editor} bind:value label="Content" bare {awaiting} {streaming} />
 	</div>
 </Story>
 
@@ -73,6 +82,6 @@
 <Story asChild name="Side by side">
 	<div style="max-width: 40rem">
 		<p><Button onclick={() => play(SHAPES.tall, true)}>Play</Button></p>
-		<MarkdownEditor bind:this={editor} bind:value label="Content" bare {awaiting} />
+		<MarkdownEditor bind:this={editor} bind:value label="Content" bare {awaiting} {streaming} />
 	</div>
 </Story>

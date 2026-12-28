@@ -6,6 +6,7 @@ import { hubConfig } from '../publishing/drafts-hub-config';
 
 export interface VideoPostBackend {
 	status(): Promise<VideoPostStatus | null>;
+	follow(): Promise<ReadableStream<Uint8Array>>;
 	start(draft: string, video: string, layout?: PostLayout): Promise<VideoPostStatus>;
 	stop(): Promise<VideoPostStatus | null>;
 }

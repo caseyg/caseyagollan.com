@@ -83,6 +83,7 @@
 		"openai": "^4.77.0",
 		"pele": "1.13.0",
 		"svelte-lexical": "0.6.5",
+		"svelte-streamdown": "5.1.1",
 		"three": "^0.180.0",
 		"three-spritetext": "^1.10.0",
 		"yaml": "^2.9.1"

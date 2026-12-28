@@ -5,19 +5,17 @@ import { $replaceMarkdown } from '$lib/markdown-editor';
 import { besideAlign } from '$lib/video-layout';
 import { heldRooms, type Awaiting, type Held } from './awaited-pictures';
 import { $isFigureNode } from './figure-node';
-import { WordReveal } from './word-reveal';
 
 const SLIDE = { duration: 260, easing: 'cubic-bezier(0.2, 0, 0, 1)' };
 
 /**
  * What comes into the editor from elsewhere (another device, or the job that turns a video into a
  * post), put in without a jump: what is being read stays where it is on the screen, what has to
- * move slides, words write themselves out, and a picture on its way has its room held.
+ * move slides, and a picture on its way has its room held. Words are there, whole, as soon as they come.
  */
 export class Arrivals {
 	private held: Held = new Map();
 	private awaiting: Awaiting | undefined;
-	private readonly words = new WordReveal();
 	private readonly slides = new WeakMap<Element, Animation>();
 
 	constructor(private readonly editor: LexicalEditor) {}
@@ -37,7 +35,6 @@ export class Arrivals {
 			}
 			this.holdRooms();
 		});
-		if (this.awaiting) this.words.write(added.map(key => this.editor.getElementByKey(key)).filter(element => element?.matches('p')) as HTMLElement[]);
 	}
 
 	/** Which pictures are on their way; nothing once there are none. */
@@ -47,7 +44,11 @@ export class Arrivals {
 		this.steadily(() => this.holdRooms());
 	}
 
-	stop() { this.words.stop(); }
+	/** The paragraph whose room the picture of a moment goes in. */
+	roomOf(at: number): HTMLElement | undefined {
+		const key = [...this.held].find(([, moment]) => moment === at)?.[0];
+		return key ? this.editor.getElementByKey(key) ?? undefined : undefined;
+	}
 
 	private holdRooms() {
 		const blocks = this.editor.read(() => $getRoot().getChildren().map(node => ({ key: node.getKey(), text: node.getTextContent(), figure: $isFigureNode(node) ? node.toMarkdown() : undefined })));
