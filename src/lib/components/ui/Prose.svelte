@@ -173,7 +173,7 @@
 	}
 
 	/* Its timeline sits right under it, and takes over the space after it. */
-	.prose :global(video:has(+ .timelens-room)) {
+	.prose :global(:is(video, iframe, .embed-video):has(+ .timelens-room)) {
 		margin-bottom: 0;
 	}
 
@@ -327,11 +327,18 @@
 	/* A player pasted in at a fixed size, as older posts have, keeps to the text's width on a phone. */
 	.prose :global(iframe) {
 		max-width: 100%;
+		border: 0;
 	}
 
 	.prose :global(iframe:is([src*='youtube'], [src*='vimeo'])) {
 		height: auto;
 		aspect-ratio: 16 / 9;
+	}
+
+	/* With a timeline, as wide as the timeline. */
+	.prose :global(iframe:has(+ .timelens-room)) {
+		display: block;
+		width: 100%;
 	}
 
 	.prose :global(.embed-video iframe) {

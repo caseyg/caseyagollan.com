@@ -7,6 +7,9 @@
 </script>
 
 <script lang="ts">
+	import { timelines } from './timelines';
+
+	const allow = 'autoplay; fullscreen; picture-in-picture';
 	let wide: HTMLVideoElement | undefined = $state();
 	let narrow: HTMLVideoElement | undefined = $state();
 	let missing: HTMLVideoElement | undefined = $state();
@@ -36,5 +39,20 @@
 		<!-- svelte-ignore a11y_media_has_caption -->
 		<video bind:this={missing} controls style="display: block; width: 100%"></video>
 		{#if missing}<span class="timelens-room"><Timelens id="dfa2dd6bf3c2c7ff" video={missing} /></span>{/if}
+	</div>
+</Story>
+
+<!-- Under a YouTube player, which it follows and moves by messages. The strip is another film's, stretched to this one's length. -->
+<Story name="YouTube player" asChild>
+	<div style="width: 32rem; max-width: 100%" {@attach timelines}>
+		<iframe title="YouTube video" src="https://www.youtube.com/embed/qFvdKk6u3Ao?enablejsapi=1" {allow} style="display: block; width: 100%; aspect-ratio: 16 / 9; border: 0"></iframe>
+		<span class="timelens-room" data-timelens="dfa2dd6bf3c2c7ff"></span>
+	</div>
+</Story>
+
+<Story name="Vimeo player" asChild>
+	<div style="width: 32rem; max-width: 100%" {@attach timelines}>
+		<iframe title="Vimeo video" src="https://player.vimeo.com/video/3514904" {allow} style="display: block; width: 100%; aspect-ratio: 16 / 9; border: 0"></iframe>
+		<span class="timelens-room" data-timelens="dfa2dd6bf3c2c7ff"></span>
 	</div>
 </Story>

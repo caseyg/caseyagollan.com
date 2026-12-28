@@ -73,3 +73,8 @@ export const TakingPictures: Story = {
 		upload: (file: File) => new Promise<string>(resolve => setTimeout(() => resolve(file.type.startsWith('video/') ? '/story-clip.mp4' : '/author-avatar.webp'), 1500))
 	}
 };
+/** A YouTube or Vimeo address on a line of its own shows as its player, with its timeline where the site has one. Paste another on the empty line, or type it and press Enter. It is written back as the same line. */
+export const WithVideoEmbeds: Story = {
+	name: 'With video embeds',
+	args: { bare: true, value: 'A paragraph before.\n\nhttps://www.youtube.com/watch?v=qFvdKk6u3Ao\n\nA link in a sentence, https://vimeo.com/3514904, stays a link here.\n\nhttps://vimeo.com/3514904\n\nA paragraph after.' }
+};

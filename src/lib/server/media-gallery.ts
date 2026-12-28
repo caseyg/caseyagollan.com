@@ -79,7 +79,7 @@ function addSnapshot(snapshot: SocialSnapshot, place: { href: string; date: stri
 }
 
 /** The YouTube and Vimeo players a post's words are drawn with: a bare address or an embed, never a link with words of its own. */
-function players(post: Post): EmbeddedVideo[] {
+export function players(post: Pick<Post, 'content' | 'contentFormat'>): EmbeddedVideo[] {
 	if (!/youtu\.?be|vimeo/i.test(post.content)) return [];
 	return [...renderContent(post.content, post.contentFormat).matchAll(/<iframe[^>]*? src="([^"]+)"/g)].flatMap(([, src]) => embeddedVideo(src) ?? []);
 }

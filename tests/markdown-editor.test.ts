@@ -4,6 +4,7 @@ import { $caretAt, $carriedOnRuns, $isAiNode, $selectPlaces, $selectedAi, $selec
 import { $insertMarkdown, $pasteMarkdown, $replaceMarkdown, exportMarkdown, hasFormatting, importMarkdown, joinAiBlocks, joinEmphasisAroundLinks, keepSpelling, looksLikeMarkdown, nodes, roundTrips, transformersFor } from '../src/lib/markdown-editor';
 import { renderContent } from '../src/lib/utils/renderContent';
 import { $createUploadingFigureNode, $isFigureNode } from '../src/lib/components/editor/figure-node';
+import { $embedOnEnter, $pasteEmbed } from '../src/lib/components/editor/embed-node';
 import { $isQuoteBlockNode, $leaveQuoteOnEnter, $unquoteOnBackspace, $unquoteSelection } from '../src/lib/components/editor/quote-node';
 
 function load(markdown: string) {
@@ -471,5 +472,70 @@ describe('a passage of an AI\'s over several blocks', () => {
 
 	test('it renders with the words and counts it had', () => {
 		expect(renderContent('<ai by="Claude">\n\n- a\n- b\n\nc\n\n</ai>').match(/<ai /g)?.length).toBe(1);
+	});
+});
+
+describe('video embeds', () => {
+	const types = (markdown: string) => load(markdown).editor.read(() => $getRoot().getChildren().map(node => node.getType()));
+	const link = 'https://www.youtube.com/watch?v=qFvdKk6u3Ao';
+
+	test('an address on a line of its own is a player, written back as it was', () => {
+		for (const line of [link, 'https://youtu.be/qFvdKk6u3Ao?t=30', 'https://vimeo.com/3514904', '<iframe width="500" height="281" src="http://www.youtube.com/embed/1-g6ypONbiA" frameborder="0"></iframe>']) {
+			const markdown = `Before.\n\n${line}\n\nAfter.`;
+			expect(types(markdown)).toEqual(['paragraph', 'embed', 'paragraph']);
+			expect(load(markdown).write()).toBe(markdown);
+			expect(roundTrips(markdown)).toBe(true);
+		}
+	});
+
+	test('an address among words, or for something else, stays text', () => {
+		for (const markdown of [`See ${link}`, `${link}\nand more`, `Before\n${link}`, 'https://example.com/youtube', 'https://vimeo.com/caseyagollan', `[A film](${link})`, `- ${link}`]) {
+			expect(types(markdown)).not.toContain('embed');
+			expect(roundTrips(markdown)).toBe(true);
+		}
+	});
+
+	test('pasted on an empty line it becomes a player, with the caret below it', () => {
+		const { editor, write } = load('Before.');
+		editor.update(() => {
+			const line = $createParagraphNode();
+			$getRoot().append(line);
+			line.select();
+			expect($pasteEmbed(link)).toBe(true);
+			($getSelection() as RangeSelection).insertText('After.');
+		}, { discrete: true });
+		expect(write()).toBe(`Before.\n\n${link}\n\nAfter.`);
+	});
+
+	test('pasted after words it is pasted as usual', () => {
+		const { editor } = load('Before.');
+		editor.update(() => {
+			$getRoot().selectEnd();
+			expect($pasteEmbed(link)).toBe(false);
+		}, { discrete: true });
+	});
+
+	test('Enter at the end of a typed address makes it a player; within it, not', () => {
+		const typed = (at: number) => {
+			const { editor } = load('');
+			let made = false;
+			editor.update(() => {
+				const text = $createTextNode(link);
+				$getRoot().clear().append($createParagraphNode().append(text));
+				text.select(at, at);
+				made = $embedOnEnter();
+			}, { discrete: true });
+			return made;
+		};
+		expect(typed(link.length)).toBe(true);
+		expect(typed(5)).toBe(false);
+	});
+
+	test('a player stays the same one when words around it change elsewhere', () => {
+		const { editor, write } = load(`Before.\n\n${link}`);
+		const key = editor.read(() => $getRoot().getChildAtIndex(1)!.getKey());
+		editor.update(() => { $replaceMarkdown(`Before, changed.\n\n${link}\n\nAfter.`, transformersFor(), false); }, { discrete: true });
+		expect(editor.read(() => $getRoot().getChildAtIndex(1)!.getKey())).toBe(key);
+		expect(write()).toBe(`Before, changed.\n\n${link}\n\nAfter.`);
 	});
 });

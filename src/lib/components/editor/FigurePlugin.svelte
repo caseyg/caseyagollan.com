@@ -3,22 +3,25 @@
 	import { mergeRegister } from '@lexical/utils';
 	import { $getRoot as getRoot, $getSelection as getSelection, $isDecoratorNode as isDecoratorNode, $isNodeSelection as isNodeSelection, $isRangeSelection as isRangeSelection, COMMAND_PRIORITY_HIGH, KEY_ENTER_COMMAND, type LexicalNode } from 'lexical';
 	import { getEditor } from 'svelte-lexical';
+	import { $isEmbedNode as isEmbedNode } from './embed-node';
 	import { $isFigureNode as isFigureNode, $lineBelow as lineBelow } from './figure-node';
 
 	const editor = getEditor();
 
-	/** The picture or embed the cursor is on: one selected, or one the caret sits just after. */
+	const isPicture = (node: LexicalNode | null) => isFigureNode(node) || isEmbedNode(node);
+
+	/** The picture or player the cursor is on: one selected, or one the caret sits just after. */
 	function pictureAtCursor(): LexicalNode | null {
 		const selection = getSelection();
 		if (isNodeSelection(selection)) {
 			const nodes = selection.getNodes();
-			return nodes.length === 1 && isFigureNode(nodes[0]) ? nodes[0] : null;
+			return nodes.length === 1 && isPicture(nodes[0]) ? nodes[0] : null;
 		}
 		if (!isRangeSelection(selection) || !selection.isCollapsed()) return null;
 		const { anchor } = selection;
 		if (anchor.type !== 'element') return null;
 		const before = anchor.getNode().getChildAtIndex(anchor.offset - 1);
-		return isFigureNode(before) ? before : null;
+		return isPicture(before) ? before : null;
 	}
 
 	onMount(() => {

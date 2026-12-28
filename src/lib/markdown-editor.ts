@@ -11,6 +11,7 @@ import {
 } from 'svelte-lexical';
 import type { Figure } from '$lib/markdown-figure';
 import { $isFigureNode, FIGURE, IMAGE, FigureNode } from '$lib/components/editor/figure-node';
+import { $isEmbedNode, EMBED, EmbedNode } from '$lib/components/editor/embed-node';
 import { $readAiBlocks, AI, AiNode, joinAiRuns } from '$lib/components/editor/ai-node';
 import { QuoteBlockNode, quoteBlock } from '$lib/components/editor/quote-node';
 import { renderContent } from '$lib/utils/renderContent';
@@ -30,13 +31,13 @@ export function transformersFor(markdown = ''): Transformer[] {
 	const underscoreBold = count(markdown, /(?<![\w\\_])__(?![_\s])/g) > count(markdown, /(?<![\\*])\*\*(?![*\s])/g);
 	const first: TextFormatTransformer[] = [underscoreItalics ? ITALIC_UNDERSCORE : ITALIC_STAR, underscoreBold ? BOLD_UNDERSCORE : BOLD_STAR];
 	const text = [...first, ...TEXT_FORMAT_TRANSFORMERS.filter(t => !first.includes(t))];
-	const list: Transformer[] = [FIGURE, IMAGE, quoteBlock(() => list), HEADING, QUOTE, CODE, UNORDERED_LIST, ORDERED_LIST, RULE, ...text, AI, LINK];
+	const list: Transformer[] = [FIGURE, IMAGE, EMBED, quoteBlock(() => list), HEADING, QUOTE, CODE, UNORDERED_LIST, ORDERED_LIST, RULE, ...text, AI, LINK];
 	return list;
 }
 
 /** The rules for a new post. */
 export const transformers = transformersFor();
-export const nodes = [HeadingNode, QuoteNode, QuoteBlockNode, ListNode, ListItemNode, LinkNode, CodeNode, HorizontalRuleNode, FigureNode, AiNode];
+export const nodes = [HeadingNode, QuoteNode, QuoteBlockNode, ListNode, ListItemNode, LinkNode, CodeNode, HorizontalRuleNode, FigureNode, EmbedNode, AiNode];
 
 export function importMarkdown(markdown: string, list = transformersFor(markdown)): void {
 	convertFromMarkdownString(markdown.replace(/\r\n?/g, '\n'), list);
@@ -130,7 +131,7 @@ export function $replaceMarkdown(markdown: string, list: Transformer[], keepCare
 	const uploads = new Set(old.flatMap(node => ($isFigureNode(node) && node.isPending() ? [node.toMarkdown()] : [])));
 	// Which of the old blocks each new one is.
 	const matched = new Map(pairs(
-		old.map(node => saysOf($written(node), $isFigureNode(node) ? node.toMarkdown() : undefined)),
+		old.map(node => saysOf($written(node), $isFigureNode(node) || $isEmbedNode(node) ? node.toMarkdown() : undefined)),
 		fresh.map(block => saysOf(block, block.source ?? (uploads.has(wordsOf(block)) ? wordsOf(block) : undefined)))
 	).map(([before, after]) => [after, before]));
 	const same = matched.size;

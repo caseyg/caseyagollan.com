@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Slider, SliderControl, SliderThumb, SliderTrack } from '@ui-sdk/svelte/slider';
+	import type { Film } from '$lib/embed-player';
 	import { clockTime, timelensFile } from '$lib/timelens';
 	import TimelensPeek from './TimelensPeek.svelte';
 
@@ -7,7 +8,7 @@
 		/** Names the video's files in /timelens/. */
 		id: string;
 		/** The player it follows and moves. */
-		video: HTMLVideoElement;
+		video: Film;
 	}
 
 	let { id, video }: Props = $props();
