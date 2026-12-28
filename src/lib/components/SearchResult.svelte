@@ -8,14 +8,19 @@
 	interface Props {
 		/** A page as Pagefind found it. */
 		page: FoundPage;
+		/** Start with every passage showing. */
+		unfolded?: boolean;
+		/** Told when the rest of the passages are asked for. */
+		onunfold?: () => void;
 	}
 
-	let { page }: Props = $props();
+	let { page, unfolded = false, onunfold }: Props = $props();
 
 	const meta = $derived(page.meta);
 	const passages = $derived(searchPassages(page));
 	const first = $derived(firstPassages(passages));
-	let all = $state(false);
+	// svelte-ignore state_referenced_locally
+	let all = $state(unfolded);
 	const shown = $derived(all ? passages : first);
 	const external = $derived(/^https?:/.test(page.url));
 
@@ -37,6 +42,7 @@
 	async function showAll() {
 		const next = passages.findIndex((passage) => !first.includes(passage));
 		all = true;
+		onunfold?.();
 		await tick();
 		list?.querySelectorAll<HTMLElement>('.passage')[next]?.focus({ preventScroll: true });
 	}
