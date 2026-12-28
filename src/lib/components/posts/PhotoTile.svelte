@@ -7,7 +7,7 @@
 		photo?: MediaItem;
 		/** Makes the tile a video's: the film's address, or true when there is only a still. */
 		video?: string | true;
-		/** Names a video's Timelens files: moving a cursor across the tile then goes through the film. */
+		/** Names a video's Timelens files: moving a cursor or dragging a finger across the tile then goes through the film. */
 		timeline?: string;
 		/** The post the photo belongs to. */
 		href: string;
@@ -29,17 +29,41 @@
 	const LAZY: Record<string, string> = { loading: 'lazy' };
 	const name = $derived(photo?.alt || `${video ? 'Video' : 'Photo'}${by ? ` by ${by}` : ''} from ${dateKey}`);
 
-	/** Where the cursor is across the tile, 0 to 1. A finger scrolls the page instead. */
+	/** Where the cursor or a dragged finger is across the tile, 0 to 1. */
 	let at = $state<number>();
+	/** Where a finger came down, until it has moved enough to be a drag. A drag up or down scrolls the page (`touch-action`), which cancels this one. */
+	let down: number | undefined;
+	let dragged = false;
+	const SLOP = 6;
+
+	function press(event: PointerEvent) {
+		dragged = false;
+		down = event.pointerType === 'touch' ? event.clientX : undefined;
+	}
+
 	function across(event: PointerEvent & { currentTarget: HTMLElement }) {
-		if (!timeline || event.pointerType === 'touch') return;
+		if (!timeline) return;
+		if (event.pointerType === 'touch' && !dragged) {
+			if (down === undefined || Math.abs(event.clientX - down) < SLOP) return;
+			dragged = true;
+		}
 		const box = event.currentTarget.getBoundingClientRect();
 		at = Math.max(0, Math.min(1, (event.clientX - box.left) / box.width));
+	}
+
+	function leave() {
+		at = down = undefined;
+	}
+
+	/** Letting go of a drag isn't a tap on the link. */
+	function click(event: MouseEvent) {
+		if (dragged) event.preventDefault();
+		dragged = false;
 	}
 </script>
 
 <!-- One photo or video in a gallery, linking to its post. The date shows on hover and focus. -->
-<a class="photo-tile" class:fill {href} onpointerenter={across} onpointermove={across} onpointerleave={() => (at = undefined)}>
+<a class="photo-tile" class:fill class:scrubs={timeline} {href} onpointerdown={press} onpointerenter={across} onpointermove={across} onpointerleave={leave} onpointercancel={leave} onclick={click}>
 	{#if photo?.url}
 		<img
 			src={photo.url}
@@ -76,6 +100,11 @@
 
 	.photo-tile:active {
 		transform: scale(0.98);
+	}
+
+	/* A finger's sideways drag is the tile's; up and down still scrolls the page. */
+	.scrubs {
+		touch-action: pan-y pinch-zoom;
 	}
 
 	.photo-tile:focus-visible {
