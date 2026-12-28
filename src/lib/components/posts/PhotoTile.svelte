@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Icon } from '$lib/components/ui';
+	import { Icon, TimelensFrame } from '$lib/components/ui';
 	import type { MediaItem } from '$lib/posts-types';
 
 	interface Props {
@@ -7,6 +7,8 @@
 		photo?: MediaItem;
 		/** Makes the tile a video's: the film's address, or true when there is only a still. */
 		video?: string | true;
+		/** Names a video's Timelens files: moving a cursor across the tile then goes through the film. */
+		timeline?: string;
 		/** The post the photo belongs to. */
 		href: string;
 		/** The post's date as `YYYY-MM-DD`, shown on hover and focus. */
@@ -21,15 +23,23 @@
 		ongone?: () => void;
 	}
 
-	let { photo, video, href, dateKey, count = 1, by, fill = false, ongone }: Props = $props();
+	let { photo, video, timeline, href, dateKey, count = 1, by, fill = false, ongone }: Props = $props();
 
 	/** Lazy video is new to browsers and not yet in Svelte's types; one without it reads each film's first bytes. */
 	const LAZY: Record<string, string> = { loading: 'lazy' };
 	const name = $derived(photo?.alt || `${video ? 'Video' : 'Photo'}${by ? ` by ${by}` : ''} from ${dateKey}`);
+
+	/** Where the cursor is across the tile, 0 to 1. A finger scrolls the page instead. */
+	let at = $state<number>();
+	function across(event: PointerEvent & { currentTarget: HTMLElement }) {
+		if (!timeline || event.pointerType === 'touch') return;
+		const box = event.currentTarget.getBoundingClientRect();
+		at = Math.max(0, Math.min(1, (event.clientX - box.left) / box.width));
+	}
 </script>
 
 <!-- One photo or video in a gallery, linking to its post. The date shows on hover and focus. -->
-<a class="photo-tile" class:fill {href}>
+<a class="photo-tile" class:fill {href} onpointerenter={across} onpointermove={across} onpointerleave={() => (at = undefined)}>
 	{#if photo?.url}
 		<img
 			src={photo.url}
@@ -44,6 +54,7 @@
 		<!-- `#t` has Safari draw a frame rather than an empty box. -->
 		<video src="{video}#t=0.1" aria-label={name} width={photo?.width} height={photo?.height} preload="metadata" {...LAZY} muted playsinline tabindex="-1"></video>
 	{/if}
+	{#if timeline && at !== undefined}<TimelensFrame id={timeline} {at} />{/if}
 	{#if video}<span class="play"><Icon name="play" /></span>{/if}
 	{#if count > 1}
 		<span class="count" aria-label="{count} {video ? 'videos' : 'photos'}">{count}</span>
