@@ -3,6 +3,9 @@ import { defaultSchema, sanitize } from 'hast-util-sanitize';
 import { toHtml } from 'hast-util-to-html';
 import type { Element, Root } from 'hast';
 
+/** What a YouTube or Vimeo player with a timeline may do; no other `allow` is kept. */
+export const PLAYER_ALLOW = 'autoplay; fullscreen; picture-in-picture';
+
 const schema = {
  ...defaultSchema,
  tagNames: [...(defaultSchema.tagNames ?? []).filter((tag) => tag !== 'input'), 'article', 'section', 'header', 'footer', 'figure', 'figcaption', 'details', 'summary', 'time', 'data', 'cite', 'mark', 'video', 'audio', 'source', 'iframe', 'ai'],
@@ -22,7 +25,7 @@ const schema = {
   // The room kept for a video's timeline, naming its Timelens files.
   span: [...(defaultSchema.attributes?.span ?? []), ['dataTimelens', /^[a-f0-9]{16}$/] as [string, RegExp]],
   source: ['src', 'type'],
-  iframe: ['src', 'title', 'width', 'height', 'allowFullScreen', 'loading']
+  iframe: ['src', 'title', 'width', 'height', 'allowFullScreen', 'loading', ['allow', PLAYER_ALLOW] as [string, string]]
  },
  protocols: { ...defaultSchema.protocols, href: ['http', 'https', 'mailto', 'tel'], src: ['http', 'https'], poster: ['http', 'https'] }
 };

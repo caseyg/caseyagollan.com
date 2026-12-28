@@ -6,7 +6,9 @@
  *
  * Writes static/timelens/<id>.jpg, <id>-01.jpg and <id>.vtt, and src/lib/data/timelens.json (address to
  * id), which `measureMedia` reads. A video that has its files is left alone, and files of videos no post
- * holds any more are deleted. Run by the content sync workflow after new posts, or by hand:
+ * holds any more are deleted. A YouTube or Vimeo player in a post gets a timeline too, listed under the
+ * player's address and made from the archived copy in .video-copies/ (`utils/copy-videos.ts`), which stays
+ * private; where there is no copy, as in the workflow, it is passed over and `--check` doesn't miss it. Run by the content sync workflow after new posts, or by hand:
  * `bun run timelens`. Needs ffmpeg and ffprobe, but not with `--check`, which makes nothing and fails
  * when there is something to make or delete.
  */
@@ -14,7 +16,9 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import COPIES from '../src/lib/data/video-copies.json';
-import type { VideoCopy } from '../src/lib/embedded-video';
+import { playerAddress, type VideoCopy } from '../src/lib/embedded-video';
+import { createPostReader } from '../src/lib/server/build-posts';
+import { players } from '../src/lib/server/media-gallery';
 import { imageSize, thumbnailCount, timelensVtt, videoAddresses, GRID_COLUMNS } from './lib/timelens';
 
 const OUT = 'static/timelens';
@@ -32,23 +36,25 @@ async function run(cmd: string[]): Promise<string> {
 	return out.trim();
 }
 
-async function make(url: string, id: string): Promise<void> {
+async function make(url: string, id: string, copy?: string): Promise<void> {
 	const work = await mkdtemp(`${tmpdir()}/timelens-`);
 	try {
-		const film = `${work}/film`;
-		const response = await fetch(url, { signal: AbortSignal.timeout(300_000) });
-		if (!response.ok) throw new Error(`HTTP ${response.status}`);
-		if (Number(response.headers.get('content-length') ?? 0) > MAX_BYTES) throw new Error('too large');
-		await Bun.write(film, response);
+		const film = copy ?? `${work}/film`;
+		if (!copy) {
+			const response = await fetch(url, { signal: AbortSignal.timeout(300_000) });
+			if (!response.ok) throw new Error(`HTTP ${response.status}`);
+			if (Number(response.headers.get('content-length') ?? 0) > MAX_BYTES) throw new Error('too large');
+			await Bun.write(film, response);
+		}
 		const duration = Number(await run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', film]));
 		if (!(duration > 0)) throw new Error('no duration');
 		const count = thumbnailCount(duration);
 		const rows = Math.ceil(count / GRID_COLUMNS);
 		// The last frame is held a little, so rounding never leaves a grid short of frames (and black at its end).
 		const frames = (n: number) => `tpad=stop_mode=clone:stop_duration=${Math.max(1, duration / 10)},fps=${n}/${duration}`;
-		const picture = (filter: string, name: string) => run(['ffmpeg', '-v', 'error', '-y', '-i', film, '-an', '-sn', '-vf', filter, '-frames:v', '1', '-q:v', '5', `${work}/${name}`]);
+		const picture = (filter: string, name: string, quality = '5') => run(['ffmpeg', '-v', 'error', '-y', '-i', film, '-an', '-sn', '-vf', filter, '-frames:v', '1', '-q:v', quality, `${work}/${name}`]);
 		await picture(`${frames(WIDTH)},scale=1:${HEIGHT}:flags=area,setsar=1,tile=${WIDTH}x1`, 'timeline.jpg');
-		await picture(`${frames(count)},scale=trunc(dar*${THUMBNAIL_HEIGHT}/2)*2:${THUMBNAIL_HEIGHT},setsar=1,trim=end_frame=${count},tile=${GRID_COLUMNS}x${rows}`, 'grid.jpg');
+		await picture(`${frames(count)},scale=trunc(dar*${THUMBNAIL_HEIGHT}/2)*2:${THUMBNAIL_HEIGHT},setsar=1,trim=end_frame=${count},tile=${GRID_COLUMNS}x${rows}`, 'grid.jpg', copy ? '9' : '5');
 		const grid = imageSize(await run(['ffprobe', '-v', 'error', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', `${work}/grid.jpg`]));
 		await writeFile(`${work}/film.vtt`, timelensVtt({ duration, count, file: `${id}-01.jpg`, width: grid.width / GRID_COLUMNS, height: grid.height / rows }));
 		for (const [from, to] of [['timeline.jpg', `${id}.jpg`], ['grid.jpg', `${id}-01.jpg`], ['film.vtt', `${id}.vtt`]]) await Bun.write(`${OUT}/${to}`, Bun.file(`${work}/${from}`));
@@ -60,21 +66,30 @@ async function make(url: string, id: string): Promise<void> {
 if (import.meta.main) {
 	await mkdir(OUT, { recursive: true });
 	const addresses = new Set<string>();
-	for await (const path of new Bun.Glob('content/*/*.md').scan('.')) for (const url of videoAddresses(await readFile(path, 'utf8'))) addresses.add(url);
+	/** YouTube and Vimeo players' addresses, and where the archived copy of each would be. */
+	const embeds = new Map<string, string>();
+	const files: Record<string, string> = {};
+	for await (const path of new Bun.Glob('content/*/*.md').scan('.')) {
+		files[`/${path}`] = await readFile(path, 'utf8');
+		for (const url of videoAddresses(files[`/${path}`])) addresses.add(url);
+	}
+	for (const post of await createPostReader(files, false)()) for (const video of players(post)) embeds.set(playerAddress(video), `.video-copies/${video.site}-${video.id}.mp4`);
 	// The site's own copies of YouTube and Vimeo videos are played in posts that only name the original.
 	for (const { src } of Object.values(COPIES as Record<string, VideoCopy>)) addresses.add(src);
 	const before: Record<string, string> = JSON.parse(await readFile(MANIFEST, 'utf8').catch(() => '{}'));
 	if (process.argv.includes('--check')) {
-		const current = [...addresses].every((url) => before[url]) && Object.keys(before).every((url) => addresses.has(url));
+		const current = [...addresses].every((url) => before[url]) && Object.keys(before).every((url) => addresses.has(url) || embeds.has(url));
 		console.log(current ? '[timelens] every video has a timeline' : '[timelens] timelines are out of date');
 		process.exit(current ? 0 : 1);
 	}
 	const after: Record<string, string> = {};
-	for (const url of [...addresses].sort()) {
+	for (const url of [...addresses, ...embeds.keys()].sort()) {
 		const id = createHash('sha256').update(url).digest('hex').slice(0, 16);
 		if (before[url] !== id || !(await Bun.file(`${OUT}/${id}.vtt`).exists())) {
+			const copy = embeds.get(url);
+			if (copy && !(await Bun.file(copy).exists())) continue;
 			try {
-				await make(url, id);
+				await make(url, id, copy);
 				console.log(`[timelens] made ${url}`);
 			} catch (error) {
 				// Tried again next time; its player shows without a timeline until then.
@@ -88,5 +103,5 @@ if (import.meta.main) {
 	for (const name of await readdir(OUT)) if (!ids.has(name.replace(/(-\d+)?\.\w+$/, ''))) await rm(`${OUT}/${name}`);
 	await writeFile(`${MANIFEST}.new`, `${JSON.stringify(after, null, '\t')}\n`);
 	await rename(`${MANIFEST}.new`, MANIFEST);
-	console.log(`[timelens] ${ids.size} of ${addresses.size} videos have a timeline`);
+	console.log(`[timelens] ${ids.size} of ${addresses.size + embeds.size} videos have a timeline`);
 }

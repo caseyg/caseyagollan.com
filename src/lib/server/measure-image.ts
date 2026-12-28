@@ -1,5 +1,5 @@
 import { parseImageSize, parseVideoSize, type ImageSize } from '../image-size';
-import { embeddedVideo, videoKey, type VideoCopy } from '../embedded-video';
+import { embeddedVideo, playerAddress, videoKey, type VideoCopy } from '../embedded-video';
 import { isVideoAddress } from '../markdown-figure';
 import TIMELINES from '../data/timelens.json';
 import COPIES from '../data/video-copies.json';
@@ -46,12 +46,14 @@ export function measureVideo(url: string, fetcher: typeof fetch = fetch): Promis
 /** What the build finds out about a picture or a video: its size, and a video's Timelens files. */
 export type MediaMeasure = Partial<ImageSize> & { timeline?: string; copy?: string; title?: string };
 
-/** A picture's or a video's size, by what its address names, and the name of a video's Timelens files (`utils/build-timelens.ts`) when it has them. For a YouTube or Vimeo player's address, the site's own copy of the video, if it keeps one. */
+/** A picture's or a video's size, by what its address names, and the name of a video's Timelens files (`utils/build-timelens.ts`) when it has them. For a YouTube or Vimeo player's address, the site's own copy of the video if it serves one, else the timeline to go under the player. */
 export async function measureMedia(url: string, fetcher: typeof fetch = fetch): Promise<MediaMeasure | undefined> {
 	const embedded = embeddedVideo(url);
 	if (embedded) {
 		const kept = (COPIES as Record<string, VideoCopy>)[videoKey(embedded)];
-		return kept && { ...(await measureMedia(kept.src, fetcher)), copy: kept.src, title: kept.title };
+		const timeline = (TIMELINES as Record<string, string>)[playerAddress(embedded)];
+		if (!kept) return timeline ? { timeline } : undefined;
+		return { ...(await measureMedia(kept.src, fetcher)), copy: kept.src, title: kept.title };
 	}
 	if (!isVideoAddress(url)) return measureImage(url, fetcher);
 	const timeline = (TIMELINES as Record<string, string>)[url];

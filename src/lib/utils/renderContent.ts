@@ -2,7 +2,7 @@ import { marked } from 'marked';
 import { fromHtml } from 'hast-util-from-html';
 import { toHtml } from 'hast-util-to-html';
 import type { Element, Root, RootContent } from 'hast';
-import { sanitizePublishingHtml } from './sanitizeHtml';
+import { PLAYER_ALLOW, sanitizePublishingHtml } from './sanitizeHtml';
 import { discloseAi } from '../authorship';
 import { captionMarkdown } from '../caption-markdown';
 import { embeddedVideo, playerAddress } from '../embedded-video';
@@ -233,10 +233,12 @@ function sizeMedia(node: Root | Element, sizes: MediaSizes): void {
   sizeMedia(child, sizes);
  }
  node.children = node.children.map((child) => (child.type === 'element' ? (ownPlayer(child, sizes) ?? child) : child)) as typeof node.children;
+ // A framed player's timeline goes after its frame.
+ const framed = node.type === 'element' && isEmbedFrame(node);
  node.children = node.children.flatMap((child): RootContent[] => {
   // The frame that holds an outside player to 16:9 isn't for a video that has its own shape.
   if (child.type === 'element' && isEmbedFrame(child) && child.children.some((inner) => inner.type === 'element' && inner.tagName === 'video')) return child.children;
-  const timeline = child.type === 'element' && child.tagName === 'video' ? sizes[String(child.properties.src ?? '')]?.timeline ?? copyOf(child, sizes)?.timeline : undefined;
+  const timeline = child.type !== 'element' ? undefined : child.tagName === 'video' ? (sizes[String(child.properties.src ?? '')] ?? copyOf(child, sizes))?.timeline : framed ? undefined : playerTimeline(child, sizes);
   return timeline ? [child as RootContent, { type: 'element', tagName: 'span', properties: { className: ['timelens-room'], dataTimelens: timeline }, children: [] }] : [child as RootContent];
  }) as typeof node.children;
 }
@@ -246,6 +248,22 @@ const isEmbedFrame = (node: Element) => node.tagName === 'div' && [node.properti
 /** What is known of the video a player holds, when the site keeps a copy: by the copy's own address. */
 function copyOf(video: Element, sizes: MediaSizes): MediaSizes[string] | undefined {
  return Object.values(sizes).find((size) => size.copy && size.copy === video.properties.src);
+}
+
+/** The timeline for a YouTube or Vimeo player, or for the frame around one. The player is readied to be followed and moved (`EmbedPlayer`). */
+function playerTimeline(element: Element, sizes: MediaSizes): string | undefined {
+ const player = isEmbedFrame(element) ? element.children.find((inner): inner is Element => inner.type === 'element' && inner.tagName === 'iframe') : element;
+ const video = player?.tagName === 'iframe' ? embeddedVideo(String(player.properties.src ?? '')) : undefined;
+ const timeline = video && sizes[playerAddress(video)]?.timeline;
+ if (!player || !timeline) return undefined;
+ // Vimeo's player listens as it is; YouTube's has to be told to. Either starts at a pressed moment only where it may autoplay.
+ if (video.site === 'youtube') {
+  const src = new URL(String(player.properties.src));
+  src.searchParams.set('enablejsapi', '1');
+  player.properties.src = src.href;
+ }
+ player.properties.allow = PLAYER_ALLOW;
+ return timeline;
 }
 
 /** The site's own player in place of a YouTube or Vimeo one, when it keeps a copy of the video. */
