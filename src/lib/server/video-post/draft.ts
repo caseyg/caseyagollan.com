@@ -4,6 +4,7 @@
  * them changes, so the next block finds its place without knowing what was typed since.
  */
 import * as Automerge from '@automerge/automerge';
+import { DIVIDER } from '../../video-layout';
 import type { DraftDoc } from '../publishing/drafts-hub';
 
 export type Doc = Automerge.Doc<DraftDoc>;
@@ -38,18 +39,47 @@ export function videoPlace(doc: Doc, video: string): Place | undefined {
 	return end ? mark(doc, end - 1, end) : undefined;
 }
 
+function splice(doc: Doc, start: number, remove: number, text: string, now: number): Doc {
+	const body = bodyOf(doc);
+	return Automerge.change(doc, { message: 'Write from the video on caseyagollan.com', time: Math.floor(now / 1000) }, (target) => {
+		if (typeof target.body !== 'string') target.body = body;
+		Automerge.splice(target, BODY, start, remove, text);
+		target.modified = now;
+	});
+}
+
 /** Puts a block after the one at `after`, or at the end of the text. Returns the document as it then is and where the block went. */
 export function addBlock(doc: Doc, block: string, after: Place | undefined, now: number): { doc: Doc; place: Place } {
 	const body = bodyOf(doc);
 	const end = blockEnd(body, after && typeof doc.body === 'string' ? Math.min(at(doc, after.to), body.length) : body.length);
 	const lead = end > 0 ? '\n\n' : '';
-	const next = Automerge.change(doc, { message: 'Write from the video on caseyagollan.com', time: Math.floor(now / 1000) }, (target) => {
-		if (typeof target.body !== 'string') target.body = body;
-		Automerge.splice(target, BODY, end, 0, lead + block);
-		target.modified = now;
-	});
+	const next = splice(doc, end, 0, lead + block, now);
 	const start = end + lead.length;
 	return { doc: next, place: mark(next, start, start + block.length) };
+}
+
+/** Puts a block before the one at `before`. */
+export function addBlockBefore(doc: Doc, block: string, before: Place, now: number): { doc: Doc; place: Place } {
+	const gap = bodyOf(doc).lastIndexOf('\n\n', at(doc, before.from) - 1);
+	const start = gap < 0 ? 0 : gap + 2;
+	const next = splice(doc, start, 0, `${block}\n\n`, now);
+	return { doc: next, place: mark(next, start, start + block.length) };
+}
+
+/** Takes out a block, with the blank line before it, if it is still as it was written. */
+export function removeBlock(doc: Doc, place: Place, block: string, now: number): Doc {
+	if (isGone(doc, place)) return doc;
+	const body = bodyOf(doc), start = at(doc, place.from), end = at(doc, place.to) + 1;
+	const alone = (start === 0 || body[start - 1] === '\n') && (end === body.length || body[end] === '\n');
+	if (body.slice(start, end) !== block || !alone) return doc;
+	const from = body.slice(0, start).endsWith('\n\n') ? start - 2 : start;
+	return splice(doc, from, end - from, '', now);
+}
+
+/** The divider right after a block, if there is one. */
+export function dividerAfter(doc: Doc, place: Place): Place | undefined {
+	const body = bodyOf(doc), start = blockEnd(body, at(doc, place.to)) + 2;
+	return body.slice(start - 2, start + DIVIDER.length + 1).trimEnd() === `\n\n${DIVIDER}` ? mark(doc, start, start + DIVIDER.length) : undefined;
 }
 
 /** The line of the draft that holds `text`, for a write that may have gone through before it could be noted down. */

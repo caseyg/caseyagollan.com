@@ -16,7 +16,12 @@ export interface AwaitedPicture {
 	state: 'waiting' | 'added' | 'none';
 }
 /** The pictures a post is getting, and the shape they all share: the video's. */
-export interface AwaitedPictures { shape: ImageSize; list: AwaitedPicture[] }
+export interface AwaitedPictures {
+	shape: ImageSize;
+	list: AwaitedPicture[];
+	/** They go beside their paragraphs instead of under them (`src/lib/video-layout.ts`). */
+	beside?: boolean;
+}
 
 const OPENING = 80;
 /** How a paragraph begins, which is how the editor finds it. */

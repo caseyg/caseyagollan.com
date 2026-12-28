@@ -7,6 +7,8 @@ export interface Awaiting {
 	video: string;
 	shape: ImageSize;
 	list: AwaitedPicture[];
+	/** Each goes beside its paragraph, so before it in the text, instead of under it. */
+	beside?: boolean;
 	/** Paragraphs are still being written, and each gets a picture. */
 	writing: boolean;
 }
@@ -44,7 +46,7 @@ export function heldRooms(blocks: HeldBlock[], awaiting: Awaiting | undefined, h
 		}
 	}
 	for (const [index, block] of blocks.entries()) {
-		if (held.get(block.key) === null && !spoken.has(block.key) && !blocks[index + 1]?.figure) rooms.set(block.key, null);
+		if (held.get(block.key) === null && !spoken.has(block.key) && !blocks[awaiting.beside ? index - 1 : index + 1]?.figure?.includes(`"${video}#t=`)) rooms.set(block.key, null);
 	}
 	return rooms;
 }
