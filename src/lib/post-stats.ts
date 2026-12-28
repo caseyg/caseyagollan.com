@@ -100,6 +100,10 @@ export function withoutPeople(data: StatsData): StatsData {
 
 export interface StatRow {
 	label: string;
+	/** Where the label goes, such as the lens that lists what the row counts. */
+	href?: string;
+	/** Words listed in place of the label, each one something to look up. */
+	words?: string[];
 	values: string[];
 	/** A part of the row above. */
 	indent?: boolean;

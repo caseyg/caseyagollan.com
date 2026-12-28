@@ -55,6 +55,15 @@
 	const find = (word: string) => {
 		siteSearch.ask = { query: word, filters: { Year: years.filter((each) => each >= first && each <= year).map(String) } };
 	};
+	const inHand = () => years.filter((each) => each >= first && each <= year).map(String);
+	/** A network's row opens search on the posts brought back from it, by their tag, within the years in hand. */
+	const findTag = (tag?: string) => {
+		if (tag) siteSearch.ask = { query: '', filters: { Tag: [tag], Year: inHand() } };
+	};
+	/** A row of the comparison opens search on that kind of post, or on every post, within the years in hand. */
+	const findKind = (types?: string[]) => {
+		siteSearch.ask = { query: '', filters: { ...(types ? { Type: types } : {}), Year: inHand() } };
+	};
 	// Scrubbing redraws every reading at a new height. The heading nearest the top comes to rest
 	// under the navigation and stays there from year to year, so the page doesn't jump about.
 	const holder = placeHolder(
@@ -127,7 +136,7 @@
 		</section>
 		<section aria-labelledby="year-voice">
 			<Heading id="year-voice" level={3} size="subtitle">Voice</Heading>
-			{#if stats.voice.length}<StatTable label="Habits of the writing in {span}" rows={stats.voice} />{:else}<Blank label="No habits of writing in {span}" />{/if}
+			{#if stats.voice.length}<StatTable label="Habits of the writing in {span}" rows={stats.voice} wordHref={searchFor} onword={find} />{:else}<Blank label="No habits of writing in {span}" />{/if}
 		</section>
 		<section aria-labelledby="year-questions">
 			<Heading id="year-questions" level={3} size="subtitle">Questions</Heading>
@@ -139,7 +148,7 @@
 		</section>
 		<section aria-labelledby="year-from">
 			<Heading id="year-from" level={3} size="subtitle">First posted on</Heading>
-			{#if stats.first.length > 1}<BarList label="Where the posts of {span} were first posted" unit="posts" rows={stats.first} />{:else}<Blank label="Posts of {span} were first posted in one place" />{/if}
+			{#if stats.first.length > 1}<BarList label="Where the posts of {span} were first posted" unit="posts" rows={stats.first} onpick={(row) => findTag(stats.first[row]?.tag)} />{:else}<Blank label="Posts of {span} were first posted in one place" />{/if}
 		</section>
 		<section aria-labelledby="year-lengths">
 			<Heading id="year-lengths" level={3} size="subtitle">Lengths</Heading>
@@ -148,7 +157,7 @@
 		</section>
 		<section aria-labelledby="year-compare">
 			<Heading id="year-compare" level={3} size="subtitle">Against {stats.compare?.then ?? (first < year ? `${2 * first - year - 1}–${first - 1}` : year - 1)}{#if stats.compare?.through}<span class="through">, to {stats.compare?.through}</span>{/if}</Heading>
-			{#if stats.compare}<CompareBars label="{span} against {stats.compare?.then}" nowLabel={span} thenLabel={String(stats.compare?.then)} rows={stats.compare?.rows ?? []} />{:else}<Blank label="Nothing to set {span} against" />{/if}
+			{#if stats.compare}<CompareBars label="{span} against {stats.compare?.then}" nowLabel={span} thenLabel={String(stats.compare?.then)} rows={(stats.compare?.rows ?? []).map((row) => ({ ...row, href: `/${year}/` }))} onpick={(row) => findKind(stats.compare?.rows[row]?.types)} />{:else}<Blank label="Nothing to set {span} against" />{/if}
 		</section>
 		<section aria-labelledby="year-pictures">
 			<Heading id="year-pictures" level={3} size="subtitle">Pictures</Heading>
@@ -168,7 +177,7 @@
 		{#if sited}
 			<section aria-labelledby="year-sites">
 				<Heading id="year-sites" level={3} size="subtitle">Sites linked</Heading>
-				{#if stats.sites.length}<BarList label="Sites linked most in {span}" unit="posts" rows={stats.sites} />{:else}<Blank label="No sites linked in {span}" />{/if}
+				{#if stats.sites.length}<BarList label="Sites linked most in {span}" unit="posts" rows={stats.sites} onpick={(row) => find(stats.sites[row]?.label ?? '')} />{:else}<Blank label="No sites linked in {span}" />{/if}
 			</section>
 		{/if}
 	</div>
