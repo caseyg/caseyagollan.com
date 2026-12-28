@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-26T10:22:32.640Z",
+  "updatedAt": "2026-12-28T10:22:57.856Z",
   "accounts": [
     {
       "service": "mastodon",
@@ -2263,6 +2263,11 @@
     },
     {
       "service": "bluesky",
+      "handle": "heidykhlaaf.bsky.social",
+      "name": "Dr Heidy Khlaaf (هايدي خلاف)"
+    },
+    {
+      "service": "bluesky",
       "handle": "hellgatenyc.com",
       "name": "Hell Gate *subscribe today!*"
     },
@@ -3260,6 +3265,11 @@
       "service": "mastodon",
       "handle": "librarianshipwreck@mastodon.social",
       "name": "Librarianshipwreck"
+    },
+    {
+      "service": "bluesky",
+      "handle": "librarycat.org",
+      "name": "TinyCat by LibraryThing"
     },
     {
       "service": "bluesky",
@@ -5967,6 +5977,11 @@
       "name": "Tom Bubul"
     },
     {
+      "service": "mastodon",
+      "handle": "tommi@pan.rent",
+      "name": "Tommi Bo🤯m @ 40C3 📞9848"
+    },
+    {
       "service": "bluesky",
       "handle": "tomstafford.mastodon.online.ap.brid.gy",
       "name": "Tom Stafford"
@@ -6130,6 +6145,11 @@
       "service": "mastodon",
       "handle": "vicki@jawns.club",
       "name": "Vicki Boykis"
+    },
+    {
+      "service": "mastodon",
+      "handle": "VillageOneCoop@toot.village.one",
+      "name": "Village One Cooperative"
     },
     {
       "service": "mastodon",
@@ -6315,6 +6335,11 @@
       "service": "mastodon",
       "handle": "xor@tech.intersects.art",
       "name": "Parker Higgins"
+    },
+    {
+      "service": "mastodon",
+      "handle": "xpub@post.lurk.org",
+      "name": "XPUB"
     },
     {
       "service": "mastodon",
