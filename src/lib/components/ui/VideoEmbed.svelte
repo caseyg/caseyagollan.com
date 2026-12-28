@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { playerAddress, type EmbeddedVideo } from '$lib/embedded-video';
 	import { PLAYER_ALLOW } from '$lib/utils/sanitizeHtml';
-	import { timelines } from './timelines';
 
-	/** A YouTube or Vimeo player as a post shows one, for places that aren't a post's built words. Inside `Prose`. */
+	/** A YouTube or Vimeo player as a post shows one, for places that aren't a post's built words. Inside `Prose`, which draws the strip. */
 	let { video, timeline }: {
 		video: EmbeddedVideo;
 		/** Names its Timelens files in /timelens/, for the strip under it. */
@@ -15,7 +14,7 @@
 </script>
 
 {#key src}
-	<div class="video-embed" {@attach timelines}>
+	<div class="video-embed">
 		<div class="embed embed-video"><iframe title={video.site === 'youtube' ? 'YouTube video' : 'Vimeo video'} {src} allow={PLAYER_ALLOW} allowfullscreen loading="lazy"></iframe></div>
 		{#if timeline}<span class="timelens-room" data-timelens={timeline}></span>{/if}
 	</div>
