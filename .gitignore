@@ -55,3 +55,6 @@ dist-storybook/
 
 # Small copies of the newest photos, made by the build (utils/build-photo-thumbs.ts)
 /static/thumbs
+
+# Videos fetched by utils/copy-videos.ts, before they are stored
+/.video-copies/

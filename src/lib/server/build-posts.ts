@@ -5,6 +5,7 @@ import type { MentionCounts } from '../webmentions';
 import type { SocialSnapshot } from '../social-snapshots';
 import { articleLead, featuredMedia } from '../post-lead';
 import { getPostPermalink } from '../posts-types';
+import { embeddedVideos, playerAddress } from '../embedded-video';
 
 /**
  * Reuse parsing during prerendering, while allowing fresh reads in development. With `measure`, every
@@ -33,7 +34,7 @@ export function createPostReader(markdownFiles: Record<string, string>, cache: b
 			// A thousand-odd pictures are read, a few at a time.
 			await eachLimited(posts, MEASURE_AT_ONCE, async (post) => {
 				const [lead] = articleLead(post);
-				for (const url of new Set([...(lead ? [lead.url] : []), ...featuredMedia(post).map((item) => item.url), ...contentMedia(post.content)])) {
+				for (const url of new Set([...(lead ? [lead.url] : []), ...featuredMedia(post).map((item) => item.url), ...contentMedia(post.content), ...embeddedVideos(post.content).map(playerAddress)])) {
 					const size = await measure(url);
 					if (size) post.imageSizes = { ...post.imageSizes, [url]: size };
 				}

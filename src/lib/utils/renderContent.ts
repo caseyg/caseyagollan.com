@@ -5,6 +5,7 @@ import type { Element, Root, RootContent } from 'hast';
 import { sanitizePublishingHtml } from './sanitizeHtml';
 import { discloseAi } from '../authorship';
 import { captionMarkdown } from '../caption-markdown';
+import { embeddedVideo, playerAddress } from '../embedded-video';
 import { isVideoAddress } from '../markdown-figure';
 import { SITE_FEEDS, SITE_URL } from '$lib/feeds';
 
@@ -214,12 +215,13 @@ export function renderContentSync(content: string, format: 'text' | 'html' | 'ma
 }
 
 /** Pictures' and videos' sizes in pixels, by address (a post's `imageSizes`). */
-export type MediaSizes = Record<string, { width?: number; height?: number; timeline?: string }>;
+export type MediaSizes = Record<string, { width?: number; height?: number; timeline?: string; copy?: string; title?: string }>;
 
 /**
  * Gives each picture and video whose size is known its width and height, so the page keeps their
  * room while they load instead of the words below jumping down when they arrive. A video with a
- * Timelens timeline gets the room for it right after, where Prose draws it.
+ * Timelens timeline gets the room for it right after, where Prose draws it. A YouTube or Vimeo
+ * player whose video the site keeps a copy of (`copy`) becomes the site's own player.
  */
 function sizeMedia(node: Root | Element, sizes: MediaSizes): void {
  for (const child of node.children) {
@@ -230,10 +232,29 @@ function sizeMedia(node: Root | Element, sizes: MediaSizes): void {
   }
   sizeMedia(child, sizes);
  }
+ node.children = node.children.map((child) => (child.type === 'element' ? (ownPlayer(child, sizes) ?? child) : child)) as typeof node.children;
  node.children = node.children.flatMap((child): RootContent[] => {
-  const timeline = child.type === 'element' && child.tagName === 'video' ? sizes[String(child.properties.src ?? '')]?.timeline : undefined;
+  // The frame that holds an outside player to 16:9 isn't for a video that has its own shape.
+  if (child.type === 'element' && isEmbedFrame(child) && child.children.some((inner) => inner.type === 'element' && inner.tagName === 'video')) return child.children;
+  const timeline = child.type === 'element' && child.tagName === 'video' ? sizes[String(child.properties.src ?? '')]?.timeline ?? copyOf(child, sizes)?.timeline : undefined;
   return timeline ? [child as RootContent, { type: 'element', tagName: 'span', properties: { className: ['timelens-room'], dataTimelens: timeline }, children: [] }] : [child as RootContent];
  }) as typeof node.children;
+}
+
+const isEmbedFrame = (node: Element) => node.tagName === 'div' && [node.properties.className].flat().includes('embed-video');
+
+/** What is known of the video a player holds, when the site keeps a copy: by the copy's own address. */
+function copyOf(video: Element, sizes: MediaSizes): MediaSizes[string] | undefined {
+ return Object.values(sizes).find((size) => size.copy && size.copy === video.properties.src);
+}
+
+/** The site's own player in place of a YouTube or Vimeo one, when it keeps a copy of the video. */
+function ownPlayer(frame: Element, sizes: MediaSizes): Element | undefined {
+ const video = frame.tagName === 'iframe' ? embeddedVideo(String(frame.properties.src ?? '')) : undefined;
+ const known = video && sizes[playerAddress(video)];
+ if (!known?.copy) return undefined;
+ const { copy, title, width, height } = known;
+ return { type: 'element', tagName: 'video', properties: { src: copy, controls: true, preload: 'metadata', playsInline: true, ...(title ? { ariaLabel: title } : {}), ...(width && height ? { width, height } : {}) }, children: [] };
 }
 
 function sizeMediaHtml(html: string, sizes: MediaSizes): string {
