@@ -89,7 +89,7 @@
 
 	let pagefind: Promise<unknown> | undefined;
 	/** Loads Pagefind's components, once. */
-	const loadPagefind = () => (pagefind ??= import('@pagefind/component-ui').then(() => customElements.whenDefined('pagefind-modal')).then(() => { anyOfTicked(); drawResults(); reopenLast(); }));
+	const loadPagefind = () => (pagefind ??= import('@pagefind/component-ui').then(() => customElements.whenDefined('pagefind-modal')).then(() => { shapeSearches(); drawResults(); reopenLast(); }));
 
 	type ResultProps = ComponentProps<typeof SearchResult>;
 	/** Results showing all their passages, of the search in hand. */
@@ -109,6 +109,8 @@
 
 	type Filters = Record<string, string[] | { any: string[] }>;
 	interface SearchInstance {
+		/** Whether a search with no words lists every page its filters allow. */
+		faceted: boolean;
 		searchFilters: Record<string, string[]>;
 		__searchID__: number;
 		triggerSearchWithFilters(term: string, filters: Filters): void;
@@ -116,12 +118,16 @@
 	}
 	const instance = () => (filterPane as HTMLElement & { instance?: SearchInstance | null }).instance ?? undefined;
 	/**
+	 * With no words and nothing ticked there is nothing to list. Pagefind would list the whole site, and
+	 * a list that long made every key typed take most of a second. So only a ticked filter searches
+	 * without words.
+	 *
 	 * Pagefind wants every ticked value of a filter at once, and a page has one type, one year and one
 	 * author, so two ticked years found nothing. For those the search itself is asked for any of them
 	 * (tags still narrow); the pane still sees the plain lists it ticks its boxes from.
 	 */
 	const ONE_EACH = ['Type', 'Year', 'Author'];
-	function anyOfTicked() {
+	function shapeSearches() {
 		const found = instance();
 		if (!found) return;
 		const search = found.__search__.bind(found);
@@ -129,6 +135,7 @@
 		found.__search__ = async (term, filters) => {
 			if (term !== last && term !== returning?.query) unfolded.clear();
 			last = term;
+			found.faceted = Object.values(filters ?? {}).some((values) => !Array.isArray(values) || values.length > 0);
 			// Once its index is in, Pagefind runs a first search for nothing, which forgot words given before then. A count above zero skips it.
 			found.__searchID__ ||= 1;
 			await search(term, Object.fromEntries(Object.entries(filters ?? {}).map(([name, values]) => [name, ONE_EACH.includes(name) && Array.isArray(values) && values.length > 1 ? { any: values } : values])));
@@ -283,12 +290,18 @@
 		const modal = link.closest('pagefind-modal') as (HTMLElement & { close(): void }) | null;
 		modal?.close();
 	}
+
+	/**
+	 * What stands for each result until it scrolls into view. A common word finds thousands, so it is one
+	 * still element: Pagefind's own is six with three endless animations, which the browser keeps restyling.
+	 */
+	const placeholder = '<script type="text/pagefind-template" data-template="placeholder"><li class="search-placeholder" aria-hidden="true"></li><\/script>';
 </script>
 
 <div class="site-search" bind:this={root}>
-	<!-- No `preload`: with `faceted`, loading the index runs an empty search that draws every result and
-	     filter (about 35,000 elements) into the closed dialog on every page. Opening search loads it. -->
-	<pagefind-config bundle-path="/pagefind/" faceted></pagefind-config>
+	<!-- No `preload`: loading the index draws every filter (about 20,000 elements) into the closed dialog
+	     on every page. Opening search loads it. No `faceted` either: `shapeSearches` says when. -->
+	<pagefind-config bundle-path="/pagefind/"></pagefind-config>
 	<!-- ⌘K is the command palette; / opens search directly. -->
 	<pagefind-modal-trigger compact hide-shortcut shortcut="/" placeholder="Search posts, books, wiki, and Are.na">
 		<!-- Match Pagefind's button before its browser-only upgrade replaces this markup. -->
@@ -308,7 +321,7 @@
 				</aside>
 				<div class="search-content">
 					<pagefind-summary></pagefind-summary>
-					<pagefind-results></pagefind-results>
+					<pagefind-results>{@html placeholder}</pagefind-results>
 				</div>
 			</div>
 		</pagefind-modal-body>
@@ -432,6 +445,15 @@
 	.site-search :global(.pf-filter-checkbox:has(input:checked)) { color: white !important; }
 	.site-search :global(.pf-filter-checkbox-count) { margin-left: auto !important; padding-left: 8px !important; font-variant-numeric: tabular-nums; opacity: .65; }
 	.site-search :global(.pf-summary) { margin: 0 0 var(--space-2) !important; color: var(--text-muted) !important; font-size: var(--fs-sm) !important; }
+	/* A title and two lines of words, drawn as one background. */
+	.site-search :global(.search-placeholder) {
+		--bar: linear-gradient(var(--pf-skeleton) 0 0);
+		height: 9rem;
+		border-top: 1px solid var(--border-subtle);
+		list-style: none;
+		background: var(--bar) 0 var(--space-5) / 55% 1.125rem, var(--bar) 0 calc(var(--space-5) + 2.25rem) / 100% 0.875rem, var(--bar) 0 calc(var(--space-5) + 3.75rem) / 80% 0.875rem;
+		background-repeat: no-repeat;
+	}
 	@media (max-width: 640px) {
 		.site-search :global(dialog.pf-modal) { border: 0 !important; border-radius: 0 !important; }
 		/* Full screen, the overlay keeps the top bar's row: its close button sits exactly where the search button was. */
