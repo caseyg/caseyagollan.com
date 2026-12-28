@@ -46,6 +46,6 @@ export function embeddedVideos(text: string | undefined): EmbeddedVideo[] {
 	return [...found.values()];
 }
 
-/** Casey's own accounts. The site keeps copies of other people's videos only where Casey has said so. */
+/** Casey's own accounts. Copies of anyone else's are archived but not served. */
 const OWN_ACCOUNTS = new Set(['https://vimeo.com/caseyagollan']);
 export const isOwnVideo = ({ authorUrl }: Pick<VideoCopy, 'authorUrl'>) => OWN_ACCOUNTS.has(authorUrl);

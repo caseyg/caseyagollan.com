@@ -2,15 +2,17 @@
  * The site's own copies of the YouTube and Vimeo videos in posts, so they outlast the originals and
  * can have a Timelens timeline. Two steps, which may run on different computers:
  *
- * - `bun run copy-videos fetch` asks each video whose it is and downloads those to keep into
+ * - `bun run copy-videos fetch` asks each video whose it is and downloads those still up into
  *   .video-copies/ (`<site>-<id>.mp4`, and what is known of it in `<site>-<id>.json`). It needs yt-dlp
  *   and ffmpeg, and a home connection: YouTube and Vimeo turn data centers away.
  * - `bun run copy-videos store` puts what is there in the files bucket and lists it in
  *   src/lib/data/video-copies.json, which pages are built from. It needs CLOUDFLARE_ACCOUNT_ID and
  *   CLOUDFLARE_API_TOKEN. Then `bun run timelens` makes the timelines.
  *
- * Only Casey's own videos (`isOwnVideo`) are fetched and stored. `--list` with `fetch` downloads nothing
- * and prints every video, whose it is and whether it is still up.
+ * Every video is archived (Casey, 2026-12-27), but only Casey's own (`isOwnVideo`) are put where the site
+ * serves them; the others stay in .video-copies/. What is already there isn't fetched again, so a stopped
+ * run carries on. `--list` with `fetch` downloads nothing and prints every video, whose it is and
+ * whether it is still up.
  */
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -19,8 +21,8 @@ import { embeddedVideos, isOwnVideo, playerAddress, videoKey, watchAddress, type
 
 const DIR = '.video-copies';
 const MANIFEST = 'src/lib/data/video-copies.json';
-/** H.264 and AAC in an MP4, which every browser plays, at most 1080 lines. */
-const FORMAT = ['-S', 'vcodec:h264,res:1080,acodec:aac', '--merge-output-format', 'mp4', '--remux-video', 'mp4', '--postprocessor-args', 'ffmpeg:-movflags +faststart'];
+/** H.264 and AAC in an MP4, which every browser plays: Casey's own at up to 1080 lines, others' at 720. */
+const format = (own: boolean) => ['-S', `vcodec:h264,res:${own ? 1080 : 720},acodec:aac`, '--merge-output-format', 'mp4', '--remux-video', 'mp4', '--postprocessor-args', 'ffmpeg:-movflags +faststart'];
 
 const copies: Record<string, VideoCopy> = JSON.parse(await readFile(MANIFEST, 'utf8'));
 const fileName = (video: EmbeddedVideo) => `${video.site}-${video.id}`;
@@ -41,11 +43,11 @@ async function fetchVideos(list: boolean): Promise<void> {
 	for await (const path of new Bun.Glob('content/*/*.md').scan('.')) for (const video of embeddedVideos(await readFile(path, 'utf8'))) videos.set(videoKey(video), video);
 	await mkdir(DIR, { recursive: true });
 	for (const [key, video] of videos) {
-		if (copies[key] && !list) continue;
+		if (!list && (copies[key] || (await Bun.file(`${DIR}/${fileName(video)}.json`).exists()))) continue;
 		const known = await about(video);
 		if (list) console.log([key, typeof known === 'number' ? `gone (${known})` : `${known.author}: ${known.title}`, copies[key] ? 'copied' : ''].join('\t'));
-		if (list || typeof known === 'number' || !isOwnVideo(known)) continue;
-		const child = Bun.spawn(['yt-dlp', '--ignore-config', '--no-playlist', ...FORMAT, '-o', `${DIR}/${fileName(video)}.%(ext)s`, ...source(video)], { stdout: 'inherit', stderr: 'inherit' });
+		if (list || typeof known === 'number') continue;
+		const child = Bun.spawn(['yt-dlp', '--ignore-config', '--no-playlist', '--sleep-interval', '5', '--max-sleep-interval', '15', ...format(isOwnVideo(known)), '-o', `${DIR}/${fileName(video)}.%(ext)s`, ...source(video)], { stdout: 'inherit', stderr: 'inherit' });
 		if ((await child.exited) !== 0) {
 			// Tried again next time; the post keeps the original player until then.
 			console.log(`[copy-videos] left out ${key}`);
