@@ -12,6 +12,7 @@ import * as pagefind from 'pagefind';
 import { parsePost, isPublicPost, PLURAL_TO_SINGULAR } from '../src/lib/server/parse-post';
 import { getPostPermalink } from '../src/lib/posts-types';
 import { searchDocument, postSearchContent, postSearchTitle, postSearchImage, escapeSearchHtml as escape } from './search-document';
+import { withSourceTags } from '../src/lib/source-tag';
 import { bookTags, bookAuthors, postAuthors, uniqueLabels, yearFilter } from './search-filters';
 
 function assertSuccess(result: { errors: string[] }) {
@@ -49,7 +50,7 @@ try {
 		const authors = postAuthors(post);
 		const title = postSearchTitle(post);
 		const displayAuthors = post.socialSnapshots?.length ? uniqueLabels(flattenSocialSnapshots(post.socialSnapshots).map(snapshot => snapshot.author.handle)) : ['Casey Gollan'];
-		await add(getPostPermalink(post), title, post.type, { ...postSearchImage(post), date: post.date, tags, author: displayAuthors.join(', '), bookmark: post.bookmarkOf ?? '' }, `${post.title ? `<h1>${escape(post.title)}</h1>` : ''}${postSearchContent(post)}`, { Author: authors, Year: yearFilter(post.date) });
+		await add(getPostPermalink(post), title, post.type, { ...postSearchImage(post), date: post.date, tags, author: displayAuthors.join(', '), bookmark: post.bookmarkOf ?? '' }, `${post.title ? `<h1>${escape(post.title)}</h1>` : ''}${postSearchContent(post)}`, { Author: authors, Year: yearFilter(post.date), Tag: withSourceTags([post.category ?? []].flat(), post.properties?.['pesos-source']) });
 	}
 	const graph = JSON.parse(await readFile('static/library/graph.json', 'utf8'));
 	const catalog = JSON.parse(await readFile('utils/librarything_caseygollan.json', 'utf8'));

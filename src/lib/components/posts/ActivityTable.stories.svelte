@@ -16,6 +16,7 @@
 <Story name="People" args={{ label: 'Person', rows: stats.people, external: true }} />
 <!-- A person of several accounts is one row; pressing it shows each account under it. -->
 <Story name="People grouped" args={{ label: 'Person', rows: grouped, external: true }} />
+<Story name="Names to press" args={{ label: 'Person', rows: grouped, external: true, onpick: (row: { label: string }) => console.log(row.label) }} />
 <Story name="Limited" args={{ label: 'Person', rows: grouped, external: true, limit: 3 }} />
 <!-- `tools` puts buttons at the end of each name, shown as the row is pointed at; `editor` takes the name's place for the row that is `editing`. -->
 <Story asChild name="With tools">

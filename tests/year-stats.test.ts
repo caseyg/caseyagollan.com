@@ -51,7 +51,7 @@ describe('year stats', () => {
 
 	test('where the posts were first posted, and whose words they are', () => {
 		const stats = yearStats(data([entry('2026-01-01', 'note', { w: 60 }), entry('2026-01-02', 'note', { w: 20, f: 'b' }), entry('2026-01-03', 'article', { w: 120, r: 50 }), entry('2026-01-04', 'like', { s: 1, f: 'm' })]), 2026, NOW);
-		expect(stats.first).toEqual([{ label: 'This site', value: 2 }, { label: 'Bluesky', value: 1 }]);
+		expect(stats.first).toEqual([{ label: 'This site', value: 2 }, { label: 'Bluesky', value: 1, tag: 'bluesky', href: '/tags/bluesky/' }]);
 		expect(stats.whose?.slice(0, 2)).toEqual([{ label: 'Casey', values: ['150', '75%'] }, { label: 'AI', values: ['50', '25%'] }]);
 		expect(yearStats(data([entry('2026-01-01', 'note', { w: 60 })]), 2026, NOW).whose).toBeUndefined();
 	});
@@ -96,7 +96,7 @@ describe('year stats', () => {
 		// December 20 of last year is past the stretch this year has had.
 		expect(row('Posts')).toEqual({ label: 'Posts', now: 2, then: 1 });
 		expect(row('Words')).toEqual({ label: 'Words', now: 20, then: 5 });
-		expect(row('Likes')).toEqual({ label: 'Likes', now: 0, then: 1 });
+		expect(row('Likes')).toEqual({ label: 'Likes', types: ['like'], now: 0, then: 1 });
 		expect(yearStats(data([entry('2026-02-01', 'note')]), 2026, NOW).compare).toBeUndefined();
 	});
 
