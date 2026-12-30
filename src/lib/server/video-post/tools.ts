@@ -4,6 +4,7 @@ import { hubClient } from '../publishing/drafts-hub';
 import { storeMedia, uploadKey } from '../publishing/media';
 import type { PublishingConfig } from '../publishing/micropub';
 import { saidIn, streamed } from '../sources/embed';
+import { cutPicture, cutSound, cutStream, readTracks, type Cut, type Tracks } from './cut';
 import { readMoov, videoFacts } from './file';
 import { VideoProblem, type Description, type Picture, type VideoTools } from './job';
 import { sentences, type Segment } from './transcript';
@@ -12,8 +13,10 @@ export const HEAR_MODEL = '@cf/openai/whisper-large-v3-turbo';
 export const DESCRIBE_MODEL = '@cf/deepseek-ai/deepseek-v4.1-flash-1214';
 /** `DESCRIBE_MODEL` as captions are marked with it (`src/lib/authorship.ts`). */
 const DESCRIBE_NAME = 'DeepSeek V4.1 Flash';
-/** What Media Transformations takes at most. */
-const LONGEST = 10 * 60;
+/** What Media Transformations takes at most, in seconds and bytes; a video over either is given to it in cuts (`cut.ts`). */
+const WHOLE = { seconds: 10 * 60, bytes: 95 * 1000 * 1000 };
+/** The longest video taken, which keeps the draft to a size that can be saved. */
+const LONGEST = 2 * 60 * 60;
 const PICTURE_WIDTH = 1600;
 
 export const DESCRIBE_PROMPT = `You write the captions of a post made from a video. You are given one picture from the video and the words spoken at that moment. Answer with exactly these three lines and nothing else, each starting with its name:
@@ -70,11 +73,27 @@ export function videoTools({ publishing, bucket, media, ai, images, hub, draft, 
 	const key = uploadKey(publishing, video);
 	if (!key) throw new VideoProblem('Only a video uploaded to this site can be turned into a post.');
 	const client = hubClient(hub);
-	/** The whole video, read from storage afresh: a stream can be transformed only once. */
-	const source = async () => {
-		const file = await bucket.get(key);
+	const part = async (offset?: number, length?: number) => {
+		const file = await bucket.get(key, offset === undefined ? undefined : { range: { offset, length } });
 		if (!file) throw new VideoProblem('The video is no longer in storage.');
-		return file.body;
+		return file;
+	};
+	/** What the file says of itself, read once for each step. */
+	let known: Promise<{ facts: ReturnType<typeof videoFacts>; tracks?: Tracks }> | undefined;
+	const index = () => known ??= (async () => {
+		const file = await bucket.head(key);
+		if (!file) throw new VideoProblem('The video is no longer in storage.');
+		const moov = await readMoov(async (offset, length) => offset < file.size ? new Uint8Array(await (await part(offset, Math.min(length, file.size - offset))).arrayBuffer()) : undefined);
+		const facts = moov && videoFacts(moov);
+		return { facts, ...(moov && facts && (facts.duration > WHOLE.seconds || file.size > WHOLE.bytes) ? { tracks: readTracks(moov) } : {}) };
+	})().catch((cause) => { known = undefined; throw cause; });
+	/** What to give Media Transformations, read from storage afresh since a stream can be transformed only once: the whole video, or `cut` out of a long one. */
+	const source = async (cut: (tracks: Tracks) => Cut | undefined) => {
+		const { tracks } = await index();
+		if (!tracks) return { body: (await part()).body };
+		const made = cut(tracks);
+		if (!made) throw new Error('No piece of the video could be cut there');
+		return { body: cutStream(made, async ({ offset, length }) => (await part(offset, length)).body), at: made.at };
 	};
 	const bytes = async (response: Response, what: string) => {
 		if (!response.ok) throw new Error(`${what}: ${response.status} ${(await response.text()).slice(0, 120)}`);
@@ -86,23 +105,21 @@ export function videoTools({ publishing, bucket, media, ai, images, hub, draft, 
 		read: () => client.document(draft),
 		merge: (changes) => client.merge(draft, changes),
 		async facts() {
-			const moov = await readMoov(async (offset, length) => {
-				const part = await bucket.get(key, { range: { offset, length } }).catch(() => null);
-				return part ? new Uint8Array(await part.arrayBuffer()) : undefined;
-			});
-			const facts = moov && videoFacts(moov);
-			if (!facts) throw new VideoProblem('The video could not be read.');
-			if (facts.duration > LONGEST) throw new VideoProblem('The video is longer than 10 minutes.');
+			const { facts, tracks } = await index();
+			if (!facts || (tracks && (!tracks.picture || (facts.sound && !tracks.sound)))) throw new VideoProblem('The video could not be read.');
+			if (facts.duration > LONGEST) throw new VideoProblem('The video is longer than two hours.');
 			return facts;
 		},
 		async hear(start, length) {
-			const sound = await bytes(await media.input(await source()).transform({}).output({ mode: 'audio', time: `${start.toFixed(2)}s`, duration: `${Math.ceil(length)}s` }).response(), 'Sound');
+			const { body, at = start } = await source((tracks) => cutSound(tracks, start, Math.ceil(length)));
+			const sound = await bytes(await media.input(body).transform({}).output({ mode: 'audio', time: `${at.toFixed(2)}s`, duration: `${Math.ceil(length)}s` }).response(), 'Sound');
 			// Not told what was said before: given that as its prompt, the model at times heard nothing at all.
 			const answer = await ai.run(HEAR_MODEL, { audio: base64(sound), vad_filter: true, condition_on_previous_text: false } as never);
 			return heardSegments(answer, length);
 		},
-		async frame(at) {
-			const data = await bytes(await media.input(await source()).transform({ width: PICTURE_WIDTH, fit: 'scale-down' }).output({ mode: 'frame', time: `${at.toFixed(2)}s`, format: 'jpg' }).response(), 'Picture');
+		async frame(moment) {
+			const { body, at = moment } = await source(({ picture }) => picture && cutPicture(picture, moment));
+			const data = await bytes(await media.input(body).transform({ width: PICTURE_WIDTH, fit: 'scale-down' }).output({ mode: 'frame', time: `${at.toFixed(3)}s`, format: 'jpg' }).response(), 'Picture');
 			if (!images) return { data, type: 'image/jpeg' };
 			const small = await images.input(new Blob([data]).stream()).output({ format: 'image/webp', quality: 82 });
 			return { data: await bytes(small.response(), 'Picture'), type: 'image/webp' };

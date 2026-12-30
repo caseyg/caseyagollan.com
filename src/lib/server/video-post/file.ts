@@ -2,8 +2,8 @@ import { parseVideoSize, type ImageSize } from '../../image-size';
 
 /** What the server reads of a video file itself: its `moov` box, which says how long it is and what tracks it has. */
 
-/** The largest `moov` box read: a long video's index of frames runs to a few megabytes. */
-const MOOV_LIMIT = 8 * 1024 * 1024;
+/** The largest `moov` box read: two hours' index of frames runs to about ten megabytes. */
+const MOOV_LIMIT = 24 * 1024 * 1024;
 
 const ascii = (bytes: Uint8Array, at: number, length: number) => String.fromCharCode(...bytes.subarray(at, at + length));
 
