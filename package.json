@@ -80,6 +80,7 @@
 		"lexical": "0.40.0",
 		"linkedom": "^0.18.15",
 		"marked": "^16.4.1",
+		"mediabunny": "1.66.8",
 		"openai": "^4.77.0",
 		"pele": "1.13.0",
 		"svelte-lexical": "0.6.5",

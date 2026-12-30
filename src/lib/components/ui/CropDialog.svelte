@@ -1,14 +1,11 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
-	import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from '@ui-sdk/svelte/dialog';
 	import { ImageCropper, ImageCropperGrid, ImageCropperHandle, ImageCropperImage, ImageCropperSelection, ImageCropperViewport } from '@ui-sdk/svelte/image-cropper';
 	import type { ImageSize } from '$lib/image-size';
 	import { cropPicture, isWhole, type CroppedPicture, type ImageCrop } from '$lib/picture-crop';
-	import Notice from './Notice.svelte';
+	import MediaDialog from './MediaDialog.svelte';
 	import SegmentedPill from './SegmentedPill.svelte';
 	import Spinner from './Spinner.svelte';
-	// The answers are drawn as buttons, whose styles live with Button.
-	import './Button.svelte';
 
 	interface Props {
 		open?: boolean;
@@ -94,75 +91,25 @@
 	Crops a picture, on ui-sdk's Dialog and Image Cropper: drag the corners or edges, or the crop
 	itself; arrow keys move whichever is focused. Open it from code with `bind:open`.
 -->
-<Dialog bind:open>
-	<DialogBackdrop class="crop-dialog-backdrop" />
-	<DialogContent class="crop-dialog">
-		<DialogTitle class="visually-hidden">Crop</DialogTitle>
-		<div class="stage">
-			{#each picture ? [picture] : [] as shown (shown.url)}
-				<ImageCropper class="cropper" src={shown.url} bind:crop aspectRatio={ratio} minWidth={Math.min(32, shown.width)} minHeight={Math.min(32, shown.height)} disabled={busy}>
-					<ImageCropperViewport class="crop-viewport">
-						<ImageCropperImage alt="" />
-						<ImageCropperSelection class="crop-selection">
-							<ImageCropperGrid class="crop-grid" />
-							{#each HANDLES as position (position)}<ImageCropperHandle {position} class="crop-handle crop-handle--{position}" />{/each}
-						</ImageCropperSelection>
-					</ImageCropperViewport>
-				</ImageCropper>
-			{/each}
-			{#if busy || (!picture && !error)}<Spinner over label={busy ? 'Saving' : 'Opening'} />{/if}
-		</div>
-		{#if error}<Notice tone="error">{error}</Notice>{/if}
-		<div class="crop-foot">
-			<SegmentedPill label="Shape" size="sm" segments={SHAPES} bind:value={shape} />
-			<div class="crop-answers">
-				<DialogClose class="button button--secondary button--md">Cancel</DialogClose>
-				<button type="button" class="button button--primary button--md" disabled={!picture || busy} onclick={done}>Done</button>
-			</div>
-		</div>
-	</DialogContent>
-</Dialog>
+<MediaDialog bind:open title="Crop" {error} waiting={!picture || busy} ondone={done}>
+	<div class="stage">
+		{#each picture ? [picture] : [] as shown (shown.url)}
+			<ImageCropper class="cropper" src={shown.url} bind:crop aspectRatio={ratio} minWidth={Math.min(32, shown.width)} minHeight={Math.min(32, shown.height)} disabled={busy}>
+				<ImageCropperViewport class="crop-viewport">
+					<ImageCropperImage alt="" />
+					<ImageCropperSelection class="crop-selection">
+						<ImageCropperGrid class="crop-grid" />
+						{#each HANDLES as position (position)}<ImageCropperHandle {position} class="crop-handle crop-handle--{position}" />{/each}
+					</ImageCropperSelection>
+				</ImageCropperViewport>
+			</ImageCropper>
+		{/each}
+		{#if busy || (!picture && !error)}<Spinner over label={busy ? 'Saving' : 'Opening'} />{/if}
+	</div>
+	{#snippet tools()}<SegmentedPill label="Shape" size="sm" segments={SHAPES} bind:value={shape} />{/snippet}
+</MediaDialog>
 
 <style>
-	:global(.crop-dialog-backdrop) {
-		position: fixed;
-		inset: 0;
-		background: rgb(0 0 0 / 0.35);
-		transition: opacity 150ms var(--ease-out);
-	}
-
-	:global(.crop-dialog) {
-		position: fixed;
-		inset: 0;
-		box-sizing: border-box;
-		width: min(48rem, calc(100vw - 2 * var(--space-3)));
-		max-width: none;
-		height: fit-content;
-		max-height: calc(100dvh - 2 * var(--space-3));
-		margin: auto;
-		padding: var(--space-3);
-		overflow: auto;
-		/* A drag that runs out of room here never scrolls the page behind. */
-		overscroll-behavior: contain;
-		border: 1px solid var(--border);
-		border-radius: var(--radius-md);
-		background: var(--bg-primary);
-		color: var(--text-primary);
-		font-size: var(--fs-base);
-		line-height: var(--lh-normal);
-		box-shadow: 0 1rem 3rem rgb(0 0 0 / 0.35);
-		transition: opacity 150ms var(--ease-out), scale 150ms var(--ease-out);
-	}
-
-	:global(.crop-dialog-backdrop:is([data-starting-style], [data-ending-style])),
-	:global(.crop-dialog:is([data-starting-style], [data-ending-style])) {
-		opacity: 0;
-	}
-
-	:global(.crop-dialog:is([data-starting-style], [data-ending-style])) {
-		scale: 0.97;
-	}
-
 	/* The same height whatever the picture, so nothing moves when it opens. */
 	.stage {
 		position: relative;
@@ -238,26 +185,4 @@
 	.stage :global(:is(.crop-handle--w, .crop-handle--nw, .crop-handle--sw)) { left: 0; }
 	.stage :global(:is(.crop-handle--n, .crop-handle--s)) { left: 50%; }
 	.stage :global(:is(.crop-handle--e, .crop-handle--ne, .crop-handle--se)) { left: 100%; }
-
-	.crop-foot {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-3);
-		margin-top: var(--space-3);
-	}
-
-	.crop-answers {
-		display: flex;
-		gap: var(--space-2);
-		margin-left: auto;
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		:global(.crop-dialog-backdrop),
-		:global(.crop-dialog) {
-			transition: none;
-		}
-	}
 </style>

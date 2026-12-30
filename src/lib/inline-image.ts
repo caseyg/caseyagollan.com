@@ -8,6 +8,7 @@ import { fileSize, MAX_LARGE_VIDEO_BYTES, MAX_MEDIA_BYTES, PIECE_BYTES } from '.
 import { refusal, sendInPieces, wasStopped, type WatchSending } from './media-pieces';
 import { pastedAddress } from './outline-edit';
 import { webVideo } from './video-remux';
+import { rememberUpload } from './video-trim';
 
 export { pastedAddress };
 
@@ -84,7 +85,11 @@ export function mediaUpload(csrf: string, fetcher: typeof fetch = fetch, watch?:
 		const most = video ? MAX_LARGE_VIDEO_BYTES : MAX_MEDIA_BYTES;
 		if (chosen.size > most) throw new Error(`This file is ${fileSize(chosen.size)}. ${video ? 'Videos' : 'Pictures and recordings'} can be up to ${fileSize(most)}.`);
 		const file = video ? await webVideo(chosen) : chosen;
-		if (video && file.size > PIECE_BYTES) return sendInPieces(file, { csrf, fetcher, watch });
+		if (video && file.size > PIECE_BYTES) {
+			const location = await sendInPieces(file, { csrf, fetcher, watch });
+			rememberUpload(location, file);
+			return location;
+		}
 		const body = video ? file : new FormData();
 		if (body instanceof FormData) body.append('file', file);
 		const headers: Record<string, string> = { 'x-csrf-token': csrf };
@@ -93,6 +98,7 @@ export function mediaUpload(csrf: string, fetcher: typeof fetch = fetch, watch?:
 		const response = await fetcher('/new/media', { method: 'POST', body, credentials: 'same-origin', headers });
 		const location = response.headers.get('Location');
 		if (!response.ok || !location) throw new Error(await refusal(response));
+		if (video) rememberUpload(location, file);
 		return location;
 	};
 }

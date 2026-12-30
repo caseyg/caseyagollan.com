@@ -2,11 +2,12 @@
 	import { onMount } from 'svelte';
 	import { $getNodeByKey as getNodeByKey, type NodeKey } from 'lexical';
 	import { getEditor } from 'svelte-lexical';
-	import type { Figure } from '$lib/markdown-figure';
+	import { isVideoAddress, type Figure } from '$lib/markdown-figure';
 	import EditableFigure from './EditableFigure.svelte';
 	import { $isFigureNode as isFigureNode, $lineBelow as lineBelow, type FigureKind } from './figure-node';
 	import { $removeBlock as removeBlock, registerBlock } from './block-selection';
 	import { getCrop } from './crop';
+	import { getTrim } from './trim';
 	import { getMainImage } from './main-image';
 	import { canCrop } from '$lib/picture-crop';
 	import { sameImage } from '$lib/post-lead';
@@ -18,6 +19,8 @@
 	const mainImage = getMainImage();
 	const main = $derived(sameImage(mainImage?.src, figure.src));
 	const openCrop = getCrop();
+	const trims = getTrim();
+	const ontrim = $derived(!uploading && isVideoAddress(figure.src) ? trims?.(figure.src) : undefined);
 	let selected = $state(false);
 
 	const withNode = (action: (node: import('./figure-node').FigureNode) => void) =>
@@ -47,4 +50,4 @@
 	}));
 </script>
 
-<EditableFigure {figure} variant={kind} selected={selected && !uploading} {uploading} {main} onmain={mainImage && !uploading ? on => mainImage.set(on ? figure.src : undefined) : undefined} oncrop={openCrop && !uploading && !figure.video && canCrop(figure.src) ? crop : undefined} onremove={remove} onenter={() => { withNode(lineBelow); editor.focus(); }} onchange={changes => withNode(node => node.setFigure(changes))} />
+<EditableFigure {figure} variant={kind} selected={selected && !uploading} {uploading} {main} onmain={mainImage && !uploading ? on => mainImage.set(on ? figure.src : undefined) : undefined} oncrop={openCrop && !uploading && !figure.video && canCrop(figure.src) ? crop : undefined} {ontrim} onremove={remove} onenter={() => { withNode(lineBelow); editor.focus(); }} onchange={changes => withNode(node => node.setFigure(changes))} />

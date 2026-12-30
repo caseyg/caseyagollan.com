@@ -17,6 +17,8 @@
 		ready: () => Promise<string | undefined>;
 		/** Given the post with a video's pictures set another way. */
 		onarrange?: (markdown: string) => void;
+		/** Opens the trimmer on a video. Leave out where there is none. */
+		ontrim?: (video: string) => void;
 		disabled?: boolean;
 		/** How far a job has got, given instead of asked for, as in Storybook. */
 		status?: VideoPostStatus;
@@ -26,7 +28,7 @@
 		oncaption?: (caption: AwaitedCaption | undefined) => void;
 	}
 
-	let { videos, markdown, draft, csrf, ready, disabled = false, status: given, onstatus, oncaption, onarrange }: Props = $props();
+	let { videos, markdown, draft, csrf, ready, disabled = false, status: given, onstatus, oncaption, onarrange, ontrim }: Props = $props();
 
 	/** Milliseconds before a job is asked about again after its news broke off. */
 	const AGAIN = 3000;
@@ -149,6 +151,7 @@
 		{#each rows as row (row.url)}
 			<Row title={row.title} detail={row.detail}>
 				{#snippet action()}
+					{#if ontrim && (row.made || row.offer)}<Button variant="quiet" icon="scissors" disabled={disabled || busy} onclick={() => ontrim(row.url)}>Trim</Button>{/if}
 					{#if row.made}{@render layouts(row.url, true, row.made)}
 					{:else if row.offer}<Button icon="sparkle" disabled={disabled || busy} onclick={() => start(row.url)}>{row.offer}</Button>
 					{:else if starting !== row.url}<Button variant="quiet" onclick={stop}>Stop</Button>{/if}

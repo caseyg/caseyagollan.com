@@ -28,13 +28,15 @@
 		onmain?: (main: boolean) => void;
 		/** Called to crop the picture. Leave out where it can't be. */
 		oncrop?: () => void;
+		/** Called to trim the video. Leave out where it can't be. */
+		ontrim?: () => void;
 		/** Enter in the caption: called after it is left, to carry on writing below the picture. */
 		onenter?: () => void;
 		/** The picture is still on its way to the site: it shows faded under a turning ring, and has nothing to edit yet. */
 		uploading?: boolean;
 	}
 
-	let { figure, variant = 'figure', selected = false, onchange, onremove, onselect, main = false, onmain: chooseMain, oncrop, onenter, uploading = false }: Props = $props();
+	let { figure, variant = 'figure', selected = false, onchange, onremove, onselect, main = false, onmain: chooseMain, oncrop, ontrim, onenter, uploading = false }: Props = $props();
 
 	// A video plays in place with its controls once it is uploaded; while it uploads it is drawn still. It is never a main image.
 	const video = $derived(!!figure.video || isVideoAddress(figure.src));
@@ -166,6 +168,7 @@
 					<SegmentedPill size="sm" label="Placement" {segments} value={figure.align} onValueChange={(align) => onchange?.({ align: align as FigureAlign })} />
 					{#if onmain}<Button size="sm" variant="quiet" aria-pressed={main} onclick={() => onmain?.(!main)}>Main image</Button>{/if}
 					{#if oncrop}<Button size="sm" variant="icon" icon="crop" label="Crop" onclick={() => oncrop()} />{/if}
+					{#if ontrim}<Button size="sm" variant="icon" icon="scissors" label="Trim" onclick={() => ontrim()} />{/if}
 					<Button size="sm" variant="icon" icon="trash" label="Remove {kindLabel}" onclick={() => onremove?.()} />
 				</div>
 			{/if}
