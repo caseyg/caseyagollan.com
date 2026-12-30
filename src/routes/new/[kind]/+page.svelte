@@ -33,6 +33,8 @@
 	import VideoPosts from '$lib/components/composer/VideoPosts.svelte';
 	import { isRunning, postVideos, type VideoPostStatus, type AwaitedCaption } from '$lib/video-post';
 	import type { Awaiting } from '$lib/components/editor/awaited-pictures';
+	import VideoTrimmer from '$lib/components/editor/VideoTrimmer.svelte';
+	import { replaceVideo } from '$lib/video-trim';
 	import PictureCropper from '$lib/components/editor/PictureCropper.svelte';
 	import { canCrop } from '$lib/picture-crop';
 	import ComposerHistory from '$lib/components/composer/ComposerHistory.svelte';
@@ -135,6 +137,14 @@
 	let videoCaption = $state.raw<AwaitedCaption>();
 	const streaming = $derived(awaiting ? { caption: videoCaption, heard: videoStatus?.state === 'words' ? videoStatus.heard : undefined } : undefined);
 	let cropper = $state<PictureCropper>();
+	let trimmer = $state<VideoTrimmer>();
+	/** A video being turned into this post stays as it is until that is done. */
+	const trims = (src: string) => (isRunning(videoStatus) ? undefined : () => void trimmer?.trim(src));
+	function trimmed(from: string, to: string, later: number, length: number) {
+		videos = videos.map(video => (video === from ? to : video));
+		const text = replaceVideo(content, from, to, later, length);
+		if (text !== content) rewrite(text);
+	}
 	let sourceField = $state<{ insertFiles: (files: File[]) => unknown; replace: (text: string, move: (offset: number) => number) => void }>();
 	// Save draft, done without leaving the page.
 	let saving = $state<'no' | 'saving' | 'saved'>('no');
@@ -608,7 +618,7 @@
 			{#if draft}<ComposerHistory source={{ draft: draft.id }} bind:open={showHistory} bind:viewing={viewingOld} onrestore={restoreVersion} timeZone={data.timeZone} />{/if}
 			{#if hasContent}
 				{#if rich && Editor}
-					<div class="rich" hidden={viewingOld}><Editor bind:this={richEditor} bind:value={content} bind:attribution label="Content" bare upload={inText && hasPhotos ? send : undefined} attach={kind === 'photo' && hasPhotos ? files => void upload(files, 'photo') : undefined} bind:uploading={placing} {awaiting} {streaming} onerror={message => { uploadError = message; }} bind:mainImage={() => (kind === 'article' ? featured : undefined), src => { featured = src ?? ''; }} /></div>
+					<div class="rich" hidden={viewingOld}><Editor bind:this={richEditor} bind:value={content} bind:attribution label="Content" bare upload={inText && hasPhotos ? send : undefined} attach={kind === 'photo' && hasPhotos ? files => void upload(files, 'photo') : undefined} bind:uploading={placing} {awaiting} {streaming} ontrim={inText && hasPhotos ? trims : undefined} onerror={message => { uploadError = message; }} bind:mainImage={() => (kind === 'article' ? featured : undefined), src => { featured = src ?? ''; }} /></div>
 				{/if}
 				<div hidden={rich || viewingOld}>
 					<MarkdownSource bind:this={sourceField} links={format === 'markdown'} bind:value={content} label="Content" placeholder={PLACEHOLDERS[kind]} rows={kind === 'article' ? 12 : 4} mono={format !== 'text'} long={kind === 'article'} upload={inText && hasPhotos ? send : undefined} attach={kind === 'photo' && hasPhotos ? files => void upload(files, 'photo') : undefined} bind:uploading={placing} onerror={message => { uploadError = message; }} />
@@ -639,11 +649,13 @@
 							<video src={video} preload="metadata" controls></video>
 							<input type="hidden" name="video" value={video} />
 							<button class="remove" type="button" aria-label="Remove video {index + 1}" onclick={() => videos.splice(index, 1)}><Icon name="close" size={14} /></button>
+							{#if data.mediaEnabled && trims(video)}<button class="crop" type="button" aria-label="Trim video {index + 1}" onclick={trims(video)}><Icon name="scissors" size={14} /></button>{/if}
 						</li>
 					{/each}
 				</ul>
 			{/if}
-			{#if data.signedIn && filmed.length}<VideoPosts videos={filmed} markdown={content} draft={isHubDraft(draft?.id) ? draft?.id : undefined} csrf={data.csrf} ready={openLive} onstatus={status => { videoStatus = status; }} oncaption={caption => { videoCaption = caption; }} onarrange={rewrite} disabled={submitting || saving === 'saving' || uploading + placing > 0} />{/if}
+			{#if data.signedIn && filmed.length}<VideoPosts videos={filmed} markdown={content} draft={isHubDraft(draft?.id) ? draft?.id : undefined} csrf={data.csrf} ready={openLive} onstatus={status => { videoStatus = status; }} oncaption={caption => { videoCaption = caption; }} onarrange={rewrite} ontrim={src => trims(src)?.()} disabled={submitting || saving === 'saving' || uploading + placing > 0} />{/if}
+			{#if hasContent}<VideoTrimmer bind:this={trimmer} upload={send} onreplace={trimmed} />{/if}
 			{#if photos.length}<PictureCropper bind:this={cropper} upload={send} />{/if}
 			{#if uploading}<p class="hint" aria-live="polite">Uploading…</p>{/if}
 			{#if uploadError}<Notice tone="error">{uploadError}</Notice>{/if}

@@ -12,7 +12,7 @@
 </script>
 
 {#snippet template(args: import('svelte').ComponentProps<typeof VideoPosts>)}
-	<div style="max-width: 40rem"><VideoPosts {...args} /></div>
+	<div style="max-width: 40rem"><VideoPosts ontrim={() => {}} {...args} /></div>
 {/snippet}
 
 <!-- In a post being written that holds an uploaded video. -->

@@ -29,6 +29,7 @@
 	import { Arrivals } from '$lib/components/editor/arrivals';
 	import type { Streaming } from './editor/StreamedWords.svelte';
 	import type { Awaiting } from '$lib/components/editor/awaited-pictures';
+	import { setTrim, type TrimVideo } from '$lib/components/editor/trim';
 	import { setCrop } from '$lib/components/editor/crop';
 	import PictureCropper from '$lib/components/editor/PictureCropper.svelte';
 	import { exportMarkdown, importMarkdown, keepSpelling, nodes, transformersFor } from '$lib/markdown-editor';
@@ -60,6 +61,8 @@
 		attach?: (files: File[]) => void;
 		/** How many pictures are on their way. */
 		uploading?: number;
+		/** Lets a video in the text be trimmed, where the post around it can take the new one. */
+		ontrim?: TrimVideo;
 		/** Called with what went wrong with an upload, and with nothing when the next one starts. */
 		onerror?: (message: string) => void;
 		/** The pictures being made for this text from a video: each has its room held. */
@@ -68,7 +71,7 @@
 		streaming?: Streaming;
 	}
 
-	let { value = $bindable(''), label, bare = false, mainImage = $bindable(), attribution = $bindable(), upload, attach, uploading = $bindable(0), onerror, awaiting, streaming }: Props = $props();
+	let { value = $bindable(''), label, bare = false, mainImage = $bindable(), attribution = $bindable(), upload, attach, uploading = $bindable(0), ontrim, onerror, awaiting, streaming }: Props = $props();
 
 	let images: ImagePlugin | undefined = $state();
 	/** Puts pictures into the text where the cursor is. */
@@ -86,6 +89,8 @@
 
 	let cropper: PictureCropper | undefined = $state();
 	if (untrack(() => upload)) setCrop((src, put) => cropper?.crop(src, put));
+
+	if (untrack(() => ontrim)) setTrim(src => ontrim?.(src));
 
 	// Figures are drawn by the editor, outside this component's markup, so they read this from context.
 	if (untrack(() => mainImage) !== undefined) setMainImage({ get src() { return mainImage ?? ''; }, set(src) { mainImage = src ?? ''; } });

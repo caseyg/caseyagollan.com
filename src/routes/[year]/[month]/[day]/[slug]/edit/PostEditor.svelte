@@ -20,6 +20,8 @@
 	import MarkdownSource from '$lib/components/editor/MarkdownSource.svelte';
 	import { mediaUpload } from '$lib/inline-image';
 	import { postAction } from '$lib/post-action';
+	import VideoTrimmer from '$lib/components/editor/VideoTrimmer.svelte';
+	import { replaceVideo } from '$lib/video-trim';
 	import AttachedPhotos from '$lib/components/editor/AttachedPhotos.svelte';
 	import { Notice } from '$lib/components/ui';
 	import ComposerHistory from '$lib/components/composer/ComposerHistory.svelte';
@@ -111,6 +113,13 @@
 		content = version.content;
 		if (rich && richEditor) richEditor.replace(version.content);
 		else sourceField?.replace(version.content, () => 0);
+	}
+	let trimmer = $state<VideoTrimmer>();
+	function trimmed(from: string, to: string, later: number, length: number) {
+		const text = replaceVideo(content, from, to, later, length);
+		content = text;
+		if (rich && richEditor) richEditor.replace(text);
+		else sourceField?.replace(text, () => 0);
 	}
 	const postType = $derived(editor.path ? Object.entries(POST_TYPE_PLURALS).find(([, plural]) => plural === editor.path!.split('/')[0])?.[0] : undefined);
 	let imageInput: HTMLInputElement | undefined = $state();
@@ -248,8 +257,9 @@
 	<AttachedPhotos bind:photos />
 	{#if editor.path}<ComposerHistory source={{ path: editor.path, pr: editor.pull?.number }} bind:open={showHistory} bind:viewing={viewingOld} onrestore={restoreVersion} />{/if}
 	{#if rich && Editor}
-		<div class="rich" hidden={viewingOld}><Editor bind:this={richEditor} bind:value={content} bind:attribution={() => attribution, setAttribution} label="Content" bare upload={reaction ? undefined : send} bind:uploading={placing} onerror={message => { uploadError = message; }} bind:mainImage={() => (picksMain ? properties.featured?.[0] ?? '' : undefined), src => { if (src) properties.featured = [src]; else { const { featured: _, ...rest } = properties; properties = rest; } }} /></div>
+		<div class="rich" hidden={viewingOld}><Editor bind:this={richEditor} bind:value={content} bind:attribution={() => attribution, setAttribution} label="Content" bare upload={reaction ? undefined : send} ontrim={reaction ? undefined : src => () => void trimmer?.trim(src)} bind:uploading={placing} onerror={message => { uploadError = message; }} bind:mainImage={() => (picksMain ? properties.featured?.[0] ?? '' : undefined), src => { if (src) properties.featured = [src]; else { const { featured: _, ...rest } = properties; properties = rest; } }} /></div>
 	{/if}
+	<VideoTrimmer bind:this={trimmer} upload={send} onreplace={trimmed} />
 	<div hidden={rich || viewingOld}>
 		<MarkdownSource bind:this={sourceField} links={format === 'markdown'} bind:value={content} label="Content" placeholder={reaction ? 'Add a comment (optional)' : 'Write something'} rows={reaction ? 3 : 8} mono={format !== 'text'} upload={reaction ? undefined : send} bind:uploading={placing} onerror={message => { uploadError = message; }} />
 	</div>

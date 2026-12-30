@@ -6,6 +6,7 @@
 import { serializeImage } from './markdown-figure';
 import { pastedAddress } from './outline-edit';
 import { webVideo } from './video-remux';
+import { rememberUpload } from './video-trim';
 
 export { pastedAddress };
 
@@ -89,6 +90,7 @@ export function mediaUpload(csrf: string, fetcher: typeof fetch = fetch): Upload
 			const failure = await response.json().catch(() => ({})) as { error_description?: string };
 			throw new Error(failure.error_description ?? 'The upload failed.');
 		}
+		if (video) rememberUpload(location, file);
 		return location;
 	};
 }
