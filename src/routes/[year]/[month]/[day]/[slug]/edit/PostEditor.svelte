@@ -14,11 +14,13 @@
 	import { contentDraftKey } from '$lib/draft-hill';
 	import Button from '$lib/components/ui/Button.svelte';
 	import ComposerToolbar from '$lib/components/composer/ComposerToolbar.svelte';
+	import UploadProgress from '$lib/components/composer/UploadProgress.svelte';
 	import WritingCount from '$lib/components/composer/WritingCount.svelte';
 	import PostOptions from '$lib/components/composer/PostOptions.svelte';
 	import FrontmatterProperties from '$lib/components/editor/FrontmatterProperties.svelte';
 	import MarkdownSource from '$lib/components/editor/MarkdownSource.svelte';
 	import { mediaUpload } from '$lib/inline-image';
+	import { Uploads } from '$lib/uploads.svelte';
 	import { postAction } from '$lib/post-action';
 	import AttachedPhotos from '$lib/components/editor/AttachedPhotos.svelte';
 	import { Notice } from '$lib/components/ui';
@@ -96,7 +98,8 @@
 	const note = $derived(answer ?? form);
 	let savedHere = $state(false);
 	// Pictures dropped on the text, pasted into it or chosen with the image button go in where the cursor is.
-	const send = untrack(() => mediaUpload(csrf));
+	const uploads = new Uploads();
+	const send = untrack(() => mediaUpload(csrf, fetch, uploads.watch));
 	let placing = $state(0);
 	let uploadError = $state('');
 	let richEditor = $state<{ insertFiles: (files: File[]) => void; replace: (markdown: string) => void }>();
@@ -230,6 +233,7 @@
 		{/if}
 	{/snippet}
 </ComposerBar>
+<UploadProgress uploads={uploads.list} />
 {#if uploadError}<Notice tone="error">{uploadError}</Notice>{/if}
 {#if note?.message}<Notice tone={note.saved ? 'info' : 'error'}>{note.message}</Notice>
 {:else if merged}<Notice tone="info">Published. Pull request #{merged} was merged, and the public page appears after the site rebuilds, usually within a few minutes.</Notice>
