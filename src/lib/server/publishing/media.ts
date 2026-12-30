@@ -1,19 +1,18 @@
 import { authorize, ProtocolError, type Fetcher } from './auth';
 import type { PublishingConfig } from './micropub';
+import { MAX_MEDIA_BYTES, MAX_VIDEO_BYTES } from '../../media-limits';
 
-export const MAX_MEDIA_BYTES = 25 * 1024 * 1024;
-/** A video sent as the request's whole body is streamed to storage, so it can be as large as a request may be (100 MB). */
-export const MAX_VIDEO_BYTES = 95 * 1024 * 1024;
-const VIDEO_TYPES = new Set(['video/mp4', 'video/quicktime', 'video/webm']);
+export { MAX_MEDIA_BYTES, MAX_VIDEO_BYTES };
+export const VIDEO_TYPES = new Set(['video/mp4', 'video/quicktime', 'video/webm']);
 const maxRequestBytes = MAX_MEDIA_BYTES + 64 * 1024;
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Expose-Headers': 'Location', 'Cache-Control': 'no-store' };
-const types: Record<string, string> = {
+export const types: Record<string, string> = {
 	'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp', 'image/avif': 'avif',
 	'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm',
 	'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/ogg': 'ogg', 'audio/wav': 'wav', 'audio/webm': 'webm', 'audio/flac': 'flac'
 };
 const socialKeyPattern = /^social\/[a-f0-9]{64}\.(?:png|jpg|gif|webp|mp4)$/;
-const keyPattern = /^\d{4}\/(?:0[1-9]|1[0-2])\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.(?:jpg|png|gif|webp|avif|mp4|mov|webm|mp3|m4a|ogg|wav|flac)$/;
+export const keyPattern = /^\d{4}\/(?:0[1-9]|1[0-2])\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.(?:jpg|png|gif|webp|avif|mp4|mov|webm|mp3|m4a|ogg|wav|flac)$/;
 const error = (status: number, message: string) => new ProtocolError(status, status === 503 ? 'temporarily_unavailable' : 'invalid_request', message);
 
 function matchesType(bytes: Uint8Array, type: string): boolean {
@@ -55,7 +54,7 @@ export async function boundedBody(request: Request): Promise<Uint8Array<ArrayBuf
 	return bytes;
 }
 
-function publicOrigin(config: PublishingConfig): URL | undefined {
+export function publicOrigin(config: PublishingConfig): URL | undefined {
 	if (!config.mediaBaseUrl) return;
 	try {
 		const origin = new URL(config.mediaBaseUrl);
@@ -95,19 +94,11 @@ export async function storeMedia(config: PublishingConfig, bucket: R2Bucket, fil
 export const isVideoBody = (request: Request) => VIDEO_TYPES.has((request.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase());
 
 /**
- * Stores a video sent as the request's whole body, streaming it to storage instead of holding it in
- * memory. Its first bytes must match its type, and its length must be stated and kept to.
+ * A request's body as a stream storage can take, never held in memory whole. The body must be as long
+ * as `length` says, or the stream fails and `wrongLength` answers why; its first bytes must match
+ * `type`, when that is given.
  */
-export async function storeVideoBody(config: PublishingConfig, bucket: R2Bucket, request: Request, dependencies: { now?: () => Date; id?: () => string } = {}): Promise<string> {
-	const origin = publicOrigin(config);
-	const type = (request.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase();
-	const extension = types[type];
-	if (!VIDEO_TYPES.has(type) || !extension) throw error(415, 'Unsupported media type');
-	const stated = request.headers.get('Content-Length');
-	if (!stated || !/^\d+$/.test(stated)) throw error(411, 'Send the video with its length');
-	const length = Number(stated);
-	if (!length) throw error(400, 'File is empty');
-	if (length > MAX_VIDEO_BYTES) throw error(413, 'Video exceeds 95 MiB');
+export async function checkedStream(request: Request, length: number, type?: string): Promise<{ value: ReadableStream<Uint8Array> | ArrayBuffer; wrongLength: () => ProtocolError | undefined }> {
 	const reader = request.body?.getReader();
 	if (!reader) throw error(400, 'Missing upload');
 	// Read until the first bytes can be checked against the type.
@@ -121,7 +112,7 @@ export async function storeVideoBody(config: PublishingConfig, bucket: R2Bucket,
 	}
 	const first = new Uint8Array(read);
 	head.reduce((offset, chunk) => { first.set(chunk, offset); return offset + chunk.byteLength; }, 0);
-	if (!matchesType(first.slice(0, 64), type)) { await reader.cancel(); throw error(415, 'Unsupported or mismatched media type'); }
+	if (type && !matchesType(first.slice(0, 64), type)) { await reader.cancel(); throw error(415, 'Unsupported or mismatched media type'); }
 	let sent = read, mismatched = read > length;
 	const body = new ReadableStream<Uint8Array>({
 		start(controller) { controller.enqueue(first); },
@@ -138,18 +129,36 @@ export async function storeVideoBody(config: PublishingConfig, bucket: R2Bucket,
 		},
 		cancel: () => reader.cancel()
 	});
+	const wrongLength = () => mismatched ? error(400, 'The video was not the length it said') : undefined;
+	if (mismatched) throw wrongLength();
+	// Storage takes a stream only when its length is known; outside the Workers runtime it is read whole.
+	const Fixed = (globalThis as { FixedLengthStream?: new (length: number) => TransformStream<Uint8Array, Uint8Array> }).FixedLengthStream;
+	try { return { value: Fixed ? body.pipeThrough(new Fixed(length)) : await new Response(body).arrayBuffer(), wrongLength }; }
+	catch (cause) { throw wrongLength() ?? cause; }
+}
+
+/**
+ * Stores a video sent as the request's whole body, streaming it to storage instead of holding it in
+ * memory. Its first bytes must match its type, and its length must be stated and kept to.
+ */
+export async function storeVideoBody(config: PublishingConfig, bucket: R2Bucket, request: Request, dependencies: { now?: () => Date; id?: () => string } = {}): Promise<string> {
+	const origin = publicOrigin(config);
+	const type = (request.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase();
+	const extension = types[type];
+	if (!VIDEO_TYPES.has(type) || !extension) throw error(415, 'Unsupported media type');
+	const stated = request.headers.get('Content-Length');
+	if (!stated || !/^\d+$/.test(stated)) throw error(411, 'Send the video with its length');
+	const length = Number(stated);
+	if (!length) throw error(400, 'File is empty');
+	if (length > MAX_VIDEO_BYTES) throw error(413, 'Video exceeds 95 MiB');
+	const { value, wrongLength } = await checkedStream(request, length, type);
 	const now = dependencies.now?.() ?? new Date();
 	const key = `${now.toISOString().slice(0, 7).replace('-', '/')}/${dependencies.id?.() ?? crypto.randomUUID()}.${extension}`;
 	if (!keyPattern.test(key)) throw error(503, 'Could not generate media key');
-	// Storage takes a stream only when its length is known; outside the Workers runtime it is read whole.
-	const Fixed = (globalThis as { FixedLengthStream?: new (length: number) => TransformStream<Uint8Array, Uint8Array> }).FixedLengthStream;
-	const lengthWrong = () => error(400, 'The video was not the length it said');
-	if (mismatched) throw lengthWrong();
 	try {
-		const value = Fixed ? body.pipeThrough(new Fixed(length)) : await new Response(body).arrayBuffer();
 		const result = await bucket.put(`publishing/${key}`, value, { onlyIf: { etagDoesNotMatch: '*' }, httpMetadata: { contentType: type, cacheControl: 'public, max-age=31536000, immutable' } });
 		if (!result) throw new Error('Key collision');
-	} catch { throw mismatched ? lengthWrong() : error(503, 'Media storage unavailable; check before retrying'); }
+	} catch { throw wrongLength() ?? error(503, 'Media storage unavailable; check before retrying'); }
 	return origin ? new URL(`publishing/${key}`, origin).href : new URL(`/media/${key}`, request.url).href;
 }
 

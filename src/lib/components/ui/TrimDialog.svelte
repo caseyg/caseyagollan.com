@@ -15,8 +15,8 @@
 		src: string;
 		/** The trim to start from; without one, from just before the first words to just after the last. */
 		trim?: Trim;
-		/** Done: given the shorter file, or null when the whole video was left. The dialog waits for it, and says so when it fails. */
-		onsave: (trimmed: File | null, trim: Trim, length: number) => unknown;
+		/** Done: given the shorter file, or null when the whole video was left. The dialog waits for it, and says so when it fails; `signal` aborts when it is closed first. */
+		onsave: (trimmed: File | null, trim: Trim, length: number, sending: { signal: AbortSignal; onprogress: (part: number) => void }) => unknown;
 	}
 
 	let { open = $bindable(false), src, trim: given, onsave }: Props = $props();
@@ -40,6 +40,7 @@
 	let middle = $state(0);
 	let playing = $state(false);
 	let busy = $state(false);
+	let saving = $state(false);
 	let progress = $state<number>();
 	let error = $state('');
 	let player: HTMLVideoElement | undefined = $state();
@@ -162,6 +163,7 @@
 		player?.pause();
 		busy = true;
 		error = '';
+		saving = false;
 		progress = undefined;
 		const chosen = $state.snapshot(trim), stop = (stopping = new AbortController());
 		try {
@@ -171,11 +173,13 @@
 				file = await cutVideo(film.file, chosen, (part) => { progress = part; }, stop.signal);
 			}
 			stop.signal.throwIfAborted();
+			saving = true;
 			progress = undefined;
-			await onsave(file, chosen, length);
+			await onsave(file, chosen, length, { signal: stop.signal, onprogress: (part) => { progress = part; } });
+			stop.signal.throwIfAborted();
 			open = false;
 		} catch (cause) { if (!stop.signal.aborted) error = cause instanceof Error && cause.message ? cause.message : 'The video could not be trimmed.'; }
-		finally { busy = false; }
+		finally { if (stopping === stop) busy = false; }
 	}
 </script>
 
@@ -204,7 +208,7 @@
 			</span>
 		</div>
 	</div>
-	{#if busy}<ProgressBar label={progress === undefined ? 'Saving' : 'Trimming'} value={progress} />{/if}
+	{#if busy}<ProgressBar label={saving ? 'Saving' : 'Trimming'} value={progress} />{/if}
 	{#snippet tools()}
 		{#if talk}<Switch checked={gently} onCheckedChange={choose} disabled={busy}>Between words</Switch>{/if}
 		{#if talk && all && !isAll(talking, length)}<Button variant="quiet" disabled={busy} onclick={() => set(talking)}>Only talking</Button>

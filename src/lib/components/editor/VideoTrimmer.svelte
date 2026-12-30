@@ -1,16 +1,21 @@
 <script lang="ts">
-	import type { Upload } from '$lib/inline-image';
+	import { untrack } from 'svelte';
+	import { mediaUpload } from '$lib/inline-image';
+	import type { WatchSending } from '$lib/media-pieces';
 	import { mediaSize, rememberMediaSize } from '$lib/media-sizes';
 	import { rememberTrim, trimmedFrom, type Trim } from '$lib/video-trim';
 
 	interface Props {
-		/** Sends the trimmed video to the site's media. */
-		upload: Upload;
+		/** Lets the trimmed video be sent to the site's media. */
+		csrf: string;
 		/** Puts one video in another's place in the post. What was at a moment is `later` seconds further on in the new one, which is `length` seconds long. */
 		onreplace: (from: string, to: string, later: number, length: number) => void;
 	}
-	let { upload, onreplace }: Props = $props();
+	let { csrf, onreplace }: Props = $props();
 
+	// A large one goes up in pieces, whose progress the dialog shows; closing it stops them.
+	let watch: WatchSending | undefined;
+	const upload = untrack(() => mediaUpload(csrf, fetch, (sending, over) => watch?.(sending, over)));
 	let open = $state(false);
 	// The video in the post, and the one it was cut from.
 	let shown = $state('');
@@ -25,9 +30,17 @@
 		open = true;
 	}
 
-	async function save(file: File | null, trim: Trim, length: number) {
+	async function save(file: File | null, trim: Trim, length: number, { signal, onprogress }: { signal: AbortSignal; onprogress: (part: number) => void }) {
+		watch = (sending, over) => {
+			if (over) return;
+			if (signal.aborted) sending.stop();
+			else signal.onabort = sending.stop;
+			onprogress(sending.sent / sending.size);
+		};
+		const from = shown;
 		const src = file ? await upload(file) : video.src;
-		if (src === shown) return;
+		// Closed while it was being sent: the post keeps the video it has.
+		if (src === from || signal.aborted) return;
 		const size = mediaSize(shown);
 		if (size) rememberMediaSize(src, size);
 		const before = video.trim?.start ?? 0;
