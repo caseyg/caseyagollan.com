@@ -4,6 +4,8 @@
  * once the upload answers. The same line stands in for the picture in the rich editor's Markdown.
  */
 import { serializeImage } from './markdown-figure';
+import { fileSize, MAX_LARGE_VIDEO_BYTES, MAX_MEDIA_BYTES, PIECE_BYTES } from './media-limits';
+import { refusal, sendInPieces, wasStopped, type WatchSending } from './media-pieces';
 import { pastedAddress } from './outline-edit';
 import { webVideo } from './video-remux';
 
@@ -72,28 +74,31 @@ export type Upload = (file: File) => Promise<string>;
 
 /**
  * The composer's and the post editor's upload: the owner's session and the page's CSRF word. A video
- * goes as the file alone, which the site streams to storage, so it can be larger than a picture; a
- * phone's .mov is first repackaged as an MP4 that starts playing at once, with the same video and sound.
+ * goes as the file alone, which the site streams to storage, and in pieces when it is larger than
+ * one, with `watch` told how far it has got; a phone's .mov is first repackaged as an MP4 that starts
+ * playing at once, with the same video and sound.
  */
-export function mediaUpload(csrf: string, fetcher: typeof fetch = fetch): Upload {
+export function mediaUpload(csrf: string, fetcher: typeof fetch = fetch, watch?: WatchSending): Upload {
 	return async chosen => {
 		const video = isVideoFile(chosen);
+		const most = video ? MAX_LARGE_VIDEO_BYTES : MAX_MEDIA_BYTES;
+		if (chosen.size > most) throw new Error(`This file is ${fileSize(chosen.size)}. ${video ? 'Videos' : 'Pictures and recordings'} can be up to ${fileSize(most)}.`);
 		const file = video ? await webVideo(chosen) : chosen;
+		if (video && file.size > PIECE_BYTES) return sendInPieces(file, { csrf, fetcher, watch });
 		const body = video ? file : new FormData();
 		if (body instanceof FormData) body.append('file', file);
 		const headers: Record<string, string> = { 'x-csrf-token': csrf };
 		if (video) headers['Content-Type'] = file.type;
-		const response = await fetcher('/new/media/', { method: 'POST', body, credentials: 'same-origin', headers });
+		// No slash at the end: that address redirects, and the file would be sent twice.
+		const response = await fetcher('/new/media', { method: 'POST', body, credentials: 'same-origin', headers });
 		const location = response.headers.get('Location');
-		if (!response.ok || !location) {
-			const failure = await response.json().catch(() => ({})) as { error_description?: string };
-			throw new Error(failure.error_description ?? 'The upload failed.');
-		}
+		if (!response.ok || !location) throw new Error(await refusal(response));
 		return location;
 	};
 }
 
-export const uploadFailure = (file: File, cause: unknown) => `${file.name}: ${cause instanceof Error ? cause.message : 'The upload failed.'}`;
+/** What to say about an upload that didn't arrive: nothing when it was stopped on purpose. */
+export const uploadFailure = (file: File, cause: unknown) => wasStopped(cause) ? '' : `${file.name}: ${cause instanceof Error ? cause.message : 'The upload failed.'}`;
 
 /** The end of the line `at` is in: a picture dropped on a line goes under it, and never into the middle of a word. */
 export function lineEnd(text: string, at: number): number {

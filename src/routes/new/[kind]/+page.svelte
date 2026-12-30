@@ -5,6 +5,7 @@
 	import { replaceState } from '$app/navigation';
 	import { postAction } from '$lib/post-action';
 	import { mediaUpload, uploadFailure } from '$lib/inline-image';
+	import { Uploads } from '$lib/uploads.svelte';
 	import MarkdownSource from '$lib/components/editor/MarkdownSource.svelte';
 	import { rememberOwner } from '$lib/owner';
 	import { CITE_KINDS, COMPOSER_KINDS, fieldsFromForm, isCiteKind, isComposerKind, type ComposerFields, type ComposerKind, type LegFields } from '$lib/composer-kinds';
@@ -26,6 +27,7 @@
 	import { DEFAULT_POSTING_SETTINGS } from '$lib/posting-settings';
 	import Button from '$lib/components/ui/Button.svelte';
 	import ComposerToolbar from '$lib/components/composer/ComposerToolbar.svelte';
+	import UploadProgress from '$lib/components/composer/UploadProgress.svelte';
 	import WritingCount from '$lib/components/composer/WritingCount.svelte';
 	import SocialCopies from '$lib/components/composer/SocialCopies.svelte';
 	import { SHARED_COPY_FIELD, copiesFromFields, copyField, copyNetworks, copyTextFromHtml } from '$lib/social-copies';
@@ -296,7 +298,8 @@
 		if (target?.matches('input, textarea')) target.focus(); else target?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 	}
 
-	const send = untrack(() => mediaUpload(data.signedIn ? data.csrf : ''));
+	const uploads = new Uploads();
+	const send = untrack(() => mediaUpload(data.signedIn ? data.csrf : '', fetch, uploads.watch));
 
 	/** Attaches files to the post, outside its text: a photo post's photos, a video, a recording. */
 	async function upload(files: FileList | File[] | null, target: 'photo' | 'video' | 'audio') {
@@ -645,7 +648,8 @@
 			{/if}
 			{#if data.signedIn && filmed.length}<VideoPosts videos={filmed} markdown={content} draft={isHubDraft(draft?.id) ? draft?.id : undefined} csrf={data.csrf} ready={openLive} onstatus={status => { videoStatus = status; }} oncaption={caption => { videoCaption = caption; }} onarrange={rewrite} disabled={submitting || saving === 'saving' || uploading + placing > 0} />{/if}
 			{#if photos.length}<PictureCropper bind:this={cropper} upload={send} />{/if}
-			{#if uploading}<p class="hint" aria-live="polite">Uploading…</p>{/if}
+			<UploadProgress uploads={uploads.list} />
+			{#if uploading > uploads.list.length}<p class="hint" aria-live="polite">Uploading…</p>{/if}
 			{#if uploadError}<Notice tone="error">{uploadError}</Notice>{/if}
 			{#if kind === 'photo' && !photos.length}<p class="hint">Add photos with the image button below.</p>{/if}
 			{#if kind === 'video' && !videos.length}<p class="hint">Add a video with the video button below.</p>{/if}
