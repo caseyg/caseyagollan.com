@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-30T10:23:14.424Z",
+  "updatedAt": "2026-12-31T10:23:22.511Z",
   "accounts": [
     {
       "service": "mastodon",
@@ -3164,7 +3164,7 @@
     {
       "service": "mastodon",
       "handle": "Lambo@openbiblio.social",
-      "name": "Lambert Heller (not @ #40c3)"
+      "name": "Lambert Heller"
     },
     {
       "service": "bluesky",
@@ -3720,6 +3720,11 @@
       "service": "mastodon",
       "handle": "mayonissen@mas.to",
       "name": "Mayo"
+    },
+    {
+      "service": "bluesky",
+      "handle": "mayor.nyc.gov",
+      "name": "Mayor Zohran Kwame Mamdani"
     },
     {
       "service": "bluesky",
@@ -5979,7 +5984,7 @@
     {
       "service": "mastodon",
       "handle": "tommi@pan.rent",
-      "name": "Tommi Bo🤯m @ 40C3 📞9848"
+      "name": "Tommi Bo🤯m @ 40C3"
     },
     {
       "service": "bluesky",
