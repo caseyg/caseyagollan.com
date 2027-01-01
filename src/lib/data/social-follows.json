@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-31T10:23:22.511Z",
+  "updatedAt": "2027-01-01T10:22:38.756Z",
   "accounts": [
     {
       "service": "mastodon",
@@ -2694,7 +2694,7 @@
     {
       "service": "bluesky",
       "handle": "jennschiffer.com",
-      "name": "jenn schiffer 🌲🕯️"
+      "name": "jenn schiffer"
     },
     {
       "service": "bluesky",
@@ -5984,7 +5984,7 @@
     {
       "service": "mastodon",
       "handle": "tommi@pan.rent",
-      "name": "Tommi Bo🤯m @ 40C3"
+      "name": "Tommi Bo🤯m"
     },
     {
       "service": "bluesky",
