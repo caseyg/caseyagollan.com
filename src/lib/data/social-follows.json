@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2027-01-01T10:22:38.756Z",
+  "updatedAt": "2027-01-02T10:22:37.691Z",
   "accounts": [
     {
       "service": "mastodon",
@@ -6259,7 +6259,7 @@
     {
       "service": "mastodon",
       "handle": "willowbl00@hachyderm.io",
-      "name": "willowbl00 -> 40c3"
+      "name": "willowbl00"
     },
     {
       "service": "bluesky",
